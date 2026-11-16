@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
   claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
 
+### Fixed
+
+- `google_auth.py --check` now counts the person's own gcloud sign-in
+  (`gcloud auth application-default login`, the fastest path in `--setup`)
+  when it reports the credential tier. It was rated tier 0 "API Key Only",
+  so the seo-google agent skipped Search Console, URL Inspection and GA4 even
+  though the credentials worked and the same check listed those APIs as OK.
+
 ## [3.0.0] - 2026-12-15
 
 Major release with breaking changes. It removes the Ahrefs, SE Ranking and Profound extensions
