@@ -41,7 +41,7 @@ After each API call, log the cost:
 
 ## Analysis Priorities
 
-1. **Schema completeness** -- missing Product fields = missing rich results (only when there is evidence of crawler gating, such as a vendor statement that markup is bot-only or blocked or stripped responses, verify with `gsc_inspect.py` as the automated check or the Rich Results Test as the manual check before reporting missing or scoring 0; user-agent spoofing is not a substitute; until verified, report "not visible to non-crawler fetches; unverified for crawlers"; without gating evidence, score missing markup normally even on hosted stores)
+1. **Schema completeness** -- missing Product fields = missing rich results (only when there is evidence of crawler gating, such as a vendor statement that markup is bot-only or blocked or stripped responses like HTTP 403/429 challenges or bot-filtered shells rather than a normal 200 page that renders content without schema, verify with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check when Search Console is configured for the site or the Rich Results Test as the manual check before reporting missing or scoring 0; user-agent spoofing is not a substitute; until verified, report "not visible to non-crawler fetches; unverified for crawlers", leave schema unverified rather than 0, and renormalize overall score across verified categories; without gating evidence, score missing markup normally even on hosted stores)
 2. **Image optimization** -- product images need alt text, WebP, >= 800px
 3. **Pricing competitiveness** -- compare against marketplace medians
 4. **Content uniqueness** -- flag manufacturer copy-paste descriptions
