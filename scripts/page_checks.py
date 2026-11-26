@@ -2,7 +2,7 @@
 """
 Deterministic single-page on-page checks.
 
-Runs 47 mechanical checks on one HTML document: title and description
+Runs 49 mechanical checks on one HTML document: title and description
 lengths, heading structure, canonical and robots signals, document basics,
 images, links, URL hygiene, page size, social tags, JSON-LD syntax and
 title/description relevance. Every finding is an observation of the HTML (and
@@ -162,6 +162,7 @@ SEVERITY_OVERRIDES = {
     "missing-og-image": "Low",
     "missing-doctype": "Low",
     "deprecated-html-tags": "Low",
+    "decorative-images-missing-alt": "Low",
     "generic-anchor-text": "Low",
     "links-to-http": "Low",
     "url-too-long": "Low",
@@ -203,6 +204,8 @@ CHECKS: dict[str, tuple[str, str]] = {
     "deprecated-html-tags": ("review", "The page uses HTML tags that are obsolete, such as <center> or <font>."),
     "placeholder-text": ("attention", "Placeholder text such as lorem ipsum was found in the visible content."),
     "images-missing-alt": ("review", "Some content images have no alt attribute. Screen readers and image search rely on alt text. An empty alt is correct for decorative images."),
+    "control-images-missing-alt": ("review", "Some images inside buttons, links or other interactive controls provide no accessible alt text. An image inside a control is functional, not decorative, unless the control already has its own accessible label and the image sets alt=\"\"."),
+    "decorative-images-missing-alt": ("review", "Some decorative or UI images omit the alt attribute instead of setting alt=\"\". Without alt=\"\", assistive technology may read the image file name aloud."),
     "images-missing-dimensions": ("review", "Some images have no width and height attributes, which lets the layout shift while they load."),
     "first-image-lazy-loaded": ("review", "The first image in the main content is lazy loaded. It is often the largest paint, and lazy loading delays it."),
     "links-without-text": ("review", "Some links have no accessible text: no link text, no label and no image alt text."),
@@ -840,8 +843,10 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
 
     # --- Images ---------------------------------------------------------
     images_total = images_empty_alt = 0
-    content_total = decorative_total = decorative_missing_alt = 0
+    content_total = control_total = decorative_total = 0
     missing_alt: list[str] = []
+    control_missing_alt: list[str] = []
+    decorative_missing_alt: list[str] = []
     missing_dimensions: list[str] = []
     for img in soup.find_all("img"):
         if _attr(img, "aria-hidden").lower() == "true":
@@ -850,26 +855,41 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         if not src:
             continue
         images_total += 1
-        image_class, _reason = classify_image(img, src)
-        is_decorative = image_class == "decorative"
-        if is_decorative:
+        image_class, reason = classify_image(img, src)
+        alt = img.get("alt")
+        has_alt = bool(_attr(img, "alt"))
+        if image_class == "decorative":
             decorative_total += 1
+            if alt is None and reason not in ("aria-hidden", "role-presentation", "tracking-pixel"):
+                decorative_missing_alt.append(src)
+            elif alt is not None and not has_alt and not _is_decorative(img):
+                # An empty alt is valid for decorative images. Counted as a fact, never a finding.
+                images_empty_alt += 1
+        elif image_class == "control":
+            control_total += 1
+            if alt is None or not has_alt:
+                control_missing_alt.append(src)
         else:
             content_total += 1
-        alt = img.get("alt")
-        if alt is None:
-            if is_decorative:
-                decorative_missing_alt += 1
-            else:
-                missing_alt.append(src)
-        elif not _attr(img, "alt") and not _is_decorative(img):
-            # An empty alt is valid for decorative images. Counted as a fact, never a finding.
-            images_empty_alt += 1
+            if alt is None:
+                if not _is_decorative(img):
+                    missing_alt.append(src)
+            elif not has_alt and not _is_decorative(img):
+                # An empty alt is valid for decorative images. Counted as a fact, never a finding.
+                images_empty_alt += 1
         if not _attr(img, "width") or not _attr(img, "height"):
             missing_dimensions.append(src)
     if missing_alt:
         add("images-missing-alt", f"{len(missing_alt)} of {content_total} content images: {_sample(missing_alt)}",
             len(missing_alt))
+    if control_missing_alt:
+        add("control-images-missing-alt",
+            f"{len(control_missing_alt)} control image(s): {_sample(control_missing_alt)}",
+            len(control_missing_alt))
+    if decorative_missing_alt:
+        add("decorative-images-missing-alt",
+            f"{len(decorative_missing_alt)} of {decorative_total} decorative image(s): {_sample(decorative_missing_alt)}",
+            len(decorative_missing_alt))
     if missing_dimensions:
         add("images-missing-dimensions",
             f"{len(missing_dimensions)} of {images_total} images: {_sample(missing_dimensions)}",
@@ -1024,8 +1044,10 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         "meta_charset": _trim(meta_charset, 40) or None,
         "header_charset": _trim(header_charset, 40) or None,
         "has_viewport": has_viewport,
-        "images": {"total": images_total, "content_total": content_total, "decorative_total": decorative_total,
-                   "missing_alt": len(missing_alt), "decorative_missing_alt": decorative_missing_alt,
+        "images": {"total": images_total, "content_total": content_total, "control_total": control_total,
+                   "decorative_total": decorative_total, "missing_alt": len(missing_alt),
+                   "control_missing_alt": len(control_missing_alt),
+                   "decorative_missing_alt": len(decorative_missing_alt),
                    "empty_alt": images_empty_alt, "missing_dimensions": len(missing_dimensions),
                    "first_image_lazy": first_image_lazy},
         "links": {"total": links_total, "without_text": len(links_without_text),

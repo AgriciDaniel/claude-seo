@@ -200,7 +200,9 @@ def test_decorative_follows_aria_hidden_and_presentation_roles(html, expected):
         # Small UI dimensions (<= 48px)
         ('<img src="/ui/check.png" width="24" height="24">', "decorative", "small-dimensions"),
         ('<img src="/ui/badge.png" width="48" height="48">', "decorative", "small-dimensions"),
-        ('<img src="/ui/star.png" style="width: 16px; height: 16px;">', "decorative", "small-dimensions"),
+        ('<img src="/media/star.png" style="width: 16px; height: 16px;">', "decorative", "small-dimensions"),
+        ('<img src="/media/rating.svg" width="20" height="16">', "decorative", "small-dimensions"),
+        ('<img src="/media/arrow.svg" width="16" height="16">', "decorative", "small-dimensions"),
         ('<img src="/ui/dot.png" width="20">', "decorative", "small-dimensions"),
         # UI URL / class patterns
         ('<img src="/assets/icons/shipping.svg">', "decorative", "ui-pattern"),
@@ -209,14 +211,32 @@ def test_decorative_follows_aria_hidden_and_presentation_roles(html, expected):
         ('<img src="/img/tooltip-info.png">', "decorative", "ui-pattern"),
         ('<img src="/static/x.png" class="ui-icon">', "decorative", "ui-pattern"),
         ('<img src="/static/x.png" class="product-badge">', "decorative", "ui-pattern"),
-        # UI containers (buttons, tooltips)
-        ('<button type="button"><img src="/assets/close.svg"></button>', "decorative", "ui-container"),
+        # Non-control tooltip containers
         ('<div role="tooltip"><img src="/assets/hint.png"></div>', "decorative", "ui-container"),
         ('<span data-tooltip="Shipping info"><img src="/assets/truck.png"></span>', "decorative", "ui-container"),
-        # Content images that MUST stay classified as content
+        # Labeled interactive controls with explicit alt="" accompanying icon
+        ('<button type="button"><img src="/ui/save.svg" width="16" height="16" alt=""> Save</button>', "decorative", "labeled-control-empty-alt"),
+        ('<button type="button" aria-label="Close"><img src="/ui/close.svg" width="16" height="16" alt=""></button>', "decorative", "labeled-control-empty-alt"),
+        # Images inside buttons, links, or other controls stay non-decorative
+        ('<button type="button"><img src="/assets/close.svg"></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16"></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt="Close"></button>', "control", "interactive-control"),
+        ('<button class="zoom"><img src="/cdn/products/shoe.jpg" width="600" height="600" alt=""></button>', "control", "interactive-control"),
+        ('<div role="button"><img src="/assets/icons/menu.svg" width="24" height="24"></div>', "control", "interactive-control"),
+        ('<a href="/cart"><img src="/assets/icons/cart.svg" width="24" height="24"></a>', "control", "interactive-control"),
+        ('<label><input type="radio" name="color"><img src="/swatches/red.png" width="24" height="24"></label>', "control", "interactive-control"),
+        # Content images (including star/rating/arrow filenames and pixel classes without <=48px size)
         ('<img src="/products/shoe.jpg" width="800" height="600">', "content", None),
         ('<img src="/products/google-pixel-9-pro.jpg" width="800" height="800">', "content", None),
         ('<img src="/products/star-wars-mug.jpg">', "content", None),
+        ('<img src="/media/michelin-star-chef.jpg">', "content", None),
+        ('<img src="/media/energy-rating-chart.png">', "content", None),
+        ('<img src="/media/silver-arrow-roadster.jpg">', "content", None),
+        ('<img src="/media/star-diagram.png" width="640" height="480">', "content", None),
+        ('<img src="/media/phone-front.jpg" class="pixel-showcase">', "content", None),
+        ('<img src="/media/device.jpg" class="pixel">', "content", None),
+        ('<img src="/media/retro-art.png" id="pixel-art-hero">', "content", None),
         (f'<img src="{GIF_1X1}" data-src="/products/camera.jpg">', "content", None),
         ('<button class="zoom"><img src="/cdn/products/shoe.jpg" width="600" height="600"></button>', "content", None),
         ('<button class="gallery"><img src="/products/shoe.jpg"></button>', "content", None),
@@ -239,17 +259,20 @@ def test_images_summary_counts_missing_alt_per_class_on_catalog_page():
         '<img src="/products/a.webp" alt="Blue jacket" width="800" height="600">'
         '<img src="/products/b.webp" alt="Red scarf" width="800" height="600">'
         '<img src="/products/c.webp" alt="Wool hat" width="800" height="600">'
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16"></button>'
+        '<button type="button"><img src="/ui/search.svg" width="16" height="16" alt="Search"></button>'
         '<img src="/assets/icons/shipping.svg" width="24" height="24">'
-        '<img src="/static/badges/verified.png">'
+        '<img src="/static/badges/verified.png" alt="">'
         '<div role="tooltip"><img src="/assets/hint.png"></div>'
         '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">'
     )
     result = parse_html(html, PAGE)
 
     assert result["images_summary"] == {
-        "total": 7,
+        "total": 9,
         "content": {"total": 3, "with_alt": 3, "empty_alt": 0, "missing_alt": 0},
-        "decorative": {"total": 4, "with_alt": 0, "empty_alt": 0, "missing_alt": 4},
+        "control": {"total": 2, "with_alt": 1, "empty_alt": 0, "missing_alt": 1},
+        "decorative": {"total": 4, "with_alt": 0, "empty_alt": 1, "missing_alt": 3},
     }
 
 

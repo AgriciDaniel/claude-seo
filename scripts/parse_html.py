@@ -22,15 +22,19 @@ Output keys (JSON):
                                                image is decorative/UI (explicit
                                                ARIA/role markup, tracking pixel,
                                                small <=48px graphic, UI icon/
-                                               badge/sprite pattern, or inside
-                                               a button/tooltip)
-                            image_class        "content" or "decorative"
+                                               badge/sprite pattern, tooltip
+                                               container, or alt="" icon inside
+                                               an already-labeled control)
+                            image_class        "content", "control", or
+                                               "decorative"
                             classification_reason
                                                null for content, else the signal
-                                               that classified it as decorative
+                                               that classified it as control or
+                                               decorative
                           and, with --probe-images, served_format,
                           served_bytes, negotiated, probe_error, probed_src
     images_summary        {total, content: {total, with_alt, empty_alt,
+                          missing_alt}, control: {total, with_alt, empty_alt,
                           missing_alt}, decorative: {total, with_alt,
                           empty_alt, missing_alt}}
     links                 {internal, external}. Hosts that differ only by a
@@ -538,19 +542,24 @@ _UI_PATH_SEGMENTS = frozenset({
 
 _UI_FILENAME_TOKENS = frozenset({
     "icon", "icons", "ico", "sprite", "sprites", "badge", "badges",
-    "chevron", "arrow", "caret", "spinner", "loader", "checkmark",
-    "tooltip", "bullet", "divider", "spacer", "star", "rating",
+    "chevron", "caret", "spinner", "loader", "checkmark",
+    "tooltip", "bullet", "divider", "spacer",
 })
 
 _UI_CLASS_TOKENS = frozenset({
     "icon", "icons", "ico", "sprite", "badge", "tooltip", "glyph",
-    "emoji", "chevron", "caret", "spinner", "loader", "pixel",
+    "emoji", "chevron", "caret", "spinner", "loader",
     "tracker", "tracking", "decorative", "ornament", "divider", "spacer",
 })
 
-_UI_CONTAINER_ROLES = frozenset({
-    "button", "tooltip", "menuitem", "tab", "switch", "checkbox", "radio",
+_INTERACTIVE_CONTROL_TAGS = frozenset({"button", "summary", "label"})
+
+_INTERACTIVE_CONTROL_ROLES = frozenset({
+    "button", "link", "menuitem", "menuitemcheckbox", "menuitemradio",
+    "tab", "switch", "checkbox", "radio", "option", "combobox", "treeitem",
 })
+
+_UI_CONTAINER_ROLES = frozenset({"tooltip"})
 
 _UI_CONTAINER_CLASS_TOKENS = frozenset({
     "tooltip", "tooltips", "popover", "badge", "badges",
@@ -629,13 +638,47 @@ def _is_tracking_pixel_url(effective_src: str) -> bool:
     return False
 
 
-def _in_ui_container(img) -> bool:
-    """True when ``img`` sits inside a button, tooltip, or similar UI control container."""
+def find_enclosing_control(img):
+    """Return the nearest interactive control ancestor of ``img``, or None."""
     node = img.parent
     while node is not None and getattr(node, "attrs", None) is not None:
         tag_name = (getattr(node, "name", None) or "").lower()
-        if tag_name == "button":
+        if tag_name in _INTERACTIVE_CONTROL_TAGS:
+            return node
+        if tag_name == "a" and bool(_attr_text(node, "href").strip()):
+            return node
+        roles = set(_attr_text(node, "role").lower().split())
+        if _INTERACTIVE_CONTROL_ROLES & roles:
+            return node
+        node = node.parent
+    return None
+
+
+def control_has_own_label(control, target_img) -> bool:
+    """True when ``control`` has accessible text or a label independent of ``target_img``."""
+    for attr in ("aria-label", "aria-labelledby", "title"):
+        if _attr_text(control, attr).strip():
             return True
+    for text_node in control.strings:
+        parent_name = (getattr(getattr(text_node, "parent", None), "name", None) or "").lower()
+        if parent_name in ("script", "style", "noscript", "template"):
+            continue
+        if str(text_node).strip():
+            return True
+    for other_img in control.find_all("img", limit=10):
+        if other_img is not target_img and _attr_text(other_img, "alt").strip():
+            return True
+    for svg in control.find_all("svg", limit=5):
+        svg_title = svg.find("title")
+        if svg_title is not None and _element_text(svg_title):
+            return True
+    return False
+
+
+def _in_ui_container(img) -> bool:
+    """True when ``img`` sits inside a tooltip, popover, or badge container."""
+    node = img.parent
+    while node is not None and getattr(node, "attrs", None) is not None:
         roles = set(_attr_text(node, "role").lower().split())
         if _UI_CONTAINER_ROLES & roles:
             return True
@@ -649,29 +692,38 @@ def _in_ui_container(img) -> bool:
 
 
 def classify_image(img, effective_src: str = "") -> tuple[str, Optional[str]]:
-    """Classify an ``<img>`` as ``("content", None)`` or ``("decorative", reason)``.
+    """Classify an ``<img>`` as ``("content", None)``, ``("control", reason)``, or ``("decorative", reason)``.
 
     Explicit ARIA / presentation markup is checked first (when alt text is
-    absent/empty), followed by structural and URL heuristics for unmarked
-    tracking pixels, small UI graphics (<= 48px), icon/badge/sprite assets,
-    and images inside buttons or tooltips. Large images (> 48px) and images
-    from content/product paths are kept as ``"content"`` unless explicitly
-    marked decorative or matching a tracking pixel.
+    absent/empty and any enclosing control already has its own label), followed
+    by tracking-pixel detection, interactive-control protection (an image inside
+    a button, link, or other control is functional, not decorative, unless the
+    control already has its own accessible label and the image sets ``alt=""``),
+    and structural/URL heuristics for unmarked small UI graphics (<= 48px),
+    icon/badge/sprite assets, and tooltip containers. Large images (> 48px) and
+    images from content/product paths stay ``"content"`` unless explicitly
+    marked decorative, matching a tracking pixel, or carrying ``alt=""`` as the
+    sole unlabeled child of an interactive control.
     """
+    alt_raw = img.get("alt")
     has_alt = bool(_attr_text(img, "alt").strip())
+    control = find_enclosing_control(img)
+    control_labeled = control_has_own_label(control, img) if control is not None else False
+
     explicit_reason = _explicit_decorative_reason(img)
-    if explicit_reason and not has_alt:
+    if explicit_reason and not has_alt and (control is None or control_labeled):
         return "decorative", explicit_reason
 
     width, height = _parse_img_dimensions(img)
 
-    # 1. Tracking pixels (1x1 / 0x0 dimensions or known tracker/spacer URLs)
-    if (width is not None and width == 0) or (height is not None and height == 0):
-        return "decorative", "tracking-pixel"
-    if width is not None and height is not None and width <= 1 and height <= 1:
-        return "decorative", "tracking-pixel"
-    if _is_tracking_pixel_url(effective_src):
-        return "decorative", "tracking-pixel"
+    # 1. Tracking pixels (1x1 / 0x0 dimensions or known tracker/spacer URLs outside controls)
+    if control is None:
+        if (width is not None and width == 0) or (height is not None and height == 0):
+            return "decorative", "tracking-pixel"
+        if width is not None and height is not None and width <= 1 and height <= 1:
+            return "decorative", "tracking-pixel"
+        if _is_tracking_pixel_url(effective_src):
+            return "decorative", "tracking-pixel"
 
     # Extract URL path signals once.
     path_segments: set[str] = set()
@@ -692,7 +744,20 @@ def classify_image(img, effective_src: str = "") -> tuple[str, Optional[str]]:
         height is not None and height > DECORATIVE_MAX_DIMENSION
     )
 
-    # 2. Small dimensions (<= 48px): icons, badges, UI glyphs
+    # 2. Images inside buttons, links, or other controls are functional, not decorative,
+    # unless the control already has its own accessible label and the image sets alt="".
+    if control is not None:
+        if alt_raw is not None and not has_alt:
+            if control_labeled:
+                if not is_large and not has_content_path:
+                    return "decorative", "labeled-control-empty-alt"
+                return "content", None
+            return "control", "interactive-control"
+        if is_large or has_content_path:
+            return "content", None
+        return "control", "interactive-control"
+
+    # 3. Small dimensions (<= 48px): icons, badges, UI glyphs
     if width is not None and height is not None:
         if width <= DECORATIVE_MAX_DIMENSION and height <= DECORATIVE_MAX_DIMENSION:
             return "decorative", "small-dimensions"
@@ -702,7 +767,7 @@ def classify_image(img, effective_src: str = "") -> tuple[str, Optional[str]]:
         if not has_content_path:
             return "decorative", "small-dimensions"
 
-    # 3. UI / decorative URL path, filename, or class/id tokens (never overrides large images)
+    # 4. UI / decorative URL path, filename, or class/id tokens (never overrides large images)
     if not is_large:
         if _UI_PATH_SEGMENTS & path_segments:
             return "decorative", "ui-pattern"
@@ -718,7 +783,7 @@ def classify_image(img, effective_src: str = "") -> tuple[str, Optional[str]]:
         if _UI_CLASS_TOKENS & own_tokens:
             return "decorative", "ui-pattern"
 
-        # 4. Inside a UI control or tooltip container (never overrides large or content-path images)
+        # 5. Inside a tooltip or badge container (never overrides large or content-path images)
         if not has_content_path and _in_ui_container(img):
             return "decorative", "ui-container"
 
@@ -730,8 +795,8 @@ def _is_decorative_image(img, effective_src: str = "") -> bool:
 
     Covers explicit markup (``aria-hidden="true"``, ``role="presentation"`` /
     ``role="none"`` on the image or an ancestor) as well as unmarked tracking
-    pixels, small UI icons (<= 48px), icon/badge/sprite assets, and images
-    inside buttons or tooltips.
+    pixels, small UI icons (<= 48px), icon/badge/sprite assets, and tooltip
+    graphics outside interactive controls.
     """
     if _attr_text(img, "alt").strip():
         return False
@@ -924,6 +989,7 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
         "images_summary": {
             "total": 0,
             "content": {"total": 0, "with_alt": 0, "empty_alt": 0, "missing_alt": 0},
+            "control": {"total": 0, "with_alt": 0, "empty_alt": 0, "missing_alt": 0},
             "decorative": {"total": 0, "with_alt": 0, "empty_alt": 0, "missing_alt": 0},
         },
         "links": {

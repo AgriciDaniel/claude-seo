@@ -21,9 +21,10 @@ metadata:
 ## Checks
 
 ### Alt Text
-- Classify images before counting: `parse_html.py` sets `image_class` (`"content"` vs `"decorative"`), `classification_reason`, and `decorative` on every `<img>`, and summarizes counts per class in `images_summary` (`content` and `decorative`, each with `total`, `with_alt`, `empty_alt`, `missing_alt`).
-- Content images (product/article photos, CDN product paths, large intrinsic dimensions) must have descriptive alt text.
-- Decorative/UI images, both explicitly marked (`aria-hidden="true"`, `role="presentation"`/`"none"`) and unmarked UI assets (tracking pixels, icons/badges/sprites, graphics `<= 48px`, images inside buttons or tooltips), are classified as `decorative`. Report missing alt per class; only **content-image** alt gaps drive the Images score and recommendations.
+- Classify images before counting: `parse_html.py` sets `image_class` (`"content"`, `"control"`, or `"decorative"`), `classification_reason`, and `decorative` on every `<img>`, and summarizes counts per class in `images_summary` (`content`, `control`, and `decorative`, each with `total`, `with_alt`, `empty_alt`, `missing_alt`).
+- Content images (product/article photos, CDN product paths, large intrinsic dimensions) must have descriptive alt text (`images-missing-alt`). Only **content-image** alt gaps drive the SEO content-image alt ratio.
+- Images inside buttons, links, or other interactive controls are functional, not decorative (unless the control already has its own accessible label and the image sets `alt=""`). Keep missing alt on control images as a separate accessibility finding (`control-images-missing-alt`).
+- Decorative/UI images include explicitly marked decoration (`aria-hidden="true"`, `role="presentation"`/`"none"`) and unmarked UI assets outside controls (tracking pixels, icons/badges/sprites, graphics `<= 48px`, tooltip illustrations). Leave tracking pixels and explicit ARIA/presentation decoration out of findings, and report unmarked decorative images that omit `alt=""` as a separate **Low**-severity finding (`decorative-images-missing-alt`).
 - Descriptive: describes the image content, not "image.jpg" or "photo"
 - Includes relevant keywords where natural, not keyword-stuffed
 - Length: 10-125 characters
@@ -196,7 +197,8 @@ Add `decoding="async"` to non-LCP images to prevent image decoding from blocking
 | Total Images | - | XX |
 | Content Images | - | XX |
 | Missing Alt (Content) | ❌ | XX |
-| Decorative / UI Images (missing alt) | ℹ️ | XX (XX) |
+| Missing Alt (Controls) | ❌ | XX |
+| Decorative / UI Missing `alt=""` (Low) | ⚠️ | XX |
 | Oversized (>200KB) | ⚠️ | XX |
 | Wrong Format | ⚠️ | XX |
 | No Dimensions | ⚠️ | XX |

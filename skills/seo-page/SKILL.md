@@ -34,7 +34,7 @@ The JSON holds `facts` (lengths and counts), `findings` (each with a stable
 `not_checked`, `thresholds`, and a `summary` count per severity. An
 `X-Robots-Tag` rule addressed to a crawler other than Googlebot is not a
 finding; it is listed in `facts.x_robots_other_agents`, so mention it when the
-user cares about that crawler. It covers 47 checks:
+user cares about that crawler. It covers 49 checks:
 
 | Area | Finding ids |
 |------|-------------|
@@ -42,7 +42,7 @@ user cares about that crawler. It covers 47 checks:
 | Headings | `missing-h1`, `multiple-h1`, `heading-level-skip` (main content only) |
 | Canonical, robots | `missing-canonical`, `canonical-points-elsewhere`, `og-url-differs-from-canonical`, `noindex`, `noindex-header`, `nofollow`, `meta-refresh-redirect`, `hreflang-missing-self` |
 | Document basics | `missing-doctype`, `missing-charset`, `charset-mismatch`, `missing-lang`, `missing-viewport`, `uses-frames`, `deprecated-html-tags`, `placeholder-text` |
-| Images | `images-missing-alt`, `images-missing-dimensions`, `first-image-lazy-loaded` |
+| Images | `images-missing-alt`, `control-images-missing-alt`, `decorative-images-missing-alt`, `images-missing-dimensions`, `first-image-lazy-loaded` |
 | Links | `links-without-text`, `generic-anchor-text`, `links-to-http`, `mixed-content` |
 | URL | `url-too-long`, `url-has-parameters`, `url-uppercase`, `url-underscores`, `url-non-ascii`, `url-double-slash` |
 | Size | `html-over-2mb`, `deep-dom`, `wide-dom-node` |
