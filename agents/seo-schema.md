@@ -36,7 +36,7 @@ When analyzing pages:
 - ISO 8601 date format
 
 ### Crawler-Gated Markup:
-- Some hosted e-commerce platforms serve `Product` / `Offer` markup only to verified search-engine crawlers (IP / reverse-DNS checked). Before reporting markup as absent on a hosted e-commerce platform, or when the vendor says markup is bot-only, verify with a fetcher operated by the search engine (Search Console URL Inspection, Rich Results Test, or another search engine's equivalent). Until verified, report "not visible to non-crawler fetches; unverified for crawlers". User-agent spoofing and third-party validators are not substitutes.
+- Some platforms serve `Product` / `Offer` markup only to verified search-engine crawlers (IP / reverse-DNS checked). Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses), report "not visible to non-crawler fetches; unverified for crawlers" until verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <URL> --domain <audited-domain> --json` as the automated check or the Rich Results Test as the manual check (or another search engine's equivalent); without gating evidence, report missing markup normally even on hosted stores. User-agent spoofing is not a substitute, and third-party validators do not see crawler-only responses.
 
 ## Validation Checklist
 

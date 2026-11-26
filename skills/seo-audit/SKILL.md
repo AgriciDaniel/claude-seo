@@ -143,7 +143,7 @@ Write `{domain}-audit/audit-data.json` with this shape so `"${CLAUDE_PLUGIN_ROOT
 - Current implementation
 - Validation errors
 - Missing opportunities
-- **Crawler-gated markup caveat:** On hosted e-commerce platforms, or when the vendor says markup is bot-only, do not report `Product` / `Offer` (or other) markup as absent from non-crawler fetches alone. Verify with a search-engine-operated fetcher (Search Console URL Inspection, Rich Results Test, or another search engine's equivalent; user-agent spoofing is not a substitute). Until verified, report "not visible to non-crawler fetches; unverified for crawlers" rather than flagging a defect.
+- **Crawler-gated markup caveat:** Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses), do not report `Product` / `Offer` (or other) markup as absent from non-crawler fetches alone; verify with `gsc_inspect.py` as the automated check or the Rich Results Test as the manual check (or another search engine's equivalent; user-agent spoofing is not a substitute), and until verified report "not visible to non-crawler fetches; unverified for crawlers" rather than flagging a defect. Without gating evidence, report missing markup normally even on hosted stores.
 
 ### Performance
 - LCP, INP, CLS scores

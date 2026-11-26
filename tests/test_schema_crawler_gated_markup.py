@@ -1,15 +1,16 @@
 """Regression guards for crawler-gated structured data guidance (issue #518).
 
-Some hosted e-commerce platforms serve Product/Offer structured data only to
-verified search-engine crawlers (checked by IP / reverse DNS), so browser
-fetches, third-party validators, and spoofed Googlebot/YandexBot User-Agent
-headers see navigation markup only.
+Some platforms serve Product/Offer structured data only to verified
+search-engine crawlers (checked by IP / reverse DNS), so browser fetches,
+third-party validators, and spoofed Googlebot/YandexBot User-Agent headers see
+navigation markup only.
 
 The seo-schema skill and agent, seo-audit's Schema & Structured Data section,
-and seo-ecommerce's schema-completeness scoring must instruct the auditor to
-verify with a search-engine-operated fetcher before reporting markup as absent
-and to report "not visible to non-crawler fetches; unverified for crawlers"
-until then.
+and seo-ecommerce's schema-completeness scoring must limit the "unverified"
+result to cases with evidence of crawler gating (a vendor statement or blocked
+or stripped responses), name gsc_inspect.py as the automated check and the Rich
+Results Test as the manual check, and note that user-agent spoofing is not a
+substitute.
 """
 
 from __future__ import annotations
@@ -39,60 +40,60 @@ def _section(text: str, heading: str, next_heading: str) -> str:
     return _norm(text[start:end])
 
 
+def _assert_crawler_gating_guidance(block: str) -> None:
+    assert "evidence of crawler gating" in block
+    assert "vendor statement" in block
+    assert "blocked or stripped responses" in block
+    assert "gsc_inspect.py" in block
+    assert "automated check" in block
+    assert "rich results test" in block
+    assert "manual check" in block
+    assert UNVERIFIED_STATUS in block
+    assert "user-agent spoofing is not a substitute" in block
+    assert "hosted store" in block
+    assert "on a hosted e-commerce platform" not in block
+    assert "on hosted e-commerce platforms" not in block
+
+
 def test_seo_schema_detection_guards_against_crawler_gated_false_positives() -> None:
     raw = SEO_SCHEMA_SKILL.read_text(encoding="utf-8")
     detection = _section(raw, "## Detection", "## Validation")
-    assert "hosted e-commerce" in detection
-    assert "bot-only" in detection
-    assert "search console url inspection" in detection
-    assert "rich results test" in detection
-    assert UNVERIFIED_STATUS in detection
-    assert "user-agent spoofing is not a substitute" in detection
+    _assert_crawler_gating_guidance(detection)
+    assert '"${claude_plugin_root}/scripts/claude-seo" run gsc_inspect.py' in detection
 
 
 def test_seo_schema_error_handling_mirrors_crawler_gated_caveat() -> None:
     raw = SEO_SCHEMA_SKILL.read_text(encoding="utf-8")
     error_handling = _section(raw, "## Error Handling", "## Security")
-    assert UNVERIFIED_STATUS in error_handling
-    assert "user-agent spoofing is not a substitute" in error_handling
+    _assert_crawler_gating_guidance(error_handling)
 
 
 def test_seo_schema_agent_mirrors_crawler_gated_caveat() -> None:
-    text = _norm(SEO_SCHEMA_AGENT.read_text(encoding="utf-8"))
-    assert "hosted e-commerce" in text
-    assert "search console url inspection" in text
-    assert "rich results test" in text
-    assert UNVERIFIED_STATUS in text
-    assert "user-agent spoofing" in text
+    raw = SEO_SCHEMA_AGENT.read_text(encoding="utf-8")
+    section = _section(raw, "### Crawler-Gated Markup:", "## Validation Checklist")
+    _assert_crawler_gating_guidance(section)
+    assert '"${claude_plugin_root}/scripts/claude-seo" run gsc_inspect.py' in section
 
 
 def test_seo_audit_schema_category_mirrors_crawler_gated_caveat() -> None:
     raw = SEO_AUDIT_SKILL.read_text(encoding="utf-8")
     schema_section = _section(raw, "### Schema & Structured Data", "### Performance")
-    assert "hosted e-commerce" in schema_section
-    assert "search console url inspection" in schema_section
-    assert "rich results test" in schema_section
-    assert UNVERIFIED_STATUS in schema_section
-    assert "user-agent spoofing is not a substitute" in schema_section
+    _assert_crawler_gating_guidance(schema_section)
 
 
 def test_seo_ecommerce_schema_scoring_mirrors_crawler_gated_caveat() -> None:
     raw = SEO_ECOMMERCE_SKILL.read_text(encoding="utf-8")
+    scoring_table = _section(raw, "### Scoring", "## 2. Google Shopping Intelligence")
+    assert "unverified only when evidence of crawler gating exists" in scoring_table
+
     scoring = _section(raw, "### Schema Scoring", "## Cross-Skill Integration")
-    assert "hosted e-commerce" in scoring
-    assert "search console url inspection" in scoring
-    assert "rich results test" in scoring
-    assert UNVERIFIED_STATUS in scoring
-    assert "user-agent spoofing is not a substitute" in scoring
+    _assert_crawler_gating_guidance(scoring)
 
     error_handling = _section(raw, "## Error Handling", "## Output Template")
-    assert UNVERIFIED_STATUS in error_handling
+    _assert_crawler_gating_guidance(error_handling)
 
 
 def test_seo_ecommerce_agent_mirrors_crawler_gated_caveat() -> None:
-    text = _norm(SEO_ECOMMERCE_AGENT.read_text(encoding="utf-8"))
-    assert "hosted e-commerce" in text
-    assert "search console url inspection" in text
-    assert "rich results test" in text
-    assert UNVERIFIED_STATUS in text
-    assert "user-agent spoofing is not a substitute" in text
+    raw = SEO_ECOMMERCE_AGENT.read_text(encoding="utf-8")
+    priorities = _section(raw, "## Analysis Priorities", "## Output Format")
+    _assert_crawler_gating_guidance(priorities)
