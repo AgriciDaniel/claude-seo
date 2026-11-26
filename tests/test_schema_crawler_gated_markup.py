@@ -12,7 +12,8 @@ or stripped responses, not a normal 200 page without schema), invoke
 gsc_inspect.py via the portable claude-seo launcher as the automated check when
 Search Console is configured and the Rich Results Test as the manual check,
 preserve normal missing-schema handling on hosted stores without gating
-evidence, and note that user-agent spoofing is not a substitute.
+evidence, clarify score renormalization when schema is unverified, and note
+that user-agent spoofing is not a substitute.
 """
 
 from __future__ import annotations
@@ -38,33 +39,48 @@ GSC_INSPECT_CMD = (
 
 _POSITIVE_GATING_TRIGGER_RE = re.compile(
     r"(?<!not )(?<!without )(?<!regardless of )"
-    r"\bonly when there is evidence of crawler gating\b"
+    r"\bonly (?:when|if|where)\b[^.;|\n]{0,60}\bevidence of (?:crawler[- ]?)?gating\b"
 )
 _NEGATED_GATING_TRIGGER_RE = re.compile(
-    r"\b(?:even without|without|regardless of|whether or not there is)\s+"
-    r"(?:any\s+)?evidence of crawler gating\b"
+    r"\b(?:even without|regardless of|whether or not there is)\s+"
+    r"(?:any\s+)?(?:(?:crawler[- ]?)?gating evidence|evidence of (?:crawler[- ]?)?gating)\b"
 )
 _INVERTED_UNVERIFIED_RE = re.compile(
-    r"\b(?:even\s+)?without\s+(?:crawler\s+)?"
-    r"(?:gating\s+evidence|evidence\s+of\s+(?:crawler\s+)?gating)"
-    r"[^.;|]*\bunverified\b"
+    r"\bwithout\s+(?:any\s+)?(?:(?:crawler[- ]?)?gating evidence"
+    r"|evidence of (?:crawler[- ]?)?gating)"
+    r"[^.;|\n]*\b(?:unverified|do not report)\b"
 )
-_EVIDENCE_EXAMPLES_RE = re.compile(
-    r"evidence of crawler gating[^.;|]*vendor statement[^.;|]*"
-    r"blocked or stripped responses[^.;|]*normal 200 page"
+_VENDOR_EVIDENCE_RE = re.compile(
+    r"\bvendor (?:statement|documentation|docs|notice)\b|\bstated bot-only\b"
 )
-_AUTOMATED_GSC_CHECK_RE = re.compile(
-    r"`?"
-    + re.escape(GSC_INSPECT_CMD)
-    + r"`?\s+as the automated check\s+"
-    r"\(?when search console is configured for the site\)?"
+_BLOCKED_RESPONSE_EVIDENCE_RE = re.compile(
+    r"\bblocked or stripped responses?\b"
 )
-_MANUAL_RRT_CHECK_RE = re.compile(
-    r"\brich results test\s+as the manual check\b"
+_NORMAL_200_EXCLUSION_RE = re.compile(
+    r"\bnormal (?:http )?200 (?:page|response)s?\b"
+)
+_AUTOMATED_GSC_PAIRING_RE = re.compile(
+    r"gsc_inspect\.py(?:(?!\bor\b|rich results test|manual check)[^.;|\n]){0,160}"
+    r"\bautomated (?:live )?check\b"
+    r"|\bautomated (?:live )?check\b"
+    r"(?:(?!\bor\b|rich results test|manual check)[^.;|\n]){0,100}gsc_inspect\.py"
+)
+_GSC_CONFIG_PRECONDITION_RE = re.compile(
+    r"\b(?:when|if) (?:google )?search console is configured\b"
+)
+_MANUAL_RRT_PAIRING_RE = re.compile(
+    r"\brich results test\b"
+    r"(?:(?!\bor\b|gsc_inspect\.py|automated check)[^.;|\n]){0,60}"
+    r"\bmanual (?:live )?check\b"
+    r"|\bmanual (?:live )?check\b"
+    r"(?:(?!\bor\b|gsc_inspect\.py|automated check)[^.;|\n]){0,60}"
+    r"\brich results test\b"
 )
 _SWAPPED_ROLES_RE = re.compile(
-    r"gsc_inspect\.py(?:(?!rich results test)[^.;|])*?\bas the manual check\b"
-    r"|\brich results test\s+as the automated check\b"
+    r"gsc_inspect\.py(?:(?!rich results test|automated check)[^.;|\n]){0,160}"
+    r"\bas the manual (?:live )?check\b"
+    r"|\brich results test\b(?:(?!gsc_inspect\.py|manual check)[^.;|\n]){0,60}"
+    r"\bas the automated (?:live )?check\b"
 )
 _SPOOFING_NOT_SUBSTITUTE_RE = re.compile(
     r"\buser-agent spoofing is not a substitute\b"
@@ -73,42 +89,67 @@ _SPOOFING_POSITIVE_RE = re.compile(
     r"\buser-agent spoofing (?:is a|can be a|serves as a) substitute\b"
 )
 _WITHOUT_EVIDENCE_HOSTED_FALLBACK_RE = re.compile(
-    r"\bwithout gating evidence,\s*(?:"
-    r"(?:report|score) missing (?:product )?markup normally even on hosted stores"
-    r"|including on hosted stores,\s*(?:report that no json-ld|analyze page content)"
-    r")\b"
+    r"\bwithout (?:(?:crawler[- ]?)?gating evidence|evidence of (?:crawler[- ]?)?gating)\b"
+    r"[^.;|\n]*\bhosted stores?\b[^.;|\n]*"
+    r"\b(?:report(?:ed)?|score(?:d)?|analyze page content)\b"
+    r"|\bwithout (?:(?:crawler[- ]?)?gating evidence|evidence of (?:crawler[- ]?)?gating)\b"
+    r"[^.;|\n]*\b(?:report(?:ed)?|score(?:d)?|analyze page content)\b"
+    r"[^.;|\n]*\bhosted stores?\b"
+    r"|\bnormal (?:http )?200 (?:page|response)s?\b[^.;|\n]*"
+    r"\b(?:missing|absent)\b[^.;|\n]*\bhosted stores?\b"
+    r"|\bnormal (?:http )?200 (?:page|response)s?\b[^.;|\n]*"
+    r"\bhosted stores?\b[^.;|\n]*\b(?:missing|absent)\b"
 )
 _HOSTED_TARGET_NOUN = (
-    r"(?:a\s+|an\s+|any\s+|all\s+|every\s+)?hosted\s+"
+    r"(?:(?:a|an|any|all|every|most)\s+)?hosted\s+"
     r"(?:e-?commerce\s+)?(?:platforms?|stores?|storefronts?|sites?|shops?)"
 )
+_CLAUSE_NO_GATING = (
+    r"(?:(?!without (?:crawler[- ]?)?gating evidence"
+    r"|evidence of (?:crawler[- ]?)?gating)[^.;|()\n])"
+)
 _BLANKET_HOSTED_EXEMPTION_RE = re.compile(
-    rf"\b(?:on|for|across)\s+{_HOSTED_TARGET_NOUN}\b"
-    r"(?!\s+without gating evidence)"
-    r"[^.;|]*?(?:\bunverified\b|\bdo not report\b|\bbefore reporting\b"
-    r"|\bbefore scoring\b|\bverify\b)"
-    rf"|\bbefore (?:reporting|scoring)\b[^.;|]*?"
-    rf"\b(?:on|for|across)\s+{_HOSTED_TARGET_NOUN}\b"
+    rf"\b{_HOSTED_TARGET_NOUN}\b"
+    rf"{_CLAUSE_NO_GATING}{{0,160}}?"
+    r"\b(?:unverified|downgrad\w+|do not report|before reporting|before scoring|verify)\b"
+    rf"|\b(?:before (?:reporting|scoring)|do not report|downgrad\w+)\b"
+    rf"{_CLAUSE_NO_GATING}{{0,160}}?"
+    rf"\b{_HOSTED_TARGET_NOUN}\b"
+)
+_RENORMALIZE_SCORE_RE = re.compile(
+    r"\brenormaliz\w+ (?:its \d+% weight|overall score) across (?:the )?verified categories\b"
 )
 
 CANONICAL_SAMPLE = (
     "Only when there is evidence of crawler gating (a vendor statement that "
     "markup is bot-only, or blocked or stripped responses such as HTTP "
-    "403/429 challenges or bot-filtered shells, not a normal 200 page that "
-    "renders content without schema), report "
+    "403/429 challenges or bot-filtered shells, not a normal 200 page without "
+    "schema), report "
     '"not visible to non-crawler fetches; unverified for crawlers" until '
     'verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run '
     "gsc_inspect.py <url> --domain <audited-domain> --json` as the automated "
-    "check (when Search Console is configured for the site) or the Rich "
-    "Results Test as the manual check (or another search engine's equivalent). "
-    "Without gating evidence, report missing markup normally even on hosted "
-    "stores. User-agent spoofing is not a substitute."
+    "check (when Search Console is configured) or the Rich Results Test as "
+    "the manual check. Without gating evidence, report missing markup "
+    "normally even on hosted stores. User-agent spoofing is not a substitute."
 )
 
 
 def _norm(text: str) -> str:
-    """Collapse whitespace runs so prose rewraps do not break assertions."""
-    return re.sub(r"\s+", " ", text).lower()
+    """Fold soft line wraps within blocks while preserving paragraph and list breaks."""
+    text = text.lower().replace("\r\n", "\n")
+    out_lines: list[str] = []
+    for line in text.split("\n"):
+        stripped = re.sub(r"[ \t]+", " ", line).strip()
+        if not stripped:
+            if out_lines and out_lines[-1] != "":
+                out_lines.append("")
+            continue
+        is_new_block = bool(re.match(r"^(?:[-*+>|#]|\d+\.)\s|^\|", stripped))
+        if not out_lines or out_lines[-1] == "" or is_new_block:
+            out_lines.append(stripped)
+        else:
+            out_lines[-1] = f"{out_lines[-1]} {stripped}"
+    return "\n".join(line for line in out_lines if line != "")
 
 
 def _section(text: str, heading: str, next_heading: str) -> str:
@@ -119,7 +160,7 @@ def _section(text: str, heading: str, next_heading: str) -> str:
 
 def _assert_crawler_gating_guidance(block: str) -> None:
     assert _POSITIVE_GATING_TRIGGER_RE.search(block), (
-        "missing narrowed 'only when there is evidence of crawler gating' trigger"
+        "missing narrowed 'only when ... evidence of crawler gating' trigger"
     )
     assert not _NEGATED_GATING_TRIGGER_RE.search(block), (
         "gating trigger must not be negated"
@@ -127,15 +168,26 @@ def _assert_crawler_gating_guidance(block: str) -> None:
     assert not _INVERTED_UNVERIFIED_RE.search(block), (
         "missing-evidence branch must not report unverified"
     )
-    assert _EVIDENCE_EXAMPLES_RE.search(block), (
-        "missing gating evidence examples or normal-200 exclusion"
+    assert _VENDOR_EVIDENCE_RE.search(block), (
+        "missing vendor-statement gating evidence example"
     )
-    assert _AUTOMATED_GSC_CHECK_RE.search(block), (
-        "gsc_inspect.py launcher command must be paired with 'as the automated "
-        "check' and the Search Console configuration precondition"
+    assert _BLOCKED_RESPONSE_EVIDENCE_RE.search(block), (
+        "missing blocked-or-stripped-response gating evidence example"
     )
-    assert _MANUAL_RRT_CHECK_RE.search(block), (
-        "Rich Results Test must be paired with 'as the manual check'"
+    assert _NORMAL_200_EXCLUSION_RE.search(block), (
+        "missing normal-200-page exclusion"
+    )
+    assert GSC_INSPECT_CMD in block, (
+        "missing portable claude-seo gsc_inspect.py launcher command"
+    )
+    assert _AUTOMATED_GSC_PAIRING_RE.search(block), (
+        "gsc_inspect.py must be paired with 'automated check'"
+    )
+    assert _GSC_CONFIG_PRECONDITION_RE.search(block), (
+        "missing Search Console configuration precondition"
+    )
+    assert _MANUAL_RRT_PAIRING_RE.search(block), (
+        "Rich Results Test must be paired with 'manual check'"
     )
     assert not _SWAPPED_ROLES_RE.search(block), (
         "automated and manual verification roles must not be swapped"
@@ -148,8 +200,7 @@ def _assert_crawler_gating_guidance(block: str) -> None:
         "user-agent spoofing must not be accepted as a substitute"
     )
     assert _WITHOUT_EVIDENCE_HOSTED_FALLBACK_RE.search(block), (
-        "missing explicit normal reporting/scoring rule for hosted stores "
-        "without gating evidence"
+        "missing normal reporting/scoring rule for hosted stores without gating evidence"
     )
     assert not _BLANKET_HOSTED_EXEMPTION_RE.search(block), (
         "blanket hosted-store exemption must not remain in guidance"
@@ -178,22 +229,20 @@ def test_seo_audit_schema_category_mirrors_crawler_gated_caveat() -> None:
     raw = SEO_AUDIT_SKILL.read_text(encoding="utf-8")
     schema_section = _section(raw, "### Schema & Structured Data", "### Performance")
     _assert_crawler_gating_guidance(schema_section)
+    assert "score visible non-gated schema normally" in schema_section
+    assert _RENORMALIZE_SCORE_RE.search(schema_section)
 
 
 def test_seo_ecommerce_schema_scoring_mirrors_crawler_gated_caveat() -> None:
     raw = SEO_ECOMMERCE_SKILL.read_text(encoding="utf-8")
     scoring_table = _section(raw, "### Scoring", "## 2. Google Shopping Intelligence")
     assert "unverified only when evidence of crawler gating exists" in scoring_table
-    assert (
-        "renormalize overall score across verified categories" in scoring_table
-    )
+    assert _RENORMALIZE_SCORE_RE.search(scoring_table)
 
     scoring = _section(raw, "### Schema Scoring", "## Cross-Skill Integration")
     _assert_crawler_gating_guidance(scoring)
     assert "mark schema completeness as unverified rather than 0" in scoring
-    assert (
-        "renormalize overall score across the verified categories" in scoring
-    )
+    assert _RENORMALIZE_SCORE_RE.search(scoring)
 
     error_handling = _section(raw, "## Error Handling", "## Output Template")
     _assert_crawler_gating_guidance(error_handling)
@@ -204,86 +253,152 @@ def test_seo_ecommerce_agent_mirrors_crawler_gated_caveat() -> None:
     priorities = _section(raw, "## Analysis Priorities", "## Output Format")
     _assert_crawler_gating_guidance(priorities)
     assert "leave schema unverified rather than 0" in priorities
-    assert "renormalize overall score across verified categories" in priorities
-
-
-def test_crawler_gating_helper_accepts_canonical_guidance() -> None:
-    _assert_crawler_gating_guidance(_norm(CANONICAL_SAMPLE))
+    assert _RENORMALIZE_SCORE_RE.search(priorities)
 
 
 @pytest.mark.parametrize(
-    ("mutation_name", "mutated"),
+    "valid_sample",
     [
+        CANONICAL_SAMPLE,
+        # Multi-sentence split with normal HTTP 200 sentence and reversed evidence order
         (
-            "swapped_automated_and_manual_roles",
-            CANONICAL_SAMPLE.replace(
-                '`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run '
-                "gsc_inspect.py <url> --domain <audited-domain> --json` "
-                "as the automated check (when Search Console is configured for "
-                "the site) or the Rich Results Test as the manual check",
-                "the Rich Results Test as the automated check or "
-                '`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run '
-                "gsc_inspect.py <url> --domain <audited-domain> --json` "
-                "as the manual check (when Search Console is configured for "
-                "the site)",
-            ),
+            "Apply this only if there is evidence of gating (blocked or stripped "
+            "responses, or a vendor documentation notice). A normal HTTP 200 page "
+            "without schema on a hosted store is still reported as missing. When "
+            "Google Search Console is configured for the site, run "
+            '`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py '
+            "<url> --domain <audited-domain> --json` as the automated check, or "
+            "use the Rich Results Test as the manual live check; until then "
+            'report "not visible to non-crawler fetches; unverified for crawlers". '
+            "User-agent spoofing is not a substitute."
+        ),
+        # Concise without-evidence phrasing without 'even' and using 'schema'
+        (
+            "Only when evidence of crawler gating is present (vendor statement or "
+            "blocked or stripped responses, not a normal 200 response), verify via "
+            '`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py '
+            "<url> --domain <audited-domain> --json` (automated check if Search "
+            "Console is configured) or Rich Results Test (manual check), and "
+            'report "not visible to non-crawler fetches; unverified for crawlers". '
+            "Without evidence of crawler gating, report missing schema normally on "
+            "hosted stores. User-agent spoofing is not a substitute."
+        ),
+        # Unrelated subsequent list item containing 'verify' must not bleed across bullets
+        (
+            "1. Schema completeness (score missing markup normally on hosted stores "
+            "unless there is evidence of crawler gating)\n"
+            "2. Image optimization -- verify alt text and WebP compression\n\n"
+            + CANONICAL_SAMPLE
+        ),
+    ],
+)
+def test_crawler_gating_helper_accepts_valid_paraphrases(valid_sample: str) -> None:
+    _assert_crawler_gating_guidance(_norm(valid_sample))
+
+
+@pytest.mark.parametrize(
+    ("mutation_name", "mutated", "expected_match"),
+    [
+        # Additive negative-guard controls (all positive clauses remain intact;
+        # each proves its dedicated negative regex fires with its own message).
+        (
+            "additive_swapped_automated_and_manual_roles",
+            CANONICAL_SAMPLE
+            + " Alternatively, run the Rich Results Test as the automated check "
+            "or gsc_inspect.py as the manual check.",
+            "automated and manual verification roles must not be swapped",
         ),
         (
-            "inverted_gating_trigger",
-            CANONICAL_SAMPLE.replace(
-                "Only when there is evidence of crawler gating",
-                "Even without evidence of crawler gating",
-            ),
+            "additive_negated_gating_trigger",
+            CANONICAL_SAMPLE
+            + " Even without evidence of crawler gating, treat missing Product "
+            "schema cautiously.",
+            "gating trigger must not be negated",
         ),
         (
-            "inverted_without_evidence_clause",
-            CANONICAL_SAMPLE.replace(
-                "Without gating evidence, report missing markup normally even "
-                "on hosted stores.",
-                "Without gating evidence, report not visible to non-crawler "
-                "fetches; unverified for crawlers even on hosted stores.",
-            ),
+            "additive_inverted_without_evidence_unverified",
+            CANONICAL_SAMPLE
+            + " Without gating evidence, report not visible to non-crawler "
+            "fetches; unverified for crawlers.",
+            "missing-evidence branch must not report unverified",
         ),
         (
-            "rephrased_blanket_hosted_storefront_exemption",
+            "additive_positive_spoofing_clause",
+            CANONICAL_SAMPLE
+            + " User-agent spoofing can be a substitute in quick checks.",
+            "user-agent spoofing must not be accepted as a substitute",
+        ),
+        (
+            "subject_position_every_hosted_store_downgraded",
+            CANONICAL_SAMPLE
+            + " Every hosted store without Product markup is downgraded to unverified.",
+            "blanket hosted-store exemption must not remain in guidance",
+        ),
+        (
+            "subject_position_hosted_stores_marked_unverified",
+            CANONICAL_SAMPLE
+            + " Hosted stores without Product schema should be marked unverified.",
+            "blanket hosted-store exemption must not remain in guidance",
+        ),
+        (
+            "prepositional_rephrased_hosted_storefront_exemption",
             CANONICAL_SAMPLE
             + " On any hosted storefront, verify before reporting markup as absent.",
+            "blanket hosted-store exemption must not remain in guidance",
         ),
         (
             "original_pr_blanket_hosted_platform_exemption",
             CANONICAL_SAMPLE
             + " Before reporting markup as absent on a hosted e-commerce "
             "platform, verify with a search-engine-operated fetcher.",
+            "blanket hosted-store exemption must not remain in guidance",
         ),
+        # Replacement controls (verify each positive semantic guard fires with
+        # its exact message when a required invariant is removed or replaced).
         (
-            "bare_gsc_inspect_without_launcher_or_precondition",
+            "replacement_swapped_roles_drops_automated_pairing",
             CANONICAL_SAMPLE.replace(
                 '`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run '
                 "gsc_inspect.py <url> --domain <audited-domain> --json` "
-                "as the automated check (when Search Console is configured for "
-                "the site)",
-                "`gsc_inspect.py` as the automated check",
+                "as the automated check (when Search Console is configured) "
+                "or the Rich Results Test as the manual check",
+                "the Rich Results Test as the automated check or "
+                '`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run '
+                "gsc_inspect.py <url> --domain <audited-domain> --json` "
+                "as the manual check (when Search Console is configured)",
             ),
+            "gsc_inspect.py must be paired with 'automated check'",
         ),
         (
-            "missing_normal_200_distinction",
+            "replacement_bare_gsc_inspect_without_launcher",
             CANONICAL_SAMPLE.replace(
-                ", not a normal 200 page that renders content without schema",
+                '`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run '
+                "gsc_inspect.py <url> --domain <audited-domain> --json`",
+                "`gsc_inspect.py`",
+            ),
+            "missing portable claude-seo gsc_inspect.py launcher command",
+        ),
+        (
+            "replacement_missing_gsc_precondition",
+            CANONICAL_SAMPLE.replace(
+                " (when Search Console is configured)",
                 "",
             ),
+            "missing Search Console configuration precondition",
         ),
         (
-            "inverted_spoofing_clause",
+            "replacement_missing_normal_200_distinction",
             CANONICAL_SAMPLE.replace(
-                "User-agent spoofing is not a substitute.",
-                "User-agent spoofing is a substitute.",
+                ", not a normal 200 page without schema",
+                "",
             ),
+            "missing normal-200-page exclusion",
         ),
     ],
 )
 def test_crawler_gating_helper_rejects_synthetic_mutations(
-    mutation_name: str, mutated: str
+    mutation_name: str, mutated: str, expected_match: str
 ) -> None:
     assert mutated != CANONICAL_SAMPLE, mutation_name
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match=re.escape(expected_match)):
         _assert_crawler_gating_guidance(_norm(mutated))

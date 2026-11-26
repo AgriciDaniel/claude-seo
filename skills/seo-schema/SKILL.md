@@ -35,16 +35,15 @@ metadata:
    headers see only navigation markup or no product markup at all. Apply this
    caveat only when there is evidence of crawler gating (a vendor statement
    that markup is bot-only, or blocked or stripped responses such as HTTP
-   403/429 challenges or bot-filtered shells, not a normal 200 page that
-   renders content without schema); without gating evidence, report missing
-   markup normally even on hosted stores. When gating evidence is present,
-   verify with
+   403/429 challenges or bot-filtered shells). A normal HTTP 200 page that
+   renders content without schema is still reported as missing, including on
+   hosted stores. When gating evidence is present, verify with
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json`
-   as the automated check (when Search Console is configured for the site) or
-   Google's Rich Results Test as the manual check (or another search engine's
-   equivalent). Until verified there, report **"not visible to non-crawler
-   fetches; unverified for crawlers"** instead of missing. User-agent spoofing
-   is not a substitute.
+   as the automated check (when Search Console is configured for the site;
+   reflects Google's last indexed crawl) or Google's Rich Results Test as the
+   manual live check (or another search engine's equivalent). Until verified
+   there, report **"not visible to non-crawler fetches; unverified for
+   crawlers"** instead of missing. User-agent spoofing is not a substitute.
 
 ## Validation
 
@@ -198,7 +197,7 @@ When generating schema for a page:
 | Scenario | Action |
 |----------|--------|
 | URL unreachable | Report connection error with status code. Suggest verifying URL and checking if the page requires authentication. |
-| No schema markup found | Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page that renders content without schema), report "not visible to non-crawler fetches; unverified for crawlers" until verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured for the site) or the Rich Results Test as the manual check (or another search engine's equivalent; user-agent spoofing is not a substitute). Without gating evidence, including on hosted stores, report that no JSON-LD, Microdata, or RDFa was detected and recommend appropriate schema types based on page content analysis. |
+| No schema markup found | Only when there is evidence of crawler gating (a vendor statement, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), report "not visible to non-crawler fetches; unverified for crawlers" until verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (user-agent spoofing is not a substitute). Without gating evidence, including on hosted stores, report that no JSON-LD, Microdata, or RDFa was detected and recommend schema types from page content. |
 | Invalid JSON-LD syntax | Parse and report specific syntax errors (missing brackets, trailing commas, unquoted keys). Provide corrected JSON-LD output. |
 | Deprecated schema type detected | Flag the deprecated type with its retirement date. Recommend the current replacement type or advise removal if no replacement exists. |
 
