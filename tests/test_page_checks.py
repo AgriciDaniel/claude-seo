@@ -400,16 +400,25 @@ def test_control_images_require_accessible_alt_across_controls():
     )
     assert labeled_empty_alt["findings"] == []
 
-    # Hidden text, aria-hidden icon, or dangling aria-labelledby must not mask an unlabeled control
+    # Hidden text, nested popups/controls, aria-hidden icon, nested interactive img, or code-only aria-labelledby must not mask an unlabeled control
     for unlabeled_variant in (
         '<button type="button"><img src="/ui/close.svg" width="16" height="16" aria-hidden="true"></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt="Close" aria-hidden="true"></button>',
         '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span aria-hidden="true">x</span></button>',
         '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span hidden>Close</span></button>',
         '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span style="display:none">Close</span></button>',
+        '<button type="button"><img src="/ui/info.svg" width="16" height="16" alt=""><span role="tooltip">More info</span></button>',
+        '<div role="button"><img src="/ui/play.svg" width="24" height="24" alt=""><button type="button">Mute</button></div>',
+        '<div id="code-lbl"><style>.x{}</style><script>var a=1;</script><template>Close</template></div><button type="button" aria-labelledby="code-lbl"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
         '<button type="button" aria-labelledby="missing"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
         '<a href=""><img src="/assets/icons/home.svg" width="24" height="24"></a>',
+        '<label>Email <img src="/ui/help.svg" width="16" height="16" role="button" tabindex="0" alt=""></label>',
+        '<a href="/guides/">Shoe <img src="/ui/zoom.svg" width="16" height="16" onclick="zoom()" tabindex="0" alt=""></a>',
+        '<button type="button"><img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" width="16" height="16"></button>',
         '<img src="/ui/close.svg" width="16" height="16" role="button">',
         '<img src="/ui/close.svg" width="16" height="16" role="button" alt="">',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close" aria-hidden="true">',
+        '<img src="/ui/x.svg" width="16" height="16" tabindex="0" role="presentation">',
         '<img src="/ui/help.svg" width="20" height="20" tabindex="0">',
         '<ul role="tablist"><li role="presentation"><button role="tab"><img src="/ui/settings.svg" width="16" height="16"> Settings</button></li></ul>',
     ):
@@ -419,12 +428,22 @@ def test_control_images_require_accessible_alt_across_controls():
     for valid_labeled_variant in (
         '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span class="sr-only">Close</span></button>',
         '<span id="close-lbl" hidden>Close</span><button type="button" aria-labelledby="close-lbl"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
+        '<img id="icon-lbl" src="/roaster.webp" width="40" height="40" alt="Close"><button type="button" aria-labelledby="icon-lbl"><img src="/ui/x.svg" width="16" height="16" alt=""></button>',
+        '<span id="span-lbl" aria-label="Close"></span><button type="button" aria-labelledby="span-lbl"><img src="/ui/x.svg" width="16" height="16" alt=""></button>',
+        '<a href="/guides/" aria-labelledby="link-lbl"></a><span id="link-lbl" aria-label="All guides"></span>',
+        '<label><input type="checkbox" aria-label="Accept terms"><img src="/ui/check.svg" width="16" height="16" alt=""></label>',
         '<a href=""><img src="/assets/icons/home.svg" width="24" height="24" alt=""> Home</a>',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close">',
         '<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close" alt="">',
+        '<button type="button" hidden><img src="/ui/close.svg" width="16" height="16"></button>',
+        '<div style="display:none"><button type="button"><img src="/ui/close.svg" width="16" height="16"></button></div>',
         '<div role="combobox"><input aria-label="Search"><img src="/assets/icons/chevron.svg" width="16" height="16" alt=""></div>',
     ):
         valid_res = run(body=main_content(valid_labeled_variant))
         assert valid_res["findings"] == [], valid_labeled_variant
+
+    tooltip_link = run(body=main_content('<a href="/guides/"><span role="tooltip">Preview</span></a>'))
+    assert "links-without-text" in ids(tooltip_link)
 
 
 def test_parse_html_and_page_checks_agree_across_relative_paths_and_parsers(monkeypatch):
@@ -433,9 +452,15 @@ def test_parse_html_and_page_checks_agree_across_relative_paths_and_parsers(monk
     product_url = "https://example.com/products/espresso-grinder"
     body = main_content(
         '<img src="angle-view.jpg" class="badge-featured">'
+        '<img src="/img/1x1.gif" data-srcset="/products/shoe-400.jpg 400w, /products/shoe-800.jpg 800w" width="800" height="600">'
+        '<img src="DATA:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" srcset="/products/bean-bag.jpg 800w" width="800" height="600">'
         '<table role="presentation"><tr><td><img src="/media/ui/dashboard.png"></td></tr></table>'
+        '<section class="badge-showcase"><img src="/media/team.jpg" width="400" height="300"></section>'
         '<img src="/assets/icons/shipping.svg" width="24" height="24">'
-        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""></button>'
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><noscript><span>Close</span></noscript><template><span>Close</span></template><svg><desc>Shape</desc></svg></button>'
+        '<button type="button"><img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" width="16" height="16"></button>'
+        '<img src="/ui/info.svg" width="16" height="16" role="button" aria-label="Info">'
+        '<button type="button" hidden><img src="/ui/hidden.svg" width="16" height="16"></button>'
         '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">'
     )
     html = build(canonical=product_url, og=OG.replace(f'content="{URL}"', f'content="{product_url}"'), body=body)
@@ -450,11 +475,11 @@ def test_parse_html_and_page_checks_agree_across_relative_paths_and_parsers(monk
         monkeypatch.setattr(page_checks, "_HTML_PARSER", parser_name)
         parsed = parse_html_mod.parse_html(html, product_url)["images_summary"]
         checked = page_checks.run_checks(html, product_url, HEADERS)["facts"]["images"]
-        assert parsed["content"]["missing_alt"] == checked["missing_alt"] == 2
+        assert parsed["content"]["missing_alt"] == checked["missing_alt"] == 5
         assert (
             parsed["control"]["missing_alt"] + parsed["control"]["empty_alt"]
             == checked["control_missing_alt"]
-            == 1
+            == 2
         )
         assert parsed["decorative"]["missing_alt"] == checked["decorative_missing_alt"] == 1
         snapshots.append((parsed, checked))

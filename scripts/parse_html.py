@@ -36,9 +36,10 @@ Output keys (JSON):
     images_summary        {total, content: {total, with_alt, empty_alt,
                           missing_alt}, control: {total, with_alt, empty_alt,
                           missing_alt}, decorative: {total, with_alt,
-                          empty_alt, missing_alt}} (decorative.missing_alt
-                          counts unmarked UI/decorative images omitting alt="",
-                          excluding aria-hidden, role-presentation, and
+                          empty_alt, missing_alt}} (control.missing_alt
+                          excludes ARIA/title-labeled controls;
+                          decorative.missing_alt excludes aria-hidden,
+                          role-presentation, hidden-control, and
                           tracking-pixel entries)
     links                 {internal, external}. Hosts that differ only by a
                           leading "www." (any letter case) are the same site;
@@ -494,6 +495,33 @@ def _image_sources(img, base_url: Optional[str], src: str) -> tuple:
     return resolved, candidates
 
 
+def select_image_src(img, base_url: Optional[str] = None) -> str:
+    """Return the effective source URL (or inline ``data:`` URI) for ``img``.
+
+    Uses the same resolution priority as ``_image_sources`` so ``page_checks``
+    and ``parse_html`` inspect identical image URLs:
+    1. Lazy single-URL attributes (``_LAZY_SRC_ATTRS``).
+    2. Lazy srcset attributes (``_LAZY_SRCSET_ATTRS``), last usable candidate.
+    3. ``src`` when it is a non-placeholder web/relative URL.
+    4. ``srcset`` when ``src`` is empty or a ``data:`` / ``blob:`` / ``about:`` placeholder.
+    5. Inline ``data:`` ``src`` when no web URL candidate exists.
+    """
+    raw_src = _attr_text(img, "src").strip()
+    src = raw_src
+    if base_url and raw_src:
+        try:
+            src = urljoin(base_url, raw_src)
+        except ValueError:
+            src = raw_src
+    resolved_src, _ = _image_sources(img, base_url, src)
+    if resolved_src:
+        return resolved_src
+    raw_lower = raw_src.lower()
+    if not raw_src or raw_lower.startswith((*_PLACEHOLDER_SCHEMES, "javascript:")):
+        return raw_src if raw_lower.startswith("data:") else ""
+    return src
+
+
 # Heuristic thresholds and patterns for classifying content vs decorative/UI images.
 DECORATIVE_MAX_DIMENSION = 48
 
@@ -599,13 +627,24 @@ _INLINE_HIDDEN_STYLE_RE = re.compile(
 )
 
 NON_ACTIONABLE_DECORATIVE_REASONS = frozenset({
-    "aria-hidden", "role-presentation", "tracking-pixel",
+    "aria-hidden", "role-presentation", "hidden-control", "tracking-pixel",
 })
 
 _UI_CONTAINER_ROLES = frozenset({"tooltip"})
 
 _UI_CONTAINER_CLASS_TOKENS = frozenset({
     "tooltip", "tooltips", "popover", "badge", "badges",
+})
+
+_UI_CONTAINER_BOUNDARY_TAGS = frozenset({
+    "html", "body", "main", "section", "article", "aside", "nav",
+    "header", "footer", "dialog", "form", "table", "thead", "tbody",
+    "tfoot", "tr", "td", "th", "ul", "ol", "dl", "figure",
+})
+
+_UI_CONTAINER_BOUNDARY_ROLES = frozenset({
+    "main", "region", "article", "navigation", "banner", "contentinfo",
+    "complementary", "dialog", "alertdialog", "document",
 })
 
 _UI_CONTAINER_ATTRS = ("data-tooltip", "data-tip", "data-tippy-content")
@@ -649,6 +688,22 @@ def _first_role_token(tag) -> str:
     return tokens[0] if tokens else ""
 
 
+def _is_rendered_hidden(node, stop_at=None) -> bool:
+    """True when ``node`` or an ancestor below ``stop_at`` is hidden from rendering and focus."""
+    curr = node
+    while curr is not None and curr is not stop_at and getattr(curr, "attrs", None) is not None:
+        tag_name = (getattr(curr, "name", None) or "").lower()
+        if tag_name in _NON_RENDERED_LABEL_TAGS:
+            return True
+        if curr.has_attr("hidden"):
+            return True
+        style = "".join(_attr_text(curr, "style").lower().split())
+        if style and _INLINE_HIDDEN_STYLE_RE.search(style):
+            return True
+        curr = curr.parent
+    return False
+
+
 def _is_hidden_from_at(node, stop_at=None) -> bool:
     """True when ``node`` or an ancestor below ``stop_at`` is excluded from assistive tech."""
     curr = node
@@ -665,6 +720,63 @@ def _is_hidden_from_at(node, stop_at=None) -> bool:
             return True
         curr = curr.parent
     return False
+
+
+def _visible_label_text(root_node) -> bool:
+    """True when ``root_node`` contains non-empty text not hidden below ``root_node``."""
+    for text_node in root_node.strings:
+        if isinstance(text_node, (Comment, PreformattedString)):
+            continue
+        if not str(text_node).strip():
+            continue
+        parent = getattr(text_node, "parent", None)
+        if parent is not None and _is_hidden_from_at(parent, stop_at=root_node):
+            continue
+        return True
+    return False
+
+
+def _target_has_accessible_name(target) -> bool:
+    """True when an ``aria-labelledby`` target element yields a non-empty accessible name."""
+    tag_name = (getattr(target, "name", None) or "").lower()
+    if tag_name in _NON_RENDERED_LABEL_TAGS:
+        return False
+    if _attr_text(target, "aria-label").strip():
+        return True
+    if tag_name == "img" and _attr_text(target, "alt").strip():
+        return True
+    if tag_name == "svg":
+        svg_title = target.find("title")
+        if (
+            svg_title is not None
+            and not _is_hidden_from_at(svg_title, stop_at=target)
+            and _visible_label_text(svg_title)
+        ):
+            return True
+    if _visible_label_text(target):
+        return True
+    for ref_img in target.find_all("img", limit=10):
+        if _is_hidden_from_at(ref_img, stop_at=target):
+            continue
+        if (
+            _attr_text(ref_img, "alt").strip()
+            or _attr_text(ref_img, "aria-label").strip()
+            or _attr_text(ref_img, "title").strip()
+        ):
+            return True
+    for svg in target.find_all("svg", limit=10):
+        if _is_hidden_from_at(svg, stop_at=target):
+            continue
+        if _attr_text(svg, "aria-label").strip() or _attr_text(svg, "title").strip():
+            return True
+        svg_title = svg.find("title")
+        if (
+            svg_title is not None
+            and not _is_hidden_from_at(svg_title, stop_at=svg)
+            and _visible_label_text(svg_title)
+        ):
+            return True
+    return bool(_attr_text(target, "title").strip())
 
 
 def _has_resolved_labelledby(el, id_map: Optional[dict] = None) -> bool:
@@ -686,11 +798,8 @@ def _has_resolved_labelledby(el, id_map: Optional[dict] = None) -> bool:
             target = None
         if target is None or target is el:
             continue
-        if _element_text(target):
+        if _target_has_accessible_name(target):
             return True
-        for ref_img in target.find_all("img", limit=5):
-            if _attr_text(ref_img, "alt").strip():
-                return True
     return False
 
 
@@ -703,20 +812,24 @@ def _element_has_own_label_attrs(el, id_map: Optional[dict] = None) -> bool:
     )
 
 
+def _has_nonnegative_tabindex(el) -> bool:
+    """True when ``el`` carries an integer ``tabindex >= 0``."""
+    tabindex = _attr_text(el, "tabindex").strip()
+    if not tabindex:
+        return False
+    try:
+        return int(tabindex) >= 0
+    except ValueError:
+        return False
+
+
 def _is_interactive_image(img) -> bool:
     """True when ``img`` itself acts as an interactive widget or focusable control."""
     if _first_role_token(img) in _INTERACTIVE_CONTROL_ROLES:
         return True
     if img.has_attr("onclick") or bool(_attr_text(img, "usemap").strip()):
         return True
-    tabindex = _attr_text(img, "tabindex").strip()
-    if tabindex:
-        try:
-            if int(tabindex) >= 0:
-                return True
-        except ValueError:
-            pass
-    return False
+    return _has_nonnegative_tabindex(img)
 
 
 def _explicit_decorative_reason(img, stop_before=None) -> Optional[str]:
@@ -786,6 +899,33 @@ def find_enclosing_control(img):
     return None
 
 
+def _is_nested_name_boundary(
+    node, stop_at, *, allow_label_field: bool = False
+) -> bool:
+    """True when ``node`` sits inside a popup or nested interactive control below ``stop_at``."""
+    curr = node
+    first = True
+    while curr is not None and curr is not stop_at and getattr(curr, "attrs", None) is not None:
+        tag_name = (getattr(curr, "name", None) or "").lower()
+        role = _first_role_token(curr)
+        if tag_name == "dialog" or role in _POPUP_BOUNDARY_ROLES:
+            return True
+        if tag_name in _INTERACTIVE_CONTROL_TAGS:
+            return True
+        if tag_name == "a" and curr.has_attr("href"):
+            return True
+        if tag_name in ("input", "select", "textarea"):
+            if not (first and allow_label_field):
+                return True
+        elif role in _INTERACTIVE_CONTROL_ROLES:
+            return True
+        elif tag_name == "img" and _has_nonnegative_tabindex(curr):
+            return True
+        first = False
+        curr = curr.parent
+    return False
+
+
 def control_has_own_label(
     control, target_img=None, id_map: Optional[dict] = None
 ) -> bool:
@@ -798,20 +938,27 @@ def control_has_own_label(
         if not str(text_node).strip():
             continue
         parent = getattr(text_node, "parent", None)
-        if parent is not None and _is_hidden_from_at(parent, stop_at=control):
+        if parent is not None and (
+            _is_hidden_from_at(parent, stop_at=control)
+            or _is_nested_name_boundary(parent, control)
+        ):
             continue
         return True
     for other_img in control.find_all("img", limit=20):
         if other_img is target_img:
             continue
-        if _is_hidden_from_at(other_img, stop_at=control):
+        if _is_hidden_from_at(other_img, stop_at=control) or _is_nested_name_boundary(
+            other_img, control
+        ):
             continue
         if _attr_text(other_img, "alt").strip() or _element_has_own_label_attrs(
             other_img, id_map=id_map
         ):
             return True
     for svg in control.find_all("svg", limit=10):
-        if _is_hidden_from_at(svg, stop_at=control):
+        if _is_hidden_from_at(svg, stop_at=control) or _is_nested_name_boundary(
+            svg, control
+        ):
             continue
         if _element_has_own_label_attrs(svg, id_map=id_map):
             return True
@@ -819,32 +966,60 @@ def control_has_own_label(
         if (
             svg_title is not None
             and not _is_hidden_from_at(svg_title, stop_at=svg)
-            and _element_text(svg_title)
+            and _visible_label_text(svg_title)
         ):
             return True
-    for field in control.find_all(["input", "select", "textarea"], limit=10):
-        if _is_hidden_from_at(field, stop_at=control):
-            continue
-        if _attr_text(field, "type").strip().lower() == "hidden":
-            continue
-        if _element_has_own_label_attrs(field, id_map=id_map):
-            return True
+    if (getattr(control, "name", None) or "").lower() == "label":
+        for field in control.find_all(["input", "select", "textarea"], limit=10):
+            if _is_hidden_from_at(field, stop_at=control) or _is_nested_name_boundary(
+                field, control, allow_label_field=True
+            ):
+                continue
+            if _attr_text(field, "type").strip().lower() in (
+                "hidden",
+                "button",
+                "submit",
+                "reset",
+                "image",
+            ):
+                continue
+            if _element_has_own_label_attrs(field, id_map=id_map):
+                return True
     return False
 
 
+def control_image_has_accessible_name(
+    img, *, id_map: Optional[dict] = None
+) -> bool:
+    """True when a control-classified ``img`` exposes an accessible name."""
+    self_interactive = _is_interactive_image(img)
+    stop_at = img.parent if self_interactive else find_enclosing_control(img)
+    if _is_hidden_from_at(img, stop_at=stop_at):
+        return False
+    if bool(_attr_text(img, "alt").strip()):
+        return True
+    return _element_has_own_label_attrs(img, id_map=id_map)
+
+
 def _in_ui_container(img) -> bool:
-    """True when ``img`` sits inside a tooltip, popover, or badge container."""
+    """True when ``img`` sits inside a local tooltip, popover, or badge wrapper."""
     node = img.parent
-    while node is not None and getattr(node, "attrs", None) is not None:
+    depth = 0
+    while node is not None and getattr(node, "attrs", None) is not None and depth < 4:
+        tag_name = (getattr(node, "name", None) or "").lower()
         role = _first_role_token(node)
+        if tag_name in _UI_CONTAINER_BOUNDARY_TAGS or role in _UI_CONTAINER_BOUNDARY_ROLES:
+            return False
         if role in _UI_CONTAINER_ROLES:
             return True
-        if any(node.has_attr(attr) for attr in _UI_CONTAINER_ATTRS):
-            return True
-        class_tokens = set(_TOKEN_SPLIT_RE.split(_attr_text(node, "class").lower()))
-        if _UI_CONTAINER_CLASS_TOKENS & class_tokens:
-            return True
+        if depth < 2:
+            if any(node.has_attr(attr) for attr in _UI_CONTAINER_ATTRS):
+                return True
+            exact_classes = set(_attr_text(node, "class").lower().split())
+            if _UI_CONTAINER_CLASS_TOKENS & exact_classes:
+                return True
         node = node.parent
+        depth += 1
     return False
 
 
@@ -854,37 +1029,43 @@ def classify_image(
     """Classify an ``<img>`` as ``("content", None)``, ``("control", reason)``, or ``("decorative", reason)``.
 
     Explicit ARIA / presentation markup is checked first (when alt text is
-    absent/empty and any interactive control is either hidden itself or already
-    carries its own accessible label), followed by tracking-pixel detection,
-    interactive-control protection (an interactive ``<img>`` or an ``<img>``
-    inside a button, link, or other Name-from-Content control is functional,
-    not decorative, unless the control already has a non-hidden accessible
-    label and the image sets ``alt=""``), and structural/URL heuristics for
-    unmarked small UI graphics (<= 48px), icon/badge/sprite assets outside
-    content paths, and tooltip containers. Large images (> 48px) and images
-    from content/product paths stay ``"content"`` unless explicitly marked
+    absent/empty and any interactive control is either hidden itself or an
+    enclosing control that already carries its own accessible label), followed
+    by tracking-pixel detection, interactive-control protection (a
+    self-interactive ``<img>`` stays ``"control"``; an accompanying ``<img>``
+    inside an already-labeled enclosing control is decorative only when it sets
+    ``alt=""``), and structural/URL heuristics for unmarked small UI graphics
+    (<= 48px), icon/badge/sprite assets outside content paths/filenames, and
+    local tooltip/badge wrappers. Large images (> 48px) and images from
+    content/product paths stay ``"content"`` unless explicitly marked
     decorative, matching a tracking pixel, or acting as an unlabeled control.
     """
     alt_raw = img.get("alt")
     has_alt = bool(_attr_text(img, "alt").strip())
-    control = find_enclosing_control(img)
-    self_interactive = control is None and _is_interactive_image(img)
-    if control is not None:
+    self_interactive = _is_interactive_image(img)
+    control = None if self_interactive else find_enclosing_control(img)
+    if self_interactive:
+        control_labeled = _element_has_own_label_attrs(img, id_map=id_map)
+        control_hidden = _is_rendered_hidden(img) or (
+            img.parent is not None
+            and _is_hidden_from_at(img.parent)
+            and not _has_nonnegative_tabindex(img)
+        )
+    elif control is not None:
         control_labeled = control_has_own_label(control, img, id_map=id_map)
         control_hidden = _is_hidden_from_at(control)
-    elif self_interactive:
-        control_labeled = _element_has_own_label_attrs(img, id_map=id_map)
-        control_hidden = _is_hidden_from_at(img.parent) if img.parent is not None else False
     else:
         control_labeled = False
         control_hidden = False
-    in_or_is_control = control is not None or self_interactive
+    in_or_is_control = self_interactive or control is not None
 
     explicit_reason = _explicit_decorative_reason(
         img, stop_before=img if self_interactive else control
     )
     if explicit_reason and not has_alt and (
-        not in_or_is_control or control_labeled or control_hidden
+        not in_or_is_control
+        or control_hidden
+        or (control is not None and control_labeled)
     ):
         return "decorative", explicit_reason
 
@@ -920,19 +1101,29 @@ def classify_image(
     )
 
     # 2. Interactive images and images inside buttons, links, or other controls are functional,
-    # not decorative, unless the control already has its own accessible label and alt="".
+    # not decorative, unless an enclosing control already has its own accessible label and alt="".
     if in_or_is_control:
+        if control_hidden and not has_alt:
+            return "decorative", "hidden-control"
+        if self_interactive:
+            if (
+                has_alt
+                and not _is_hidden_from_at(img, stop_at=img.parent)
+                and (is_large or has_content_path)
+            ):
+                return "content", None
+            return "control", "interactive-control"
         if alt_raw is not None and not has_alt:
             if control_labeled:
                 if not is_large and not has_content_path:
                     return "decorative", "labeled-control-empty-alt"
                 return "content", None
             return "control", "interactive-control"
-        if self_interactive:
-            if has_alt and (is_large or has_content_path):
-                return "content", None
-            return "control", "interactive-control"
-        if is_large or has_content_path:
+        if (is_large or has_content_path) and (
+            alt_raw is None
+            or control_labeled
+            or not _is_hidden_from_at(img, stop_at=control)
+        ):
             return "content", None
         return "control", "interactive-control"
 
@@ -946,11 +1137,11 @@ def classify_image(
         if not has_content_path:
             return "decorative", "small-dimensions"
 
-    # 4. UI / decorative URL path, filename, or class/id tokens (never overrides large or content-path images)
-    if not is_large and not has_content_path:
-        if not has_content_filename and (_UI_PATH_SEGMENTS & path_segments):
+    # 4. UI / decorative URL path, filename, or class/id tokens (never overrides large or content-path/filename images)
+    if not is_large and not has_content_path and not has_content_filename:
+        if _UI_PATH_SEGMENTS & path_segments:
             return "decorative", "ui-pattern"
-        if not has_content_filename and (_UI_FILENAME_TOKENS & filename_tokens):
+        if _UI_FILENAME_TOKENS & filename_tokens:
             return "decorative", "ui-pattern"
         own_tokens = {
             tok
@@ -962,7 +1153,7 @@ def classify_image(
         if _UI_CLASS_TOKENS & own_tokens:
             return "decorative", "ui-pattern"
 
-        # 5. Inside a tooltip or badge container (never overrides large or content-path images)
+        # 5. Inside a local tooltip or badge container (never overrides large or content-path/filename images)
         if _in_ui_container(img):
             return "decorative", "ui-container"
 
@@ -1299,10 +1490,13 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
         bucket = result["images_summary"][image_class]
         bucket["total"] += 1
         if alt_attr is None:
-            if not (
-                image_class == "decorative"
-                and classification_reason in NON_ACTIONABLE_DECORATIVE_REASONS
-            ):
+            if image_class == "decorative":
+                if classification_reason not in NON_ACTIONABLE_DECORATIVE_REASONS:
+                    bucket["missing_alt"] += 1
+            elif image_class == "control":
+                if not control_image_has_accessible_name(img, id_map=id_map):
+                    bucket["missing_alt"] += 1
+            else:
                 bucket["missing_alt"] += 1
         elif has_alt_text:
             bucket["with_alt"] += 1

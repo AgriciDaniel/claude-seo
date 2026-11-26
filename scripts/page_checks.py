@@ -88,9 +88,10 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from parse_html import (  # noqa: E402
     NON_ACTIONABLE_DECORATIVE_REASONS,
-    _parse_srcset,
     classify_image,
     control_has_own_label,
+    control_image_has_accessible_name,
+    select_image_src,
 )
 
 # ---------------------------------------------------------------------------
@@ -209,7 +210,7 @@ CHECKS: dict[str, tuple[str, str]] = {
     "deprecated-html-tags": ("review", "The page uses HTML tags that are obsolete, such as <center> or <font>."),
     "placeholder-text": ("attention", "Placeholder text such as lorem ipsum was found in the visible content."),
     "images-missing-alt": ("review", "Some content images have no alt attribute. Screen readers and image search rely on alt text. An empty alt is correct for decorative images."),
-    "control-images-missing-alt": ("review", "Some interactive images or images inside buttons, links or other controls provide no accessible alt text. A control image is functional, not decorative, unless the control already has its own accessible label and the image sets alt=\"\"."),
+    "control-images-missing-alt": ("review", "Some interactive images or images inside buttons, links or other controls provide no accessible name or alt text. A control image is functional, not decorative, unless an enclosing control already has its own accessible label and the image sets alt=\"\"."),
     "decorative-images-missing-alt": ("review", "Some decorative or UI images omit the alt attribute instead of setting alt=\"\". Without alt=\"\", assistive technology may read the image file name aloud."),
     "images-missing-dimensions": ("review", "Some images have no width and height attributes, which lets the layout shift while they load."),
     "first-image-lazy-loaded": ("review", "The first image in the main content is lazy loaded. It is often the largest paint, and lazy loading delays it."),
@@ -266,8 +267,6 @@ _CHROME_TAGS = ("nav", "header", "footer", "aside")
 _CHROME_ROLES = ("navigation", "banner", "contentinfo", "complementary", "menubar")
 _CHROME_MARKERS = ("navbar", "topbar", "top-bar", "site-header", "site-footer", "main-nav", "footer-nav",
                    "mega-menu", "breadcrumb", "cookie-banner", "sidebar-nav")
-_LAZY_SRC_ATTRS = ("data-perfmatters-src", "data-ewww-src", "data-src", "data-lazy-src", "data-original",
-                   "data-full-url")
 _MIXED_CONTENT_TAGS = ("img", "script", "iframe", "source", "video", "audio", "embed")
 _SKIPPED_LINK_SCHEMES = ("#", "javascript:", "data:", "mailto:", "tel:", "sms:")
 _ROBOTS_META_NAMES = ("robots", "googlebot")
@@ -542,19 +541,7 @@ def _in_chrome_zone(tag) -> bool:
 
 def _image_src(img) -> str:
     """The real source of an image, looking past lazy-loading placeholders."""
-    for attr in (*_LAZY_SRC_ATTRS, "src"):
-        value = _attr(img, attr)
-        if value and not value.startswith("data:"):
-            return value
-    for attr in ("data-perfmatters-srcset", "data-srcset", "data-lazy-srcset", "srcset"):
-        usable = [
-            url
-            for url, _desc in _parse_srcset(_attr(img, attr))
-            if url and not url.lower().startswith(("data:", "blob:", "about:", "javascript:"))
-        ]
-        if usable:
-            return usable[-1]
-    return ""
+    return select_image_src(img)
 
 
 def _visible_text(html: str) -> str:
@@ -854,7 +841,12 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         src = _image_src(img)
         if not src:
             continue
-        effective_src = _join(base_url, src) or src
+        is_data_uri = src.lower().startswith("data:")
+        effective_src = (
+            src
+            if is_data_uri
+            else (select_image_src(img, base_url) or _join(base_url, src) or src)
+        )
         image_class, reason = classify_image(img, effective_src, id_map=id_map)
         if (
             image_class == "decorative"
@@ -869,12 +861,16 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
             decorative_total += 1
             if alt is None and reason not in NON_ACTIONABLE_DECORATIVE_REASONS:
                 decorative_missing_alt.append(src)
-            elif alt is not None and not has_alt and reason not in ("aria-hidden", "role-presentation"):
+            elif alt is not None and not has_alt and reason not in (
+                "aria-hidden",
+                "role-presentation",
+                "hidden-control",
+            ):
                 # An empty alt is valid for decorative images. Counted as a fact, never a finding.
                 images_empty_alt += 1
         elif image_class == "control":
             control_total += 1
-            if alt is None or not has_alt:
+            if not control_image_has_accessible_name(img, id_map=id_map):
                 control_missing_alt.append(src)
         else:
             content_total += 1
@@ -883,7 +879,7 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
             elif not has_alt:
                 # An empty alt is valid for decorative images. Counted as a fact, never a finding.
                 images_empty_alt += 1
-        if not _attr(img, "width") or not _attr(img, "height"):
+        if not is_data_uri and (not _attr(img, "width") or not _attr(img, "height")):
             missing_dimensions.append(src)
     if missing_alt:
         add("images-missing-alt", f"{len(missing_alt)} of {content_total} content images: {_sample(missing_alt)}",
