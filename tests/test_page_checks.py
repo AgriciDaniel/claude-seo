@@ -400,6 +400,68 @@ def test_control_images_require_accessible_alt_across_controls():
     )
     assert labeled_empty_alt["findings"] == []
 
+    # Hidden text, aria-hidden icon, or dangling aria-labelledby must not mask an unlabeled control
+    for unlabeled_variant in (
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" aria-hidden="true"></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span aria-hidden="true">x</span></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span hidden>Close</span></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span style="display:none">Close</span></button>',
+        '<button type="button" aria-labelledby="missing"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
+        '<a href=""><img src="/assets/icons/home.svg" width="24" height="24"></a>',
+        '<img src="/ui/close.svg" width="16" height="16" role="button">',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" alt="">',
+        '<img src="/ui/help.svg" width="20" height="20" tabindex="0">',
+        '<ul role="tablist"><li role="presentation"><button role="tab"><img src="/ui/settings.svg" width="16" height="16"> Settings</button></li></ul>',
+    ):
+        variant_res = run(body=main_content(unlabeled_variant))
+        assert "control-images-missing-alt" in ids(variant_res), unlabeled_variant
+
+    for valid_labeled_variant in (
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span class="sr-only">Close</span></button>',
+        '<span id="close-lbl" hidden>Close</span><button type="button" aria-labelledby="close-lbl"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
+        '<a href=""><img src="/assets/icons/home.svg" width="24" height="24" alt=""> Home</a>',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close" alt="">',
+        '<div role="combobox"><input aria-label="Search"><img src="/assets/icons/chevron.svg" width="16" height="16" alt=""></div>',
+    ):
+        valid_res = run(body=main_content(valid_labeled_variant))
+        assert valid_res["findings"] == [], valid_labeled_variant
+
+
+def test_parse_html_and_page_checks_agree_across_relative_paths_and_parsers(monkeypatch):
+    import parse_html as parse_html_mod
+
+    product_url = "https://example.com/products/espresso-grinder"
+    body = main_content(
+        '<img src="angle-view.jpg" class="badge-featured">'
+        '<table role="presentation"><tr><td><img src="/media/ui/dashboard.png"></td></tr></table>'
+        '<img src="/assets/icons/shipping.svg" width="24" height="24">'
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""></button>'
+        '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">'
+    )
+    html = build(canonical=product_url, og=OG.replace(f'content="{URL}"', f'content="{product_url}"'), body=body)
+
+    parsers = ["html.parser"]
+    if parse_html_mod._HTML_PARSER == "lxml":
+        parsers.insert(0, "lxml")
+
+    snapshots = []
+    for parser_name in parsers:
+        monkeypatch.setattr(parse_html_mod, "_HTML_PARSER", parser_name)
+        monkeypatch.setattr(page_checks, "_HTML_PARSER", parser_name)
+        parsed = parse_html_mod.parse_html(html, product_url)["images_summary"]
+        checked = page_checks.run_checks(html, product_url, HEADERS)["facts"]["images"]
+        assert parsed["content"]["missing_alt"] == checked["missing_alt"] == 2
+        assert (
+            parsed["control"]["missing_alt"] + parsed["control"]["empty_alt"]
+            == checked["control_missing_alt"]
+            == 1
+        )
+        assert parsed["decorative"]["missing_alt"] == checked["decorative_missing_alt"] == 1
+        snapshots.append((parsed, checked))
+
+    if len(snapshots) > 1:
+        assert snapshots[0] == snapshots[1]
+
 
 def test_missing_alt_ratio_counts_only_content_images():
     catalog = main_content(

@@ -86,7 +86,12 @@ except ImportError:
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
-from parse_html import classify_image  # noqa: E402
+from parse_html import (  # noqa: E402
+    NON_ACTIONABLE_DECORATIVE_REASONS,
+    _parse_srcset,
+    classify_image,
+    control_has_own_label,
+)
 
 # ---------------------------------------------------------------------------
 # Thresholds: one table. A value documented in this repository wins over the
@@ -204,7 +209,7 @@ CHECKS: dict[str, tuple[str, str]] = {
     "deprecated-html-tags": ("review", "The page uses HTML tags that are obsolete, such as <center> or <font>."),
     "placeholder-text": ("attention", "Placeholder text such as lorem ipsum was found in the visible content."),
     "images-missing-alt": ("review", "Some content images have no alt attribute. Screen readers and image search rely on alt text. An empty alt is correct for decorative images."),
-    "control-images-missing-alt": ("review", "Some images inside buttons, links or other interactive controls provide no accessible alt text. An image inside a control is functional, not decorative, unless the control already has its own accessible label and the image sets alt=\"\"."),
+    "control-images-missing-alt": ("review", "Some interactive images or images inside buttons, links or other controls provide no accessible alt text. A control image is functional, not decorative, unless the control already has its own accessible label and the image sets alt=\"\"."),
     "decorative-images-missing-alt": ("review", "Some decorative or UI images omit the alt attribute instead of setting alt=\"\". Without alt=\"\", assistive technology may read the image file name aloud."),
     "images-missing-dimensions": ("review", "Some images have no width and height attributes, which lets the layout shift while they load."),
     "first-image-lazy-loaded": ("review", "The first image in the main content is lazy loaded. It is often the largest paint, and lazy loading delays it."),
@@ -522,18 +527,6 @@ def _document_base(soup, page_url: str) -> str:
     return page_url
 
 
-def _is_decorative(img) -> bool:
-    """True when the image or an ancestor is hidden from assistive technology or presentational."""
-    node = img
-    while node is not None and getattr(node, "attrs", None) is not None:
-        if _attr(node, "aria-hidden").lower() == "true":
-            return True
-        if _attr(node, "role").lower() in ("presentation", "none"):
-            return True
-        node = node.parent
-    return False
-
-
 def _in_chrome_zone(tag) -> bool:
     """True inside site-wide navigation, header, footer, breadcrumb or aside."""
     curr = tag.parent
@@ -553,11 +546,14 @@ def _image_src(img) -> str:
         value = _attr(img, attr)
         if value and not value.startswith("data:"):
             return value
-    for attr in ("data-srcset", "srcset"):
-        for candidate in _attr(img, attr).split(","):
-            url = candidate.strip().split(" ")[0]
-            if url and not url.startswith(("data:", "blob:")):
-                return url
+    for attr in ("data-perfmatters-srcset", "data-srcset", "data-lazy-srcset", "srcset"):
+        usable = [
+            url
+            for url, _desc in _parse_srcset(_attr(img, attr))
+            if url and not url.lower().startswith(("data:", "blob:", "about:", "javascript:"))
+        ]
+        if usable:
+            return usable[-1]
     return ""
 
 
@@ -842,6 +838,12 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         add("placeholder-text", visible_text[start:placeholder.end() + 60])
 
     # --- Images ---------------------------------------------------------
+    id_map: dict[str, Tag] = {}
+    for el in soup.find_all(id=True):
+        el_id = _attr(el, "id")
+        if el_id and el_id not in id_map:
+            id_map[el_id] = el
+
     images_total = images_empty_alt = 0
     content_total = control_total = decorative_total = 0
     missing_alt: list[str] = []
@@ -849,20 +851,25 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
     decorative_missing_alt: list[str] = []
     missing_dimensions: list[str] = []
     for img in soup.find_all("img"):
-        if _attr(img, "aria-hidden").lower() == "true":
-            continue
         src = _image_src(img)
         if not src:
             continue
+        effective_src = _join(base_url, src) or src
+        image_class, reason = classify_image(img, effective_src, id_map=id_map)
+        if (
+            image_class == "decorative"
+            and reason == "aria-hidden"
+            and _attr(img, "aria-hidden").lower() == "true"
+        ):
+            continue
         images_total += 1
-        image_class, reason = classify_image(img, src)
         alt = img.get("alt")
         has_alt = bool(_attr(img, "alt"))
         if image_class == "decorative":
             decorative_total += 1
-            if alt is None and reason not in ("aria-hidden", "role-presentation", "tracking-pixel"):
+            if alt is None and reason not in NON_ACTIONABLE_DECORATIVE_REASONS:
                 decorative_missing_alt.append(src)
-            elif alt is not None and not has_alt and not _is_decorative(img):
+            elif alt is not None and not has_alt and reason not in ("aria-hidden", "role-presentation"):
                 # An empty alt is valid for decorative images. Counted as a fact, never a finding.
                 images_empty_alt += 1
         elif image_class == "control":
@@ -872,9 +879,8 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         else:
             content_total += 1
             if alt is None:
-                if not _is_decorative(img):
-                    missing_alt.append(src)
-            elif not has_alt and not _is_decorative(img):
+                missing_alt.append(src)
+            elif not has_alt:
                 # An empty alt is valid for decorative images. Counted as a fact, never a finding.
                 images_empty_alt += 1
         if not _attr(img, "width") or not _attr(img, "height"):
@@ -908,9 +914,7 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
     for a in soup.find_all("a", href=True):
         href = _attr(a, "href")
         anchor = _text(a)
-        named = bool(anchor or _attr(a, "aria-label") or _attr(a, "aria-labelledby") or _attr(a, "title")
-                     or any(_attr(img, "alt") for img in a.find_all("img"))
-                     or any(svg.find("title") is not None for svg in a.find_all("svg")))
+        named = control_has_own_label(a, target_img=None, id_map=id_map)
         if not named:
             links_without_text.append(href or "(empty href)")
         if not href or href.lower().startswith(_SKIPPED_LINK_SCHEMES):
