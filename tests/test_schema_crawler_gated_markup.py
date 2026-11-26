@@ -48,7 +48,8 @@ _NEGATED_GATING_TRIGGER_RE = re.compile(
 _INVERTED_UNVERIFIED_RE = re.compile(
     r"\bwithout\s+(?:any\s+)?(?:(?:crawler[- ]?)?gating evidence"
     r"|evidence of (?:crawler[- ]?)?gating)"
-    r"[^.;|\n]*\b(?:unverified|do not report)\b"
+    r"[^.;|\n]*\b(?:unverified|do not (?:report|score)"
+    r"|not visible to non-crawler fetches)\b"
 )
 _VENDOR_EVIDENCE_RE = re.compile(
     r"\bvendor (?:statement|documentation|docs|notice)\b|\bstated bot-only\b"
@@ -77,10 +78,16 @@ _MANUAL_RRT_PAIRING_RE = re.compile(
     r"\brich results test\b"
 )
 _SWAPPED_ROLES_RE = re.compile(
-    r"gsc_inspect\.py(?:(?!rich results test|automated check)[^.;|\n]){0,160}"
-    r"\bas the manual (?:live )?check\b"
-    r"|\brich results test\b(?:(?!gsc_inspect\.py|manual check)[^.;|\n]){0,60}"
-    r"\bas the automated (?:live )?check\b"
+    r"gsc_inspect\.py(?:(?!\bor\b|rich results test|automated (?:live )?check)[^.;|\n]){0,160}"
+    r"\bmanual (?:live )?check\b"
+    r"|\bmanual (?:live )?check\b"
+    r"(?:(?!\bor\b|rich results test|automated (?:live )?check)[^.;|\n]){0,100}gsc_inspect\.py"
+    r"|\brich results test\b"
+    r"(?:(?!\bor\b|gsc_inspect\.py|manual (?:live )?check)[^.;|\n]){0,60}"
+    r"\bautomated (?:live )?check\b"
+    r"|\bautomated (?:live )?check\b"
+    r"(?:(?!\bor\b|gsc_inspect\.py|manual (?:live )?check)[^.;|\n]){0,60}"
+    r"\brich results test\b"
 )
 _SPOOFING_NOT_SUBSTITUTE_RE = re.compile(
     r"\buser-agent spoofing is not a substitute\b"
@@ -111,14 +118,18 @@ _CLAUSE_NO_GATING = (
 _BLANKET_HOSTED_EXEMPTION_RE = re.compile(
     rf"\b{_HOSTED_TARGET_NOUN}\b"
     rf"{_CLAUSE_NO_GATING}{{0,160}}?"
-    r"\b(?:unverified|downgrad\w+|do not report|before reporting|before scoring|verify)\b"
-    rf"|\b(?:before (?:reporting|scoring)|do not report|downgrad\w+)\b"
+    r"\b(?:(?<!not )(?<!never )unverified|downgrad\w+|do not (?:report|score)"
+    r"|before (?:reporting|scoring)|verify)\b"
+    rf"|\b(?:(?<!not )(?<!never )unverified|before (?:reporting|scoring)"
+    r"|do not (?:report|score)|downgrad\w+)\b"
     rf"{_CLAUSE_NO_GATING}{{0,160}}?"
     rf"\b{_HOSTED_TARGET_NOUN}\b"
 )
 _RENORMALIZE_SCORE_RE = re.compile(
     r"\brenormaliz\w+ (?:its \d+% weight|overall score) across (?:the )?verified categories\b"
 )
+_HEADING_OR_TABLE_RE = re.compile(r"^#{1,6}\s|^\|")
+_BLOCK_START_RE = re.compile(r"^#{1,6}\s|^(?:[-*+>]|\d+\.)\s|^\|")
 
 CANONICAL_SAMPLE = (
     "Only when there is evidence of crawler gating (a vendor statement that "
@@ -135,7 +146,7 @@ CANONICAL_SAMPLE = (
 
 
 def _norm(text: str) -> str:
-    """Fold soft line wraps within blocks while preserving paragraph and list breaks."""
+    """Fold soft line wraps within blocks while preserving heading, list, and paragraph breaks."""
     text = text.lower().replace("\r\n", "\n")
     out_lines: list[str] = []
     for line in text.split("\n"):
@@ -144,8 +155,11 @@ def _norm(text: str) -> str:
             if out_lines and out_lines[-1] != "":
                 out_lines.append("")
             continue
-        is_new_block = bool(re.match(r"^(?:[-*+>|#]|\d+\.)\s|^\|", stripped))
-        if not out_lines or out_lines[-1] == "" or is_new_block:
+        is_new_block = bool(_BLOCK_START_RE.match(stripped))
+        prev_is_single_line = bool(
+            out_lines and out_lines[-1] and _HEADING_OR_TABLE_RE.match(out_lines[-1])
+        )
+        if not out_lines or out_lines[-1] == "" or is_new_block or prev_is_single_line:
             out_lines.append(stripped)
         else:
             out_lines[-1] = f"{out_lines[-1]} {stripped}"
@@ -256,6 +270,29 @@ def test_seo_ecommerce_agent_mirrors_crawler_gated_caveat() -> None:
     assert _RENORMALIZE_SCORE_RE.search(priorities)
 
 
+def test_norm_preserves_heading_list_and_table_boundaries() -> None:
+    raw = (
+        "### Crawler-Gated Markup\n"
+        "First wrapped\n"
+        "paragraph line.\n"
+        "## Next Heading\n"
+        "- Bullet one\n"
+        "  continued\n"
+        "- Bullet two\n"
+        "| Col A | Col B |\n"
+        "Trailing paragraph."
+    )
+    assert _norm(raw) == (
+        "### crawler-gated markup\n"
+        "first wrapped paragraph line.\n"
+        "## next heading\n"
+        "- bullet one continued\n"
+        "- bullet two\n"
+        "| col a | col b |\n"
+        "trailing paragraph."
+    )
+
+
 @pytest.mark.parametrize(
     "valid_sample",
     [
@@ -283,12 +320,24 @@ def test_seo_ecommerce_agent_mirrors_crawler_gated_caveat() -> None:
             "Without evidence of crawler gating, report missing schema normally on "
             "hosted stores. User-agent spoofing is not a substitute."
         ),
-        # Unrelated subsequent list item containing 'verify' must not bleed across bullets
+        # Unrelated subsequent list item and ### heading without blank line must not bleed
         (
             "1. Schema completeness (score missing markup normally on hosted stores "
             "unless there is evidence of crawler gating)\n"
-            "2. Image optimization -- verify alt text and WebP compression\n\n"
+            "2. Image optimization -- verify alt text and WebP compression\n"
+            "### Crawler-Gated Markup\n"
             + CANONICAL_SAMPLE
+        ),
+        # Semicolon-separated contrast sentence keeps missing-evidence and gated clauses distinct
+        (
+            "Without gating evidence, report missing schema normally on hosted stores; "
+            "only when there is evidence of crawler gating (vendor statement or "
+            "blocked or stripped responses, not a normal 200 page without schema), "
+            'verify via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run '
+            "gsc_inspect.py <url> --domain <audited-domain> --json` as the automated "
+            "check (when Search Console is configured) or the Rich Results Test as "
+            'the manual check, and report "not visible to non-crawler fetches; '
+            'unverified for crawlers". User-agent spoofing is not a substitute.'
         ),
     ],
 )
@@ -309,6 +358,13 @@ def test_crawler_gating_helper_accepts_valid_paraphrases(valid_sample: str) -> N
             "automated and manual verification roles must not be swapped",
         ),
         (
+            "additive_parenthetical_and_reversed_swapped_roles",
+            CANONICAL_SAMPLE
+            + " Alternatively, use Rich Results Test (automated check) "
+            "or manual check: gsc_inspect.py.",
+            "automated and manual verification roles must not be swapped",
+        ),
+        (
             "additive_negated_gating_trigger",
             CANONICAL_SAMPLE
             + " Even without evidence of crawler gating, treat missing Product "
@@ -318,8 +374,14 @@ def test_crawler_gating_helper_accepts_valid_paraphrases(valid_sample: str) -> N
         (
             "additive_inverted_without_evidence_unverified",
             CANONICAL_SAMPLE
-            + " Without gating evidence, report not visible to non-crawler "
-            "fetches; unverified for crawlers.",
+            + ' Without gating evidence, report "not visible to non-crawler '
+            'fetches; unverified for crawlers".',
+            "missing-evidence branch must not report unverified",
+        ),
+        (
+            "additive_inverted_without_evidence_plain_unverified",
+            CANONICAL_SAMPLE
+            + " Without evidence of crawler gating, mark missing schema as unverified.",
             "missing-evidence branch must not report unverified",
         ),
         (
@@ -338,6 +400,18 @@ def test_crawler_gating_helper_accepts_valid_paraphrases(valid_sample: str) -> N
             "subject_position_hosted_stores_marked_unverified",
             CANONICAL_SAMPLE
             + " Hosted stores without Product schema should be marked unverified.",
+            "blanket hosted-store exemption must not remain in guidance",
+        ),
+        (
+            "action_first_mark_unverified_on_hosted_stores",
+            CANONICAL_SAMPLE
+            + " Mark missing Product schema as unverified on hosted stores.",
+            "blanket hosted-store exemption must not remain in guidance",
+        ),
+        (
+            "action_first_do_not_score_on_hosted_stores",
+            CANONICAL_SAMPLE
+            + " Do not score missing Product schema as 0 on hosted stores.",
             "blanket hosted-store exemption must not remain in guidance",
         ),
         (
