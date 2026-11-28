@@ -8,7 +8,7 @@ the Lighthouse report renderer computes it.
 
 The category uses ``categoryScoreDisplayMode: "fraction"``: the report shows
 "X of N passed", not a 0-100 score. The fraction below reproduces
-``ReportUtils.calculateCategoryFraction`` from Lighthouse 13.5.0
+``ReportUtils.calculateCategoryFraction`` from Lighthouse 13.6.0
 (report/renderer/report-utils.js):
 
 - ``notApplicable``, ``manual`` and hidden-group audits are skipped.
@@ -17,14 +17,14 @@ The category uses ``categoryScoreDisplayMode: "fraction"``: the report shows
 - Every other audit (``binary``, ``numeric``, ``error``) counts toward N and
   passes when its score is at least 0.9.
 
-Category audits in Lighthouse 13.5.0 (core/config/default-config.js):
+Category audits in Lighthouse 13.6.0 (core/config/default-config.js):
 ``agent-accessibility-tree``, ``webmcp-form-coverage``,
 ``webmcp-registered-tools``, ``webmcp-schema-validity``,
 ``cumulative-layout-shift``, ``llms-txt``, ``ard-schema``. The script never
 assumes that list: it reads ``auditRefs`` from the result, so a renamed or new
 audit is reported rather than dropped.
 
-Source-verified behaviour the explanations rely on (Lighthouse 13.5.0):
+Source-verified behaviour the explanations rely on (Lighthouse 13.6.0):
 
 - ``webmcp-form-coverage`` is informative while any form lacks both
   ``toolname`` and ``tooldescription``, and becomes a counted binary pass once
@@ -32,11 +32,14 @@ Source-verified behaviour the explanations rely on (Lighthouse 13.5.0):
 - ``webmcp-registered-tools`` is always informative (never counted).
 - ``webmcp-schema-validity`` is N/A without WebMCP support, or when no tools
   and no schema issues exist.
-- ``llms-txt`` is N/A on a 4xx, fails on a 5xx or fetch error, and otherwise
-  needs an H1, at least one Markdown link, and 50 or more characters.
-- ``ard-schema`` is N/A unless an ``ai-catalog.json`` is signalled
-  (robots.txt ``Agentmap:``, ``<link rel="ai-catalog">``, an HTTP ``Link``
-  header) or ``/.well-known/ai-catalog.json`` answers 200.
+- ``llms-txt`` is N/A on a 4xx other than 429, fails on a 429, a 5xx, a
+  body-less response or a fetch error, and otherwise needs an H1, at least one
+  Markdown link, and 50 or more characters.
+- ``ard-schema`` tries explicit ARD signals first (robots.txt ``Agentmap:``,
+  ``<link rel="ard">``, an HTTP ``Link`` header), then
+  ``/.well-known/ard.json``. The predecessor ``ai-catalog`` locations are read
+  last and only score 0.9. A 4xx with no explicit signal is N/A; a 5xx or
+  failed fetch is a failure.
 
 CLI
 ===
@@ -60,7 +63,7 @@ if _SCRIPTS_DIR not in sys.path:
 CATEGORY_ID = "agentic-browsing"
 PSI_ENDPOINT = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
 PASS_MIN_SCORE = 0.9  # RATINGS.PASS.minScore in the Lighthouse report renderer
-VERIFIED_LIGHTHOUSE = "13.5.0"
+VERIFIED_LIGHTHOUSE = "13.6.0"
 
 AUDIT_NOTES = {
     "agent-accessibility-tree": (
@@ -86,11 +89,13 @@ AUDIT_NOTES = {
     ),
     "llms-txt": (
         "Binary. /llms.txt needs an H1, one Markdown link, and 50+ characters. "
-        "A 4xx makes it N/A; a 5xx or fetch error fails it."
+        "A 4xx other than 429 makes it N/A; a 429, 5xx, body-less response or "
+        "fetch error fails it."
     ),
     "ard-schema": (
-        "Validates ai-catalog.json (Agentic Resource Discovery). N/A unless a "
-        "catalog is signalled or /.well-known/ai-catalog.json returns 200."
+        "Validates the Agentic Resource Discovery manifest. Explicit ARD "
+        "signals are tried first, then /.well-known/ard.json; the legacy "
+        "ai-catalog locations only score 0.9. A 4xx with no signal is N/A."
     ),
 }
 

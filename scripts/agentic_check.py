@@ -732,7 +732,7 @@ def llms_format_notes(text: Optional[str], base_url: Optional[str] = None,
 def evaluate_llms_txt(status: Optional[int], content: Optional[str], *,
                       base_url: Optional[str] = None,
                       content_type: Optional[str] = None) -> dict:
-    """Mirror Lighthouse 13.5.0 ``llms-txt`` and add llmstxt.org structure notes.
+    """Mirror Lighthouse 13.6.0 ``llms-txt`` and add llmstxt.org structure notes.
 
     ``lighthouse``, ``errors`` and ``notes`` are the headline verdict and are
     not affected by ``format_notes``, the line-level list from
@@ -740,7 +740,8 @@ def evaluate_llms_txt(status: Optional[int], content: Optional[str], *,
     """
     result = _lighthouse_llms_txt(status, content)
     served_html = any("soft 404" in note for note in result["notes"])
-    has_file = status is not None and status < 400 and not served_html
+    has_file = (status is not None and status < 400 and content is not None
+                and not served_html)
     fmt = (llms_format_notes(content, base_url, content_type) if has_file
            else {"format_notes": [], "format_note_counts": {}})
     return {**result, **fmt, "format_basis": LLMS_FORMAT_BASIS}
@@ -779,13 +780,20 @@ def _llms_has_markdown_link(content: str) -> bool:
 
 
 def _lighthouse_llms_txt(status: Optional[int], content: Optional[str]) -> dict:
+    """Port of Lighthouse 13.6.0 ``core/audits/agentic/llms-txt.js``.
+
+    13.6.0 scores HTTP 429 as 0 (13.5.0 treated every 4xx as N/A) and returns
+    score 0 for a body-less 200 instead of throwing an audit error.
+    """
     if status is None:
         return {"lighthouse": "fail", "errors": ["fetch failed"], "notes": []}
-    if status >= 500:
+    if status >= 500 or status == 429:
         return {"lighthouse": "fail", "errors": [f"HTTP {status}"], "notes": []}
     if status >= 400:
         return {"lighthouse": "not-applicable", "errors": [], "notes": [f"HTTP {status}"]}
-    content = (content or "").lstrip("\ufeff")  # JavaScript's \s matches a BOM
+    if content is None:
+        return {"lighthouse": "fail", "errors": ["fetch returned no content"], "notes": []}
+    content = content.lstrip("\ufeff")  # JavaScript's \s matches a BOM
     errors = []
     if not _LLMS_LH_H1.search(content):
         errors.append('missing an H1 header ("# Title")')
@@ -916,20 +924,24 @@ def _link_signals(soup, link_header: str, base: str) -> dict:
     md_alt = [urljoin(base, tag.get("href", "")) for tag in soup.find_all("link")
               if "alternate" in [r.lower() for r in (tag.get("rel") or [])]
               and "text/markdown" in (tag.get("type") or "").lower() and tag.get("href")]
-    ai_catalog = [urljoin(base, tag.get("href", "")) for tag in soup.find_all("link")
-                  if "ai-catalog" in [r.lower() for r in (tag.get("rel") or [])]
-                  and tag.get("href")]
+    def _html_links(rel: str) -> list:
+        return [urljoin(base, tag.get("href", "")) for tag in soup.find_all("link")
+                if rel in [r.lower() for r in (tag.get("rel") or [])] and tag.get("href")]
+    ard = _html_links("ard")
+    ai_catalog = _html_links("ai-catalog")
     header_links = parse_link_header(link_header)
+    ard_header, catalog_header = [], []
     for entry in header_links:
         rels = entry["rel"]
         if "alternate" in rels and "text/markdown" in entry.get("type", ""):
             md_alt.append(urljoin(base, entry["uri"]))
+        if "ard" in rels:
+            ard_header.append(urljoin(base, entry["uri"]))
         if "ai-catalog" in rels:
-            ai_catalog.append(urljoin(base, entry["uri"]))
-    # Built once: rebuilding it for every catalog link was quadratic.
-    header_urls = {urljoin(base, e["uri"]) for e in header_links} if ai_catalog else set()
-    return {"markdown_alternates": sorted(set(md_alt)), "ai_catalog_links": ai_catalog,
-            "ai_catalog_html": [u for u in ai_catalog if u not in header_urls]}
+            catalog_header.append(urljoin(base, entry["uri"]))
+    return {"markdown_alternates": sorted(set(md_alt)),
+            "ard_links": ard, "ard_header_links": ard_header,
+            "ai_catalog_html": ai_catalog, "ai_catalog_header_links": catalog_header}
 
 
 def parse_link_header(value: str) -> list:
@@ -1075,6 +1087,8 @@ def validate_ai_catalog(raw: str) -> dict:
     """Port of the ARD semantic checks Lighthouse 13.5.0 runs (third-party/ard).
 
     The JSON Schema pass is not reproduced; ``lighthouse_agentic.py`` reports it.
+    Lighthouse 13.6.0 validates entries against ``ArdEntry`` and no longer
+    requires a root ``specVersion``; that rule rewrite is not ported here.
     """
     errors, warnings = [], []
     if json_depth_exceeds(raw):
@@ -1143,42 +1157,97 @@ def validate_ai_catalog(raw: str) -> dict:
     return {"errors": errors, "warnings": warnings, "entries": len(entries)}
 
 
+def _ard_candidates(root: str, agentmap: list, links: dict) -> list:
+    """Locations to try, in Lighthouse 13.6.0's ARD discovery order.
+
+    The first four entries are explicit ARD signals plus the path ARD consumers
+    must fetch. The ``ai-catalog`` relation and its well-known path are the
+    predecessor location: consumers MAY read them, so finding the manifest only
+    there is a warning, not a pass.
+    """
+    base = root + "/"
+    candidates = [("robots-agentmap", urljoin(base, raw), True) for raw in agentmap]
+    candidates += [("html-link", urljoin(base, u), True) for u in links.get("ard_links", [])]
+    candidates += [("http-header-link", urljoin(base, u), True)
+                   for u in links.get("ard_header_links", [])]
+    candidates.append(("well-known", root + "/.well-known/ard.json", False))
+    candidates += [("legacy-html-link", urljoin(base, u), True)
+                   for u in links.get("ai_catalog_html", [])]
+    candidates += [("legacy-http-header-link", urljoin(base, u), True)
+                   for u in links.get("ai_catalog_header_links", [])]
+    candidates.append(("legacy-well-known", root + "/.well-known/ai-catalog.json", False))
+    return candidates
+
+
+ARD_LEGACY_SOURCES = {"legacy-html-link", "legacy-http-header-link", "legacy-well-known"}
+
+
 def audit_ard(root: str, agentmap: list, page: dict) -> tuple[list, dict]:
+    """Mirror the discovery and scoring of Lighthouse 13.6.0 ``ard-schema``.
+
+    13.6.0 moved the manifest to ``/.well-known/ard.json`` and ``rel="ard"``,
+    keeps ``ai-catalog`` as a legacy location that only scores 0.9, treats a
+    4xx with no explicit signal as N/A, and fails a missing manifest when the
+    response was a 5xx or could not be fetched. 13.5.0 scored every
+    non-200-without-signal response as N/A and read only the ai-catalog names.
+    """
     links = page.get("soup_links") or {}
-    candidates = ([urljoin(root + "/", a) for a in agentmap]
-                  + links.get("ai_catalog_links", [])
-                  + [root + "/.well-known/ai-catalog.json"])
-    signalled = bool(agentmap or links.get("ai_catalog_links"))
-    url = candidates[0]
-    rec = fetch(url)
-    data = {"catalog_url": url, "signalled": signalled, "status": rec["status"],
-            "content_type": _ctype(rec)}
-    standard = (f"Agentic Resource Discovery (ARD) spec 1.0; checked by Lighthouse 13.5 "
-                f"ard-schema (checked {CHECKED_ON})")
-    if not signalled and rec["status"] == 200 and _ctype(rec).startswith("text/html"):
-        data["soft_404"] = True
-        return [_check("ard-catalog", "ai-catalog.json (Agentic Resource Discovery)", "P1",
-                       "fail", standard, data,
-                       "/.well-known/ai-catalog.json returns an HTML page with status 200 (a "
-                       "catch-all). Lighthouse treats any 200 as a catalog and counts a "
-                       "failed ard-schema audit. Return a real 404 for unknown paths.")], data
-    if not signalled and rec["status"] != 200:
-        return [_check("ard-catalog", "ai-catalog.json (Agentic Resource Discovery)", "P3", "na",
+    explicit = bool(agentmap or links.get("ard_links") or links.get("ard_header_links")
+                    or links.get("ai_catalog_html") or links.get("ai_catalog_header_links"))
+    failures, winner, seen = [], None, set()
+    for source, url, advertised in _ard_candidates(root, agentmap, links):
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        rec = fetch(url)
+        if rec["status"] == 200 and (rec["text"] or "").strip():
+            winner = {"source": source, "url": url, "advertised": advertised, "rec": rec}
+            break
+        failures.append({"source": source, "url": url, "advertised": advertised, "rec": rec})
+    if winner is None:
+        winner = (next((f for f in failures if f["advertised"]), None)
+                  or next((f for f in failures if f["source"] == "well-known"), None)
+                  or failures[-1])
+    rec = winner["rec"]
+    status = rec["status"]
+    legacy = winner["source"] in ARD_LEGACY_SOURCES
+    failed_sources = [{"source": f["source"], "url": f["url"], "status": f["rec"]["status"]}
+                      for f in failures if f["advertised"] and f is not winner]
+    data = {"catalog_url": winner["url"], "signalled": explicit, "status": status,
+            "content_type": _ctype(rec), "discovery_source": winner["source"],
+            "legacy": legacy, "failed_sources": failed_sources}
+    standard = ("Agentic Resource Discovery (ARD) spec 1.0; discovery and score follow "
+                "Lighthouse 13.6.0 ard-schema")
+    if not explicit and status is not None and 400 <= status < 500:
+        return [_check("ard-catalog", "ARD manifest (Agentic Resource Discovery)", "P3", "na",
                        standard, data,
                        "Only publish one if you have agent resources to list (MCP server, "
                        "A2A agent, skills). Lighthouse treats its absence as not applicable.")], data
-    if rec["status"] != 200:
-        return [_check("ard-catalog", "ai-catalog.json (Agentic Resource Discovery)", "P1",
-                       "fail", standard, data,
-                       "A catalog is signalled but does not load. Lighthouse counts this "
-                       "as a failure. Fix the URL or remove the signal.")], data
+    if not explicit and status == 200 and _ctype(rec).startswith("text/html"):
+        data["soft_404"] = True
+        return [_check("ard-catalog", "ARD manifest (Agentic Resource Discovery)", "P1", "fail",
+                       standard, data,
+                       "/.well-known/ard.json returns an HTML page with status 200 (a catch-all). "
+                       "Lighthouse treats any 200 as a catalog and counts a failed ard-schema "
+                       "audit. Return a real 404 for unknown paths.")], data
+    if status is None or status >= 400 or not (rec["text"] or "").strip():
+        return [_check("ard-catalog", "ARD manifest (Agentic Resource Discovery)", "P1", "fail",
+                       standard, data,
+                       "An ARD manifest is signalled or expected but does not load. Lighthouse "
+                       "counts this as a failure. Fix the URL or remove the signal.")], data
     result = validate_ai_catalog(rec["text"])
     data.update(result)
-    status = "fail" if result["errors"] else "warn" if result["warnings"] else "pass"
-    return [_check("ard-catalog", "ai-catalog.json (Agentic Resource Discovery)",
+    issues = list(result["errors"]) + list(result["warnings"])
+    if legacy:
+        issues.append("manifest is only discoverable through the legacy ai-catalog location; "
+                      "serve /.well-known/ard.json or link it with rel=\"ard\"")
+    if failed_sources:
+        issues.append(f"{len(failed_sources)} advertised manifest location(s) did not load; "
+                      "fix the URL or remove the signal")
+    status = "fail" if result["errors"] else "warn" if issues else "pass"
+    return [_check("ard-catalog", "ARD manifest (Agentic Resource Discovery)",
                    "P1" if status == "fail" else "P3", status, standard, data,
-                   None if status == "pass" else "Fix: " + "; ".join(
-                       (result["errors"] + result["warnings"])[:6]))], data
+                   None if status == "pass" else "Fix: " + "; ".join(issues[:6]))], data
 
 
 # --------------------------------------------------------------------------- well-known

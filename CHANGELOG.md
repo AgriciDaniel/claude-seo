@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`seo-agentic` mirrors Lighthouse 13.6.0 for `llms-txt` and `ard-schema`.** HTTP 429 on
+  `/llms.txt` now scores 0 instead of "not applicable", and a body-less 200 scores 0. The ARD
+  manifest is discovered at `/.well-known/ard.json` or `rel="ard"`; the predecessor
+  `ai-catalog` names are read as a legacy location that only scores 0.9, and a 5xx or failed
+  probe fails instead of scoring N/A. `VERIFIED_LIGHTHOUSE` moves to 13.6.0; `auditRefs`, the
+  33 axe rules and the fraction calculation are byte-identical in that release, so no other
+  audit note changes. The ARD entry validation stays on the 13.5.0 conformance port; 13.6.0
+  moved it to an `ArdEntry` JSON Schema, which this script already does not reproduce. (#550)
+
 ## [2.6.3] - 2026-11-26
 
 Fixes release: 36 community fixes, three dependency updates and maintainer follow-ups. No new

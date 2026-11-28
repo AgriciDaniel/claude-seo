@@ -102,8 +102,8 @@ def test_psi_wrapper_and_missing_category(lhr):
 
 def test_version_note_when_lighthouse_moves(lhr):
     data = copy.deepcopy(lhr)
-    data["lighthouseVersion"] = "13.6.0"
-    assert "13.6.0" in la.summarize(data, "file")["version_note"]
+    data["lighthouseVersion"] = "13.7.0"
+    assert "13.7.0" in la.summarize(data, "file")["version_note"]
 
 
 # --------------------------------------------------------------------------- robots.txt
@@ -289,8 +289,11 @@ GOOD_LLMS = "# Example\n\n> A site.\n\n## Docs\n\n- [Guide](https://example.com/
 
 @pytest.mark.parametrize(("status", "content", "expected"), [
     (404, None, "not-applicable"),
+    (410, None, "not-applicable"),
+    (429, None, "fail"),  # Lighthouse 13.6.0: rate limiting is the site's answer, not N/A
     (500, None, "fail"),
     (None, None, "fail"),
+    (200, None, "fail"),  # 13.6.0 scored a body-less 200 as 0 instead of throwing
     (200, GOOD_LLMS, "pass"),
     (200, "No heading here but a [link](https://x.y) and enough text to pass length", "fail"),
     (200, "# Title only, long enough to pass the fifty character rule", "fail"),
@@ -299,6 +302,12 @@ GOOD_LLMS = "# Example\n\n> A site.\n\n## Docs\n\n- [Guide](https://example.com/
 ])
 def test_llms_txt_matches_lighthouse(status, content, expected):
     assert ac.evaluate_llms_txt(status, content)["lighthouse"] == expected
+
+
+def test_llms_txt_429_reports_the_status_and_keeps_format_notes_empty():
+    result = ac.evaluate_llms_txt(429, GOOD_LLMS)
+    assert result["lighthouse"] == "fail" and result["errors"] == ["HTTP 429"]
+    assert result["format_notes"] == []
 
 
 # --------------------------------------------------------------------------- ARD
@@ -346,6 +355,47 @@ def test_ard_signalled_but_missing_fails():
         checks, data = ac.audit_ard("https://example.com", ["/catalog.json"], {})
     assert checks[0]["status"] == "fail"
     assert data["catalog_url"] == "https://example.com/catalog.json"
+
+
+def _ard_fetch(by_suffix):
+    def fake(url, headers=None):
+        for suffix, rec in by_suffix.items():
+            if url.endswith(suffix):
+                return rec
+        return _rec(404)
+    return fake
+
+
+def test_ard_reads_the_well_known_ard_path_without_a_signal():
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/.well-known/ard.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", [], {})
+    assert checks[0]["status"] == "pass"
+    assert data["catalog_url"] == "https://example.com/.well-known/ard.json"
+    assert data["discovery_source"] == "well-known" and not data["legacy"]
+
+
+def test_ard_legacy_well_known_location_only_warns():
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/.well-known/ai-catalog.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", [], {})
+    assert checks[0]["status"] == "warn" and data["legacy"]
+    assert "/.well-known/ard.json" in checks[0]["fix"]
+
+
+def test_ard_server_error_without_a_signal_fails():
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({"ard.json": _rec(500)})):
+        checks, _ = ac.audit_ard("https://example.com", [], {})
+    assert checks[0]["status"] == "fail"
+
+
+def test_ard_rel_ard_link_is_an_explicit_signal():
+    page = {"soup_links": {"ard_links": ["/manifest/ard.json"]}}
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/manifest/ard.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", [], page)
+    assert data["signalled"] and checks[0]["status"] == "pass"
+    assert data["catalog_url"] == "https://example.com/manifest/ard.json"
 
 
 # --------------------------------------------------------------------------- markup
