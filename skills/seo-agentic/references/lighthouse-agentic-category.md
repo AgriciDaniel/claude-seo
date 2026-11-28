@@ -1,9 +1,9 @@
-# Lighthouse Agentic Browsing category (source-verified, Lighthouse 13.5.0)
+# Lighthouse Agentic Browsing category (source-verified, Lighthouse 13.6.0)
 
-Verified 2026-09-23 against the Lighthouse 13.5.0 npm package
+Verified 2026-11-28 against the Lighthouse 13.6.0 npm package
 (`core/config/default-config.js`, `core/audits/agentic/*`,
 `core/audits/webmcp-*`, `core/gather/gatherers/agentic/*`,
-`report/renderer/report-utils.js`) and live PSI v5 runs. The category is
+`report/renderer/report-utils.js`). The category is
 labelled "still under development and subject to change", so re-read the
 source when the Lighthouse version moves.
 
@@ -11,7 +11,7 @@ source when the Lighthouse version moves.
 
 | Path | Notes |
 |---|---|
-| PSI API v5 | `category=AGENTIC_BROWSING` (enum in the v5 discovery doc; `agentic-browsing` also works). PSI ran Lighthouse 13.5.0 on HeadlessChrome 153 on 2026-09-23 and exposed WebMCP tools. |
+| PSI API v5 | `category=AGENTIC_BROWSING` (enum in the v5 discovery doc; `agentic-browsing` also works). PSI reported Lighthouse 13.6.0 on HeadlessChrome 157 on 2026-11-22 and 2026-11-28 (issue #550). |
 | Lighthouse CLI | `npx lighthouse@latest <url> --only-categories=agentic-browsing --output=json` (Node 22.19+). |
 | DevTools | Lighthouse panel, Chrome 150+. WebMCP audits need a browser with WebMCP enabled (origin trial or flag). |
 
@@ -29,8 +29,8 @@ supported modes navigation and snapshot. Seven audit refs, all weight 1:
 | `webmcp-registered-tools` | webmcp | Always informative; N/A without WebMCP support. Lists imperative and declarative tools. |
 | `webmcp-schema-validity` | webmcp | 0 on errors, 0.5 on warnings (both count as failures), 1 when clean; N/A without WebMCP or when there are no tools and no issues. |
 | `cumulative-layout-shift` | (none, CLS) | Numeric lab CLS; passes at score 0.9 or higher. |
-| `llms-txt` | agent-discoverability | Fetches `/llms.txt`. 4xx: N/A. 5xx or fetch error: 0. Otherwise needs an H1 (`^\s*#\s+.+`), one Markdown link (`[..](..)`) and 50+ characters. |
-| `ard-schema` | agent-discoverability | Validates `ai-catalog.json`. N/A unless a catalog is signalled or `/.well-known/ai-catalog.json` returns 200. Errors: 0; warnings only: 0.9 (still passes). |
+| `llms-txt` | agent-discoverability | Fetches `/llms.txt`. 4xx other than 429: N/A. 429, 5xx, body-less response or fetch error: 0. Otherwise needs an H1 (`^\s*#\s+.+`), one Markdown link (`[..](..)`) and 50+ characters. |
+| `ard-schema` | agent-discoverability | Validates the ARD manifest. Explicit signals first (robots.txt `Agentmap:`, `<link rel="ard">`, HTTP `Link`), then `/.well-known/ard.json`; the legacy `ai-catalog` names are read last and only score 0.9. Errors: 0; warnings only: 0.9 (still passes). A 4xx with no signal is N/A; a 5xx or failed fetch is 0. |
 
 `webmcp-schema-validity` errors: missing tool name, missing tool
 description, a required parameter without a name. Warnings: a parameter with
@@ -55,10 +55,20 @@ can fail the Accessibility category and still pass this audit.
 
 ### ARD catalog discovery order (gatherer `agentic/ard.js`)
 
+The gatherer tries each location and uses the first that returns 200 with
+content. Explicit ARD signals come first, then the path consumers must fetch;
+the predecessor `ai-catalog` names are the legacy fallback.
+
 1. robots.txt `Agentmap: <url>` (first match, case-insensitive)
-2. `<link rel="ai-catalog" href="...">` in the DOM
-3. HTTP `Link: <...>; rel="ai-catalog"` on the main document
-4. `/.well-known/ai-catalog.json`
+2. `<link rel="ard" href="...">` in the DOM
+3. HTTP `Link: <...>; rel="ard"` on the main document
+4. `/.well-known/ard.json`
+5. `<link rel="ai-catalog">` and `Link: rel="ai-catalog"` (legacy)
+6. `/.well-known/ai-catalog.json` (legacy)
+
+A manifest found only through a legacy location scores 0.9, with a table item
+that names `/.well-known/ard.json` and `rel="ard"`. Advertised locations that
+fail are listed as low-severity items.
 
 The ARD checks (specVersion `1.0`, `entries` array, `urn:air:` identifiers,
 `displayName`, `type`, exactly one of `url`/`data`, 2 to 5

@@ -84,13 +84,16 @@ curl -sI -H "Accept: text/markdown" https://example.com/pricing | grep -iE "cont
 curl -sI https://example.com/pricing | grep -i vary
 ```
 
-## Agentic Resource Discovery: ai-catalog.json
+## Agentic Resource Discovery: ard.json
 
 ARD 1.0 (agenticresourcediscovery.org/spec; ards-project/ard-spec) lists a
 site's agent-facing resources: MCP server cards, A2A agent cards, agent skills,
-nested catalogs. Lighthouse 13.5 validates it (`ard-schema`). Discovery order:
-robots.txt `Agentmap: <url>`, `<link rel="ai-catalog">`, HTTP
-`Link ...; rel="ai-catalog"`, then `/.well-known/ai-catalog.json`.
+nested catalogs. Lighthouse 13.6 validates it (`ard-schema`). Serve the
+manifest at `/.well-known/ard.json` or link it with `<link rel="ard">` / `Link
+...; rel="ard"`; robots.txt `Agentmap: <url>` also works. The predecessor
+`/.well-known/ai-catalog.json` and `rel="ai-catalog"` are still read, but a
+manifest found only there scores 0.9, not a pass, because ARD consumers are not
+required to check that location.
 
 ```json
 {
@@ -111,7 +114,8 @@ Rules: `identifier` matches `urn:air:<publisher>[:<namespace>]:<name>`;
 exactly one of `url` or `data`; 2 to 5 `representativeQueries`; no top-level
 `collections`. Publish only when there is a real resource to list. An
 invalid or unreachable signalled catalog adds a **counted failure** to the
-Lighthouse fraction. Draft with `agentic_fix.py ai-catalog`.
+Lighthouse fraction. Draft with `agentic_fix.py ai-catalog` and serve the
+result at `/.well-known/ard.json` (or link it with `rel="ard"`).
 
 ## /.well-known documents (only if you run the service)
 
