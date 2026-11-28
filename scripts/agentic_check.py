@@ -747,7 +747,7 @@ def evaluate_llms_txt(status: Optional[int], content: Optional[str], *,
     return {**result, **fmt, "format_basis": LLMS_FORMAT_BASIS}
 
 
-# Lighthouse 13.5.0 tests the file with ``/^\s*#\s+.+/m``, ``/\[.+\]\(.+\)/``
+# Lighthouse (13.5.0 and 13.6.0) tests the file with ``/^\s*#\s+.+/m``, ``/\[.+\]\(.+\)/``
 # and the like. Run as written they are quadratic: ``^\s*`` rescans the rest of
 # a run of blank lines from every line start (40,000 newlines took 1.8 s, a
 # 2 MB file over an hour), and ``\[.+\]\(.+\)`` rescans the line from every
