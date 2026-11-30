@@ -37,7 +37,7 @@ main() {
     if [ ! -d "${SKILL_DIR}/seo" ]; then
         echo "✗ claude-seo base plugin not installed."
         echo "  Install it first:"
-        echo "    git clone --depth 1 --branch v2.7.0 https://github.com/AgriciDaniel/claude-seo.git"
+        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
         echo "    bash claude-seo/install.sh"
         exit 1
     fi

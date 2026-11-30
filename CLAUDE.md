@@ -22,12 +22,12 @@ claude-seo/
   CONTRIBUTORS.md                    # Community credits (Pro Hub Challenge)
   AGENTS.md                          # Multi-platform agent instructions (Cursor, Antigravity)
   .claude-plugin/
-    plugin.json                    # Plugin manifest (v2.7.0)
+    plugin.json                    # Plugin manifest (v2.7.1)
     marketplace.json               # Marketplace catalog for distribution
   skills/                            # 29 sub-skills (auto-discovered)
     seo/                           # Main orchestrator skill
       SKILL.md                     # Entry point, routing table, core rules
-      references/                  # On-demand knowledge files (13 files)
+      references/                  # On-demand knowledge files (17 files)
     seo-audit/SKILL.md            # Full site audit with parallel agents
     seo-page/SKILL.md            # Deep single-page analysis
     seo-technical/SKILL.md       # Technical SEO (9 categories)
@@ -67,7 +67,7 @@ claude-seo/
     seo-dataforseo/SKILL.md     # Live SEO data via DataForSEO MCP (extension mirror)
     seo-image-gen/              # AI image generation for SEO assets (extension mirror)
       SKILL.md
-      references/                # Image gen reference files (7 files)
+      references/                # Image gen reference files (9 files)
     seo-bing/SKILL.md           # Bing Webmaster Tools and IndexNow (extension mirror)
     seo-shopify/SKILL.md        # Shopify Crawler Access signed crawl (extension mirror)
     seo-posthog/SKILL.md        # PostHog analytics via MCP (extension mirror)
@@ -174,8 +174,8 @@ claude-seo/
     posthog/                     # PostHog MCP install scripts (skill and agent mirrored)
     bing-webmaster/              # Bing Webmaster and IndexNow key setup (API keys, no MCP)
     matomo/                      # Matomo Reporting API skill, agent and install scripts (no MCP)
-    profound/                    # Profound API key install scripts (no MCP)
-    seranking/                   # SE Ranking API key install scripts (no MCP)
+    profound/                    # Profound API key install scripts and API helper profound_api.py (no MCP)
+    seranking/                   # SE Ranking API key install scripts and API helper seranking_api.py (no MCP)
     unlighthouse/                # Unlighthouse install scripts (local CLI, no MCP)
     shopify/                     # Shopify Crawler Access crawl extension (no MCP, skill mirrored)
   docs/                            # Extended documentation
@@ -268,7 +268,7 @@ Part of the Claude Code skill family:
 
 1. **Progressive Disclosure**: Metadata always loaded, instructions on activation, resources on demand
 2. **Industry Detection**: Auto-detect SaaS, e-commerce, local, publisher, agency
-3. **Parallel Execution**: Full audits spawn up to 17 subagents simultaneously
+3. **Parallel Execution**: Full audits spawn up to 18 subagents simultaneously
 4. **Extension System**: 11 extensions. DataForSEO, Firecrawl, Banana, Ahrefs, and PostHog connect an MCP server; SE Ranking, Profound, Bing Webmaster, Matomo, Unlighthouse, and Shopify do not
 
 ## Repository Topology (public + private)

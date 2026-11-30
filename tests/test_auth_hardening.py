@@ -557,8 +557,15 @@ def test_profound_and_seranking_install_sh_support_plugin_and_manual_modes(
     # 1. Plugin mode: NO ~/.claude/skills/seo; must NOT hard-fail, stores key 0600,
     #    and installs personal skill rewritten to the detected plugin root because
     #    neither seo-profound nor seo-seranking is mirrored into top-level skills/.
+    #    v2.7.1: the installed plugin (newest cache version, compared numerically)
+    #    wins over the checkout the installer runs from. The old assertion expected
+    #    the checkout path, which gave plugin users a skill pointing at a clone
+    #    with no runtime.
     plugin_home = tmp_path / f"plugin_home_{ext}"
     plugin_home.mkdir()
+    cache = plugin_home / ".claude" / "plugins" / "cache" / "some-marketplace" / "claude-seo"
+    for version in ("2.9.0", "2.10.0"):
+        (cache / version / "skills" / "seo").mkdir(parents=True)
     env_plugin = os.environ.copy()
     env_plugin["HOME"] = str(plugin_home)
     env_plugin.pop("CLAUDE_SEO_PROFILE_DIR", None)
@@ -581,8 +588,11 @@ def test_profound_and_seranking_install_sh_support_plugin_and_manual_modes(
     assert plugin_skill.is_file()
     plugin_skill_text = plugin_skill.read_text(encoding="utf-8")
     assert "${CLAUDE_PLUGIN_ROOT}" not in plugin_skill_text
-    assert f'"{ROOT}/scripts/claude-seo"' in plugin_skill_text
-    assert (plugin_home / ".claude" / "skills" / skill_dir / "scripts" / auth_script).is_file()
+    assert f'"{cache / "2.10.0"}/scripts/claude-seo"' in plugin_skill_text
+    assert str(ROOT) not in plugin_skill_text
+    plugin_scripts = plugin_home / ".claude" / "skills" / skill_dir / "scripts"
+    assert (plugin_scripts / auth_script).is_file()
+    assert (plugin_scripts / auth_script.replace("_auth.py", "_api.py")).is_file()
 
     # 2. Manual mode: ~/.claude/skills/seo exists; rewrites ${CLAUDE_PLUGIN_ROOT} and copies auth script.
     manual_home = tmp_path / f"manual_home_{ext}"
@@ -612,6 +622,8 @@ def test_profound_and_seranking_install_sh_support_plugin_and_manual_modes(
     ext_auth = manual_home / ".claude" / "skills" / "seo" / "extensions" / ext / "scripts" / auth_script
     assert manual_auth.is_file()
     assert ext_auth.is_file()
+    assert manual_auth.with_name(auth_script.replace("_auth.py", "_api.py")).is_file()
+    assert ext_auth.with_name(auth_script.replace("_auth.py", "_api.py")).is_file()
 
     cfg_manual = manual_home / ".config" / "claude-seo" / cfg_file
     assert cfg_manual.is_file()

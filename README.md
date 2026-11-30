@@ -47,7 +47,7 @@ It checks everything a good SEO consultant would:
 - **AI search (GEO).** How likely Google AI Overviews, AI Mode, ChatGPT, Perplexity and Gemini are to cite your pages.
 - **Local and e-commerce SEO.** Google Business Profile, reviews, map pack, product pages and international sites.
 
-Claude SEO is built from 29 sub-skills and 20 specialist agents, and up to 17 agents work on your site at the same time. Every recommendation explains why it matters and how you will know it worked.
+Claude SEO is built from 29 sub-skills and 20 specialist agents, and up to 18 agents work on your site at the same time. Every recommendation explains why it matters and how you will know it worked.
 
 ## See it in action
 
@@ -173,10 +173,10 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 ## How an audit works
 
 1. **It learns your site.** Claude SEO detects the type of business (SaaS, local, e-commerce, publisher or agency) and adjusts its checks.
-2. **The team fans out.** Up to 17 specialist agents audit the site in parallel: technical, content, schema, speed, AI search and more.
+2. **The team fans out.** Up to 18 specialist agents audit the site in parallel: technical, content, schema, speed, AI search and more.
 3. **You get a plan, not a pile of warnings.** Findings are scored and sorted into a prioritized action plan. Each recommendation says what it is based on, what it depends on and how you will know it worked.
 
-Reports are saved as Markdown, and `/seo google report` turns them into a polished PDF.
+Reports are saved as Markdown, and `/seo google report` turns them into a polished PDF, an interactive HTML report or an Excel workbook.
 
 <details>
 <summary><b>See a real report</b>: the start of a schema audit</summary>
@@ -227,10 +227,12 @@ git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/install.sh
 ```
 
-One-liner (curl, review then run):
+The clone is there so you can read `install.sh` first. The script does not install from that clone: it downloads the release tag pinned inside it and installs those files. Set `CLAUDE_SEO_TAG` to install another tag or branch.
+
+Download, review, then run (curl):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.0/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.1/install.sh > install.sh
 cat install.sh        # review before running
 bash install.sh
 rm install.sh
@@ -335,7 +337,7 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 <summary><b>Good to know: requirements, limits and uninstall</b></summary>
 <br />
 
-**Requirements.** Claude Code 1.0.33 or newer and Python 3.11 to 3.14. `/seo setup` installs the headless browser for you.
+**Requirements.** Claude Code 1.0.33 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's hooks, including the security and DataForSEO budget guard, are started through `node` and do not run without it. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
 
 **Cost of a full audit.** All 20 specialist agents default to Sonnet for faster, more affordable parallel audits; a full `/seo audit` still uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
 
@@ -347,6 +349,8 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/uninstall.sh
 ```
+
+Uninstalling removes the skills and agents only. Credentials and DataForSEO spend records in `~/.config/claude-seo/` and extension MCP server entries in `~/.claude.json` are left in place: delete that folder yourself, and remove each MCP entry with that extension's `uninstall.sh` or `claude mcp remove <name>`.
 
 </details>
 

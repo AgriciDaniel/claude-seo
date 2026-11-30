@@ -694,7 +694,7 @@ def test_node_runner_handles_delayed_and_chunked_piped_stdin(tmp_path: Path) -> 
 
 
 # ---------------------------------------------------------------------------
-# v2.7.0 Hardening Regressions (Red -> Green for Phase 2 Security Blockers)
+# v2.7.1 Hardening Regressions (Red -> Green for Phase 2 Security Blockers)
 # ---------------------------------------------------------------------------
 
 
@@ -993,3 +993,213 @@ def test_best_ones_prepublish_sql_gate3_and_dataforseo_regressions(tmp_path: Pat
             assert res_ro.returncode == 2
         finally:
             os.chmod(ro_parent, 0o755)
+
+
+# ---------------------------------------------------------------------------
+# v2.7.1 regressions
+# ---------------------------------------------------------------------------
+
+
+def _posthog_sql(query: str) -> subprocess.CompletedProcess:
+    cmd = "call execute-sql " + json.dumps({"query": query})
+    return _run_guard({"tool_name": "mcp__posthog__exec", "tool_input": {"command": cmd}})
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT replace(properties.$current_url, 'a', 'b') FROM events",
+        "SELECT REPLACE (properties.$pathname, '/', '') AS p FROM events",
+        "SELECT person.properties.$set FROM events",
+        "SELECT properties.$set_once, properties.$set, e.properties.update FROM events e",
+        "SELECT count() AS update FROM events",
+        "SELECT 1 AS set, 2 AS replace FROM events",
+        "WITH base AS (SELECT event AS system FROM events) SELECT * FROM base",
+        "SELECT `update`, \"delete\" FROM events",
+        "SELECT replaceAll(properties.$current_url, 'a', 'b'), settings_json FROM events",
+    ],
+)
+def test_posthog_read_only_keyword_lookalikes_are_allowed(query: str) -> None:
+    res = _posthog_sql(query)
+    assert res.returncode == 0, f"Expected exit 0 for {query!r}: {res.stderr}"
+    assert res.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Statement keywords inside subqueries and CTEs.
+        "SELECT * FROM (INSERT INTO events VALUES (1))",
+        "WITH x AS (INSERT INTO events SELECT 1) SELECT 1",
+        "WITH x AS (DELETE FROM events RETURNING 1) SELECT * FROM x",
+        "WITH x AS (SELECT 1) UPDATE events SET a = 1",
+        "SELECT 1 FROM (ALTER TABLE events DROP COLUMN x)",
+        "SELECT (DROP TABLE events)",
+        "SELECT 1 FROM (SYSTEM FLUSH LOGS)",
+        "SELECT 1 FROM (TRUNCATE TABLE events)",
+        "SELECT 1 FROM (REPLACE INTO events VALUES (1))",
+        "WITH x AS (SELECT 1) REPLACE TABLE events AS SELECT 1",
+        # The function-call exemption covers replace() only.
+        "SELECT 1 FROM (INSERT INTO FUNCTION url('https://example.com') SELECT 1)",
+        "SELECT set(1), system('id'), drop(1)",
+        "SELECT replace(a, 'b', 'c') FROM (DROP TABLE events)",
+        # The alias exemption needs a real alias position.
+        "SELECT 1 AS SETTINGS readonly = 0",
+        "SELECT 1 AS x SETTINGS readonly = 0",
+        "SELECT 1 AS SYSTEM FLUSH LOGS",
+        "SELECT 1 AS a, (ALTER TABLE events DELETE WHERE 1) AS b",
+        "SELECT 1 AS update FROM events INTO OUTFILE '/tmp/x'",
+        "SELECT 1 AS update FROM s3('https://s3.example.com/a')",
+        "SELECT 1 AS update; DROP TABLE events",
+        # Property-access exemption needs the keyword glued to an identifier dot or $.
+        "SELECT 1.SETTINGS readonly = 0",
+        "SELECT 1. SETTINGS readonly = 0",
+        "SELECT properties. SET x = 1",
+        "SELECT 1 FROM events SETTINGS max_threads = 1",
+        "SELECT * FROM events INTO OUTFILE '/tmp/dump.csv'",
+        "SELECT * FROM (SELECT * FROM url('https://example.com', 'RawBLOB'))",
+        "WITH x AS (SELECT * FROM s3('https://s3.example.com/a')) SELECT * FROM x",
+    ],
+)
+def test_posthog_statement_position_keywords_stay_blocked(query: str) -> None:
+    res = _posthog_sql(query)
+    assert res.returncode == 2, f"Expected exit 2 for {query!r}, got {res.returncode}"
+    assert res.stderr.strip()
+
+
+def _load_guard_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_pretool_guard_under_test", HOOK)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _case_variant_home(tmp_path: Path) -> Path:
+    fake_home = tmp_path / "home"
+    (fake_home / ".config" / "claude-seo").mkdir(parents=True)
+    (fake_home / ".claude").mkdir(parents=True)
+    return fake_home
+
+
+@pytest.mark.skipif(os.name == "nt", reason="simulates macOS on a POSIX host")
+def test_python_guard_containment_is_case_insensitive_on_darwin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    fake_home = _case_variant_home(tmp_path)
+    monkeypatch.setenv("HOME", str(fake_home))
+    for name in ("CLAUDE_SEO_PROFILE_DIR", "CLAUDE_SEO_CONFIG_DIR", "SHOPIFY_ENV"):
+        monkeypatch.delenv(name, raising=False)
+    guard = _load_guard_module()
+    variant = {"file_path": str(fake_home / ".config" / "Claude-SEO" / "oauth-token.json")}
+    shared_variant = {"file_path": str(fake_home / ".claude" / "Settings.JSON")}
+
+    monkeypatch.setattr(guard, "sys", SimpleNamespace(platform="darwin"))
+    assert guard.check_credential_store("Read", variant)[0] == "block"
+    assert guard.check_credential_store("Read", shared_variant)[0] == "ask"
+    assert guard.check_credential_store("Read", {"file_path": str(tmp_path / "notes.md")})[0] == "allow"
+
+    # Linux filesystems are case-sensitive, so the variant is a different file there.
+    monkeypatch.setattr(guard, "sys", SimpleNamespace(platform="linux"))
+    assert guard.check_credential_store("Read", variant)[0] == "allow"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="simulates macOS on a POSIX host")
+def test_node_fast_path_containment_is_case_insensitive_on_darwin(tmp_path: Path) -> None:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+
+    fake_home = _case_variant_home(tmp_path)
+    preload = tmp_path / "fake-darwin.js"
+    preload.write_text(
+        'Object.defineProperty(process, "platform", { value: "darwin" });\n', encoding="utf-8"
+    )
+    env = os.environ.copy()
+    env.update({"HOME": str(fake_home), "USERPROFILE": str(fake_home)})
+    for name in ("CLAUDE_SEO_PROFILE_DIR", "CLAUDE_SEO_CONFIG_DIR", "SHOPIFY_ENV"):
+        env.pop(name, None)
+    # Poison interpreter: the fast path must decide without Python.
+    env["CLAUDE_SEO_PYTHON"] = "/nonexistent/python"
+
+    def run(file_path: Path, *, as_darwin: bool) -> subprocess.CompletedProcess:
+        argv = [node, *(["--require", str(preload)] if as_darwin else []), str(RUNNER), str(HOOK)]
+        return subprocess.run(
+            argv,
+            input=json.dumps({"tool_name": "Read", "tool_input": {"file_path": str(file_path)}}),
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+
+    variant = fake_home / ".config" / "Claude-SEO" / "oauth-token.json"
+    res_block = run(variant, as_darwin=True)
+    assert res_block.returncode == 2, res_block.stderr
+    assert "Blocked" in res_block.stderr
+    _parse_ask_decision(run(fake_home / ".claude" / "Settings.JSON", as_darwin=True))
+    assert run(tmp_path / "notes.md", as_darwin=True).returncode == 0
+
+    if sys.platform.startswith("linux"):
+        assert run(variant, as_darwin=False).returncode == 0
+
+
+def test_search_patterns_allow_project_globs_and_block_store_targets(tmp_path: Path) -> None:
+    fake_home = tmp_path / "home"
+    (fake_home / ".config" / "claude-seo").mkdir(parents=True)
+    (fake_home / ".claude").mkdir(parents=True)
+    workspace = tmp_path / "workspace"
+    profile_dir = workspace / ".seo-profile"
+    profile_dir.mkdir(parents=True)
+    env = {
+        "HOME": str(fake_home),
+        "USERPROFILE": str(fake_home),
+        "CLAUDE_SEO_PROFILE_DIR": str(profile_dir),
+        "CLAUDE_SEO_CONFIG_DIR": None,
+        "SHOPIFY_ENV": None,
+    }
+    ws = str(workspace)
+
+    allowed = (
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "claude-seo/*.json"}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "src/shopifyEnvironment.ts"}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "scripts/shopify_env.py"}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "src/shopify-env.ts"}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "**/*.json"}},
+        {"tool_name": "Grep", "tool_input": {"path": ws, "pattern": "x", "glob": "claude-seo/*.json"}},
+        {"tool_name": "Grep", "tool_input": {"path": ws, "pattern": ".config/claude-seo"}},
+    )
+    blocked = (
+        # Explicit credential directory or .shopify-env file in the glob itself.
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "**/.config/claude-seo/*.json"}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "**/.shopify-env"}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": ".shopify-env*"}},
+        {"tool_name": "Grep", "tool_input": {"path": ws, "pattern": "shpat_", "glob": "*shopify-env"}},
+        {"tool_name": "Grep", "tool_input": {"path": ws, "pattern": "x", "glob": "{.shopify-env,.env}"}},
+        # A literal glob prefix that lands inside a store from an ancestor search root.
+        {"tool_name": "Glob", "tool_input": {"path": str(fake_home / ".config"), "pattern": "claude-seo/*.json"}},
+        {"tool_name": "Grep", "tool_input": {"path": str(fake_home / ".config"), "pattern": "x", "glob": "claude-seo/oauth-token.json"}},
+        {"tool_name": "Grep", "tool_input": {"path": ws, "pattern": "token", "glob": ".seo-profile/*.json"}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": str(profile_dir / "*.json")}},
+        {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": ".shopify-env"}},
+    )
+    for runner_fn in (_run_guard, _run_via_node_runner):
+        for payload in allowed:
+            res = runner_fn(payload, env_overrides=env)
+            assert res.returncode == 0, f"Expected exit 0 for {payload}: {res.stderr}"
+            assert res.stdout == ""
+        for payload in blocked:
+            res = runner_fn(payload, env_overrides=env)
+            assert res.returncode == 2, f"Expected exit 2 for {payload}, got {res.returncode}"
+
+        # A literal glob that names shared Claude Code config still asks.
+        res_ask = runner_fn(
+            {"tool_name": "Grep", "tool_input": {"path": str(fake_home), "pattern": "x", "glob": ".claude/settings.json"}},
+            env_overrides=env,
+        )
+        _parse_ask_decision(res_ask)

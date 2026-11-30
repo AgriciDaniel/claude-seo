@@ -48,10 +48,20 @@ DATAFORSEO_PREFIX_LOWER = "mcp__dataforseo__"
 FILE_TOOLS = frozenset({"Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Grep", "Glob"})
 SEARCH_TOOLS = frozenset({"Grep", "Glob"})
 
-MUTATING_SQL_RE = re.compile(
-    r"\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|ATTACH|DETACH"
+_MUTATING_KEYWORDS = (
+    r"(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|ATTACH|DETACH"
     r"|GRANT|REVOKE|SYSTEM|KILL|OPTIMIZE|RENAME|REPLACE|EXCHANGE|BACKUP"
-    r"|RESTORE|MOVE|SET|SETTINGS)\b"
+    r"|RESTORE|MOVE|SET|SETTINGS)"
+)
+# The "readonly" group consumes the two read-only spellings of a keyword so the
+# scan steps over them: the replace() function call, and an explicit alias
+# ("expr AS update") that is directly followed by , ) ; FROM or the end.
+# A keyword glued to "." or "$" is a property name (person.properties.$set),
+# unless the dot ends a number ("1.SETTINGS" lexes as a number and a keyword).
+MUTATING_SQL_RE = re.compile(
+    r"(?P<readonly>\bREPLACE\s*\("
+    r"|\bAS\s+" + _MUTATING_KEYWORDS + r"\b(?=\s*(?:[,);]|FROM\b|$)))"
+    r"|(?:(?<![.$])|(?<=\d\.))\b" + _MUTATING_KEYWORDS + r"\b"
     r"|\bINTO\s+OUTFILE\b"
     r"|\b(?:url|s3|s3Cluster|gcs|hdfs|hdfsCluster|azureBlobStorage"
     r"|azureBlobStorageCluster|file|fileCluster|remote|remoteSecure"
@@ -66,9 +76,11 @@ SHELL_META_RE = re.compile(r"[;&|`$<>()\n\r\\]")
 SAFE_PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 SWITCH_PROJECT_FLAGS = frozenset({"--projectId", "--project-id", "--project_id", "--id"})
 SEARCH_PROTECTED_RE = re.compile(
-    r"(shopify[-_.]?env|\.config[\\/]+claude-seo|claude-seo[\\/]+[^\\/\s]*\.json)",
+    r"(shopify-env[*?. ]*(?:$|[\\/,}:])|\.config[\\/]+claude-seo)",
     re.IGNORECASE,
 )
+GLOB_SEGMENT_SPLIT_RE = re.compile(r"[\\/]+")
+GLOB_WILDCARD_RE = re.compile(r"[*?\[\]{}]")
 DOLLAR_TAG_RE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
 
 
@@ -373,11 +385,13 @@ def check_posthog(tool_input: Any) -> tuple[str, str]:
             "PostHog execute-sql query contains stacked SQL statements (semicolon followed by another statement).",
         )
 
-    mut_match = MUTATING_SQL_RE.search(stripped)
-    if mut_match:
+    for mut_match in MUTATING_SQL_RE.finditer(stripped):
+        if mut_match.group("readonly"):
+            continue
         return (
             "block",
-            f"PostHog execute-sql query contains forbidden mutating/admin keyword '{mut_match.group(0).upper()}'.",
+            f"PostHog execute-sql query contains forbidden mutating/admin keyword '{mut_match.group(0).upper()}'. "
+            "If it is a column or alias name, quote it with backticks.",
         )
 
     return "allow", ""
@@ -608,7 +622,10 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
 
 
 def _norm_compare(path_str: str) -> str:
-    return os.path.normcase(os.path.normpath(path_str))
+    normalized = os.path.normcase(os.path.normpath(path_str))
+    # normcase lowercases on Windows only; macOS is case-insensitive by default too.
+    # Mirrors normCompare in run-python-hook.js.
+    return normalized.lower() if sys.platform == "darwin" else normalized
 
 
 def _is_within(candidate: str, directory: str) -> bool:
@@ -629,6 +646,16 @@ def _strip_ntfs_ads_and_trailing(path_str: str) -> str:
         return path_str
     cleaned = base.split(":", 1)[0].rstrip(". ")
     return os.path.join(parent, cleaned) if parent else cleaned
+
+
+def _glob_literal_prefix(pattern: str) -> str:
+    """Leading path segments of a glob that contain no wildcard ("a/b" for "a/b/*.json")."""
+    literal: list[str] = []
+    for part in GLOB_SEGMENT_SPLIT_RE.split(pattern):
+        if GLOB_WILDCARD_RE.search(part):
+            break
+        literal.append(part)
+    return os.sep.join(literal)
 
 
 def _protected_home_targets() -> tuple[list[str], list[str], list[str]]:
@@ -726,6 +753,19 @@ def check_credential_store(tool_name: str, tool_input: Any) -> tuple[str, str]:
             raw_paths.append(os.getcwd())
         else:
             return "allow", ""
+
+    if tool_name in SEARCH_TOOLS:
+        # Also check where each glob points once its literal prefix is joined to the search roots.
+        bases = list(raw_paths)
+        for key in search_keys:
+            val = tool_input.get(key)
+            prefix = _glob_literal_prefix(val.strip()) if isinstance(val, str) else ""
+            if not prefix:
+                continue
+            if os.path.isabs(prefix) or prefix.startswith("~"):
+                raw_paths.append(prefix)
+            else:
+                raw_paths.extend(os.path.join(base, prefix) for base in bases)
 
     protected_dirs, protected_files, shared_claude_files = _protected_home_targets()
     protected_file_norms = {_norm_compare(_strip_ntfs_ads_and_trailing(pf)) for pf in protected_files}

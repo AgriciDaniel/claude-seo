@@ -57,6 +57,16 @@ MAX_SITEMAP_CHILDREN = 10
 MAX_SITEMAP_URLS = 50_000
 MAX_OUTLINKS_PER_PAGE = 2000
 THIN_WORD_THRESHOLD = 300
+# Page-controlled strings are capped before they reach crawl-summary.json and stdout.
+MAX_TITLE_CHARS = 512
+MAX_DESCRIPTION_CHARS = 1024
+MAX_H1_CHARS = 512
+MAX_H1_COUNT = 10
+MAX_ROBOTS_ERROR_CHARS = 200
+ROBOTS_OK = "ok"
+ROBOTS_UNAVAILABLE_4XX = "unavailable_4xx"
+ROBOTS_UNREACHABLE = "unreachable_disallow_all"
+ROBOTS_SERVER_ERROR = "server_error_disallow_all"
 ROBOTS_USER_AGENT = "ClaudeSEO"
 
 _TRACKING_PARAMS = frozenset({"fbclid", "gclid", "ref", "mc_cid", "mc_eid"})
@@ -485,6 +495,15 @@ def _fetch_with_redirects(
         }
 
 
+def _cap_text(value: Any, limit: int) -> tuple[Optional[str], bool]:
+    """Return (value cut to limit characters, whether it was cut); non-strings become None."""
+    if not isinstance(value, str):
+        return None, False
+    if len(value) <= limit:
+        return value, False
+    return value[:limit], True
+
+
 def _parse_robots(
     origin: str,
     *,
@@ -494,10 +513,13 @@ def _parse_robots(
     timeout: int,
     deadline: float,
     fetcher: Optional[Callable[..., dict[str, Any]]],
-) -> tuple[urllib.robotparser.RobotFileParser, list[str]]:
-    """Fetch and parse /robots.txt, returning (RobotFileParser, declared_sitemaps).
+) -> tuple[urllib.robotparser.RobotFileParser, list[str], dict[str, Any]]:
+    """Fetch and parse /robots.txt, returning (RobotFileParser, declared_sitemaps, outcome).
 
-    Per RFC 9309, an HTTP 5xx response fails closed (disallow crawling).
+    Per RFC 9309 section 2.3.1: a 4xx response means no rules (allow), while an
+    HTTP 5xx response or an unreachable file (network error, timeout, refused or
+    excessive redirects) fails closed (disallow crawling). ``outcome`` records
+    which case applied as {"status", "http_status", "error"}.
     """
     rp = urllib.robotparser.RobotFileParser()
     robots_url = f"{origin}/robots.txt"
@@ -515,12 +537,31 @@ def _parse_robots(
         fetcher=fetcher,
     )
     status = res.get("status")
+    if isinstance(status, bool) or not isinstance(status, int):
+        status = None
+    error = res.get("error")
+    outcome: dict[str, Any] = {
+        "status": ROBOTS_OK,
+        "http_status": status,
+        "error": str(error)[:MAX_ROBOTS_ERROR_CHARS] if error else None,
+    }
     if status is not None and 500 <= status <= 599:
+        outcome["status"] = ROBOTS_SERVER_ERROR
         rp.parse(["User-agent: *", "Disallow: /"])
-        return rp, declared_sitemaps
-    if res.get("error") or status != 200:
+        return rp, declared_sitemaps, outcome
+    if error or status is None or not (200 <= status <= 299 or 400 <= status <= 499):
+        # Unreachable: network error, timeout, read deadline, refused or excessive
+        # redirects, or a response that is neither a success nor a 4xx.
+        outcome["status"] = ROBOTS_UNREACHABLE
+        if not outcome["error"]:
+            outcome["error"] = f"unexpected robots.txt response status {status}"
+        rp.parse(["User-agent: *", "Disallow: /"])
+        return rp, declared_sitemaps, outcome
+    if status != 200:
+        if status >= 400:
+            outcome["status"] = ROBOTS_UNAVAILABLE_4XX
         rp.parse([])
-        return rp, declared_sitemaps
+        return rp, declared_sitemaps, outcome
 
     text = decode_body(res.get("body", b""), _header_get(res.get("headers", {}), "content-type"))
     if text.startswith("\ufeff"):
@@ -537,7 +578,7 @@ def _parse_robots(
             sm_url = match.group(1).strip()
             if sm_url not in declared_sitemaps:
                 declared_sitemaps.append(sm_url)
-    return rp, declared_sitemaps
+    return rp, declared_sitemaps, outcome
 
 
 def _decompress_gzip_bounded(
@@ -781,7 +822,7 @@ def crawl_site(
     start_origin = _origin_of(fetch_start)
 
     # Fetch and parse /robots.txt on the entry origin BEFORE fetching start_url.
-    rp, declared_sitemaps = _parse_robots(
+    rp, declared_sitemaps, robots_outcome = _parse_robots(
         start_origin,
         canonical_host=start_host,
         canonical_scheme=start_scheme,
@@ -810,7 +851,7 @@ def crawl_site(
         canonical_scheme, canonical_port = _url_scheme_and_port(initial_final_norm)
         canonical_origin = _origin_of(initial_final_norm)
         if canonical_origin != start_origin:
-            rp, declared_sitemaps = _parse_robots(
+            rp, declared_sitemaps, robots_outcome = _parse_robots(
                 canonical_origin,
                 canonical_host=canonical_host,
                 canonical_scheme=canonical_scheme,
@@ -879,6 +920,10 @@ def crawl_site(
         title: Optional[str] = None
         meta_description: Optional[str] = None
         h1_list: list[str] = []
+        h1_count = 0
+        title_len = 0
+        desc_len = 0
+        truncated_fields: list[str] = []
         word_count = 0
         canonical: Optional[str] = None
         images_total = 0
@@ -909,9 +954,22 @@ def crawl_site(
                 errors_count += 1
 
             if parsed is not None:
-                title = parsed.get("title")
-                meta_description = parsed.get("meta_description")
-                h1_list = list(parsed.get("h1") or [])
+                title_len = len(parsed.get("title") or "")
+                desc_len = len(parsed.get("meta_description") or "")
+                title, title_cut = _cap_text(parsed.get("title"), MAX_TITLE_CHARS)
+                meta_description, desc_cut = _cap_text(
+                    parsed.get("meta_description"), MAX_DESCRIPTION_CHARS
+                )
+                raw_h1 = list(parsed.get("h1") or [])
+                h1_count = len(raw_h1)
+                h1_capped = [_cap_text(h, MAX_H1_CHARS) for h in raw_h1[:MAX_H1_COUNT]]
+                h1_list = [h for h, _ in h1_capped if h is not None]
+                if title_cut:
+                    truncated_fields.append("title")
+                if desc_cut:
+                    truncated_fields.append("meta_description")
+                if h1_count > MAX_H1_COUNT or any(cut for _, cut in h1_capped):
+                    truncated_fields.append("h1")
                 word_count = int(parsed.get("word_count") or 0)
                 canonical = parsed.get("canonical")
 
@@ -971,10 +1029,11 @@ def crawl_site(
             "depth": depth,
             "redirect_hops": hops,
             "title": title,
-            "title_len": len(title) if title else 0,
+            "title_len": title_len,
             "meta_description": meta_description,
-            "desc_len": len(meta_description) if meta_description else 0,
+            "desc_len": desc_len,
             "h1": h1_list,
+            "h1_count": h1_count,
             "word_count": word_count,
             "canonical": canonical,
             "inlinks": 0,
@@ -985,6 +1044,8 @@ def crawl_site(
             "ai_directives_count": ai_directives_count,
             "_is_html": is_html,
         }
+        if truncated_fields:
+            record["truncated_fields"] = truncated_fields
         if err_msg:
             record["error"] = err_msg
         pages_by_url[page_url] = record
@@ -1193,6 +1254,20 @@ def crawl_site(
         for p in sorted(sorted_pages, key=lambda p: (p["inlinks"], p["url"]))[:10]
     ]
 
+    crawl_blocked_reason: Optional[str] = None
+    if robots_outcome["status"] in (ROBOTS_UNREACHABLE, ROBOTS_SERVER_ERROR):
+        http_note = (
+            f"HTTP {robots_outcome['http_status']}"
+            if robots_outcome["http_status"] is not None
+            else "no HTTP response"
+        )
+        detail = f": {robots_outcome['error']}" if robots_outcome["error"] else ""
+        crawl_blocked_reason = (
+            f"robots.txt could not be read ({robots_outcome['status']}, {http_note}{detail}). "
+            "Per RFC 9309 the crawler assumed complete disallow and crawled no pages. "
+            "This is a blocked crawl, not an empty site."
+        )
+
     return {
         "meta": {
             "start_url": norm_start,
@@ -1200,6 +1275,10 @@ def crawl_site(
             "pages_crawled": len(sorted_pages),
             "max_pages": bounded_max_pages,
             "robots_skipped": robots_skipped,
+            "robots_status": robots_outcome["status"],
+            "robots_http_status": robots_outcome["http_status"],
+            "robots_error": robots_outcome["error"],
+            "crawl_blocked_reason": crawl_blocked_reason,
             "errors_count": errors_count,
             "sitemap_urls_count": len(sitemap_urls),
             "depth_limited": depth_limited,
@@ -1316,9 +1395,13 @@ def main() -> int:
     else:
         meta = result["meta"]
         summary = result["summary"]
+        if meta.get("crawl_blocked_reason"):
+            print(f"CRAWL BLOCKED: {meta['crawl_blocked_reason']}")
         print(f"Crawled {meta['pages_crawled']} page(s) on {meta['canonical_host']}")
         print(f"  Status counts:         {summary['status_counts']}")
         print(f"  Robots skipped:        {meta['robots_skipped']}")
+        if meta.get("robots_status"):
+            print(f"  Robots.txt fetch:      {meta['robots_status']}")
         print(f"  Errors:                {meta['errors_count']}")
         print(f"  Missing titles:        {len(summary['missing_titles'])}")
         print(f"  Missing descriptions:  {len(summary['missing_descriptions'])}")

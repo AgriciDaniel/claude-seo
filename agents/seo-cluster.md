@@ -27,7 +27,10 @@ blog), run a bounded Audit Mode pass instead of an O(N^2) pairwise SERP matrix:
    instead of re-fetching pages. If `output_dir/raw/keyword-discovery.json` was
    not already generated in Stage 0, run
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run keyword_discover.py --crawl output_dir/raw/crawl-summary.json --json`
-   (add `--autocomplete` optionally for live autocomplete suggestions) so seed
+   (never add `--autocomplete` on your own: it sends site-derived seed keywords to
+   suggestqueries.google.com and ac.duckduckgo.com, so pass it only when your
+   prompt states that the user agreed in this conversation to send keywords to
+   those two third parties) so seed
    keywords, topical clusters, and PAA/question candidates are deterministically
    grounded in the crawled site.
 2. **Cap WebSearches to 8-12 queries total:** Select 3-4 core commercial/category

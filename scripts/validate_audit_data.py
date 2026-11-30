@@ -207,6 +207,17 @@ _CSV_SIGN_FORMULA_RE = re.compile(
     r"|\s*[A-Za-z_][A-Za-z0-9_.]*(?:\(|\|)"
     r"|\s*\$?[A-Za-z]{1,3}\$?\d+\s*[+\-*/^:&=<>]"
     r"|\s*\d+(?:\.\d+)?\s*[+\-*/^]\s*\d+"
+    # A number, then an operator and a formula operand (function call, cell or sheet
+    # reference, quoted string, parenthesis, number), e.g. -1+HYPERLINK("u","x").
+    r"|\s*(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+\-]?\d+)?%?\s*"
+    r"(?:"
+    r"(?:<>|<=|>=|[+\-*/^&=<>])[\s+\-(]*"
+    r"(?:[\"'`$@(]"
+    r"|[A-Za-z_][A-Za-z0-9_.]*\s*[(!|:]"
+    r"|\$?[A-Za-z]{1,3}\$?\d+(?![A-Za-z0-9_])"
+    r"|\.?\d)"
+    r"|\s+[A-Za-z_][A-Za-z0-9_.]*\("
+    r")"
     r")",
     re.IGNORECASE,
 )
@@ -255,6 +266,9 @@ _NONFINITE_STRINGS = frozenset(
 )
 
 _MAX_FIX_FILE_BYTES = 1024 * 1024
+
+# The only non-numeric health_score values accepted: an explicit "not scored" marker.
+_HEALTH_SCORE_PLACEHOLDERS = frozenset({"n/a"})
 
 
 def _matches_any_token_wb(text: str, tokens: tuple[str, ...]) -> bool:
@@ -328,6 +342,14 @@ def _is_unmeasured_source(source: Any, *, allow_measured_override: bool = True) 
         return False
     return any(token in lower for token in _UNMEASURED_SOURCE_TOKENS)
 
+def _is_measured_source(source: Any) -> bool:
+    """True only when the label names an allowlisted measured keyword tool (fail closed)."""
+    if not isinstance(source, str) or not source.strip():
+        return False
+    if _is_unmeasured_source(source):
+        return False
+    return _matches_any_token_wb(source, _MEASURED_KEYWORD_TOOLS)
+
 
 def _get_source_label(node: dict[str, Any]) -> Optional[str]:
     """Read data_source with fallback to source."""
@@ -359,6 +381,13 @@ def _check_weighted_scores(data: dict[str, Any], errors: list[str]) -> bool:
         hs = summary.get("health_score")
         if _is_nonfinite_number(hs):
             errors.append(f"summary.health_score={hs!r} must be a finite number.")
+        elif hs is not None and not _is_number(hs) and not (
+            isinstance(hs, str) and hs.strip().lower() in _HEALTH_SCORE_PLACEHOLDERS
+        ):
+            errors.append(
+                f"summary.health_score={hs!r} must be a number between 0 and 100 "
+                f"(or null or 'N/A' when not scored), not {type(hs).__name__}."
+            )
         elif _is_number(hs) and not (0.0 <= float(hs) <= 100.0):
             errors.append(f"summary.health_score={hs!r} is outside valid [0, 100] range.")
 
@@ -573,6 +602,18 @@ def _check_keyword_precision(
                             f"Unmeasured keyword '{kw_label}' (source: {src_desc}) "
                             f"must not carry numeric {field}={val!r}; set to null."
                         )
+        elif not _is_measured_source(effective_src):
+            for field in _KEYWORD_NUMERIC_FIELDS:
+                val = item.get(field)
+                if field == "current_ranking" and _is_qualified_websearch_ranking(val):
+                    continue
+                if _is_numeric_value(val):
+                    errors.append(
+                        f"Keyword '{kw_label}' (source: {effective_src}) carries numeric "
+                        f"{field}={val!r}, but that source is not a recognized measured keyword "
+                        f"tool. Allowed sources: {', '.join(_MEASURED_KEYWORD_TOOLS)}. "
+                        "Name the tool that measured the value or set it to null."
+                    )
 
 
 def _meta_unavailable_text(meta: Any) -> str:

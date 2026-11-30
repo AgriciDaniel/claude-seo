@@ -116,7 +116,7 @@ def _full_v2_payload(fix_file_ref: str = "fixes/org-schema.json") -> dict:
                     "intent": "Commercial",
                     "difficulty": "Medium",
                     "opportunity": "High",
-                    "current_ranking": 9,
+                    "current_ranking": "Observed #9 (WebSearch)",
                     "recommended_action": "Add dedicated comparison section and customer proof",
                 },
                 {

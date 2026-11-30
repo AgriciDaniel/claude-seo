@@ -53,7 +53,7 @@ Full website SEO audit with parallel analysis.
 **What it does:**
 1. Runs Stage 0 fetch-once corpus sharing (`crawl_site.py` default 100 pages, ceiling 500; `keyword_discover.py`)
 2. Detects business type
-3. Delegates to up to 17 specialist subagents in parallel (10 always-on, including `seo-cluster`, `seo-agentic`, and `seo-sxo` + 7 conditional)
+3. Delegates to up to 18 specialist subagents in parallel (11 always-on, including `seo-cluster`, `seo-agentic`, `seo-sxo`, and `seo-backlinks` + 7 conditional: `seo-google`, `seo-posthog`, `seo-dataforseo`, `seo-local`, `seo-maps`, `seo-ecommerce`, `seo-drift`). The Matomo extension adds a 19th, `seo-matomo`, when it is installed and configured
 4. Generates SEO Health Score (0-100) and validates `audit-data.json`
 5. Creates prioritized action plan, Ready-to-Paste Fix Kit, and optional PDF/Interactive HTML Workbench
 

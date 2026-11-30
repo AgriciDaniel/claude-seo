@@ -12,7 +12,7 @@ main() {
     # This default MUST be bumped on every release. CI guard
     # (tests/test_manifest_consistency.py) enforces this matches plugin.json.
     # Override: CLAUDE_SEO_TAG=main bash install.sh
-    REPO_TAG="${CLAUDE_SEO_TAG:-v2.7.0}"
+    REPO_TAG="${CLAUDE_SEO_TAG:-v2.7.1}"
 
     echo "════════════════════════════════════════"
     echo "║   Claude SEO - Installer             ║"
@@ -95,7 +95,7 @@ main() {
         chmod +x "${SKILL_DIR}/hooks/"*.sh 2>/dev/null || true
         chmod +x "${SKILL_DIR}/hooks/"*.py 2>/dev/null || true
         # Manual installs copy hook files only; enforcement loads through the plugin manifest.
-        echo "  Note: hook enforcement requires plugin install (/plugin install ${REPO_URL}); manual hook copy is best-effort."
+        echo "  Note: hook enforcement requires a plugin install (/plugin marketplace add AgriciDaniel/claude-seo, then /plugin install claude-seo@agricidaniel-claude-seo); manual hook copy is best-effort."
     fi
 
     # Copy extensions (optional add-ons: dataforseo, banana)
