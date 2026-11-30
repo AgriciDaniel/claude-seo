@@ -15,6 +15,7 @@ Usage:
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import json
 import math
@@ -69,16 +70,25 @@ except (ImportError, OSError, RuntimeError) as exc:
     matplotlib = plt = mpatches = np = None
     _CHART_IMPORT_ERROR = exc
 
+# WeasyPrint prints a multi-line install banner to sys.stdout before raising
+# OSError when native Pango/GObject libraries are missing (for example on fresh
+# macOS/Windows runners). Redirect stdout during import so `--json` CLI output
+# is never corrupted when generating HTML or XLSX reports without WeasyPrint.
 try:
-    from weasyprint import HTML
+    with contextlib.redirect_stdout(sys.stderr):
+        from weasyprint import HTML
     _PDF_IMPORT_ERROR = None
 except (ImportError, OSError) as exc:
     HTML = None
     _PDF_IMPORT_ERROR = exc
 
-try:
-    from weasyprint.urls import URLFetcher, URLFetcherResponse
-except (ImportError, OSError):
+if HTML is not None:
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from weasyprint.urls import URLFetcher, URLFetcherResponse
+    except (ImportError, OSError):
+        URLFetcher = URLFetcherResponse = None
+else:
     URLFetcher = URLFetcherResponse = None
 
 
