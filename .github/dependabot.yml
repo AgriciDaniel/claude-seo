@@ -15,6 +15,14 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    ignore:
+      # numpy 2.5.x requires Python >= 3.12; this project runs on 3.11, so the
+      # updater's Python-compatible candidate collapses back to our already-pinned
+      # floor (requirements.txt), which has no text to change and crashes the
+      # updater ("Expected content to change!", run 46365545175, 2026-11-30).
+      # Drop this once the minimum supported Python is raised to 3.12+.
+      - dependency-name: "numpy"
+        versions: [">=2.5.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
