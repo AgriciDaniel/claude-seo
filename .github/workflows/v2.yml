@@ -38,7 +38,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install pytest + test deps
-        run: pip install pytest==9.1.1 beautifulsoup4==4.15.0
+        run: pip install pytest==9.2.0 beautifulsoup4==4.15.0
 
       - name: Run manifest consistency tests
         run: pytest tests/test_manifest_consistency.py -v
@@ -60,7 +60,7 @@ jobs:
 
       - name: Install runtime + test deps
         run: |
-          pip install pytest==9.1.1
+          pip install pytest==9.2.0
           pip install -r requirements.txt
 
       - name: Run url_safety regression battery
@@ -101,7 +101,7 @@ jobs:
         # pytest INTERNALERROR instead of the pip error that caused it. Matches
         # ci.yml, which installs the same set without a fallback.
         run: |
-          pip install pytest==9.1.1 beautifulsoup4==4.15.0
+          pip install pytest==9.2.0 beautifulsoup4==4.15.0
           pip install -r requirements.txt
 
       - name: Run pytest

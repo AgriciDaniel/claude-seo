@@ -673,6 +673,9 @@ def _repeat(unit: str, chars: int = HOSTILE_CHARS) -> str:
 @pytest.mark.parametrize("pattern", [
     _repeat("*") + "x", "/" + _repeat("*") + "x$", _repeat("*a"), _repeat("*/") + "x",
     _repeat("/*") + "$", _repeat("a"), _repeat("$"),
+], ids=[
+    "stars-x", "slash-stars-x-anchor", "star-a-repeat", "star-slash-x",
+    "slash-star-anchor", "a-repeat", "dollar-repeat",
 ])
 def test_a_hostile_robots_wildcard_rule_is_matched_in_linear_time(pattern):
     """The rule used to become a regex such as ``^.*.*.*x``."""

@@ -24,6 +24,7 @@ import sys
 import warnings
 from datetime import datetime
 from html import escape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
@@ -7698,8 +7699,14 @@ def generate_report(
     toolbar_html = _build_workbench_toolbar(domain, _as_list(data.get("categories")), storage_key=storage_key)
     script_html = _build_workbench_script()
 
-    script_match = re.search(r"<script>(.*?)</script>", script_html, flags=re.DOTALL)
-    script_body = script_match.group(1) if script_match else ""
+    _start_tag = "<script>"
+    _end_tag = "</script>"
+    _i0 = script_html.find(_start_tag)
+    _i1 = script_html.find(_end_tag, _i0 + len(_start_tag)) if _i0 != -1 else -1
+    if _i0 != -1 and _i1 != -1:
+        script_body = script_html[_i0 + len(_start_tag) : _i1]
+    else:
+        script_body = ""
     script_sha256 = base64.b64encode(
         hashlib.sha256(script_body.encode("utf-8")).digest()
     ).decode("ascii")
@@ -7872,6 +7879,58 @@ def _pdf_dependency_error() -> str:
     return message
 
 
+class _StripStyleAndScriptParser(HTMLParser):
+    """Strip <style> and <script> blocks cleanly via stdlib HTMLParser."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self._skip_tag: Optional[str] = None
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        low = tag.lower()
+        if self._skip_tag is None and low in ("style", "script"):
+            self._skip_tag = low
+            return
+        if self._skip_tag is None:
+            raw = self.get_starttag_text()
+            if raw:
+                self.parts.append(raw)
+
+    def handle_startendtag(self, tag: str, attrs) -> None:
+        if self._skip_tag is None:
+            raw = self.get_starttag_text()
+            if raw:
+                self.parts.append(raw)
+
+    def handle_endtag(self, tag: str) -> None:
+        low = tag.lower()
+        if self._skip_tag is not None:
+            if low == self._skip_tag:
+                self._skip_tag = None
+            return
+        self.parts.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_tag is None:
+            self.parts.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        if self._skip_tag is None:
+            self.parts.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        if self._skip_tag is None:
+            self.parts.append(f"&#{name};")
+
+
+def _strip_style_and_script(html_content: str) -> str:
+    parser = _StripStyleAndScriptParser()
+    parser.feed(html_content)
+    parser.close()
+    return "".join(parser.parts)
+
+
 def _review_html(html_content: str, skipped_charts=None) -> dict:
     """Inspect generated HTML for empty images, CSP violations, thin sections, empty headings, and duplicate tables."""
     review = {"issues": [], "notes": []}
@@ -7880,8 +7939,7 @@ def _review_html(html_content: str, skipped_charts=None) -> dict:
         names = ", ".join(str(item.get("chart", item)) if isinstance(item, dict) else str(item) for item in skipped_charts)
         review["notes"].append(f"Skipped chart(s): {names}")
 
-    cleaned = re.sub(r"<style[^>]*>.*?</style>", "", html_content, flags=re.DOTALL | re.IGNORECASE)
-    cleaned = re.sub(r"<script[^>]*>.*?</script>", "", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    cleaned = _strip_style_and_script(html_content)
 
     empty_imgs = re.findall(r'<img[^>]*src=""[^>]*>', cleaned)
     if empty_imgs:

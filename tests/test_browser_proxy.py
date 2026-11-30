@@ -1592,6 +1592,7 @@ def test_a_response_with_many_headers_is_forwarded(monkeypatch):
         b"".join(b"X-%d: 1\r\n" % n for n in range(1500)),
         b"X-Big: " + b"a" * (300 * 1024) + b"\r\n",
     ],
+    ids=["many-headers", "single-oversized-header"],
 )
 def test_an_oversized_response_head_is_a_clear_error(monkeypatch, extra):
     def script(conn):

@@ -21,6 +21,7 @@ import math
 import os
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any, Optional, Union
 
@@ -890,6 +891,28 @@ def _extract_fix_path(item: dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _has_schema_org_context(text: str) -> bool:
+    """Return True when JSON-LD text declares a schema.org @context host."""
+    if '"@context"' not in text:
+        return False
+    try:
+        parsed = json.loads(text)
+    except (ValueError, TypeError):
+        return '"@type"' in text
+    objs = parsed if isinstance(parsed, list) else [parsed]
+    for obj in objs:
+        if not isinstance(obj, dict):
+            continue
+        ctx = obj.get("@context")
+        ctx_values = ctx if isinstance(ctx, list) else [ctx]
+        for val in ctx_values:
+            if isinstance(val, str):
+                host = (urllib.parse.urlparse(val.strip()).hostname or "").lower()
+                if host in {"schema.org", "www.schema.org"}:
+                    return True
+    return False
+
+
 def _is_jsonld_fix_item(item: dict[str, Any], filename: Optional[str], text: str) -> bool:
     """True when a fix-kit item represents JSON-LD (file extension, type/format, or snippet)."""
     if filename and filename.lower().endswith(".jsonld"):
@@ -900,7 +923,7 @@ def _is_jsonld_fix_item(item: dict[str, Any], filename: Optional[str], text: str
             return True
     if _LD_JSON_SCRIPT_OPEN_RE.search(text):
         return True
-    if '"@context"' in text and "schema.org" in text.lower():
+    if _has_schema_org_context(text):
         return True
     return False
 

@@ -158,11 +158,35 @@ def load_api_key(config_path: Optional[Path] = None) -> tuple[Optional[str], str
     return None, "none"
 
 
+def get_credential_source(config_path: Optional[Path] = None) -> str:
+    """Return credential source ('env', 'config', or 'none') without returning the key."""
+    if os.environ.get(ENV_VAR, "").strip():
+        return "env"
+    target = Path(config_path) if config_path is not None else get_config_path()
+    if target.is_file():
+        try:
+            os.chmod(target, 0o600)
+        except OSError:
+            pass
+        _restrict_to_current_user_windows(str(target))
+        try:
+            with open(target, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict):
+                for field in (ENV_VAR, "seranking_api_key", "api_key"):
+                    val = data.get(field)
+                    if isinstance(val, str) and val.strip():
+                        return "config"
+        except (json.JSONDecodeError, OSError):
+            pass
+    return "none"
+
+
 def get_status(config_path: Optional[Path] = None) -> dict:
-    """Return credential status without exposing the API key."""
-    key, source = load_api_key(config_path=config_path)
+    """Return credential status without exposing or loading the API key."""
+    source = get_credential_source(config_path=config_path)
     return {
-        "configured": bool(key),
+        "configured": source != "none",
         "source": source,
     }
 
