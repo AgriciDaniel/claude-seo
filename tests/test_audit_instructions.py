@@ -85,3 +85,68 @@ def test_hub_invocation_keeps_the_command_word() -> None:
     assert "$1" not in invocation
     assert "$2" not in invocation
     assert invocation.startswith("**Invocation:** `/seo $ARGUMENTS`")
+
+
+def _section(text: str, heading: str, next_heading: str | None = None) -> str:
+    start = text.index(heading)
+    if next_heading is None:
+        return text[start:]
+    return text[start:text.index(next_heading, start)]
+
+
+def _normalized_section(text: str, heading: str, next_heading: str | None = None) -> str:
+    return " ".join(_section(text, heading, next_heading).lower().split())
+
+
+def _assert_block_handling_rules(block: str) -> None:
+    assert "403/503" in block
+    assert "challenge" in block
+    assert "stop all parallel requests to the host" in block
+    assert "one slow re-request" in block
+    assert "a few minutes" in block
+    assert "never try to bypass a block" in block
+    assert "user-agent changes" in block
+    assert "proxies" in block
+    assert "cookie replay" in block
+    assert "site protection" in block
+    assert "results partial" in block
+    assert "non-200" in block
+    assert "discard" in block
+    assert "same ip" not in block
+    assert "fresh session" not in block
+
+
+def test_seo_audit_crawl_config_throttles_on_anti_bot_markers() -> None:
+    text = (REPO_ROOT / "skills" / "seo-audit" / "SKILL.md").read_text(encoding="utf-8")
+    crawl_cfg = _normalized_section(text, "## Crawl Configuration", "## Output Files")
+    assert "anti-bot" in crawl_cfg
+    assert "stop all parallel requests to the host" in crawl_cfg
+    assert "1 concurrent request" in crawl_cfg
+    assert "5+" in crawl_cfg
+    assert "never try to bypass a block" in crawl_cfg
+    assert "user-agent changes" in crawl_cfg
+    assert "proxies" in crawl_cfg
+    assert "cookie replay" in crawl_cfg
+    assert "same ip" not in text.lower()
+    assert "fresh session" not in text.lower()
+
+
+def test_seo_audit_error_handling_guards_against_self_triggered_403() -> None:
+    text = (REPO_ROOT / "skills" / "seo-audit" / "SKILL.md").read_text(encoding="utf-8")
+    errors = _normalized_section(text, "## Error Handling", "## Security")
+    _assert_block_handling_rules(errors)
+
+
+def test_seo_technical_guards_against_self_triggered_403() -> None:
+    skill = (REPO_ROOT / "skills" / "seo-technical" / "SKILL.md").read_text(encoding="utf-8")
+    crawlability = _normalized_section(skill, "### 1. Crawlability", "#### AI Crawler Management")
+    errors = _normalized_section(skill, "## Error Handling", "## Security")
+    agent_text = (REPO_ROOT / "agents" / "seo-technical.md").read_text(encoding="utf-8")
+    fetching = _normalized_section(agent_text, "## Fetching pages", "## Security Rules")
+
+    for block in (crawlability, errors, fetching):
+        _assert_block_handling_rules(block)
+
+    for full_text in (skill.lower(), agent_text.lower()):
+        assert "same ip" not in full_text
+        assert "fresh session" not in full_text
