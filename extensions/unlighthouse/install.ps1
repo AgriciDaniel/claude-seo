@@ -1,12 +1,20 @@
 $ErrorActionPreference = "Stop"
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python 3 required" }
-if (-not (Get-Command npx -ErrorAction SilentlyContinue))    { throw "Node 18+ / npx required" }
+if (-not (Get-Command node -ErrorAction SilentlyContinue))   { throw "Node.js 22+ required" }
+$nodeMajor = [int](((node -v) -replace 'v', '') -split '\.')[0]
+if ($nodeMajor -lt 22)                                       { throw "Node.js 22+ required (found v$nodeMajor)" }
+if (-not (Get-Command npx -ErrorAction SilentlyContinue))    { throw "Node 22+ / npx required" }
 $SkillDir = Join-Path $HOME ".claude/skills"
 if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "claude-seo not installed" }
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SkillTarget = Join-Path $SkillDir "seo-unlighthouse"
 New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
-Copy-Item (Join-Path $SourceDir "skills/seo-unlighthouse/SKILL.md") `
-          (Join-Path $SkillTarget "SKILL.md") -Force
-& npx --yes --package=unlighthouse@0.13.5 unlighthouse-ci --help *> $null
+$skillRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-unlighthouse/SKILL.md"))
+$skillRewritten = $skillRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+[System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $skillRewritten, (New-Object System.Text.UTF8Encoding $false))
+try {
+    $ErrorActionPreference = "Continue"
+    & npx --yes --package=unlighthouse@0.13.5 unlighthouse-ci --help *> $null
+} finally {
+    $ErrorActionPreference = "Stop"
+}
 Write-Host "Done."

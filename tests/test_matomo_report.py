@@ -912,7 +912,7 @@ def test_installers_pass_credentials_through_env_not_source_or_argv():
     assert "sys.argv" in ps1
     assert "$TokenPlain" not in _installer_ps1_writer()
     assert "$env:CLAUDE_SEO_SECRET = $TokenPlain" in ps1
-    assert "python - $MatomoAuth $MatomoUrl $SiteId" in ps1
+    assert "@('-', $MatomoAuth, $MatomoUrl, $SiteId)" in ps1
     assert 'CLAUDE_SEO_SECRET="${MATOMO_TOKEN}" python3 -' in sh
 
 

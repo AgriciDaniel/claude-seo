@@ -127,28 +127,33 @@ User request
 └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘
     │         │         │         │         │         │         │
     └─────────┴─────────┴────┬────┴─────────┴─────────┴─────────┘
+                             │  + 3 more always-on core subagents (10 always-on):
+                             │  - seo-agentic    (always in full audits)
+                             │  - seo-sxo        (always in full audits)
+                             │  - seo-cluster    (always in full audits, Audit Mode)
                              │
                              │  Conditional spawns:
                              │  - seo-google     (Google API creds detected)
+                             │  - seo-matomo     (Matomo creds detected)
+                             │  - seo-posthog    (PostHog MCP connected)
                              │  - seo-local      (local business detected)
                              │  - seo-maps       (local + DataForSEO MCP)
                              │  - seo-backlinks  (Moz/Bing/CC available)
-                             │  - seo-cluster    (content strategy signals)
-                             │  - seo-sxo        (always in full audits)
                              │  - seo-drift      (baseline exists for URL)
                              │  - seo-ecommerce  (e-commerce detected)
                              ▼
                     ┌────────────────┐
-                    │  Aggregate     │
-                    │  Results       │
+                    │  Aggregate &   │
+                    │  Validate JSON │
                     └────────┬───────┘
                              │
                              ▼
-                    ┌────────────────┐
-                    │  Generate      │
-                    │  Health Score  │
-                    │  + Action Plan │
-                    └────────────────┘
+                    ┌────────────────────────────────────────┐
+                    │  Outputs ({domain}-audit/):            │
+                    │  FULL-AUDIT-REPORT.md, ACTION-PLAN.md, │
+                    │  audit-data.json, findings/, fixes/,   │
+                    │  A4 PDF & Interactive HTML Workbench   │
+                    └────────────────────────────────────────┘
 ```
 
 ### Individual Command

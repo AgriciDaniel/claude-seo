@@ -28,7 +28,7 @@
   <a href="https://claude.com/product/claude-code"><img src="https://img.shields.io/badge/Claude%20Code-Plugin-blue" alt="Claude Code plugin" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
   <a href="https://github.com/AgriciDaniel/claude-seo/releases"><img src="https://img.shields.io/github/v/release/AgriciDaniel/claude-seo" alt="Version" /></a>
-  <a href="tests/"><img src="https://img.shields.io/badge/tests-4311%20passing-brightgreen" alt="Tests" /></a>
+  <a href="tests/"><img src="https://img.shields.io/badge/tests-4773%20passing-brightgreen" alt="Tests" /></a>
   <a href="https://github.com/AgriciDaniel/claude-seo"><img src="https://img.shields.io/github/stars/AgriciDaniel/claude-seo?style=flat" alt="GitHub stars" /></a>
   <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="https://img.shields.io/badge/AI%20Marketing%20Hub-Pro%20community-purple" alt="AI Marketing Hub Pro community" /></a>
 </p>
@@ -89,12 +89,12 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 | Agent | Role | Model | Command |
 |---|---|---|---|
 | `seo-technical` | Technical SEO Lead | Sonnet | `/seo technical` |
-| `seo-content` | Content Editor | Opus | `/seo content` |
+| `seo-content` | Content Editor | Sonnet | `/seo content` |
 | `seo-schema` | Structured Data Engineer | Sonnet | `/seo schema` |
 | `seo-sitemap` | Sitemap Architect | Sonnet | `/seo sitemap` |
 | `seo-performance` | Performance Engineer | Sonnet | `/seo audit` |
 | `seo-visual` | Visual QA | Sonnet | `/seo audit` |
-| `seo-geo` | AI Search Analyst | Opus | `/seo geo` |
+| `seo-geo` | AI Search Analyst | Sonnet | `/seo geo` |
 | `seo-agentic` | Agent Readiness Analyst | Sonnet | `/seo agentic` |
 | `seo-local` | Local SEO Specialist | Sonnet | `/seo local` |
 | `seo-maps` | Maps Analyst | Sonnet | `/seo maps` |
@@ -103,9 +103,9 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 | Live data (extension) | Live Data Analyst | Sonnet | `/seo audit` |
 | `seo-image-gen` | Image Producer (extension) | Sonnet | `/seo image-gen` |
 | `seo-posthog` | PostHog Analyst (extension) | Sonnet | `/seo posthog` |
-| `seo-cluster` | Topic Strategist | Opus | `/seo cluster` |
-| `seo-sxo` | Search Experience Designer | Opus | `/seo sxo` |
-| `seo-drift` | Change Monitor | Opus | `/seo drift` |
+| `seo-cluster` | Topic Strategist | Sonnet | `/seo cluster` |
+| `seo-sxo` | Search Experience Designer | Sonnet | `/seo sxo` |
+| `seo-drift` | Change Monitor | Sonnet | `/seo drift` |
 | `seo-ecommerce` | E-commerce Specialist | Sonnet | `/seo ecommerce` |
 | `seo-flow` | FLOW Strategist | Sonnet | `/seo flow` |
 
@@ -230,7 +230,7 @@ bash claude-seo/install.sh
 One-liner (curl, review then run):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.0/install.sh > install.sh
 cat install.sh        # review before running
 bash install.sh
 rm install.sh
@@ -337,7 +337,7 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 
 **Requirements.** Claude Code 1.0.33 or newer and Python 3.11 to 3.14. `/seo setup` installs the headless browser for you.
 
-**Cost of a full audit.** Five agents that need more judgment run on Opus and the rest on Sonnet, so a full `/seo audit` uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
+**Cost of a full audit.** All 20 specialist agents default to Sonnet for faster, more affordable parallel audits; a full `/seo audit` still uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
 
 **Limits.** Without Google API keys, Core Web Vitals are lab estimates and indexing is inferred from the page. Pages that load key content only after scrolling or clicking can give noisy results.
 

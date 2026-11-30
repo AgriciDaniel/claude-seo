@@ -2,7 +2,7 @@
 name: seo-profound
 description: Profound LLM citation tracker (extension). Time-series brand citation rates across ChatGPT, Perplexity, and other LLMs. Pairs with seo-seranking for triangulated AI visibility coverage.
 metadata:
-  version: "2.6.3"
+  version: "2.7.0"
 compatibility: "Requires a Profound API key (set PROFOUND_API_KEY by running extensions/profound/install.sh)."
 ---
 
@@ -16,8 +16,8 @@ are first-class.
 ## Prerequisites
 
 - Run `extensions/profound/install.sh` or `install.ps1`.
-- Profound API key.
-- Before any tool call, check `~/.claude/settings.json` has `env.PROFOUND_API_KEY`.
+- Profound API key (stored in `~/.config/claude-seo/profound.json` or `PROFOUND_API_KEY` env var).
+- Before any tool call, verify configuration with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension profound profound_auth.py --status`. Never read `~/.claude/settings.json` or `~/.config/claude-seo/profound.json` directly into context.
 
 ## Routing
 

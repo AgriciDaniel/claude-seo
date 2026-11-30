@@ -603,7 +603,7 @@ def test_plain_http_is_chained_in_absolute_form(monkeypatch):
             f"GET http://{PUBLIC_HOST}:8080/p?q=1 HTTP/1.1\r\n"
             "Host: x\r\nProxy-Authorization: Basic from-the-page\r\n\r\n"
         ).encode()
-        with browser_proxy.guarded_proxy() as proxy:
+        with browser_proxy.guarded_proxy(allow_unauth_upstream_creds=True) as proxy:
             assert _exchange(proxy, request).startswith(b"HTTP/1.0 200 ")
     finally:
         upstream.close()
@@ -638,7 +638,7 @@ def test_connect_is_chained_through_the_upstream_proxy(monkeypatch):
             "upstream_http_proxy",
             lambda url: ("127.0.0.1", listener.getsockname()[1], "Basic dTpw"),
         )
-        with browser_proxy.guarded_proxy() as proxy:
+        with browser_proxy.guarded_proxy(allow_unauth_upstream_creds=True) as proxy:
             client, head = _open_tunnel(proxy, f"{PUBLIC_HOST}:443")
             with client:
                 assert head.startswith(b"HTTP/1.0 200 ")

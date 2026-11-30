@@ -35,7 +35,7 @@ bash claude-seo/install.sh
 Review-then-run alternative:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.0/install.sh > install.sh
 cat install.sh        # review
 bash install.sh       # run when satisfied
 rm install.sh
@@ -132,16 +132,13 @@ bash claude-seo/uninstall.sh
 
 ## Upgrading
 
-To upgrade to the latest version:
-
-Caution: Prefer downloading, inspecting, then running remote scripts; the pipe-to-shell form below is the less-safe convenience option.
+To upgrade to the latest released version, clone the release tag, inspect the scripts, then run the uninstaller and installer locally:
 
 ```bash
-# Uninstall current version
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/uninstall.sh | bash
-
-# Install new version
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh | bash
+git clone --depth 1 --branch v2.7.0 https://github.com/AgriciDaniel/claude-seo.git
+# Inspect claude-seo/uninstall.sh and claude-seo/install.sh before running
+bash claude-seo/uninstall.sh
+bash claude-seo/install.sh
 ```
 
 ## Troubleshooting

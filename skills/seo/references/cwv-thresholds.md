@@ -1,5 +1,5 @@
-<!-- Updated: 2026-09-23 -->
-# Core Web Vitals Thresholds (September 2026)
+<!-- Updated: 2026-11-30 -->
+# Core Web Vitals Thresholds (November 2026)
 
 ## Current Metrics
 
@@ -16,7 +16,7 @@
 - Core Web Vitals are a **tiebreaker** ranking signal: they matter most when content quality is similar between competitors.
 - **Thresholds unchanged since original definitions**: ignore claims of "tightened thresholds" from SEO blogs.
 - **Anti-hallucination guard**: There is **no "Visual Stability Index" (VSI)**, **no "Core Web Vitals 2.0"**, no "Engagement Reliability" metric, and no LCP-lowered-to-2.0s change. These appear only in third-party SEO blogs and are directly contradicted by web.dev/articles/vitals and the CrUX release notes. The three stable metrics (LCP, INP, CLS) are the entire CWV set as of 2026. Do **not** ingest VSI/CWV-2.0 as real.
-- As of the **August 2026 CrUX dataset** (18,294,881 origins, published 2026-09-08): **55.6%** of origins pass all three CWV (down 0.2 points MoM; July 2026 was 55.7%), and Chrome flags the continued INP regression as a cause for concern without a definitive reason. This number is perishable; re-read https://developer.chrome.com/docs/crux/release-notes before quoting it.
+- As of the **October 2026 CrUX dataset** (18,070,207 origins, published 2026-11-11): **56.3%** of origins pass all three CWV (68.8% LCP, 81.6% CLS, 85.2% INP; 60.3% projected when experimental soft navigations are included). This number is perishable; re-read https://developer.chrome.com/docs/crux/release-notes before quoting it.
 
 ## LCP Subparts (January 2025 CrUX release, published February 11, 2025)
 
@@ -33,16 +33,18 @@ LCP can be broken into diagnostic subparts (CrUX reports them for pages whose LC
 
 Use this breakdown to identify which phase is causing LCP issues.
 
-## Soft Navigations API (shipped in Chrome 151)
+## Soft Navigations API & CrUX Experimental Metrics (Chrome 151+, Oct-Nov 2026)
 
 **Enabled by default from Chrome 151** (no flag or origin trial needed): exposes
 soft-navigation entries so RUM tools can measure LCP, INP and CLS per SPA route
-change. Chrome has not yet said how CrUX will report soft navigations
-(https://developer.chrome.com/docs/web-platform/soft-navigations-experiment,
-updated 2026-09-02).
+change. CrUX added **experimental Soft Navigations metrics** (LCP, INP, CLS) in the
+September 2026 dataset (published 2026-10-13) across the CrUX API, BigQuery, and
+CrUX Vis, and expanded them with experimental FCP and Navigation Types in the
+October 2026 dataset (published 2026-11-11)
+(https://developer.chrome.com/docs/crux/release-notes, verified 2026-11-30).
 
 - Addresses the long-standing SPA measurement blind spot
-- **No ranking impact yet**: CrUX field data still counts hard navigations only
+- **No ranking impact yet**: core CWV ranking evaluation still uses hard navigations while soft-navigation CrUX fields remain experimental
 - Detects "soft navigations" (URL changes without full page load)
 
 **Detection:** Check for SPA frameworks (React, Vue, Angular, Svelte) and warn about current CWV measurement limitations.
@@ -101,13 +103,13 @@ updated 2026-09-02).
 curl -H "X-Goog-Api-Key: YOUR_API_KEY" \
   "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=URL"
 
-# Lighthouse CLI
-npx lighthouse URL --output json --output-path report.json
+# Local Lighthouse (guarded bundled wrapper: pins lighthouse@13.5.0 and routes Chromium through url_safety.py + browser_proxy.py)
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run lighthouse_agentic.py URL --local --categories performance,seo,accessibility,best-practices
 ```
 
 ## Performance Tooling Updates (2025-2026)
 
-- **Lighthouse 13.5.0** (September 2026, latest stable): Lighthouse 13.0 (Oct 2025) migrated performance audits to **insight-based audits** aligned with the DevTools Performance panel and removed legacy audits (first-meaningful-paint, font-size, third-party-facades). The performance *score* remains metric-based and was **not** re-weighted. 13.2.0-13.3.0 added and default-enabled a new **Agentic Browsing** category (Chrome 150+; fractional pass-ratio). 13.4.1 enabled it through the PSI API; the CLI needs Node.js 22.19 or newer. Details: `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/lighthouse-agentic-category.md`. Lighthouse is a lab tool (simulated conditions): always cross-reference with CrUX field data.
+- **Lighthouse 13.5.0** (pinned/verified 2026-09-23; check npm for newer 13.x releases): Lighthouse 13.0 (Oct 2025) migrated performance audits to **insight-based audits** aligned with the DevTools Performance panel and removed legacy audits (first-meaningful-paint, font-size, third-party-facades). The performance *score* remains metric-based and was **not** re-weighted. 13.2.0-13.3.0 added and default-enabled a new **Agentic Browsing** category (Chrome 150+; fractional pass-ratio). 13.4.1 enabled it through the PSI API; the CLI needs Node.js 22.19 or newer. Details: `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/lighthouse-agentic-category.md`. Lighthouse is a lab tool (simulated conditions): always cross-reference with CrUX field data.
 - **PSI / PSI API v5** run Lighthouse 13.x (updated 2025-10-20). The **PWA category was removed in Lighthouse 12**; do not parse a `pwa` category. Mobile lab **CPU throttling was increased on 2024-12-05** (higher mobile lab TBT since then; field/desktop unaffected; do not compare mobile lab TBT across that boundary).
 - **CrUX Vis** replaced the CrUX Dashboard (Looker Studio), which was **shut down at end of November 2025** (October 2025 was its final dataset; the CrUX Connector is no longer updated). Use [CrUX Vis](https://cruxvis.withgoogle.com) or the CrUX API directly.
 - **LCP image subparts** added to the CrUX API in the January 2025 release (published February 11, 2025): time to first byte, resource load delay, resource load duration, and element render delay, reported for pages whose LCP element is an image. LCP resource type (text or image) was added in the same release.

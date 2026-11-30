@@ -108,8 +108,12 @@ seo command demo.gif
 # Generated Google SEO reports
 Google-SEO-Report-*.html
 Google-SEO-Report-*.pdf
+Google-SEO-Report-*.xlsx
 SEO-Audit-Report-*.html
 SEO-Audit-Report-*.pdf
+SEO-Audit-Report-*.xlsx
+.ruff_cache/
+*.age
 
 # Claude Code local config (project-specific permissions, not for repo)
 .claude/
@@ -185,6 +189,7 @@ docs/VERIFICATION-AUDIT*.md
 # Additional credential/key formats (defense in depth)
 **/*credentials*.json
 *.pem
+*.key
 *.p12
 *.pfx
 id_rsa
