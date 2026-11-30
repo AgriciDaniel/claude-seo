@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **URL checks work behind fake-IP DNS proxies.** Proxy clients in fake-IP mode (mihomo, Clash,
+  sing-box, Surge) answer every hostname with a placeholder from 198.18.0.0/15, which `url_safety`
+  refused as DNS rebinding, so every live fetch, render and sitemap check failed on such a machine.
+  The new `scripts/fakeip_dns.py` replaces placeholders with the host's real addresses, looked up
+  over DNS-over-HTTPS (IP-literal https endpoints, 1.1.1.1 then 223.5.5.5). Every resolver call in
+  `url_safety`, the DNS pin included, and the Matomo private-host check go through it, so the
+  address policy and the pin still judge and dial real addresses. A non-public real address is
+  still refused, and a lookup fails closed when no endpoint answers. `FAKEIP_RANGES` and
+  `FAKEIP_DOH_URLS` configure it; without such a proxy nothing changes. A test fails when a
+  resolver call bypasses the translation.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror

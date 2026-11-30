@@ -128,6 +128,8 @@ from contextlib import contextmanager
 from typing import Iterator, Optional
 from urllib.parse import unquote, urlparse
 
+import fakeip_dns
+
 try:
     import requests
 
@@ -284,6 +286,22 @@ _UNSAFE_IPV6_NETWORKS = tuple(
         "ff00::/8",        # multicast
     )
 )
+
+
+def _system_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):  # noqa: A002
+    """``socket.getaddrinfo`` with fake-IP DNS placeholders replaced.
+
+    Behind a fake-IP DNS proxy (mihomo, Clash, sing-box) the system resolver
+    answers every name with a placeholder from a reserved range, which every
+    address check below would refuse. :mod:`fakeip_dns` swaps placeholders
+    for the host's real addresses (resolved over DNS-over-HTTPS), so the
+    address policy and the DNS pin judge and dial real addresses. Answers
+    without placeholders pass through unchanged. ``socket.getaddrinfo`` is
+    looked up at call time, so a stubbed resolver is honored.
+    """
+    return fakeip_dns.translate(
+        host, socket.getaddrinfo(host, port, family, type, proto, flags), family
+    )
 
 
 def is_safe_ip(ip_str: str) -> bool:
@@ -796,7 +814,7 @@ def _validate_url_addresses(
         return url, (str(literal),)
 
     try:
-        addrinfo = socket.getaddrinfo(
+        addrinfo = _system_getaddrinfo(
             hostname,
             port,
             family=socket.AF_UNSPEC,
@@ -951,7 +969,7 @@ def _resolve_public_proxy_host(host: str) -> tuple[str, tuple[str, ...]]:
         return normalized, (str(literal),)
 
     try:
-        addrinfo = socket.getaddrinfo(
+        addrinfo = _system_getaddrinfo(
             normalized,
             None,
             family=socket.AF_UNSPEC,
@@ -1051,7 +1069,7 @@ def _resolve_proxy_endpoint(
         return normalized, (str(literal),), True
     hint = f"Fix the entry in {_TRUSTED_PROXIES_ENV} or unset it."
     try:
-        addrinfo = socket.getaddrinfo(
+        addrinfo = _system_getaddrinfo(
             normalized,
             None,
             family=socket.AF_UNSPEC,
@@ -1248,7 +1266,11 @@ def _pin_dns(
             )
 
         if host and host.lower() in exempt_hosts:
-            result = original_getaddrinfo(host, requested_port, *args, **kwargs)
+            result = fakeip_dns.translate(
+                host,
+                original_getaddrinfo(host, requested_port, *args, **kwargs),
+                kwargs.get("family", args[0] if args else 0),
+            )
             # Every answer is checked, on every lookup. A public address
             # passes, as it always has. A non-public one passes only for an
             # endpoint admitted through CLAUDE_SEO_TRUSTED_PROXIES: that host
@@ -1278,7 +1300,11 @@ def _pin_dns(
         # subresource, library bookkeeping) gets resolved by the real
         # resolver, then each returned record is checked. A single
         # non-public record fails the entire lookup.
-        result = original_getaddrinfo(host, requested_port, *args, **kwargs)
+        result = fakeip_dns.translate(
+            host,
+            original_getaddrinfo(host, requested_port, *args, **kwargs),
+            kwargs.get("family", args[0] if args else 0),
+        )
         for info in result:
             sockaddr = info[4]
             if not sockaddr:
@@ -1833,7 +1859,7 @@ def make_safe_playwright_route_handler(
             # host has IPv4 records. AF_UNSPEC returns both families;
             # any single non-public record aborts the request.
             try:
-                addrinfo = socket.getaddrinfo(
+                addrinfo = _system_getaddrinfo(
                     normalized,
                     None,
                     family=socket.AF_UNSPEC,

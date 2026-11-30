@@ -35,6 +35,7 @@ _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+import fakeip_dns  # noqa: E402  (path bootstrap must run first)
 from url_safety import (  # noqa: E402  (path bootstrap must run first)
     URLSafetyError,
     is_safe_ip,
@@ -303,8 +304,8 @@ def resolves_to_private_address(url: str) -> bool:
     else:
         return not is_safe_ip(host)
     try:
-        addrinfo = socket.getaddrinfo(host, None, family=socket.AF_INET,
-                                      type=socket.SOCK_STREAM)
+        addrinfo = fakeip_dns.getaddrinfo(host, None, family=socket.AF_INET,
+                                       type=socket.SOCK_STREAM)
     except (OSError, UnicodeError):
         return False
     return any(not is_safe_ip(info[4][0]) for info in addrinfo)
