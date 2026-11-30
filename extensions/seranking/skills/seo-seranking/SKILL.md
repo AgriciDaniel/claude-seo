@@ -2,7 +2,7 @@
 name: seo-seranking
 description: SE Ranking AI visibility analyst (extension). Tracks AI Share-of-Voice across ChatGPT, Gemini, Perplexity, AI Overviews, and AI Mode in a single query.
 metadata:
-  version: "2.6.3"
+  version: "2.7.0"
 compatibility: "Requires an SE Ranking API key (set SERANKING_API_KEY by running extensions/seranking/install.sh)."
 ---
 
@@ -13,8 +13,8 @@ Live AI visibility tracking via the SE Ranking REST API.
 ## Prerequisites
 
 - Run `extensions/seranking/install.sh` (or `install.ps1`).
-- An SE Ranking API key (https://seranking.com/api.html).
-- Before any call, verify `SERANKING_API_KEY` is present in `~/.claude/settings.json` under `env.`. If absent, tell the user to run the installer.
+- An SE Ranking API key (https://seranking.com/api.html), stored in `~/.config/claude-seo/seranking.json` or `SERANKING_API_KEY` env var.
+- Before any call, verify configuration with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension seranking seranking_auth.py --status`. Never read `~/.claude/settings.json` or `~/.config/claude-seo/seranking.json` directly into context. If unconfigured, tell the user to run the installer.
 
 ## Routing
 

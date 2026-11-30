@@ -22,7 +22,7 @@ claude-seo/
   CONTRIBUTORS.md                    # Community credits (Pro Hub Challenge)
   AGENTS.md                          # Multi-platform agent instructions (Cursor, Antigravity)
   .claude-plugin/
-    plugin.json                    # Plugin manifest (v2.6.3)
+    plugin.json                    # Plugin manifest (v2.7.0)
     marketplace.json               # Marketplace catalog for distribution
   skills/                            # 29 sub-skills (auto-discovered)
     seo/                           # Main orchestrator skill
@@ -93,8 +93,8 @@ claude-seo/
     seo-ecommerce.md             # E-commerce SEO analysis
     seo-flow.md                  # FLOW framework integration
   hooks/                           # Quality gate hooks
-    hooks.json                   # PostToolUse schema validation
-  scripts/                         # 67 Python execution scripts
+    hooks.json                   # PreToolUse guard (pretool-guard.py) and PostToolUse schema validation (validate-schema.py)
+  scripts/                         # 70 Python execution scripts
     google_auth.py               # Credential management (OAuth, SA, API key, 4-tier detection)
     google_properties.py         # Picks the GSC/GA4 property for the audited domain, fails closed on a mismatch
     profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
@@ -112,10 +112,12 @@ claude-seo/
     matomo_auth.py               # Matomo credential management (extension)
     matomo_report.py             # Matomo Reporting API client (extension)
     keywordseverywhere_api.py    # Keywords Everywhere (Open PageRank) backlinks fallback
-    google_report.py             # PDF/HTML report generator (WeasyPrint + matplotlib)
+    google_report.py             # PDF/HTML/XLSX report generator (WeasyPrint + matplotlib + openpyxl)
     youtube_search.py            # YouTube Data API v3
     nlp_analyze.py               # Cloud Natural Language API
     keyword_planner.py           # Google Ads Keyword Planner
+    keyword_discover.py          # Deterministic seed keyword, cluster, and question discovery from crawl data
+    crawl_site.py                # Bounded internal-link site crawler (robots.txt-aware, SSRF-safe)
     fetch_page.py                # Page fetcher with UA rotation
     parse_html.py                # HTML parser for SEO elements
     page_checks.py               # Deterministic single-page on-page checker (47 checks, JSON findings)
@@ -153,6 +155,7 @@ claude-seo/
     indexnow_submit.py           # IndexNow submitter
     ucp_check.py                 # UCP (Universal Commerce Protocol) profile auditor
     unlighthouse_run.py          # Unlighthouse CLI wrapper (site-wide Lighthouse, runs behind the egress guard via unlighthouse_http_proxy.cjs)
+    validate_audit_data.py       # Audit envelope validator (score math, unmeasured keyword nulls, fix-kit placeholders)
     validate_backlink_report.py  # Backlink report validation
     portability_check.py         # Cross-platform portability lint for SKILL.md files
     consistency_check.py         # Reference-graph gate: dead refs, routing, lock, orphans
@@ -240,8 +243,10 @@ claude-seo/
 ## Report Generation Rules
 
 - **All SEO reports must use `scripts/google_report.py`** as the canonical report generator
-- **Dependencies**: `matplotlib>=3.8.0` (charts) + `weasyprint>=70.0` (HTML-to-PDF), both in `requirements.txt`
-- **Format**: A4 PDF via WeasyPrint + matplotlib charts at 200 DPI
+- **Dependencies**: `matplotlib>=3.9.0,<4.0.0` (charts) + `weasyprint>=70.0` (HTML-to-PDF) + `openpyxl` (multi-sheet XLSX), in `requirements.txt`
+- **Formats**: A4 PDF via WeasyPrint (`--format pdf`), self-contained Interactive HTML Workbench (`--format html`, with one-click Copy buttons, severity filters, and interactive checklist tracking), and full-audit multi-sheet XLSX workbook (`--format xlsx`, or `--format both` / `--format all`) + matplotlib charts at 200 DPI
+- **Visual deliverables**: Embed desktop/mobile above-the-fold screenshots from `{domain}-audit/screenshots/` when available, plus the 2x2 Effort-vs-Impact SVG quadrant in PDF and HTML outputs
+- **Validation gate**: Run `scripts/validate_audit_data.py` on full-audit `audit-data.json` envelopes to enforce weighted score math, strict null precision on unmeasured keyword fields, and fix-kit placeholder checks (`google_report.py` runs this gate automatically)
 - **Style**: Clean white title page with navy (#1e3a5f) accent, Times New Roman body font
 - **Color palette**: Navy #1e3a5f (headers), dark gold #b8860b (accents), forest green #2d6a4f (pass), warm amber #d4740e (warnings), deep red #c53030 (fail), warm cream #faf9f7 (backgrounds)
 - **Structure**: Title page → TOC with scores → Executive Summary → Data sections → Recommendations → Methodology
@@ -249,8 +254,8 @@ claude-seo/
 - **No `page-break-inside: avoid`** on any element (causes white gaps in WeasyPrint)
 - **Post-generation review**: `_review_pdf()` runs automatically, checking for empty images, thin sections, duplicates
 - **Before presenting any PDF to the user**: verify the review passes (`"status": "PASS"`)
-- **Cross-skill enforcement**: After completing ANY analysis command (audit, page, technical, content, schema, geo, local, maps), offer: "Generate a PDF report? Use `/seo google report`"
-- **Google logo** appears on title page when using Google API data ("Powered by Google APIs")
+- **Cross-skill enforcement**: After completing ANY analysis command (audit, page, technical, content, schema, geo, local, maps), offer: "Generate a PDF or Interactive HTML report? Use `/seo google report`"
+- **Google logo** appears on title page only when Google API data is included ("Powered by Google APIs"); non-Google full audits render clean standalone branding
 
 ## Ecosystem
 

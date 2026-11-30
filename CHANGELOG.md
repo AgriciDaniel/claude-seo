@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-11-30
+
+### Added
+
+- **Stage 0 deterministic crawl, keyword discovery, and honesty validation scripts:**
+  - `scripts/crawl_site.py`: bounded, robots.txt-first (RFC 9309, 5xx fail-closed), SSRF-safe internal-link BFS crawler with `.xml.gz` bounded decompression and deterministic `crawl-summary.json` output.
+  - `scripts/keyword_discover.py`: offline-first Unicode on-site n-gram and question extractor from `crawl-summary.json` with opt-in `--autocomplete` (`search_volume: null` honesty stamp).
+  - `scripts/validate_audit_data.py`: fail-closed Level 1 honesty and fix-kit gate wired into `scripts/google_report.py` (weighted score math, strict `null` precision for unmeasured keywords, live assistant visibility allowlist, JSON-LD `</script>`/`<!--` breakout checks, and CSV formula checks).
+- **Upgraded executive reporting (`scripts/google_report.py`):**
+  - Editorial cover with radial SEO Health Score ring, 7-axis category radar SVG, 4 KPI tiles, executive takeaway, and optional white-label flags (`--prepared-by`, `--client-name`, `--accent-color`).
+  - Inline SVG body charts (Category Score Breakdown, 2x2 Effort-vs-Impact Quadrant, Severity Distribution, Keyword Opportunity & Intent Mix, PAA Question Coverage, AI Visibility vs. Domain Citation Gap).
+  - Self-contained offline Interactive HTML Workbench (`--format html`) with SHA-256 CSP, filters, search, copy buttons, light/dark toggle, and `localStorage` checklist export.
+  - Full-audit multi-sheet XLSX workbook (`--format xlsx` / `--format all`) with formula neutralization.
+- **Upgraded audit deliverables & references:** added `skills/seo-audit/references/audit-deliverables.md` and `skills/seo-geo/references/live-visibility-and-entity.md` covering Keyword Opportunities, PAA/Questions, Competitor Comparison, Content Gaps, Search & Entity Grounding Check (WebSearch Proxy) vs. Live Assistant Visibility Snapshot, Off-Site Entity Consistency, and numbered Ready-to-Paste Fix Kits (`fixes/`).
+- **Deterministic `PreToolUse` / `PostToolUse` security and cost guard (`hooks/pretool-guard.py`, `hooks/run-python-hook.js`, `hooks/hooks.json`):** enforces read-only PostHog `exec` queries, DataForSEO 80-tool budget/confirmation gates with automatic `PostToolUse` spend logging, and credential-store isolation across structured file and search tools.
+- **Credential status helpers:** added `extensions/profound/scripts/profound_auth.py` and `extensions/seranking/scripts/seranking_auth.py` (`--status`) and migrated Bing/IndexNow, Profound, and SE Ranking API keys out of `~/.claude/settings.json` into `~/.config/claude-seo/*.json`.
+- **Google updates ledger currency (`data/google-updates.json`):** added the completed November 2026 core update (Nov 10-24, 2026), the pre-announced December 2026 core update (Nov 24, 2026), and late-November Search Central documentation updates (`last_verified: 2026-11-30`).
+
+### Changed
+
+- **Subagent default model alignment (`opus` to `sonnet`):** moved 5 agents from `model: opus` to `model: sonnet` so all 20 specialist agents default to Sonnet for faster, lower-cost parallel `/seo audit` runs now that Stage 0 scripts carry deterministic extraction and validation (users can override `model:` per agent in `agents/`):
+  - `agents/seo-cluster.md`
+  - `agents/seo-content.md`
+  - `agents/seo-drift.md`
+  - `agents/seo-geo.md`
+  - `agents/seo-sxo.md`
+- **Audit orchestration (`skills/seo-audit/SKILL.md`):** wired Stage 0 fetch-once corpus sharing (`{domain}-audit/raw/`), compact per-agent findings persistence, and `seo-posthog` optional delegation.
+- **Packaging & dependency locking:** populated `[project].dependencies` in `pyproject.toml`, generated locked `uv.lock` (70 packages), raised Node.js minimum to 22+ in extension installers, and removed residual `curl | bash` / `irm | iex` commands.
+
+### Security
+
+- Hardened `hooks/pretool-guard.py`, `hooks/run-python-hook.js`, and `scripts/dataforseo_costs.py` to fail closed (exit 2) on missing Python, malformed/oversized stdin, corrupt configs/ledgers, negative/non-finite costs, duplicate `--query` flags, SQL comment/quote desync, ClickHouse `INTO OUTFILE` / external table functions, and `~username` / relative `CLAUDE_SEO_PROFILE_DIR` bypasses.
+- Hardened `hooks/validate-schema.py`, `scripts/schema_generate.py`, `scripts/parse_html.py`, `scripts/page_checks.py`, `scripts/render_page.py`, `scripts/url_safety.py`, `scripts/browser_proxy.py` (refusing unauthenticated upstream proxy credentials by default), `scripts/lighthouse_agentic.py` (`--local` behind `browser_proxy.py`), `scripts/google_auth.py`, `scripts/sync_flow.py`, `scripts/drift_report.py`, `scripts/agentic_fix.py`, and `scripts/verify_release.py` (`tree_sha256` and unlisted-file rejection).
+- Upgraded all credential writers and PowerShell installers to Windows SID-based pre-replace `icacls` (`*<SID>:F`) alongside POSIX `0o600`.
+- Hardened `.github/workflows/{ci,v2,windows-smoke}.yml` (`permissions: {}`, `persist-credentials: false`, SHA-pinned actions, redacted secret-scan, `hooks/**` Windows smoke trigger, and dynamic repository URL in `validate-ref`) and SHA-256-pinned `.devcontainer/devcontainer.json`.
+
+### Fixed
+
+- Fixed silent PSI/GSC/Inspection error swallowing, severity badge/card colors, cover `/100` labels, `chart_top_queries()` label placement, and `_review_pdf()` image-page checks in `scripts/google_report.py`.
+- Fixed async/chunked piped stdin `EAGAIN` handling and Windows Store / winget `WindowsApps` Python detection in `hooks/run-python-hook.js`.
+- Fixed plugin-mode skill installation for `profound` and `seranking` extensions and updated `SECURITY.md` to reflect current controls and residual hook boundaries.
+
 ## [2.6.3] - 2026-11-26
 
 Fixes release: 36 community fixes, three dependency updates and maintainer follow-ups. No new
