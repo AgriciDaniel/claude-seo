@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Concurrent runtime setup preserves the active installation.** A setup rejected by the lock
+  leaves the active setup's pending state intact. If installation fails, it restores the previous
+  environment before releasing the lock.
+
 ## [2.6.3] - 2026-11-26
 
 Fixes release: 36 community fixes, three dependency updates and maintainer follow-ups. No new

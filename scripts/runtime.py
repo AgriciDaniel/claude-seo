@@ -338,12 +338,8 @@ def _replace_with_retry(source: Path, target: Path, attempts: int = 8) -> None:
             time.sleep(0.25 * (attempt + 1))
 
 
-def command_setup(args: argparse.Namespace) -> int:
-    if not _python_supported():
-        print(_python_range_message(), file=sys.stderr)
-        return 2
-    root = _root()
-    status = _status(root)
+def _install_runtime(root: Path, status: dict[str, Any], skip_browser: bool) -> bool:
+    """Install or restore the runtime while the caller holds the setup lock."""
     data_dir: Path = status["data_dir"]
     final_venv: Path = status["venv"]
     staged = data_dir / f".venv.next-{os.getpid()}"
@@ -354,69 +350,78 @@ def command_setup(args: argparse.Namespace) -> int:
     browser_ready = False
     previous_moved = False
     swapped = False
-    committed = False
-    had_previous = final_venv.exists()
     try:
-        with SetupLock(data_dir / ".setup.lock"):
-            print("Creating isolated Claude SEO environment...", flush=True)
-            # venv bootstraps pip itself but discards ensurepip's output, so a
-            # failing bootstrap would surface only as "ensurepip returned 1".
-            # Running it as its own stage keeps pip's diagnostics visible.
-            _run_checked(
-                [sys.executable, "-m", "venv", "--without-pip", str(staged)],
-                env=env,
-                stage="virtual environment creation",
-            )
-            staged_python = _venv_python(staged)
-            _run_checked(
-                [str(staged_python), "-m", "ensurepip", "--upgrade", "--default-pip"],
-                env=env,
-                stage="pip bootstrap",
-            )
-            _run_checked(
-                [str(staged_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(root / "requirements.txt")],
-                env=env,
-                stage="dependency installation",
-            )
-            if not args.skip_browser:
-                try:
-                    _run_checked(
-                        [str(staged_python), "-m", "playwright", "install", "chromium"],
-                        env=env,
-                        stage="Chromium installation",
-                    )
-                    browser_ready = True
-                except RuntimeError as exc:
-                    print(f"Browser setup incomplete: {_redact(str(exc))}", file=sys.stderr)
-            _run_checked(
-                [
-                    str(staged_python),
-                    "-c",
-                    "import bs4, lxml, lxml_html_clean, playwright, requests, trafilatura",
-                ],
-                env=env,
-                stage="runtime import validation",
-            )
-            shutil.rmtree(backup, ignore_errors=True)
-            if final_venv.exists():
-                _replace_with_retry(final_venv, backup)
-                previous_moved = True
-            _replace_with_retry(staged, final_venv)
-            swapped = True
-            state = dict(status["expected"])
-            state["browser_ready"] = browser_ready
-            temp_state.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            temp_state.replace(_state_path(data_dir))
-            committed = True
-            shutil.rmtree(backup, ignore_errors=True)
-    except (OSError, RuntimeError) as exc:
+        print("Creating isolated Claude SEO environment...", flush=True)
+        # venv bootstraps pip itself but discards ensurepip's output, so a
+        # failing bootstrap would surface only as "ensurepip returned 1".
+        # Running it as its own stage keeps pip's diagnostics visible.
+        _run_checked(
+            [sys.executable, "-m", "venv", "--without-pip", str(staged)],
+            env=env,
+            stage="virtual environment creation",
+        )
+        staged_python = _venv_python(staged)
+        _run_checked(
+            [str(staged_python), "-m", "ensurepip", "--upgrade", "--default-pip"],
+            env=env,
+            stage="pip bootstrap",
+        )
+        _run_checked(
+            [str(staged_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(root / "requirements.txt")],
+            env=env,
+            stage="dependency installation",
+        )
+        if not skip_browser:
+            try:
+                _run_checked(
+                    [str(staged_python), "-m", "playwright", "install", "chromium"],
+                    env=env,
+                    stage="Chromium installation",
+                )
+                browser_ready = True
+            except RuntimeError as exc:
+                print(f"Browser setup incomplete: {_redact(str(exc))}", file=sys.stderr)
+        _run_checked(
+            [
+                str(staged_python),
+                "-c",
+                "import bs4, lxml, lxml_html_clean, playwright, requests, trafilatura",
+            ],
+            env=env,
+            stage="runtime import validation",
+        )
+        shutil.rmtree(backup, ignore_errors=True)
+        if final_venv.exists():
+            _replace_with_retry(final_venv, backup)
+            previous_moved = True
+        _replace_with_retry(staged, final_venv)
+        swapped = True
+        state = dict(status["expected"])
+        state["browser_ready"] = browser_ready
+        temp_state.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        temp_state.replace(_state_path(data_dir))
+    except (OSError, RuntimeError):
         shutil.rmtree(staged, ignore_errors=True)
+        if swapped:
+            shutil.rmtree(final_venv, ignore_errors=True)
+        if previous_moved:
+            _replace_with_retry(backup, final_venv)
         temp_state.unlink(missing_ok=True)
-        if not committed:
-            if swapped:
-                shutil.rmtree(final_venv, ignore_errors=True)
-            if previous_moved and had_previous and backup.exists():
-                _replace_with_retry(backup, final_venv)
+        raise
+    shutil.rmtree(backup, ignore_errors=True)
+    return browser_ready
+
+
+def command_setup(args: argparse.Namespace) -> int:
+    if not _python_supported():
+        print(_python_range_message(), file=sys.stderr)
+        return 2
+    root = _root()
+    status = _status(root)
+    try:
+        with SetupLock(status["data_dir"] / ".setup.lock"):
+            browser_ready = _install_runtime(root, status, args.skip_browser)
+    except (OSError, RuntimeError) as exc:
         print(f"Claude SEO setup failed: {_redact(str(exc))}", file=sys.stderr)
         return 1
     if browser_ready or args.skip_browser:
