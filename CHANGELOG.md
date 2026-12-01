@@ -107,6 +107,8 @@ features.
 - `SECURITY.md` states three limits of the hook guard: only the MCP server names `posthog` and
   `dataforseo` are gated, Node.js must be on `PATH` or no hook runs, and a hook timeout does not
   block the tool call.
+- `SECURITY.md` notes that `v2.7.0` is an unsigned lightweight tag (the tag ruleset forbids
+  moving it); `v2.7.1` is SSH-signed again.
 - `README.md` and `docs/INSTALLATION.md`: Node.js is a requirement; `install.sh` installs the
   pinned release tag and not the clone it is run from; uninstalling leaves
   `~/.config/claude-seo/` and extension MCP entries in place; the marketplace is removed as
