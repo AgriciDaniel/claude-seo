@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Agent-agnostic plugin marketplace at `.agents/plugins/marketplace.json` (primary catalog)
+  plus a Codex listing in `.codex-plugin/plugin.json` with enriched interface metadata
+  (logo, websiteURL, supportURL, privacyPolicyURL, longDescription, category, keywords).
+  Official site icon committed as `assets/plugin-logo.png` (and `.claude-plugin/icon.png`).
+  Existing Claude marketplace reused; plugin name stays `claude-seo` /
+  `claude-seo@agricidaniel-claude-seo`. No bundled `.mcp.json` (this repo does not ship its
+  own MCP server).
+
 ### Documentation
 
+- `README.md` Install section documents the agent marketplace entry point.
 - `CLAUDE.md` describes a single public repository; the private mirror
   `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
   historical.

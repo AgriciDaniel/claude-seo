@@ -1,0 +1,20 @@
+{
+  "name": "agricidaniel-claude-seo",
+  "interface": {
+    "displayName": "Claude SEO"
+  },
+  "plugins": [
+    {
+      "name": "claude-seo",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Data & Analytics"
+    }
+  ]
+}
