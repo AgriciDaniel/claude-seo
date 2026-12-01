@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `README.md` says the free version is complete on its own and describes Home, which AI
   Marketing Hub Pro members get, in place of the former private version and its install
   commands.
+- README demo animations are re-recorded on v2.7.1 (the `/seo` command list and a full
+  `/seo audit` run) and shipped as animated WebP with explicit dimensions, about 1.6 MB down to
+  0.93 MB. The two video posters are resized to 640 px wide.
 
 ## [2.7.1] - 2026-12-01
 

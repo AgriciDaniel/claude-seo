@@ -56,8 +56,8 @@ node_modules/
 # README-referenced assets are whitelisted below. Note: we use screenshots/*
 # (not screenshots/) so the `!screenshots/foo` re-include rules work.
 screenshots/*
-!screenshots/seo-command-demo.gif
-!screenshots/seo-audit-demo.gif
+!screenshots/seo-command-demo.webp
+!screenshots/seo-audit-demo.webp
 
 # Brand kit reference renders (PNG snapshots of the SVG comparison page).
 # The SVGs themselves under assets/ ship; the PNGs are scratch references.
