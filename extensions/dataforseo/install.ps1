@@ -14,7 +14,7 @@ $SeoSkillDir = "$env:USERPROFILE\.claude\skills\seo"
 if (-not (Test-Path $SeoSkillDir)) {
     Write-Host "[X] Claude SEO is not installed." -ForegroundColor Red
     Write-Host "  Install it first:"
-    Write-Host "    git clone --depth 1 --branch v2.7.0 https://github.com/AgriciDaniel/claude-seo.git"
+    Write-Host "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
     Write-Host "    powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1"
     exit 1
 }

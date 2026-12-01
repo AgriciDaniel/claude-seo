@@ -6,7 +6,7 @@ argument-hint: "[command] [url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "2.7.0"
+  version: "2.7.1"
   category: seo
 ---
 
@@ -92,7 +92,7 @@ When the user invokes `/seo audit`, run Stage 0 fetch-once corpus sharing (`{dom
    - `seo-google` when Google API credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check`)
    - `seo-matomo` when Matomo credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check`)
    - `seo-posthog` when the PostHog MCP `exec` tool is available (`mcp__posthog__exec` or `mcp__PostHog__exec`)
-   - `seo-local` when local business detected; plus `seo-maps` when local business detected AND DataForSEO MCP available (subagents have no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used)
+   - `seo-local` when local business detected; plus `seo-maps` when local business detected AND DataForSEO MCP available (`seo-maps` has no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used)
    - `seo-ecommerce` when e-commerce detected
    - `seo-drift` when a drift baseline exists (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_history.py <url>`)
    - If Firecrawl MCP is available, use `firecrawl_map` to discover all site URLs before analysis
@@ -309,14 +309,14 @@ For parallel analysis during audits:
 - `seo-local` -- GBP signals, NAP consistency, reviews, local schema, industry-specific local factors (conditional: spawned when Local Service detected)
 - `seo-maps` -- Geo-grid rank tracking, GBP audit, review intelligence, competitor radius mapping (conditional: spawned when Local Service detected AND DataForSEO MCP available; it has no MCP tools, so pass the DataForSEO maps data in its prompt or it runs the free tier)
 - `seo-google` -- CWV field data, URL indexation status, organic traffic trends (conditional: spawned when Google API credentials detected)
-- `seo-backlinks` -- Backlink profile data: DA/PA, referring domains, anchor text, toxic links (conditional: spawned when Moz/Bing API keys detected or always for CC domain-level metrics)
+- `seo-backlinks` -- Backlink profile data: DA/PA, referring domains, anchor text, toxic links (always in full audits for Common Crawl domain-level metrics; adds Moz and Bing data when API keys are detected)
 - `seo-cluster` -- Always in full audits in Audit Mode (keyword opportunities, PAA/questions, 2-3 competitor snapshot, content gap matrix; plus hub-and-spoke clustering when content strategy detected)
 - `seo-sxo` -- Page-type mismatch, SERP features & question signals, user stories, persona scoring (always in full audits)
 - `seo-drift` -- Baseline comparison (conditional: drift baseline exists for URL)
 - `seo-ecommerce` -- Product schema, marketplace intel (conditional: e-commerce detected)
-- `seo-flow` -- FLOW framework prompts (conditional: spawned for content strategy workflows)
+- `seo-flow` -- FLOW framework prompts applied to one URL and stage (not spawned by `/seo audit` or by the `/seo flow` skill; delegate to it explicitly when a FLOW stage analysis should run in its own context)
 - `seo-dataforseo` -- Live SERP, keyword, backlink, local SEO data (extension, optional)
-- `seo-image-gen` -- SEO image audit and generation plan (extension, optional)
+- `seo-image-gen` -- SEO image audit and generation plan (extension, optional; not spawned by `/seo audit`, delegate to it explicitly when an OG/social image audit is wanted)
 - `seo-posthog` -- Organic traffic, landing pages, device, country and referrer reports via the PostHog MCP (extension, optional; conditional: spawned when the PostHog MCP `exec` tool is available)
 
 ## Error Handling

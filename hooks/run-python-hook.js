@@ -20,6 +20,10 @@ const FILE_TOOLS = new Set(["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"
 const SEARCH_TOOLS = new Set(["Grep", "Glob"]);
 const MAX_STDIN_BYTES = 16 * 1024 * 1024;
 const PROBE_SENTINEL = "CLAUDE_SEO_PY_OK";
+// Oldest Python that can parse the hook scripts (from __future__ import annotations).
+const MIN_PYTHON = [3, 7];
+// Filesystems that are case-insensitive by default; mirrors _norm_compare in pretool-guard.py.
+const CASE_INSENSITIVE_PLATFORMS = new Set(["win32", "darwin"]);
 
 function isSchemaHook(hookScript) {
   return path.basename(hookScript) === SCHEMA_HOOK_SCRIPT;
@@ -92,7 +96,7 @@ function resolveRealPath(targetPath, depth = 0) {
 
 function normCompare(pathStr) {
   const normalized = path.normalize(pathStr);
-  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+  return CASE_INSENSITIVE_PLATFORMS.has(process.platform) ? normalized.toLowerCase() : normalized;
 }
 
 function isWithin(candidate, directory) {
@@ -188,11 +192,42 @@ function searchTargetsProtectedStore(toolName, toolInput) {
   const keys = toolName === "Grep" ? ["glob"] : ["pattern", "glob"];
   for (const key of keys) {
     const val = toolInput[key];
-    if (typeof val === "string" && /(shopify[-_.]?env|\.config[\\/]+claude-seo|claude-seo[\\/]+[^\\/\s]*\.json)/i.test(val)) {
+    if (typeof val === "string" && /(shopify-env[*?. ]*(?:$|[\\/,}:])|\.config[\\/]+claude-seo)/i.test(val)) {
       return val;
     }
   }
   return null;
+}
+
+// Leading path segments of a glob that contain no wildcard, e.g. "a/b" for "a/b/*.json".
+function globLiteralPrefix(pattern) {
+  const literal = [];
+  for (const part of pattern.split(/[\\/]+/)) {
+    if (/[*?[\]{}]/.test(part)) {
+      break;
+    }
+    literal.push(part);
+  }
+  return literal.join(path.sep);
+}
+
+// Where each search glob points once its literal prefix is joined to the search roots.
+function searchPatternTargets(toolName, toolInput, bases) {
+  const targets = [];
+  const keys = toolName === "Grep" ? ["glob"] : ["pattern", "glob"];
+  for (const key of keys) {
+    const val = toolInput[key];
+    const prefix = typeof val === "string" ? globLiteralPrefix(val.trim()) : "";
+    if (!prefix) {
+      continue;
+    }
+    if (path.isAbsolute(prefix) || prefix.startsWith("~")) {
+      targets.push(prefix);
+    } else {
+      targets.push(...bases.map((base) => path.join(base, prefix)));
+    }
+  }
+  return targets;
 }
 
 function checkCredentialStoreFast(toolName, toolInput) {
@@ -236,6 +271,9 @@ function checkCredentialStoreFast(toolName, toolInput) {
     } else {
       return { decision: "allow", reason: "" };
     }
+  }
+  if (SEARCH_TOOLS.has(toolName)) {
+    rawPaths.push(...searchPatternTargets(toolName, toolInput, rawPaths.slice()));
   }
 
   for (const trimmed of rawPaths) {
@@ -339,7 +377,9 @@ function isStoreStubOutput(text) {
 }
 
 function probe(candidate) {
-  const script = `print('${PROBE_SENTINEL}')`;
+  // Must parse on Python 2 as well, so an old interpreter is skipped instead of crashing later.
+  const script =
+    `import sys; print('${PROBE_SENTINEL}' if sys.version_info >= (${MIN_PYTHON.join(", ")}) else 'TOO_OLD')`;
   const result = spawnSync(candidate.exe, [...candidate.args, "-c", script], {
     encoding: "utf8",
   });
@@ -413,11 +453,23 @@ function runPythonHook(hookScript, hookArgs, spawnOpts, failClosed = false) {
     if (result.error) {
       continue;
     }
-    process.exit(result.status === null ? errorExitCode : result.status);
+    if (result.status === null) {
+      process.exit(errorExitCode);
+    }
+    if (failClosed && result.status !== 0 && result.status !== 2) {
+      // Claude Code blocks a tool call only on exit 2; any other failure of a gate must still block.
+      console.error(
+        `Blocked by claude-seo PreToolUse guard: ${path.basename(hookScript)} failed ` +
+          `(exit ${result.status}), failing closed.`,
+      );
+      process.exit(2);
+    }
+    process.exit(result.status);
   }
 
   console.error(
-    "Claude SEO hook could not find Python. Tried CLAUDE_SEO_PYTHON, py -3, python3, python.",
+    `Claude SEO hook could not find Python ${MIN_PYTHON.join(".")} or newer. ` +
+      "Tried CLAUDE_SEO_PYTHON, py -3, python3, python.",
   );
   process.exit(errorExitCode);
 }

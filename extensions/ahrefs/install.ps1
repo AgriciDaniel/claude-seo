@@ -23,7 +23,7 @@ $McpConfigJson = Join-Path $HOME ".claude.json"
 
 if (-not (Test-Path (Join-Path $SkillDir "seo"))) {
     Write-Host "Install claude-seo first:"
-    Write-Host "  git clone --depth 1 --branch v2.7.0 https://github.com/AgriciDaniel/claude-seo.git"
+    Write-Host "  git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
     Write-Host "  powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1"
     throw "claude-seo base plugin not installed."
 }
