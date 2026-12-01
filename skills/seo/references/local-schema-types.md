@@ -87,14 +87,14 @@ Per Google Developers documentation (updated December 10, 2025, Confirmed).
 
 | Property | Type | Notes |
 |----------|------|-------|
-| `aggregateRating` | AggregateRating | Rating summary with reviewCount |
+| `aggregateRating` | AggregateRating | Rating summary with reviewCount. Check the market's rules first, see Healthcare below |
 | `geo` | GeoCoordinates | **Minimum 5 decimal places** (Confirmed, ~1.1m accuracy) |
 | `openingHoursSpecification` | OpeningHoursSpecification | Standard, late-night, 24h, seasonal |
 | `telephone` | Text | Must match GBP and page NAP |
 | `url` | URL | Canonical URL for this location |
 | `priceRange` | Text | Under 100 characters |
 | `image` | URL | Business photo |
-| `review` | Review | Individual reviews |
+| `review` | Review | Individual reviews. Check the market's rules first, see Healthcare below |
 | `department` | LocalBusiness | For nested departments (auto dealers) |
 | `menu` | URL or Menu | Restaurants only |
 | `servesCuisine` | Text | Restaurants only |
@@ -127,6 +127,8 @@ MedicalClinic (or Hospital, Dentist)
   + sameAs: link to NPI Registry entry and medical board page
 ```
 **HIPAA constraint**: Cannot confirm/deny reviewer is a patient in review responses. Fine precedent: $30,000 (Manasa Health Center, 2023).
+
+**Jurisdiction check before `aggregateRating` or `review`**: some healthcare advertising regimes prohibit a provider publishing reviews or ratings about itself, separately from Google's eligibility rules. Singapore is one: Healthcare Services (Advertisement) Regulations 2021 reg 14(1) prohibits displaying, publishing or disseminating reviews, and reg 2 (as amended by S 404/2023) defines a review to include "an opinion, expressed using a numerical or other system of rating". Confirm the market's rules before recommending either property.
 
 ### Legal
 ```

@@ -217,10 +217,20 @@ Generate LocalBusiness JSON-LD markup from collected data.
 2. Populate required properties: `@type`, `name`, `address`, `image`
 3. Add recommended properties: `telephone`, `url`, `geo`, `openingHoursSpecification`, `priceRange`
 4. Add strategic properties for multi-location: `branchOf`, `areaServed`, `sameAs`
-5. Add `aggregateRating` if review data available
+5. Add `aggregateRating` only if review data is available **and** both conditions in the note below are met
 6. Output valid JSON-LD block ready for implementation
 
-**Do NOT generate self-serving review markup** -- Google ignores LocalBusiness review markup from the business itself. Only mark up third-party reviews visible on the page.
+**Two separate constraints on review markup, and the second is not solved by the first.**
+
+1. **Google eligibility.** Do NOT generate self-serving review markup. Google ignores LocalBusiness
+   review markup from the business itself. Only mark up third-party reviews visible on the page.
+2. **Local advertising law.** Some healthcare advertising regimes prohibit a provider publishing
+   reviews or ratings about itself at all, including third-party reviews reproduced on its own site,
+   so the remedy in (1) does not clear it. Singapore is one: Healthcare Services (Advertisement)
+   Regulations 2021 reg 14(1), with reg 2 (as amended by S 404/2023) defining a review to include
+   "an opinion, expressed using a numerical or other system of rating". Where that applies, omit
+   `aggregateRating` entirely and flag any already on the page for removal. See `seo-schema`
+   "RESTRICTED BY JURISDICTION".
 
 ---
 

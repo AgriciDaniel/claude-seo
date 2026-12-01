@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/seo audit` run) and shipped as animated WebP with explicit dimensions, about 1.6 MB down to
   0.93 MB. The two video posters are resized to 640 px wide.
 
+- `seo-schema`, `seo-local`, `seo-maps` and `seo/references/local-schema-types.md` note that some
+  healthcare advertising regimes prohibit a provider publishing reviews or ratings about itself,
+  separately from Google's self-serving review rule, with Singapore as the worked example. The
+  `seo-maps` LocalBusiness generation step is reconciled with the guard three lines below it, which
+  previously contradicted it, and its two constraints are stated separately.
+
 ## [2.7.1] - 2026-12-01
 
 Fixes release for 2.7.0: the hook guard, the Stage 0 crawl and validation gate, and the Profound
