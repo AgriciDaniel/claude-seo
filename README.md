@@ -255,7 +255,9 @@ powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1
 
 </details>
 
-> **One version.** Claude SEO is MIT licensed and free for everyone, and this repository is the only place it is developed. The separate private version for [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members is retired: Pro members get Home in its place.
+> **Free, and complete on its own.** Claude SEO is MIT licensed. Everything in this README is in the free version.
+>
+> **Want the whole team, not just SEO?** [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members get **Home**: your AI marketing team in one Obsidian folder. Clients, checklists, a team of AI agents you start and watch, schedules, sites, maps, and keyword and rank tracking with your own Search Console data. Joining Pro is also the best way to support this project. A star helps too.
 
 **Your first audit:**
 
@@ -394,6 +396,8 @@ MIT License, see [LICENSE](LICENSE). Contributions are welcome: read [CONTRIBUTI
 Built by **[Agrici Daniel](https://agricidaniel.com/about)**, AI Workflow Architect, with help from the [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) community.
 
 <img src="assets/readme/v3/credits.svg" width="1200" height="420" alt="Thanks for playing: the three bots by a bonfire fed with search engine logos while the credits crawl into the stars." />
+
+<p align="center">Claude SEO is free. Pro members get Home and keep this project going.</p>
 
 <p align="center">
   <a href="https://www.youtube.com/@AgriciDaniel"><img src="assets/readme/btn-youtube.svg" width="137" height="44" alt="Claude Code tutorials and demos on YouTube" /></a>

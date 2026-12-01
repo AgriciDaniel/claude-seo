@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CLAUDE.md` describes a single public repository; the private mirror
   `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
   historical.
-- `README.md` no longer advertises a private version for AI Marketing Hub Pro members or its
-  install commands; that version is retired and Pro members get Home in its place.
+- `README.md` says the free version is complete on its own and describes Home, which AI
+  Marketing Hub Pro members get, in place of the former private version and its install
+  commands.
 
 ## [2.7.1] - 2026-12-01
 
