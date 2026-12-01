@@ -216,6 +216,10 @@ You need [Claude Code](https://claude.com/product/claude-code) 1.0.33 or newer. 
 
 `/seo setup` prepares everything Claude SEO needs (its own Python environment and a headless browser) without touching the rest of your system. Run `/seo doctor` any time to check it.
 
+### Agent marketplace
+
+Primary entry: [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json). Point any compatible coding agent at this repository as a marketplace, then install `claude-seo@agricidaniel-claude-seo`. Codex and Claude Code listings are included for those agents; after install, run `/seo setup` once.
+
 <details>
 <summary><b>Manual install: macOS and Linux</b></summary>
 <br />

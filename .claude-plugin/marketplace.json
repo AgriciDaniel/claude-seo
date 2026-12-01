@@ -56,7 +56,8 @@
         "ssrf-safe-fetchers",
         "ai-citation-optimization",
         "synthesis-framework"
-      ]
+      ],
+      "displayName": "Claude SEO"
     },
     {
       "name": "seo-cockpit",
