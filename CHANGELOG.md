@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- `CLAUDE.md` describes a single public repository; the private mirror
+  `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
+  historical.
+- `README.md` no longer advertises a private version for AI Marketing Hub Pro members or its
+  install commands; that version is retired and Pro members get Home in its place.
+
 ## [2.7.1] - 2026-12-01
 
 Fixes release for 2.7.0: the hook guard, the Stage 0 crawl and validation gate, and the Profound

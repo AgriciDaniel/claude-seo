@@ -255,13 +255,7 @@ powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1
 
 </details>
 
-> **Two versions.** This public version is MIT licensed and free for everyone. [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members also get a private version with early access to new features. Members install it with:
->
-> ```bash
-> /plugin marketplace add AI-Marketing-Hub/claude-seo
-> /plugin install claude-seo@ai-marketing-hub-claude-seo
-> /seo setup
-> ```
+> **One version.** Claude SEO is MIT licensed and free for everyone, and this repository is the only place it is developed. The separate private version for [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members is retired: Pro members get Home in its place.
 
 **Your first audit:**
 
@@ -404,6 +398,6 @@ Built by **[Agrici Daniel](https://agricidaniel.com/about)**, AI Workflow Archit
 <p align="center">
   <a href="https://www.youtube.com/@AgriciDaniel"><img src="assets/readme/btn-youtube.svg" width="137" height="44" alt="Claude Code tutorials and demos on YouTube" /></a>
   <a href="https://www.skool.com/ai-marketing-hub"><img src="assets/readme/btn-hub.svg" width="210" height="44" alt="AI Marketing Hub, the free community on Skool" /></a>
-  <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="assets/readme/btn-pro.svg" width="155" height="44" alt="AI Marketing Hub Pro: early access to this skill" /></a>
+  <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="assets/readme/btn-pro.svg" width="155" height="44" alt="AI Marketing Hub Pro" /></a>
 </p>
 
