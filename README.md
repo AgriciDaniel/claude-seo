@@ -257,7 +257,7 @@ powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1
 
 > **Free, and complete on its own.** Claude SEO is MIT licensed. Everything in this README is in the free version.
 >
-> **Want the whole team, not just SEO?** [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members get **Home**: your AI marketing team in one Obsidian folder. Clients, checklists, a team of AI agents you start and watch, schedules, sites, maps, and keyword and rank tracking with your own Search Console data. Joining Pro is also the best way to support this project. A star helps too.
+> **Want the whole team, not just SEO?** [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members get **Home**: your entire AI marketing team. Clients, checklists, a team of AI agents you start and watch, schedules, sites, maps, and keyword and rank tracking with your own Search Console data. Joining Pro is also the best way to support this project. A star helps too.
 
 **Your first audit:**
 
