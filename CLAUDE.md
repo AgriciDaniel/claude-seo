@@ -271,59 +271,34 @@ Part of the Claude Code skill family:
 3. **Parallel Execution**: Full audits spawn up to 18 subagents simultaneously
 4. **Extension System**: 11 extensions. DataForSEO, Firecrawl, Banana, Ahrefs, and PostHog connect an MCP server; SE Ranking, Profound, Bing Webmaster, Matomo, Unlighthouse, and Shopify do not
 
-## Repository Topology (public + private)
+## Repository Topology
 
-This project is mirrored across two GitHub remotes with shared historical
-ancestry. Reviewed back-ports, private-only research, and marketplace branding
-mean their release commits can have different SHAs. Neither repository is a
-GitHub fork of the other.
+This project has one live repository:
 
 | Remote | URL | Visibility | Role |
 |---|---|---|---|
-| `origin` | `https://github.com/AgriciDaniel/claude-seo` | **Public** | Published distribution. Users discover, clone, and install from here. `main` only reflects released history. |
-| `aimh` | `https://github.com/AI-Marketing-Hub/claude-seo` | **Private** | Working repo inside the AI Marketing Hub org. Daily development. v2 branch + post-release work lives here before promotion to public. |
+| `origin` | `https://github.com/AgriciDaniel/claude-seo` | **Public** | Development and published distribution. Users discover, clone, and install from here. `main` only reflects released history. |
+
+The former private mirror `AI-Marketing-Hub/claude-seo` (remote name `aimh`) is
+archived and read-only. Nothing is pushed or tagged there any more.
+`docs/WORKFLOW-public-private.md` is kept as a historical record of the old
+two-remote flow.
 
 ### Workflow
 
-Daily development:
-- Work on `v2` (or feature branches off `v2`) locally.
-- `git push aimh <branch>` to publish work-in-progress to the private repo
-  (Dependabot, Actions, and CI run there).
-
-Promoting reviewed release changes:
-1. Use an isolated clean worktree from the target repository branch.
-2. Fast-forward only when ancestry proves it is safe. Otherwise cherry-pick
-   the exact reviewed commits with `-x` and resolve only documented divergence.
-3. Run the full validation suite and compare the private/public release trees.
-4. Create an annotated repository-specific tag after validation.
-5. Push private changes first. Push public changes only with explicit release
-   authorization, with the public tag available before the installer moves.
-6. Create the GitHub Release and release post on the public repository only.
+- Work on a feature or fix branch cut from `origin/main` and open a pull
+  request. CI, Dependabot and code scanning run on the public repository.
+- A release is the reviewed pull request merged to `main`, then a signed
+  annotated tag on the merge commit, then the GitHub Release. Push the tag
+  right after the merge: the installers on `main` pin the release tag.
 
 ### Safety rules
 
 - **Never push to `origin/main` autonomously.** The public is release-only;
-  pushes are user-authorized per-release.
-- **`aimh` accepts day-to-day pushes.** No release-gate ceremony required
-  for the private remote.
-- **Every release is tagged on both repositories.** Each tag points to that
-  repository's reviewed release commit.
-- **Never force-sync the histories.** Preserve reviewed divergence and never
-  rewrite either remote without explicit per-operation authorization.
-
-### Verifying the topology
-
-```bash
-# Both remotes configured
-git remote -v        # expects: origin (public) + aimh (private)
-
-# Compare heads and then audit the documented divergence. Equal SHAs are not
-# expected after repository-specific back-ports.
-git ls-remote --heads aimh main
-git ls-remote --heads origin main
-```
-
-Full workflow reference: `docs/WORKFLOW-public-private.md`.
+  merges and tags are user-authorized per release.
+- **Never move or delete a release tag.** The tag ruleset rejects it, and
+  installers pin tags.
+- **Never rewrite the remote** without explicit per-operation authorization.
 
 ## Release Blog Post
 
