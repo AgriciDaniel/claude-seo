@@ -64,11 +64,11 @@ Two videos. The tour takes under four minutes: Coral, Violet and Red install Cla
 
 Type `/seo` in Claude Code to see every command:
 
-![Claude SEO /seo command demo in the Claude Code terminal](screenshots/seo-command-demo.gif)
+<img src="screenshots/seo-command-demo.webp" width="1040" height="678" alt="Typing /seo in Claude Code: the plugin lists every command, from /seo audit to /seo setup" />
 
 Run a full audit and watch the agents fan out across the site:
 
-![Claude SEO /seo audit demo: parallel agents producing a prioritized action plan](screenshots/seo-audit-demo.gif)
+<img src="screenshots/seo-audit-demo.webp" width="1040" height="678" alt="Running /seo audit in Claude Code: a local crawl, twelve specialist agents in parallel, then category scores and the report files" />
 
 [Watch the full demo on YouTube](https://www.youtube.com/watch?v=COMnNlUakQk)
 
