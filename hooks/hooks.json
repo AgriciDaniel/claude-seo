@@ -6,11 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
-            ],
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
             "timeout": 15
           }
         ]
@@ -20,11 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
-            ],
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
             "timeout": 15
           }
         ]
@@ -34,11 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
-            ],
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
             "timeout": 15
           }
         ]
@@ -50,12 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py",
-              "${tool_input.file_path}"
-            ],
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py\"",
             "timeout": 30
           }
         ]
@@ -65,11 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
-            ],
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
             "timeout": 15
           }
         ]
