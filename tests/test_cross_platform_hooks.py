@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -23,22 +24,134 @@ def _post_tool_handler() -> dict:
     return config["hooks"]["PostToolUse"][0]["hooks"][0]
 
 
-def test_schema_hook_uses_exec_form_args_and_tool_input_placeholder() -> None:
-    handler = _post_tool_handler()
-    serialized = json.dumps(handler)
+def _all_handlers() -> list[tuple[str, str, dict]]:
+    config = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
+    return [
+        (event, entry["matcher"], handler)
+        for event, entries in config["hooks"].items()
+        for entry in entries
+        for handler in entry["hooks"]
+    ]
 
-    assert handler["type"] == "command"
-    assert handler["command"] == "node"
-    assert "args" in handler
-    assert handler["args"][0] == "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js"
-    assert handler["args"][1] == "${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py"
-    assert handler["args"][2] == "${tool_input.file_path}"
+
+def test_every_hook_is_a_single_command_string() -> None:
+    # Copilot CLI ignores `args` next to `command` and runs bare `node`, which
+    # then evaluates the stdin event as JavaScript and fails; a failing
+    # PreToolUse hook denies every file tool there (#564). Claude Code and
+    # Copilot CLI both run a lone `command` string through a shell.
+    handlers = _all_handlers()
+    assert handlers
+    for event, matcher, handler in handlers:
+        where = f"{event} {matcher}"
+        assert handler["type"] == "command", where
+        assert isinstance(handler["command"], str), where
+        for key in ("args", "exec", "bash", "powershell"):
+            assert key not in handler, f"{where}: unexpected {key!r}"
+
+        command = handler["command"]
+        argv = shlex.split(command)
+        assert len(argv) == 3, where
+        assert argv[0] == "node", where
+        assert argv[1] == "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js", where
+        script = argv[2]
+        assert script.startswith("${CLAUDE_PLUGIN_ROOT}/hooks/"), where
+        assert (REPO_ROOT / "hooks" / Path(script).name).is_file(), where
+
+        # Each plugin-root path is one double-quoted word, so an install path
+        # with spaces survives sh, Git Bash and PowerShell alike.
+        quoted = re.findall(r'"\$\{CLAUDE_PLUGIN_ROOT\}/[^"\s]+"', command)
+        assert len(quoted) == command.count("${CLAUDE_PLUGIN_ROOT}") == 2, where
+        # No other placeholder: `${tool_input.file_path}` is a "bad
+        # substitution" in sh, and the scripts read the event from stdin.
+        assert re.findall(r"\$\{([^}]*)\}", command) == ["CLAUDE_PLUGIN_ROOT"] * 2, where
+
+
+def test_schema_hook_reads_the_file_path_from_stdin() -> None:
+    handler = _post_tool_handler()
+
+    assert shlex.split(handler["command"])[2] == "${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py"
     # Seconds. The hook runs one local Python validator; a hung interpreter
     # probe must not stall every Edit or Write for the default 10 minutes.
     assert handler["timeout"] == 30
-    assert "$FILE_PATH" not in serialized
-    assert "$" not in handler["command"]
-    assert handler["command"] != "sh"
+    assert "tool_input" not in handler["command"]
+    assert "$FILE_PATH" not in handler["command"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="runs the hook commands through a POSIX shell")
+@pytest.mark.parametrize("host_substitutes", [True, False], ids=["substituted", "env-var"])
+def test_hook_commands_run_through_a_shell(tmp_path: Path, host_substitutes: bool) -> None:
+    # Claude Code substitutes ${CLAUDE_PLUGIN_ROOT} into the string before the
+    # shell runs it; Copilot CLI exposes it as an environment variable. Either
+    # way the shell must hand node the launcher and the hook script.
+    node = shutil.which("node")
+    sh = shutil.which("sh")
+    if not node or not sh:
+        pytest.skip("node and sh are required")
+
+    plugin_root = tmp_path / "plugin root"
+    shutil.copytree(REPO_ROOT / "hooks", plugin_root / "hooks")
+    store = tmp_path / "seo config"
+    store.mkdir()
+    (store / "tokens.json").write_text("{}", encoding="utf-8")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "notes.md").write_text("notes\n", encoding="utf-8")
+
+    env = os.environ.copy()
+    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_CONFIG_DIR"] = str(store)
+    env["CLAUDE_PLUGIN_ROOT"] = str(plugin_root)
+
+    def run(command: str, event: dict) -> subprocess.CompletedProcess:
+        if host_substitutes:
+            command = command.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin_root))
+        return subprocess.run(
+            [sh, "-c", command],
+            input=json.dumps(event),
+            cwd=workspace,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    handlers = {(event, matcher): h["command"] for event, matcher, h in _all_handlers()}
+    file_gate = handlers[("PreToolUse", "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob")]
+
+    def read_event(path: Path) -> dict:
+        return {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": str(path)},
+        }
+
+    allowed = run(file_gate, read_event(workspace / "notes.md"))
+    assert allowed.returncode == 0, allowed.stderr
+    blocked = run(file_gate, read_event(store / "tokens.json"))
+    assert blocked.returncode == 2, blocked.stderr
+    assert "Blocked by claude-seo PreToolUse guard" in blocked.stderr
+
+    posthog_gate = handlers[("PreToolUse", "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec")]
+    assert run(posthog_gate, json.loads(POSTHOG_EVENT)).returncode == 2
+
+    # The schema hook gets the edited file from the stdin event; a page with
+    # broken JSON-LD is reported (exit 2), anything else passes.
+    schema_hook = handlers[("PostToolUse", "Edit|Write")]
+    good_page = workspace / "good.html"
+    good_page.write_text("<html><body>no schema</body></html>\n", encoding="utf-8")
+    bad_page = workspace / "bad.html"
+    bad_page.write_text(
+        '<script type="application/ld+json">{"@context": "https://schema.org", </script>\n',
+        encoding="utf-8",
+    )
+    for path, expected in ((workspace / "notes.md", 0), (good_page, 0), (bad_page, 2)):
+        event = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Write",
+            "tool_input": {"file_path": str(path)},
+        }
+        proc = run(schema_hook, event)
+        assert proc.returncode == expected, (path.name, proc.stderr)
 
 
 def test_hook_launcher_documents_python_probe_order() -> None:

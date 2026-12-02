@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Hooks work under GitHub Copilot CLI (#564).** Every entry in `hooks/hooks.json` is now one
+  `command` string, `node "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js" "<hook script>"`, in
+  place of `"command": "node"` plus `args`. Copilot CLI ignored `args`, ran bare `node` on the
+  event JSON, and treated the crash as a deny, so the `PreToolUse` file-tool guard blocked every
+  `view`, `create`, `edit`, `grep` and `glob` call. The schema hook no longer passes the
+  `${tool_input.file_path}` placeholder, which Claude Code left unsubstituted; it reads the path
+  from the stdin event as before. Claude Code runs the same launcher and scripts as before.
+  `tests/test_cross_platform_hooks.py` now checks that every hook is a single quoted command
+  string and runs each one through `sh -c`.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
