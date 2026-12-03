@@ -8,6 +8,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -258,6 +259,85 @@ def _setup_with_previous_environment(
     monkeypatch.setattr(runtime, "_run_checked", fake_checked)
     monkeypatch.setattr(runtime.time, "sleep", lambda _seconds: None)
     return data, final
+
+
+def test_concurrent_setup_cannot_remove_pending_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data, final = _setup_with_previous_environment(tmp_path, monkeypatch)
+    monkeypatch.setenv("CLAUDE_SEO_DATA_DIR", str(data))
+    state = data / "runtime-state.json"
+    original_replace = Path.replace
+    contenders = []
+    contender_code = """\
+import runtime
+
+def unexpected_install(*args, **kwargs):
+    raise RuntimeError("contender reached installation")
+
+runtime._run_checked = unexpected_install
+raise SystemExit(runtime.main(["setup", "--skip-browser"]))
+"""
+
+    def replace_with_contender(self: Path, target: Path) -> Path:
+        if target == state:
+            contenders.append(subprocess.run(
+                [sys.executable, "-c", contender_code], cwd=ROOT / "scripts",
+                capture_output=True, text=True, timeout=15,
+            ))
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", replace_with_contender)
+    rc = runtime.command_setup(SimpleNamespace(skip_browser=True))
+
+    assert len(contenders) == 1
+    assert contenders[0].returncode == 1
+    assert "another Claude SEO setup is already running" in contenders[0].stderr
+    assert rc == 0
+    assert runtime._venv_python(final).read_text(encoding="utf-8") == "new"
+    assert json.loads(state.read_text(encoding="utf-8")) == {
+        **runtime._expected(runtime._root()), "browser_ready": False,
+    }
+    assert not (data / ".setup.lock").exists()
+
+
+@pytest.mark.parametrize("deny_state_cleanup", [False, True], ids=["cleanup", "cleanup-denied"])
+def test_setup_keeps_lock_until_state_publish_failure_is_rolled_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deny_state_cleanup: bool,
+) -> None:
+    data, final = _setup_with_previous_environment(tmp_path, monkeypatch)
+    monkeypatch.setenv("CLAUDE_SEO_DATA_DIR", str(data))
+    state = data / "runtime-state.json"
+    previous_state = b'{"browser_ready": true}\n'
+    state.write_bytes(previous_state)
+    pending_state = data / ".runtime-state.next"
+    original_replace = Path.replace
+    original_unlink = Path.unlink
+    lock = data / ".setup.lock"
+
+    def fail_state_publish(self: Path, target: Path) -> Path:
+        if target == state:
+            raise OSError("injected state publish failure")
+        if self == data / ".venv.previous":
+            with pytest.raises(RuntimeError, match="setup is already running"), runtime.SetupLock(lock):
+                pass
+        return original_replace(self, target)
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self == pending_state and deny_state_cleanup:
+            raise PermissionError("injected pending state cleanup failure")
+        original_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "replace", fail_state_publish)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    rc = runtime.command_setup(SimpleNamespace(skip_browser=True))
+
+    assert rc == 1
+    assert runtime._venv_python(final).read_text(encoding="utf-8") == "old"
+    assert state.read_bytes() == previous_state
+    assert not (data / ".venv.previous").exists()
+    assert pending_state.exists() is deny_state_cleanup
+    assert not lock.exists()
 
 
 def test_setup_retries_venv_swaps_denied_while_windows_releases_handles(

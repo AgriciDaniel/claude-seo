@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Concurrent runtime setup preserves the active installation.** A setup rejected by the lock
+  leaves the active setup's pending state intact. If installation fails, it restores the previous
+  environment before releasing the lock.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
