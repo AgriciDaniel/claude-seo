@@ -19,6 +19,30 @@ import urllib.request
 API_ROOT = "https://api.github.com/repos/AgriciDaniel/flow/contents"
 _ALLOWED_HOST = "api.github.com"
 _SIZE_LIMIT = 5 * 1024 * 1024  # 5 MB
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_DEFAULT_URLOPEN = urllib.request.urlopen
+
+
+class _StrictGitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse cross-host or non-HTTPS redirects and strip Authorization headers."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_github_url(newurl)
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is not None:
+            new_req.remove_header("Authorization")
+        return new_req
+
+
+def _open_github_request(request, timeout=15):
+    """Open a GitHub API request with strict redirect validation.
+
+    Preserves compatibility when tests monkeypatch ``urllib.request.urlopen``.
+    """
+    if urllib.request.urlopen is not _DEFAULT_URLOPEN:
+        return urllib.request.urlopen(request, timeout=timeout)
+    opener = urllib.request.build_opener(_StrictGitHubRedirectHandler())
+    return opener.open(request, timeout=timeout)
 
 # Exit code and stderr prefixes for failures that are GitHub's or the
 # network's, not a defect in the sync. Callers (and the tests) tell them
@@ -150,7 +174,7 @@ def api_get(path, ref, headers):
     _validate_github_url(url)
     request = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with _open_github_request(request, timeout=15) as response:
             data = response.read(_SIZE_LIMIT + 1)
             if len(data) > _SIZE_LIMIT:
                 raise ValueError(f"Response for {path!r} exceeds {_SIZE_LIMIT} bytes")
@@ -184,11 +208,16 @@ def fetch_file(path, ref, headers):
 
 def list_markdown_files(path, ref, headers):
     data = api_get(path, ref, headers)
-    files = [
-        (item["path"], item["name"])
-        for item in data
-        if item.get("type") == "file" and item.get("name", "").endswith(".md")
-    ]
+    files = []
+    for item in data:
+        if item.get("type") != "file":
+            continue
+        name = item.get("name", "")
+        if not name.endswith(".md"):
+            continue
+        if pathlib.Path(name).name != name or ".." in name or "/" in name or "\\" in name:
+            raise ValueError(f"Unsafe filename returned by GitHub API: {name!r}")
+        files.append((item["path"], name))
     return sorted(files, key=lambda item: item[1].lower())
 
 
@@ -288,9 +317,9 @@ def _atomic_write(path, content):
 
 def record_write(root, path, content, dry_run, changes):
     resolved = path.resolve()
-    root_resolved = root.resolve()
-    if not str(resolved).startswith(str(root_resolved) + os.sep):
-        raise ValueError(f"Path traversal blocked: {resolved} is outside {root_resolved}")
+    refs_resolved = (root.resolve() / "skills" / "seo-flow" / "references").resolve()
+    if not resolved.is_relative_to(refs_resolved):
+        raise ValueError(f"Path traversal blocked: {resolved} is outside {refs_resolved}")
 
     rel = path.relative_to(root).as_posix()
     changes.setdefault("hashes", {})[rel] = _sha256(content)
@@ -309,6 +338,12 @@ def record_write(root, path, content, dry_run, changes):
 def sync(args):
     root = script_root()
     refs = root / "skills" / "seo-flow" / "references"
+    if not args.ref or not _COMMIT_SHA_RE.match(args.ref):
+        print(
+            f"Warning: --ref {args.ref!r} is not a 40-character hex commit SHA; "
+            "sync is not pinned to an immutable commit.",
+            file=sys.stderr,
+        )
     today = datetime.date.today().isoformat()
     headers = _base_headers()
     changes = {"added": [], "updated": [], "unchanged": [], "hashes": {}}

@@ -28,7 +28,7 @@
   <a href="https://claude.com/product/claude-code"><img src="https://img.shields.io/badge/Claude%20Code-Plugin-blue" alt="Claude Code plugin" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
   <a href="https://github.com/AgriciDaniel/claude-seo/releases"><img src="https://img.shields.io/github/v/release/AgriciDaniel/claude-seo" alt="Version" /></a>
-  <a href="tests/"><img src="https://img.shields.io/badge/tests-4311%20passing-brightgreen" alt="Tests" /></a>
+  <a href="tests/"><img src="https://img.shields.io/badge/tests-4773%20passing-brightgreen" alt="Tests" /></a>
   <a href="https://github.com/AgriciDaniel/claude-seo"><img src="https://img.shields.io/github/stars/AgriciDaniel/claude-seo?style=flat" alt="GitHub stars" /></a>
   <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="https://img.shields.io/badge/AI%20Marketing%20Hub-Pro%20community-purple" alt="AI Marketing Hub Pro community" /></a>
 </p>
@@ -47,7 +47,7 @@ It checks everything a good SEO consultant would:
 - **AI search (GEO).** How likely Google AI Overviews, AI Mode, ChatGPT, Perplexity and Gemini are to cite your pages.
 - **Local and e-commerce SEO.** Google Business Profile, reviews, map pack, product pages and international sites.
 
-Claude SEO is built from 29 sub-skills and 20 specialist agents, and up to 17 agents work on your site at the same time. Every recommendation explains why it matters and how you will know it worked.
+Claude SEO is built from 29 sub-skills and 20 specialist agents, and up to 18 agents work on your site at the same time. Every recommendation explains why it matters and how you will know it worked.
 
 ## See it in action
 
@@ -64,11 +64,11 @@ Two videos. The tour takes under four minutes: Coral, Violet and Red install Cla
 
 Type `/seo` in Claude Code to see every command:
 
-![Claude SEO /seo command demo in the Claude Code terminal](screenshots/seo-command-demo.gif)
+<img src="screenshots/seo-command-demo.webp" width="1040" height="678" alt="Typing /seo in Claude Code: the plugin lists every command, from /seo audit to /seo setup" />
 
 Run a full audit and watch the agents fan out across the site:
 
-![Claude SEO /seo audit demo: parallel agents producing a prioritized action plan](screenshots/seo-audit-demo.gif)
+<img src="screenshots/seo-audit-demo.webp" width="1040" height="678" alt="Running /seo audit in Claude Code: a local crawl, twelve specialist agents in parallel, then category scores and the report files" />
 
 [Watch the full demo on YouTube](https://www.youtube.com/watch?v=COMnNlUakQk)
 
@@ -89,12 +89,12 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 | Agent | Role | Model | Command |
 |---|---|---|---|
 | `seo-technical` | Technical SEO Lead | Sonnet | `/seo technical` |
-| `seo-content` | Content Editor | Opus | `/seo content` |
+| `seo-content` | Content Editor | Sonnet | `/seo content` |
 | `seo-schema` | Structured Data Engineer | Sonnet | `/seo schema` |
 | `seo-sitemap` | Sitemap Architect | Sonnet | `/seo sitemap` |
 | `seo-performance` | Performance Engineer | Sonnet | `/seo audit` |
 | `seo-visual` | Visual QA | Sonnet | `/seo audit` |
-| `seo-geo` | AI Search Analyst | Opus | `/seo geo` |
+| `seo-geo` | AI Search Analyst | Sonnet | `/seo geo` |
 | `seo-agentic` | Agent Readiness Analyst | Sonnet | `/seo agentic` |
 | `seo-local` | Local SEO Specialist | Sonnet | `/seo local` |
 | `seo-maps` | Maps Analyst | Sonnet | `/seo maps` |
@@ -103,9 +103,9 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 | Live data (extension) | Live Data Analyst | Sonnet | `/seo audit` |
 | `seo-image-gen` | Image Producer (extension) | Sonnet | `/seo image-gen` |
 | `seo-posthog` | PostHog Analyst (extension) | Sonnet | `/seo posthog` |
-| `seo-cluster` | Topic Strategist | Opus | `/seo cluster` |
-| `seo-sxo` | Search Experience Designer | Opus | `/seo sxo` |
-| `seo-drift` | Change Monitor | Opus | `/seo drift` |
+| `seo-cluster` | Topic Strategist | Sonnet | `/seo cluster` |
+| `seo-sxo` | Search Experience Designer | Sonnet | `/seo sxo` |
+| `seo-drift` | Change Monitor | Sonnet | `/seo drift` |
 | `seo-ecommerce` | E-commerce Specialist | Sonnet | `/seo ecommerce` |
 | `seo-flow` | FLOW Strategist | Sonnet | `/seo flow` |
 
@@ -173,10 +173,10 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 ## How an audit works
 
 1. **It learns your site.** Claude SEO detects the type of business (SaaS, local, e-commerce, publisher or agency) and adjusts its checks.
-2. **The team fans out.** Up to 17 specialist agents audit the site in parallel: technical, content, schema, speed, AI search and more.
+2. **The team fans out.** Up to 18 specialist agents audit the site in parallel: technical, content, schema, speed, AI search and more.
 3. **You get a plan, not a pile of warnings.** Findings are scored and sorted into a prioritized action plan. Each recommendation says what it is based on, what it depends on and how you will know it worked.
 
-Reports are saved as Markdown, and `/seo google report` turns them into a polished PDF.
+Reports are saved as Markdown, and `/seo google report` turns them into a polished PDF, an interactive HTML report or an Excel workbook.
 
 <details>
 <summary><b>See a real report</b>: the start of a schema audit</summary>
@@ -227,10 +227,12 @@ git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/install.sh
 ```
 
-One-liner (curl, review then run):
+The clone is there so you can read `install.sh` first. The script does not install from that clone: it downloads the release tag pinned inside it and installs those files. Set `CLAUDE_SEO_TAG` to install another tag or branch.
+
+Download, review, then run (curl):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.1/install.sh > install.sh
 cat install.sh        # review before running
 bash install.sh
 rm install.sh
@@ -253,13 +255,9 @@ powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1
 
 </details>
 
-> **Two versions.** This public version is MIT licensed and free for everyone. [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members also get a private version with early access to new features. Members install it with:
+> **Free, and complete on its own.** Claude SEO is MIT licensed. Everything in this README is in the free version.
 >
-> ```bash
-> /plugin marketplace add AI-Marketing-Hub/claude-seo
-> /plugin install claude-seo@ai-marketing-hub-claude-seo
-> /seo setup
-> ```
+> **Want the whole team, not just SEO?** [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) members get **Home**: your entire AI marketing team. Clients, checklists, a team of AI agents you start and watch, schedules, sites, maps, and keyword and rank tracking with your own Search Console data. Joining Pro is also the best way to support this project. A star helps too.
 
 **Your first audit:**
 
@@ -335,9 +333,9 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 <summary><b>Good to know: requirements, limits and uninstall</b></summary>
 <br />
 
-**Requirements.** Claude Code 1.0.33 or newer and Python 3.11 to 3.14. `/seo setup` installs the headless browser for you.
+**Requirements.** Claude Code 1.0.33 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's hooks, including the security and DataForSEO budget guard, are started through `node` and do not run without it. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
 
-**Cost of a full audit.** Five agents that need more judgment run on Opus and the rest on Sonnet, so a full `/seo audit` uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
+**Cost of a full audit.** All 20 specialist agents default to Sonnet for faster, more affordable parallel audits; a full `/seo audit` still uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
 
 **Limits.** Without Google API keys, Core Web Vitals are lab estimates and indexing is inferred from the page. Pages that load key content only after scrolling or clicking can give noisy results.
 
@@ -347,6 +345,8 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/uninstall.sh
 ```
+
+Uninstalling removes the skills and agents only. Credentials and DataForSEO spend records in `~/.config/claude-seo/` and extension MCP server entries in `~/.claude.json` are left in place: delete that folder yourself, and remove each MCP entry with that extension's `uninstall.sh` or `claude mcp remove <name>`.
 
 </details>
 
@@ -397,9 +397,11 @@ Built by **[Agrici Daniel](https://agricidaniel.com/about)**, AI Workflow Archit
 
 <img src="assets/readme/v3/credits.svg" width="1200" height="420" alt="Thanks for playing: the three bots by a bonfire fed with search engine logos while the credits crawl into the stars." />
 
+<p align="center">Claude SEO is free. Pro members get Home and keep this project going.</p>
+
 <p align="center">
   <a href="https://www.youtube.com/@AgriciDaniel"><img src="assets/readme/btn-youtube.svg" width="137" height="44" alt="Claude Code tutorials and demos on YouTube" /></a>
   <a href="https://www.skool.com/ai-marketing-hub"><img src="assets/readme/btn-hub.svg" width="210" height="44" alt="AI Marketing Hub, the free community on Skool" /></a>
-  <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="assets/readme/btn-pro.svg" width="155" height="44" alt="AI Marketing Hub Pro: early access to this skill" /></a>
+  <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="assets/readme/btn-pro.svg" width="155" height="44" alt="AI Marketing Hub Pro" /></a>
 </p>
 

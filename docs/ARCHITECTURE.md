@@ -13,7 +13,7 @@ The plugin ships 29 sub-skills (22 core + 1 orchestrator + 1 framework integrati
 ├── skills/
 │   ├── seo/                    # Main orchestrator
 │   │   ├── SKILL.md
-│   │   └── references/         # On-demand reference files (13 files)
+│   │   └── references/         # On-demand reference files (17 files)
 │   │
 │   ├── seo-audit/              # Full site audit (parallel subagents)
 │   ├── seo-page/               # Single page analysis
@@ -127,28 +127,34 @@ User request
 └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘
     │         │         │         │         │         │         │
     └─────────┴─────────┴────┬────┴─────────┴─────────┴─────────┘
+                             │  + 4 more always-on subagents (11 always-on):
+                             │  - seo-agentic    (always in full audits)
+                             │  - seo-sxo        (always in full audits)
+                             │  - seo-cluster    (always in full audits, Audit Mode)
+                             │  - seo-backlinks  (always: Common Crawl; Moz/Bing with creds)
                              │
                              │  Conditional spawns:
                              │  - seo-google     (Google API creds detected)
+                             │  - seo-matomo     (Matomo creds detected)
+                             │  - seo-posthog    (PostHog MCP connected)
                              │  - seo-local      (local business detected)
                              │  - seo-maps       (local + DataForSEO MCP)
-                             │  - seo-backlinks  (Moz/Bing/CC available)
-                             │  - seo-cluster    (content strategy signals)
-                             │  - seo-sxo        (always in full audits)
+                             │  - seo-dataforseo (DataForSEO MCP available)
                              │  - seo-drift      (baseline exists for URL)
                              │  - seo-ecommerce  (e-commerce detected)
                              ▼
                     ┌────────────────┐
-                    │  Aggregate     │
-                    │  Results       │
+                    │  Aggregate &   │
+                    │  Validate JSON │
                     └────────┬───────┘
                              │
                              ▼
-                    ┌────────────────┐
-                    │  Generate      │
-                    │  Health Score  │
-                    │  + Action Plan │
-                    └────────────────┘
+                    ┌────────────────────────────────────────┐
+                    │  Outputs ({domain}-audit/):            │
+                    │  FULL-AUDIT-REPORT.md, ACTION-PLAN.md, │
+                    │  audit-data.json, findings/, fixes/,   │
+                    │  A4 PDF & Interactive HTML Workbench   │
+                    └────────────────────────────────────────┘
 ```
 
 ### Individual Command
@@ -293,7 +299,7 @@ extensions/
 │   ├── skills/seo-image-gen/SKILL.md
 │   ├── agents/seo-image-gen.md
 │   ├── scripts/              # Python fallback scripts (stdlib only)
-│   ├── references/           # 7 reference files (prompt engineering, models, presets)
+│   ├── references/           # 9 reference files (prompt engineering, models, presets)
 │   └── docs/BANANA-SETUP.md
 │
 ├── firecrawl/                # Firecrawl MCP for full-site crawling
@@ -316,6 +322,7 @@ extensions/
 │   ├── install.ps1
 │   ├── uninstall.sh
 │   ├── skills/seo-seranking/SKILL.md
+│   ├── scripts/              # Python helper scripts (seranking_auth.py, seranking_api.py)
 │   └── docs/SERANKING-SETUP.md
 │
 ├── profound/                 # Profound LLM citation tracking
@@ -323,6 +330,7 @@ extensions/
 │   ├── install.ps1
 │   ├── uninstall.sh
 │   ├── skills/seo-profound/SKILL.md
+│   ├── scripts/              # Python helper scripts (profound_auth.py, profound_api.py)
 │   └── docs/PROFOUND-SETUP.md
 │
 ├── bing-webmaster/           # Bing Webmaster Tools + IndexNow (skill mirrored in skills/seo-bing)

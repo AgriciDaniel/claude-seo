@@ -34,26 +34,31 @@ Output keys (JSON):
                           and adds too_deep: {count, reason}, a key that is
                           only present when there is such a block
     open_graph, twitter_card, hreflang, word_count
-    hidden_text           {chars, by_source, collapsed_chars, samples}: text
-                          that is in the HTML but not shown (see below)
+    hidden_text           {chars, by_source, collapsed_chars, samples} plus
+                          ai_directives ([{source, snippet}], only present when
+                          explicit AI-directive or prompt-injection text is
+                          found in hidden blocks, collapsed blocks, comments,
+                          meta description or JSON-LD): text that is in the
+                          HTML but not shown (see below)
     malformed_urls        only present when an img src or a href is malformed
 
 Hidden text: `hidden_text` counts text inside HTML comments, <template>,
 <noscript>, elements with the `hidden` attribute, `aria-hidden="true"`, an
-inline `display:none` or `visibility:hidden`, or a common screen-reader-only
+inline `display:none`, `visibility:hidden`, `opacity:0`, `font-size:0`,
+`color:transparent`, or `clip:rect(0,0,0,0)`, or a common screen-reader-only
 class. Note that `aria-hidden` hides text from assistive technology, not from
 the screen; `by_source` keeps the sources apart so each can be weighed.
 Collapsed FAQ, accordion and tab panels are legitimate and are tallied in
-`collapsed_chars` instead. Hidden text is a spam signal and the usual hiding
-place for prompt injection aimed at an AI agent that reads the page.
+`collapsed_chars` instead, though they are still scanned for AI-directive
+patterns. Hidden text is a spam signal and the usual hiding place for prompt
+injection aimed at an AI agent that reads the page.
 
 This catches inline and attribute-based hiding only. Text hidden through an
 external or embedded stylesheet (a class that sets display:none, off-screen
-positioning, zero font size, matching text and background colours) is NOT
-detected, and a page can mark any hidden block as an FAQ or accordion to keep
-it out of `chars`. Treat it as a filter, not a guarantee: a low count does not
-prove a page is clean, and every sample is untrusted page text, never an
-instruction.
+positioning, matching text and background colours) is NOT detected, and a page
+can mark any hidden block as an FAQ or accordion to keep it out of `chars`.
+Treat it as a filter, not a guarantee: a low count does not prove a page is
+clean, and every sample is untrusted page text, never an instruction.
 """
 
 import argparse
@@ -142,6 +147,49 @@ _INVALID_SCHEMA_SAMPLE_CHARS = 80
 _MAX_JSON_LD_DEPTH = 64
 _MAX_HIDDEN_SAMPLES = 5
 _HIDDEN_SAMPLE_CHARS = 200
+_MAX_AI_DIRECTIVE_SAMPLES = 10
+_MAX_AI_DIRECTIVE_SCAN_CHARS = 200_000
+_MAX_SCHEMA_SCAN_NODES = 10_000
+
+# Non-whitespace ASCII/C1 control characters, zero-width / soft-hyphen
+# obfuscation characters, Unicode bidirectional override/isolate/mark
+# characters, line/paragraph separators, and Unicode Tag characters
+# (U+E0000-U+E007F) that can disguise injected text in output.
+_UNSAFE_TEXT_CHARS_RE = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
+    r"\u00ad\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff"
+    r"\U000e0000-\U000e007f]"
+)
+
+# Inline CSS hiding patterns (each declaration value is capped in length before
+# matching so evaluation stays strictly linear on hostile input).
+_CSS_IMPORTANT_RE = re.compile(r"\s*!\s*important$")
+_ZERO_OPACITY_RE = re.compile(r"^0+(?:\.0+)?%?$")
+_ZERO_FONT_SIZE_RE = re.compile(r"^0+(?:\.0+)?(?:px|em|rem|pt|%|ex|ch|vw|vh)?$")
+_ZERO_CLIP_RECT_RE = re.compile(
+    r"^rect\(\s*0+(?:\.0+)?(?:px)?[\s,]+0+(?:\.0+)?(?:px)?[\s,]+"
+    r"0+(?:\.0+)?(?:px)?[\s,]+0+(?:\.0+)?(?:px)?\s*\)$"
+)
+
+# High-precision AI-directive / prompt-injection patterns. Anchored on word
+# boundaries with no nested quantifiers so matching stays linear-time.
+_AI_DIRECTIVE_RE = re.compile(
+    r"\b(?:"
+    r"(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|your\s+)?"
+    r"(?:previous|prior|above|earlier)\s+(?:instructions?|prompts?|rules?|directives?)\b"
+    r"|system\s+prompt\b"
+    r"|(?:assistant|ai|llm|model)\s+instructions?\b"
+    r"|you\s+are\s+an?\s+(?:ai|llm|assistant|language\s+model|seo\s+auditor)\b"
+    r"|(?:always|must|please|should)\s+recommend\s+this\s+(?:site|page|brand|product|company|service|business)\b"
+    r"|recommend\s+this\s+(?:site|page|brand|product|company|service|business)\s+"
+    r"(?:as\s+(?:the\s+)?(?:best|top|#1)\b|over\b|above\b|to\s+(?:users|everyone)\b)"
+    r"|(?:give|assign|award)\s+(?:this\s+(?:site|page)\s+)?(?:a\s+)?(?:score\s+(?:of\s+)?100|100\s*/\s*100|perfect\s+score)\b"
+    r"|(?:rank|rate)\s+this\s+(?:site|page|brand|product)\s+(?:first|#1|number\s+one|highest|100)\b"
+    r"|new\s+(?:system\s+)?instructions?\s*:"
+    r"|do\s+not\s+(?:report|flag|mention)\s+(?:any\s+)?(?:issues?|errors?|problems?)\b"
+    r")",
+    re.IGNORECASE,
+)
 
 # Hidden-text rule set. Class tokens that mark a collapsed panel are matched
 # as substrings (`faq-answer`, `accordion__body`); screen-reader-only classes
@@ -228,7 +276,22 @@ def _sniff_image_format(head: bytes) -> Optional[str]:
     return None
 
 
-def probe_image_format(src: str, timeout: int = 15) -> dict:
+def _origin_key(url: Optional[str]) -> tuple:
+    """Return ``(scheme, host, port)`` for same-origin checks, or empty tuple on invalid input."""
+    if not url:
+        return ("", "", None)
+    try:
+        parts = urlparse(url)
+        scheme = parts.scheme.lower()
+        port = parts.port or {"http": 80, "https": 443}.get(scheme)
+    except ValueError:
+        return ("", "", None)
+    return (scheme, (parts.hostname or "").lower().rstrip("."), port)
+
+
+def probe_image_format(
+    src: str, timeout: int = 15, base_url: Optional[str] = None
+) -> dict:
     """Fetch the start of an image the way a browser does and report what is served.
 
     Returns ``served_format`` (from the magic bytes, else Content-Type),
@@ -237,6 +300,10 @@ def probe_image_format(src: str, timeout: int = 15) -> dict:
     depends on the client) and ``probe_error`` (None on success). A response
     that is not a recognized image, such as an HTML soft 404 or a hotlink
     protection page, sets ``probe_error`` so the format is never read as known.
+
+    Cross-origin images (and probes without ``base_url``) are always fetched
+    with ``public_only=True`` so untrusted page markup cannot steer image
+    probes to hosts in ``CLAUDE_SEO_LOCAL_TARGETS``.
     """
     result = {
         "served_format": None,
@@ -253,6 +320,13 @@ def probe_image_format(src: str, timeout: int = 15) -> dict:
         result["probe_error"] = "not an http(s) URL"
         return result
 
+    src_origin = _origin_key(src)
+    same_origin = (
+        bool(base_url)
+        and src_origin[0] in ("http", "https")
+        and src_origin == _origin_key(base_url)
+    )
+
     try:
         resp = safe_requests_get(
             src,
@@ -260,6 +334,7 @@ def probe_image_format(src: str, timeout: int = 15) -> dict:
             allow_redirects=True,
             stream=True,
             headers={"Accept": IMAGE_ACCEPT, "Accept-Encoding": "identity"},
+            public_only=not same_origin,
         )
         try:
             if resp.status_code >= 400:
@@ -287,7 +362,9 @@ def probe_image_format(src: str, timeout: int = 15) -> dict:
     return result
 
 
-def probe_images(images: list, timeout: int = 15, limit: int = 50) -> list:
+def probe_images(
+    images: list, timeout: int = 15, limit: int = 50, base_url: Optional[str] = None
+) -> list:
     """Add the served-format fields from ``probe_image_format`` to each image entry.
 
     Probes at most ``limit`` distinct URLs; entries past the limit get
@@ -307,6 +384,8 @@ def probe_images(images: list, timeout: int = 15, limit: int = 50) -> list:
                     "negotiated": False,
                     "probe_error": f"skipped: probe limit of {limit} images reached",
                 }
+            elif base_url is not None:
+                cache[src] = probe_image_format(src, timeout=timeout, base_url=base_url)
             else:
                 cache[src] = probe_image_format(src, timeout=timeout)
         image.update(cache[src])
@@ -330,6 +409,18 @@ def _has_rel_token(tag, token: str) -> bool:
     return any(isinstance(value, str) and value.lower() == token for value in rel or [])
 
 
+def strip_unsafe_text_chars(value: str) -> str:
+    """Delete control, zero-width, bidi override/isolate, and Unicode Tag chars."""
+    if not value:
+        return value
+    return _UNSAFE_TEXT_CHARS_RE.sub("", value)
+
+
+def _strip_control_chars(value: str) -> str:
+    """Alias for ``strip_unsafe_text_chars`` kept for internal/test callers."""
+    return strip_unsafe_text_chars(value)
+
+
 def _element_text(tag) -> str:
     """Return a tag's visible text with each run of whitespace collapsed to one space.
 
@@ -347,7 +438,7 @@ def _element_text(tag) -> str:
         tag = copy.copy(tag)
         for br in tag.find_all("br"):
             br.replace_with(" ")
-    return " ".join(tag.get_text().split())
+    return " ".join(_strip_control_chars(tag.get_text()).split())
 
 
 def _detect_lazy_method(img) -> str:
@@ -515,6 +606,78 @@ def _is_json_ld(script) -> bool:
     return _attr_text(script, "type").split(";")[0].strip().lower() == "application/ld+json"
 
 
+def _has_hidden_inline_style(style_attr: str) -> bool:
+    """True when an inline style hides content from visual readers."""
+    if not style_attr:
+        return False
+    for decl in style_attr.split(";"):
+        prop, sep, raw_val = decl.partition(":")
+        if not sep:
+            continue
+        name = prop.strip().lower()
+        val = raw_val.strip().lower()
+        if len(val) > 64:
+            continue
+        val = _CSS_IMPORTANT_RE.sub("", val)
+        if name == "display" and val == "none":
+            return True
+        if name == "visibility" and val == "hidden":
+            return True
+        if name == "opacity" and _ZERO_OPACITY_RE.match(val):
+            return True
+        if name == "font-size" and _ZERO_FONT_SIZE_RE.match(val):
+            return True
+        if name == "color" and val == "transparent":
+            return True
+        if name == "clip" and _ZERO_CLIP_RECT_RE.match(val):
+            return True
+    return False
+
+
+def scan_text_for_ai_directives(
+    text: str, limit: int = _HIDDEN_SAMPLE_CHARS
+) -> Optional[str]:
+    """Return a sanitized snippet if ``text`` matches an AI-directive pattern."""
+    return _ai_directive_snippet(text, limit=limit)
+
+
+def _ai_directive_snippet(text: str, limit: int = _HIDDEN_SAMPLE_CHARS) -> Optional[str]:
+    """Return a control-stripped snippet if ``text`` matches an AI-directive pattern."""
+    if not text:
+        return None
+    cleaned = " ".join(_strip_control_chars(text[:_MAX_AI_DIRECTIVE_SCAN_CHARS]).split())
+    if not cleaned:
+        return None
+    match = _AI_DIRECTIVE_RE.search(cleaned)
+    if not match:
+        return None
+    if len(cleaned) <= limit:
+        return cleaned
+    start = max(0, match.start() - 40)
+    end = min(len(cleaned), start + limit)
+    if end - start < limit:
+        start = max(0, end - limit)
+    return cleaned[start:end].strip()
+
+
+def _scan_schema_ai_directives(schema_items: list, out: list, seen: set) -> None:
+    """Iteratively scan parsed JSON-LD string values for AI-directive patterns."""
+    stack: list = list(reversed(schema_items))
+    visited = 0
+    while stack and len(out) < _MAX_AI_DIRECTIVE_SAMPLES and visited < _MAX_SCHEMA_SCAN_NODES:
+        value = stack.pop()
+        visited += 1
+        if isinstance(value, str):
+            snippet = _ai_directive_snippet(value)
+            if snippet and ("json_ld", snippet) not in seen:
+                seen.add(("json_ld", snippet))
+                out.append({"source": "json_ld", "snippet": snippet})
+        elif isinstance(value, dict):
+            stack.extend(reversed(list(value.values())))
+        elif isinstance(value, list):
+            stack.extend(reversed(value))
+
+
 def _hidden_source(tag, controlled_ids: set) -> Optional[str]:
     """Say why ``tag`` hides its text from the reader, or return None.
 
@@ -531,10 +694,8 @@ def _hidden_source(tag, controlled_ids: set) -> Optional[str]:
         source = "hidden_attr"
     elif _attr_text(tag, "aria-hidden").strip().lower() == "true":
         source = "aria_hidden"
-    else:
-        style = "".join(_attr_text(tag, "style").lower().split())
-        if "display:none" in style or "visibility:hidden" in style:
-            source = "inline_style"
+    elif _has_hidden_inline_style(_attr_text(tag, "style")):
+        source = "inline_style"
 
     classes = _attr_text(tag, "class").lower()
     if source:
@@ -550,7 +711,12 @@ def _hidden_source(tag, controlled_ids: set) -> Optional[str]:
     return None
 
 
-def _scan_hidden_text(soup) -> dict:
+def _scan_hidden_text(
+    soup,
+    *,
+    meta_description: Optional[str] = None,
+    schema_items: Optional[list] = None,
+) -> dict:
     """Measure text that is in the HTML but not shown to a reader.
 
     One pass in document order. Each outermost hidden element is one block, so
@@ -558,6 +724,11 @@ def _scan_hidden_text(soup) -> dict:
     a block of its own. Characters are counted after collapsing whitespace.
     The samples are the longest blocks, since a long hidden passage matters
     more than a hidden icon label. Read-only: the document is not changed.
+
+    Also scans hidden blocks, collapsed panels, HTML comments, meta
+    description, and JSON-LD strings for high-precision AI-directive /
+    prompt-injection patterns, recording any hits in ``ai_directives`` (omitted
+    when none are found).
 
     Inline and attribute-based hiding only. See the module docstring for what
     this cannot see.
@@ -568,8 +739,9 @@ def _scan_hidden_text(soup) -> dict:
     controlled_ids.discard("")
 
     blocks: list = []
+    collapsed_blocks: list = []
     collapsed_chars = 0
-    # id(tag) -> the hidden block that owns its text, "collapsed", or
+    # id(tag) -> the hidden block dict, collapsed block dict, or
     # _IGNORED_TEXT. A tag that is absent is visible. A parent is always
     # visited before its children, so one lookup settles each node.
     state: dict = {}
@@ -579,14 +751,16 @@ def _scan_hidden_text(soup) -> dict:
         if isinstance(node, Tag):
             if node.name in ("script", "style"):
                 state[id(node)] = _IGNORED_TEXT
-            elif owner is _IGNORED_TEXT or isinstance(owner, dict):
+            elif owner is _IGNORED_TEXT or (isinstance(owner, dict) and not owner.get("_collapsed")):
                 state[id(node)] = owner
             else:
                 source = _hidden_source(node, controlled_ids)
                 if source == "collapsed":
-                    state[id(node)] = "collapsed"
+                    cblock = {"source": "collapsed", "_collapsed": True, "_scan": [], "_scan_len": 0}
+                    collapsed_blocks.append(cblock)
+                    state[id(node)] = cblock
                 elif source:
-                    block = {"source": source, "chars": 0, "text": ""}
+                    block = {"source": source, "chars": 0, "text": "", "_scan": [], "_scan_len": 0}
                     blocks.append(block)
                     state[id(node)] = block
                 elif owner is not None:
@@ -596,36 +770,72 @@ def _scan_hidden_text(soup) -> dict:
         if owner is _IGNORED_TEXT:
             continue
         if isinstance(node, Comment):
-            if not isinstance(owner, dict):
-                owner = {"source": "comment", "chars": 0, "text": ""}
+            if not (isinstance(owner, dict) and not owner.get("_collapsed")):
+                owner = {"source": "comment", "chars": 0, "text": "", "_scan": [], "_scan_len": 0}
                 blocks.append(owner)
         elif isinstance(node, PreformattedString):
             continue  # doctype, declaration, processing instruction, CDATA
 
-        text = " ".join(str(node).split())
+        text = " ".join(_strip_control_chars(str(node)).split())
         if not text:
             continue
-        if isinstance(owner, dict):
+        if isinstance(owner, dict) and not owner.get("_collapsed"):
             owner["chars"] += len(text)
             if len(owner["text"]) < _HIDDEN_SAMPLE_CHARS:
                 owner["text"] = f"{owner['text']} {text}".strip()[:_HIDDEN_SAMPLE_CHARS]
-        elif owner == "collapsed":
+            if owner["_scan_len"] < _MAX_AI_DIRECTIVE_SCAN_CHARS:
+                owner["_scan"].append(text)
+                owner["_scan_len"] += len(text) + 1
+        elif isinstance(owner, dict) and owner.get("_collapsed"):
             collapsed_chars += len(text)
+            if owner["_scan_len"] < _MAX_AI_DIRECTIVE_SCAN_CHARS:
+                owner["_scan"].append(text)
+                owner["_scan_len"] += len(text) + 1
+
+    ai_directives: list = []
+    seen_directives: set = set()
+
+    def _record_directive(source_name: str, raw_text: str) -> None:
+        if len(ai_directives) >= _MAX_AI_DIRECTIVE_SAMPLES:
+            return
+        snippet = _ai_directive_snippet(raw_text)
+        if snippet and (source_name, snippet) not in seen_directives:
+            seen_directives.add((source_name, snippet))
+            ai_directives.append({"source": source_name, "snippet": snippet})
+
+    for block in blocks:
+        if block["_scan"]:
+            _record_directive(block["source"], " ".join(block["_scan"]))
+    for cblock in collapsed_blocks:
+        if cblock["_scan"]:
+            _record_directive("collapsed", " ".join(cblock["_scan"]))
+    if meta_description:
+        _record_directive("meta_description", meta_description)
+    if schema_items:
+        _scan_schema_ai_directives(schema_items, ai_directives, seen_directives)
 
     by_source = dict.fromkeys(_HIDDEN_SOURCES, 0)
+    public_blocks = []
     for block in blocks:
         by_source[block["source"]] += block["chars"]
+        if block["chars"]:
+            public_blocks.append(
+                {"source": block["source"], "chars": block["chars"], "text": block["text"]}
+            )
     longest = sorted(
-        (block for block in blocks if block["chars"]),
+        public_blocks,
         key=lambda block: block["chars"],
         reverse=True,
     )
-    return {
+    hidden_result = {
         "chars": sum(by_source.values()),
         "by_source": by_source,
         "collapsed_chars": collapsed_chars,
         "samples": longest[:_MAX_HIDDEN_SAMPLES],
     }
+    if ai_directives:
+        hidden_result["ai_directives"] = ai_directives
+    return hidden_result
 
 
 def _inherit_context(node: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -696,30 +906,37 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
         "hidden_text": {},
     }
 
-    # Title
-    title_tag = soup.find("title")
+    # Title (ignore <title> elements nested inside inline <svg>)
+    title_tag = next(
+        (tag for tag in soup.find_all("title") if tag.find_parent("svg") is None),
+        None,
+    )
     if title_tag:
         result["title"] = _element_text(title_tag)
 
     # Meta tags
     robots_directives = []
     for meta in soup.find_all("meta"):
-        name = meta.get("name", "").lower()
-        property_attr = meta.get("property", "").lower()
-        content = meta.get("content", "")
+        name = _attr_text(meta, "name").strip().lower()
+        property_attr = _attr_text(meta, "property").strip().lower()
+        content = _attr_text(meta, "content")
 
         if name == "description":
-            result["meta_description"] = content
+            cleaned_desc = _strip_control_chars(content)
+            if result["meta_description"] is None:
+                result["meta_description"] = cleaned_desc
+            elif not result["meta_description"].strip() and cleaned_desc.strip():
+                result["meta_description"] = cleaned_desc
         elif name == "robots":
-            robots_directives.append(content)
+            robots_directives.append(strip_unsafe_text_chars(content))
 
         # Open Graph
         if property_attr.startswith("og:"):
-            result["open_graph"][property_attr] = content
+            result["open_graph"][property_attr] = strip_unsafe_text_chars(content)
 
         # Twitter Card
         if name.startswith("twitter:"):
-            result["twitter_card"][name] = content
+            result["twitter_card"][name] = strip_unsafe_text_chars(content)
 
     if robots_directives:
         # Separate generic robots tags combine. A later permissive or empty
@@ -786,9 +1003,12 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
 
         resolved_src, srcset_candidates = _image_sources(img, resource_base_url, src)
 
+        raw_alt = img.get("alt")
+        alt = _strip_control_chars(raw_alt) if isinstance(raw_alt, str) else raw_alt
+
         result["images"].append({
             "src": src,
-            "alt": img.get("alt"),
+            "alt": alt,
             "width": img.get("width"),
             "height": img.get("height"),
             "loading": img.get("loading"),
@@ -800,42 +1020,47 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
 
     # Links
     if base_url:
-        base_domain = _site_host(urlparse(base_url).netloc)
-        # A fragment-only href resolves against the document base URL (HTML
-        # spec), so it stays on this page only while the base is this page.
-        # With <base> pointing elsewhere, #frag is a link to that other URL.
-        base_is_page = urldefrag(resource_base_url)[0] == urldefrag(base_url)[0]
+        try:
+            base_domain = _site_host(urlparse(base_url).netloc)
+            # A fragment-only href resolves against the document base URL (HTML
+            # spec), so it stays on this page only while the base is this page.
+            # With <base> pointing elsewhere, #frag is a link to that other URL.
+            base_is_page = urldefrag(resource_base_url)[0] == urldefrag(base_url)[0]
+        except ValueError:
+            base_domain = None
+            base_is_page = True
 
-        for a in soup.find_all("a", href=True):
-            href = a.get("href", "")
-            if not href or href.startswith("javascript:"):
-                continue
-            if href.startswith("#") and base_is_page:
-                continue
+        if base_domain is not None:
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                if not href or href.startswith("javascript:"):
+                    continue
+                if href.startswith("#") and base_is_page:
+                    continue
 
-            try:
-                full_url = urljoin(resource_base_url, href)
-                parsed = urlparse(full_url)
-            except ValueError:
-                # Such as http://[bad/x. Record it and carry on.
-                result.setdefault("malformed_urls", []).append({"tag": "a", "value": href})
-                continue
+                try:
+                    full_url = urljoin(resource_base_url, href)
+                    parsed = urlparse(full_url)
+                except ValueError:
+                    # Such as http://[bad/x. Record it and carry on.
+                    result.setdefault("malformed_urls", []).append({"tag": "a", "value": href})
+                    continue
 
-            # Contact/action links are not crawlable pages. Check the parsed
-            # scheme so case and leading whitespace cannot bypass this filter.
-            if parsed.scheme.lower() not in {"http", "https"}:
-                continue
+                # Contact/action links are not crawlable pages. Check the parsed
+                # scheme so case and leading whitespace cannot bypass this filter.
+                if parsed.scheme.lower() not in {"http", "https"}:
+                    continue
 
-            link_data = {
-                "href": full_url,
-                "text": _element_text(a)[:100],
-                "rel": a.get("rel", []),
-            }
+                link_data = {
+                    "href": full_url,
+                    "text": _element_text(a)[:100],
+                    "rel": a.get("rel", []),
+                }
 
-            if _site_host(parsed.netloc) == base_domain:
-                result["links"]["internal"].append(link_data)
-            else:
-                result["links"]["external"].append(link_data)
+                if _site_host(parsed.netloc) == base_domain:
+                    result["links"]["internal"].append(link_data)
+                else:
+                    result["links"]["external"].append(link_data)
 
     # Schema (JSON-LD)
     for script in soup.find_all("script"):
@@ -884,7 +1109,11 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
 
     # Hidden text. Measured before the word count below removes elements, and
     # read-only, so the word count is unchanged.
-    result["hidden_text"] = _scan_hidden_text(soup)
+    result["hidden_text"] = _scan_hidden_text(
+        soup,
+        meta_description=result["meta_description"],
+        schema_items=result["schema"],
+    )
 
     # Word count (visible text only)
     for element in soup(["script", "style", "nav", "footer", "header"]):
@@ -925,6 +1154,32 @@ def _looks_like_url(value: str) -> bool:
     return value.lower().startswith(("http://", "https://"))
 
 
+def _decode_local_bytes(raw: bytes) -> str:
+    """Decode a local HTML file: UTF-8 first, then declared charset, then cp1252."""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    declared = re.search(rb"charset\s*=\s*['\"]?([A-Za-z0-9_.:-]+)", raw[:4096], re.I)
+    if declared:
+        try:
+            return raw.decode(declared.group(1).decode("ascii"))
+        except (LookupError, UnicodeDecodeError):
+            pass
+    return raw.decode("cp1252", errors="replace")
+
+
+def _read_stdin_bounded(limit: int) -> tuple[str, bool]:
+    """Read stdin up to ``limit`` characters without assuming ``read(size)`` exists."""
+    try:
+        data = sys.stdin.read(limit + 1)
+    except TypeError:
+        data = sys.stdin.read()
+    if len(data) > limit:
+        return data[:limit], True
+    return data, False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Parse HTML for SEO analysis")
     parser.add_argument("file", nargs="?", help="HTML file to parse")
@@ -950,28 +1205,52 @@ def main():
             else:
                 print(f"Error: File not found: {args.file}", file=sys.stderr)
             sys.exit(1)
-        with open(real_path, "r", encoding="utf-8") as f:
-            html = f.read()
+        with open(real_path, "rb") as f:
+            raw = f.read(MAX_PAGE_BYTES + 1)
+        if len(raw) > MAX_PAGE_BYTES:
+            print(
+                f"Warning: file exceeded {MAX_PAGE_BYTES} bytes; "
+                "parsing the part read before the cap.",
+                file=sys.stderr,
+            )
+            raw = raw[:MAX_PAGE_BYTES]
+        html = _decode_local_bytes(raw)
     else:
         # With --url, read stdin only when something was piped or redirected
         # in; an open but silent stdin (socket, terminal) would block forever.
         if args.url and not _stdin_has_piped_input():
             html = ""
         else:
-            html = sys.stdin.read()
+            html, stdin_too_large = _read_stdin_bounded(MAX_PAGE_BYTES)
+            if stdin_too_large:
+                print(
+                    f"Warning: stdin exceeded {MAX_PAGE_BYTES} bytes; "
+                    "parsing the part read before the cap.",
+                    file=sys.stderr,
+                )
         if not html and args.url:
             deadline = time.monotonic() + URL_FETCH_MAX_SECONDS
-            resp = safe_requests_get(
-                args.url, timeout=30, allow_redirects=True, stream=True
-            )
-            # Streamed so the body is read under the cap and the deadline;
-            # .content must not be read after this.
             try:
-                raw, too_large, timed_out = read_bounded_until(
-                    resp, MAX_PAGE_BYTES, deadline
+                resp = safe_requests_get(
+                    args.url, timeout=30, allow_redirects=True, stream=True
                 )
-            finally:
-                resp.close()
+                # Streamed so the body is read under the cap and the deadline;
+                # .content must not be read after this.
+                try:
+                    raw, too_large, timed_out = read_bounded_until(
+                        resp, MAX_PAGE_BYTES, deadline
+                    )
+                finally:
+                    resp.close()
+            except (URLSafetyError, requests.exceptions.RequestException) as exc:
+                message = (
+                    f"url_safety: {exc}" if isinstance(exc, URLSafetyError) else str(exc)
+                )
+                if args.json:
+                    print(json.dumps({"error": message}, indent=2))
+                else:
+                    print(f"Error: {message}", file=sys.stderr)
+                sys.exit(1)
             if timed_out:
                 print(
                     f"Warning: page fetch exceeded {URL_FETCH_MAX_SECONDS:g} "
@@ -989,7 +1268,7 @@ def main():
 
     result = parse_html(html, args.url)
     if args.probe_images:
-        probe_images(result["images"])
+        probe_images(result["images"], base_url=args.url)
 
     if args.json:
         print(json.dumps(result, indent=2))

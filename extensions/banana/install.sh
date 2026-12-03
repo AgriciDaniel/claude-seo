@@ -22,20 +22,22 @@ main() {
     # Check prerequisites
     if [ ! -d "${SEO_SKILL_DIR}" ]; then
         echo "✗ Claude SEO is not installed."
-        echo "  Install it first: curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh | bash"
+        echo "  Install it first:"
+        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
+        echo "    bash claude-seo/install.sh"
         exit 1
     fi
     echo "✓ Claude SEO detected"
 
     if ! command -v node >/dev/null 2>&1; then
         echo "✗ Node.js is required but not installed."
-        echo "  Install Node.js 20+: https://nodejs.org/"
+        echo "  Install Node.js 22+: https://nodejs.org/"
         exit 1
     fi
 
     NODE_VERSION=$(node -v | sed 's/v//' | cut -d. -f1)
-    if [ "${NODE_VERSION}" -lt 20 ]; then
-        echo "✗ Node.js 20+ required (found v${NODE_VERSION})."
+    if [ "${NODE_VERSION}" -lt 22 ]; then
+        echo "✗ Node.js 22+ required (found v${NODE_VERSION})."
         echo "  Update: https://nodejs.org/"
         exit 1
     fi
@@ -126,9 +128,11 @@ try:
         json.dump(settings, f, indent=2)
     os.chmod(tmp, 0o600)
     os.replace(tmp, settings_path)
-except Exception:
-    if os.path.exists(tmp):
+except BaseException:
+    try:
         os.unlink(tmp)
+    except OSError:
+        pass
     raise
 
 print('  ✓ nanobanana-mcp configured in ~/.claude.json')

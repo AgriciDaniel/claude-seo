@@ -19,15 +19,18 @@ on:
         default: "manual v2 audit"
   workflow_call:
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   manifest:
     name: Manifest consistency (15 assertions)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -35,7 +38,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install pytest + test deps
-        run: pip install pytest beautifulsoup4
+        run: pip install pytest==9.2.0 beautifulsoup4==4.15.0
 
       - name: Run manifest consistency tests
         run: pytest tests/test_manifest_consistency.py -v
@@ -43,8 +46,12 @@ jobs:
   security:
     name: SSRF + DNS rebinding suite
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -53,7 +60,7 @@ jobs:
 
       - name: Install runtime + test deps
         run: |
-          pip install pytest
+          pip install pytest==9.2.0
           pip install -r requirements.txt
 
       - name: Run url_safety regression battery
@@ -71,12 +78,16 @@ jobs:
   full_pytest:
     name: Full pytest suite
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       # sync_flow tests need an authenticated gh CLI to bypass the
       # 60/hr anonymous rate limit. Identical to ci.yml.
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -90,7 +101,7 @@ jobs:
         # pytest INTERNALERROR instead of the pip error that caused it. Matches
         # ci.yml, which installs the same set without a fallback.
         run: |
-          pip install pytest beautifulsoup4
+          pip install pytest==9.2.0 beautifulsoup4==4.15.0
           pip install -r requirements.txt
 
       - name: Run pytest
@@ -99,23 +110,27 @@ jobs:
   secret_scan:
     name: Secret scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Scan tracked files for leaked credentials
         run: |
           set -uo pipefail
-          # High-signal credential patterns. Test fixtures and documented
-          # placeholders are allowlisted; auth-setup.md ships a private-key
-          # placeholder (BEGIN PRIVATE KEY\n...) that is not a real key.
-          PATTERN='AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|gh[ous]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}|sk-(proj-)?[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}'
+          # High-signal credential patterns. Documented placeholders and
+          # synthetic test fixtures are allowlisted narrowly; auth-setup.md
+          # ships a private-key placeholder that is not a real key.
+          PATTERN='AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|gh[ous]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}|sk-(proj-)?[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----'
           HITS=$(git ls-files -z \
-            | xargs -0 grep -nIEH "$PATTERN" 2>/dev/null \
-            | grep -vE 'DUMMY|EXAMPLE|YOUR_|REDACTED|placeholder|<[A-Z_]+>' \
-            | grep -vE '^tests/|/auth-setup\.md:' || true)
+            | xargs -0 grep -nIEH -e "$PATTERN" 2>/dev/null \
+            | grep -vE 'DUMMY|EXAMPLE|FAKE|YOUR_|REDACTED|placeholder|<[A-Z_]+>|secret-scan: ignore' \
+            | grep -vE '^tests/fixtures/|/auth-setup\.md:' || true)
           if [ -n "$HITS" ]; then
-            echo "::error::Potential leaked credentials in tracked files:"
-            echo "$HITS"
+            echo "::error::Potential leaked credentials in tracked files (values redacted):"
+            printf '%s\n' "$HITS" | cut -d: -f1,2
             exit 1
           fi
           echo "Secret scan clean: no credentials detected in tracked files."
@@ -127,13 +142,15 @@ jobs:
     if: always()
     steps:
       - name: Emit summary
+        env:
+          REASON: ${{ inputs.reason }}
         run: |
-          echo "## v2 audit summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- Reason: ${{ inputs.reason }}" >> $GITHUB_STEP_SUMMARY
-          echo "- Manifest: ${{ needs.manifest.result }}" >> $GITHUB_STEP_SUMMARY
-          echo "- Security: ${{ needs.security.result }}" >> $GITHUB_STEP_SUMMARY
-          echo "- Full pytest: ${{ needs.full_pytest.result }}" >> $GITHUB_STEP_SUMMARY
-          echo "- Secret scan: ${{ needs.secret_scan.result }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "All four must report 'success' before tagging." >> $GITHUB_STEP_SUMMARY
+          echo "## v2 audit summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Reason: %s\n' "$REASON" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Manifest: ${{ needs.manifest.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Security: ${{ needs.security.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Full pytest: ${{ needs.full_pytest.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Secret scan: ${{ needs.secret_scan.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "All four must report 'success' before tagging." >> "$GITHUB_STEP_SUMMARY"
