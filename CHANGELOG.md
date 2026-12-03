@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The test suite no longer touches the developer's runtime.** The runtime gives
+  `CLAUDE_SEO_DATA_DIR` precedence over `CLAUDE_PLUGIN_DATA`, so with it exported the runtime
+  tests set up, replaced and removed the real runtime instead of their temporary one.
+  `tests/conftest.py` now removes `CLAUDE_SEO_DATA_DIR` before any test module is imported, as
+  it already did for `CLAUDE_SEO_PROFILE_DIR`.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
