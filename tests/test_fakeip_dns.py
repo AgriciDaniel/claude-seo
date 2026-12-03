@@ -8,9 +8,12 @@ DNS-over-HTTPS query, so no test touches the network.
 from __future__ import annotations
 
 import ast
+import http.server
+import json
 import os
 import socket
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -111,11 +114,6 @@ def test_custom_range(monkeypatch, doh):
     assert fakeip_dns.translate("example.com", _addrinfo("28.1.2.3"))[0][4][0] == "104.20.23.154"
 
 
-def test_named_doh_endpoints_are_ignored(monkeypatch):
-    monkeypatch.setenv(fakeip_dns.DOH_ENV, "https://dns.google/resolve,http://1.1.1.1/x,https://9.9.9.9/dns-query")
-    assert fakeip_dns.doh_urls() == ("https://9.9.9.9/dns-query",)
-
-
 def test_ip_literal_host_is_never_translated(doh):
     results = _addrinfo(PLACEHOLDER)
     assert fakeip_dns.translate(PLACEHOLDER, results) == results
@@ -131,6 +129,77 @@ def test_answers_are_cached(doh):
     fakeip_dns.translate("example.com", _addrinfo(PLACEHOLDER))
     fakeip_dns.translate("example.com", _addrinfo(PLACEHOLDER))
     assert len(doh["calls"]) == 1
+
+
+# --- DNS-over-HTTPS endpoints -------------------------------------------------
+
+
+def test_default_resolver_is_cloudflare_alone():
+    assert fakeip_dns.doh_urls() == ("https://1.1.1.1/dns-query",)
+
+
+def test_other_resolvers_are_opt_in_and_must_be_https_ip_literals(monkeypatch):
+    monkeypatch.setenv(
+        fakeip_dns.DOH_ENV,
+        "https://192.0.2.53/dns-query, http://192.0.2.54/dns-query, https://dns.example/dns-query",
+    )
+    assert fakeip_dns.doh_urls() == ("https://192.0.2.53/dns-query",)
+
+
+def test_named_doh_endpoints_are_ignored(monkeypatch):
+    monkeypatch.setenv(fakeip_dns.DOH_ENV, "https://dns.google/resolve,http://1.1.1.1/x,https://9.9.9.9/dns-query")
+    assert fakeip_dns.doh_urls() == ("https://9.9.9.9/dns-query",)
+
+
+class _DohStub(http.server.BaseHTTPRequestHandler):
+    """Loopback DoH JSON endpoint: /dns-query answers, /redirect sends a 302 to it."""
+
+    hits: list[str] = []
+
+    def do_GET(self):  # noqa: N802 - http.server API
+        type(self).hits.append(self.path.split("?", 1)[0])
+        if self.path.startswith("/redirect"):
+            self.send_response(302)
+            self.send_header("Location", "/dns-query?" + self.path.split("?", 1)[1])
+            self.end_headers()
+            return
+        body = json.dumps({"Status": 0, "Answer": [{"type": 1, "TTL": 60, "data": "104.20.23.154"}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/dns-json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def doh_stub(monkeypatch):
+    for name in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("no_proxy", "*")
+    _DohStub.hits = []
+    server = http.server.HTTPServer(("127.0.0.1", 0), _DohStub)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}", _DohStub.hits
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_query_endpoint_reads_a_direct_answer(doh_stub):
+    base, hits = doh_stub
+    assert fakeip_dns._query_endpoint(f"{base}/dns-query", "example.com", 1) == (60, ("104.20.23.154",))
+    assert hits == ["/dns-query"]
+
+
+def test_query_endpoint_does_not_follow_redirects(doh_stub):
+    base, hits = doh_stub
+    assert fakeip_dns._query_endpoint(f"{base}/redirect", "example.com", 1) is None
+    assert hits == ["/redirect"]
 
 
 # --- url_safety integration -------------------------------------------------

@@ -178,15 +178,18 @@ answers every hostname with a placeholder address. claude-seo replaces the
 placeholder with the host's real addresses, looked up over DNS-over-HTTPS (see
 "Fake-IP DNS proxies" in [SECURITY.md](../SECURITY.md)). The first message
 means the placeholder range is not the default `198.18.0.0/15`; the second
-means no DoH endpoint was reachable.
+means no DoH endpoint answered.
 
 **Solution:**
 - Check what claude-seo sees: `python3 scripts/fakeip_dns.py example.com`
   prints the system answer, the configured ranges and the real addresses.
 - If the proxy uses another range, set it, for example
   `FAKEIP_RANGES=28.0.0.0/8` (comma-separated CIDRs).
-- If the DoH endpoints are blocked, set `FAKEIP_DOH_URLS` to endpoints that
-  answer DNS JSON queries on an IP-literal `https` URL.
+- The only default DoH endpoint is Cloudflare's `https://1.1.1.1/dns-query`.
+  If it is blocked, list the resolvers you choose in `FAKEIP_DOH_URLS`
+  (comma-separated DNS JSON endpoints on IP-literal `https` URLs, tried in
+  order). No other resolver is used unless you list it, and an endpoint that
+  answers with a redirect counts as no answer.
 
 ---
 

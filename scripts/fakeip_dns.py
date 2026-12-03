@@ -28,9 +28,12 @@ Configuration (environment, read on every call):
 
 ``FAKEIP_DOH_URLS``
     Comma-separated DNS-over-HTTPS JSON endpoints, tried in order. Default
-    ``https://1.1.1.1/dns-query,https://223.5.5.5/resolve``. Each must be an
-    ``https`` URL whose host is an IP literal, so querying it needs no DNS
-    lookup of its own (which would return another placeholder).
+    ``https://1.1.1.1/dns-query`` (Cloudflare) alone; any other resolver is
+    used only when listed here, so no lookup goes to a resolver the user did
+    not choose. Each must be an ``https`` URL whose host is an IP literal, so
+    querying it needs no DNS lookup of its own (which would return another
+    placeholder). A redirect from an endpoint counts as no answer, so a
+    lookup never leaves the configured endpoint.
 
 This file is shipped identically wherever it is used; a test compares the
 copies.
@@ -52,7 +55,7 @@ from typing import Any, Callable, Iterable, Optional
 RANGES_ENV = "FAKEIP_RANGES"
 DOH_ENV = "FAKEIP_DOH_URLS"
 DEFAULT_RANGES = "198.18.0.0/15"
-DEFAULT_DOH_URLS = "https://1.1.1.1/dns-query,https://223.5.5.5/resolve"
+DEFAULT_DOH_URLS = "https://1.1.1.1/dns-query"
 
 _DOH_TIMEOUT_SECONDS = 5.0
 _MAX_RESPONSE_BYTES = 64 * 1024
@@ -111,17 +114,39 @@ def doh_urls() -> tuple[str, ...]:
     return tuple(urls)
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects, so a DoH query never leaves the endpoint ``doh_urls()`` approved.
+
+    A 3xx then reaches urllib's default error handler, which raises
+    ``HTTPError``; ``_query_endpoint`` treats that as no answer.
+    """
+
+    def http_error_301(self, req, fp, code, msg, headers):  # noqa: D401
+        return None
+
+    http_error_302 = http_error_301
+    http_error_303 = http_error_301
+    http_error_307 = http_error_301
+    http_error_308 = http_error_301
+
+
 def _query_endpoint(url: str, hostname: str, rr_type: int) -> Optional[tuple[int, tuple[str, ...]]]:
-    """One DoH JSON query: ``(ttl, addresses)``, or None when it gave no usable answer."""
+    """One DoH JSON query: ``(ttl, addresses)``, or None when it gave no usable answer.
+
+    Redirects are not followed: a 3xx is no answer.
+    """
     sep = "&" if urllib.parse.urlparse(url).query else "?"
     query = urllib.parse.urlencode({"name": hostname, "type": str(rr_type)})
     request = urllib.request.Request(
         f"{url}{sep}{query}",
         headers={"accept": "application/dns-json", "user-agent": "fakeip-dns/1"},
     )
-    context = ssl.create_default_context()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+        _NoRedirectHandler(),
+    )
     try:
-        with urllib.request.urlopen(request, timeout=_DOH_TIMEOUT_SECONDS, context=context) as response:
+        with opener.open(request, timeout=_DOH_TIMEOUT_SECONDS) as response:
             if response.status != 200:
                 return None
             body = response.read(_MAX_RESPONSE_BYTES + 1)

@@ -13,12 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sing-box, Surge) answer every hostname with a placeholder from 198.18.0.0/15, which `url_safety`
   refused as DNS rebinding, so every live fetch, render and sitemap check failed on such a machine.
   The new `scripts/fakeip_dns.py` replaces placeholders with the host's real addresses, looked up
-  over DNS-over-HTTPS (IP-literal https endpoints, 1.1.1.1 then 223.5.5.5). Every resolver call in
-  `url_safety`, the DNS pin included, and the Matomo private-host check go through it, so the
-  address policy and the pin still judge and dial real addresses. A non-public real address is
-  still refused, and a lookup fails closed when no endpoint answers. `FAKEIP_RANGES` and
-  `FAKEIP_DOH_URLS` configure it; without such a proxy nothing changes. A test fails when a
-  resolver call bypasses the translation.
+  over DNS-over-HTTPS. Every resolver call in `url_safety`, the DNS pin included, and the Matomo
+  private-host check go through it, so the address policy and the pin still judge and dial real
+  addresses. A non-public real address is still refused, and a lookup fails closed when no
+  endpoint answers. `FAKEIP_RANGES` and `FAKEIP_DOH_URLS` configure it; without such a proxy
+  nothing changes. A test fails when a resolver call bypasses the translation.
+
+### Security
+
+- **Fake-IP lookups go to one resolver unless the user lists others.** The only default
+  DNS-over-HTTPS endpoint is `https://1.1.1.1/dns-query` (Cloudflare); any other resolver is
+  used only when listed in `FAKEIP_DOH_URLS`, and must be an `https` URL on an IP literal. A
+  redirect from an endpoint counts as no answer, so a lookup never leaves the configured
+  endpoint. `SECURITY.md` records the residual risk.
 
 ### Documentation
 
