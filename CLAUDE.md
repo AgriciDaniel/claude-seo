@@ -94,7 +94,7 @@ claude-seo/
     seo-flow.md                  # FLOW framework integration
   hooks/                           # Quality gate hooks
     hooks.json                   # PreToolUse guard (pretool-guard.py) and PostToolUse schema validation (validate-schema.py)
-  scripts/                         # 70 Python execution scripts
+  scripts/                         # 71 Python execution scripts
     google_auth.py               # Credential management (OAuth, SA, API key, 4-tier detection)
     google_properties.py         # Picks the GSC/GA4 property for the audited domain, fails closed on a mismatch
     profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
@@ -133,6 +133,7 @@ claude-seo/
     dataforseo_normalize.py      # DataForSEO response normalization utility
     sync_flow.py                 # FLOW prompt library sync (GitHub API, CC BY 4.0 headers, --dry-run, --ref)
     url_safety.py                # Canonical URL/SSRF safety module (validate, DNS-pin, safe fetch)
+    fakeip_dns.py                # Real-address lookup over DoH when the system resolver returns fake-IP proxy placeholders
     browser_proxy.py             # Local egress guard for the headless browser: validates and pins every Chromium connection
     render_page.py               # Shared headless renderer (SPA-aware, Playwright)
     lcp_subparts.py              # LCP subparts breakdown via CrUX API

@@ -329,7 +329,9 @@ def test_helper_runs_as_a_script_from_the_manual_layouts(
     skills = tmp_path / "home" / ".claude" / "skills"
     core = skills / "seo" / "scripts"
     core.mkdir(parents=True)
-    shutil.copy(ROOT / "scripts" / "url_safety.py", core / "url_safety.py")
+    # install.sh copies all of scripts/; url_safety.py imports its sibling fakeip_dns.py.
+    for name in ("url_safety.py", "fakeip_dns.py"):
+        shutil.copy(ROOT / "scripts" / name, core / name)
     env = {k: v for k, v in os.environ.items() if k not in (env_var, "CLAUDE_SEO_PROFILE_DIR", "PYTHONPATH")}
     env["HOME"] = str(tmp_path / "home")
     for scripts_dir in (skills / "seo" / "extensions" / ext / "scripts", skills / f"seo-{ext}" / "scripts"):
