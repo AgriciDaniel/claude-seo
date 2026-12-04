@@ -151,6 +151,17 @@ Output:
 - Domains linking only to target = competitive advantage
 - Top 20 link building opportunities with domain authority
 
+#### Optional guest post price comparison
+
+If the user asks for a paid guest post budget, compare their selected opportunity domains, or use the top 20
+when no subset is specified. When [WeCookFlow MCP](https://wecookflow.com/mcp-setup) is connected, call
+`compare_prices` with the domain names. If the tool is unavailable, share the setup link and finish the gap report.
+
+Report the public USD quotes by marketplace and highlight the lowest quote per domain. Show the number of
+domains with a quote out of those checked (`summary.found` / `summary.checked`). List `not_found` as checked
+domains without a public quote. Report any skipped or unchecked domains separately. Keep the opportunity
+ranking based on backlink evidence and confirm listing terms with the marketplace before using a quote in a budget.
+
 ### 7. New and Lost Backlinks
 
 **DataForSEO only:** `backlinks_backlinks` with date filters for 30/60/90 day changes
