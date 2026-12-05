@@ -21,7 +21,10 @@ metadata:
 ## Checks
 
 ### Alt Text
-- Present on all `<img>` elements (except decorative: `role="presentation"`). `parse_html.py` marks these with `decorative: true`; do not flag them for missing alt text.
+- Classify images before counting: `parse_html.py` sets `image_class` (`"content"`, `"control"`, or `"decorative"`), `classification_reason`, and `decorative` on every `<img>`, and summarizes counts per class in `images_summary` (`content`, `control`, and `decorative`, each with `total`, `with_alt`, `empty_alt`, `missing_alt`).
+- Content images (product/article photos, CDN product paths, large intrinsic dimensions) must have descriptive alt text (`images-missing-alt`). Only **content-image** alt gaps drive the SEO content-image alt ratio.
+- Interactive images (`role="button"`/`"link"`, `tabindex="0"`, `onclick`, `usemap`) and images inside buttons, links (including empty `href=""`), or other Name-from-Content controls are functional, not decorative; an accompanying icon inside an already-labeled enclosing control is decorative only when the image sets `alt=""`, while a self-interactive image remains a control (named via `alt`, `aria-label`, resolved `aria-labelledby`, or `title`). Keep unlabeled control images as a separate accessibility finding (`control-images-missing-alt`).
+- Decorative/UI images include explicitly marked or hidden decoration (`aria-hidden="true"`, non-layout `role="presentation"`/`"none"`, or hidden controls) and unmarked UI assets outside content paths/filenames and controls (tracking pixels, icons/badges/sprites, graphics `<= 48px`, local tooltip/badge wrappers). Leave tracking pixels and explicit/hidden decoration out of `missing_alt` counts and findings, and report unmarked decorative images that omit `alt=""` as a separate **Low**-severity finding (`decorative-images-missing-alt`).
 - Descriptive: describes the image content, not "image.jpg" or "photo"
 - Includes relevant keywords where natural, not keyword-stuffed
 - Length: 10-125 characters
@@ -192,7 +195,10 @@ Add `decoding="async"` to non-LCP images to prevent image decoding from blocking
 | Metric | Status | Count |
 |--------|--------|-------|
 | Total Images | - | XX |
-| Missing Alt Text | ❌ | XX |
+| Content Images | - | XX |
+| Missing Alt (Content) | ❌ | XX |
+| Missing Alt (Controls) | ❌ | XX |
+| Decorative / UI Missing `alt=""` (Low) | ⚠️ | XX |
 | Oversized (>200KB) | ⚠️ | XX |
 | Wrong Format | ⚠️ | XX |
 | No Dimensions | ⚠️ | XX |
@@ -208,7 +214,7 @@ Sorted by file size impact (largest savings first):
 
 ### Recommendations
 1. Convert X images to WebP format (est. XX KB savings)
-2. Add alt text to X images
+2. Add alt text to X content images
 3. Add dimensions to X images
 4. Enable lazy loading on X below-fold images
 5. Compress X oversized images

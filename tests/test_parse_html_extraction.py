@@ -186,6 +186,164 @@ def test_decorative_follows_aria_hidden_and_presentation_roles(html, expected):
     assert _image(html)["decorative"] is expected
 
 
+@pytest.mark.parametrize(
+    "html, expected_class, expected_reason",
+    [
+        # Tracking pixels
+        ('<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">', "decorative", "tracking-pixel"),
+        ('<img src="https://www.facebook.com/tr?id=123&ev=PageView">', "decorative", "tracking-pixel"),
+        ('<img src="https://bat.bing.com/action/0?ti=123">', "decorative", "tracking-pixel"),
+        ('<img src="/analytics/1x1.gif">', "decorative", "tracking-pixel"),
+        ('<img src="/img/spacer.gif">', "decorative", "tracking-pixel"),
+        ('<img src="/beacon.png" width="0" height="0">', "decorative", "tracking-pixel"),
+        (f'<img src="{GIF_1X1}">', "decorative", "tracking-pixel"),
+        # Small UI dimensions (<= 48px)
+        ('<img src="/ui/check.png" width="24" height="24">', "decorative", "small-dimensions"),
+        ('<img src="/ui/badge.png" width="48" height="48">', "decorative", "small-dimensions"),
+        ('<img src="/media/star.png" style="width: 16px; height: 16px;">', "decorative", "small-dimensions"),
+        ('<img src="/media/rating.svg" width="20" height="16">', "decorative", "small-dimensions"),
+        ('<img src="/media/arrow.svg" width="16" height="16">', "decorative", "small-dimensions"),
+        ('<img src="/ui/dot.png" width="20">', "decorative", "small-dimensions"),
+        # UI URL / class patterns
+        ('<img src="/assets/icons/shipping.svg">', "decorative", "ui-pattern"),
+        ('<img src="/static/badges/verified.png">', "decorative", "ui-pattern"),
+        ('<img src="/img/sprites/nav-sprite.png">', "decorative", "ui-pattern"),
+        ('<img src="/img/tooltip-info.png">', "decorative", "ui-pattern"),
+        ('<img src="/static/x.png" class="ui-icon">', "decorative", "ui-pattern"),
+        ('<img src="/static/x.png" class="product-badge">', "decorative", "ui-pattern"),
+        # Non-control tooltip/badge wrappers
+        ('<div role="tooltip"><img src="/assets/hint.png"></div>', "decorative", "ui-container"),
+        ('<span data-tooltip="Shipping info"><img src="/assets/truck.png"></span>', "decorative", "ui-container"),
+        ('<span class="badge"><img src="/assets/verified.svg"></span>', "decorative", "ui-container"),
+        # Hidden controls do not count as active unlabeled controls
+        ('<button type="button" hidden><img src="/ui/close.svg" width="16" height="16"></button>', "decorative", "hidden-control"),
+        ('<div style="display:none"><button type="button"><img src="/ui/close.svg" width="16" height="16"></button></div>', "decorative", "hidden-control"),
+        ('<img src="/ui/close.svg" width="16" height="16" role="button" hidden>', "decorative", "hidden-control"),
+        # Labeled enclosing interactive controls with explicit alt="" accompanying icon
+        ('<button type="button"><img src="/ui/save.svg" width="16" height="16" alt=""> Save</button>', "decorative", "labeled-control-empty-alt"),
+        ('<button type="button"><span><img src="/ui/save.svg" width="16" height="16" alt=""></span><span>Save</span></button>', "decorative", "labeled-control-empty-alt"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span class="sr-only">Close</span></button>', "decorative", "labeled-control-empty-alt"),
+        ('<button type="button" aria-label="Close"><img src="/ui/close.svg" width="16" height="16" alt=""></button>', "decorative", "labeled-control-empty-alt"),
+        ('<span id="lbl" hidden>Close</span><button type="button" aria-labelledby="lbl"><img src="/ui/close.svg" width="16" height="16" alt=""></button>', "decorative", "labeled-control-empty-alt"),
+        ('<button type="button" aria-labelledby="icon-lbl"><img src="/ui/x.svg" width="16" height="16" alt=""></button><img id="icon-lbl" src="/a.png" width="16" height="16" alt="Close">', "decorative", "labeled-control-empty-alt"),
+        ('<span id="aria-lbl" aria-label="Close"></span><button type="button" aria-labelledby="aria-lbl"><img src="/ui/x.svg" width="16" height="16" alt=""></button>', "decorative", "labeled-control-empty-alt"),
+        ('<label><input type="checkbox" aria-label="Accept terms"><img src="/ui/check.svg" width="16" height="16" alt=""></label>', "decorative", "labeled-control-empty-alt"),
+        ('<a href=""><img src="/assets/icons/home.svg" width="24" height="24" alt=""> Home</a>', "decorative", "labeled-control-empty-alt"),
+        # Composite / subtree ARIA boundaries do not capture descendant decorative icons
+        ('<div role="combobox"><input aria-label="Search"><img src="/assets/icons/chevron.svg" width="16" height="16" alt=""></div>', "decorative", "small-dimensions"),
+        ('<li role="treeitem"><span>Folder</span><ul role="group"><li><img src="/assets/icons/dot.svg" width="16" height="16" alt=""> Child</li></ul></li>', "decorative", "small-dimensions"),
+        # Images inside buttons, links (including empty href=""), or interactive <img> controls stay non-decorative
+        ('<button type="button"><img src="/assets/close.svg"></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16"></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" aria-hidden="true"></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt="Close" aria-hidden="true"></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span aria-hidden="true">x</span></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span hidden>Close</span></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span style="display: none">Close</span></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><noscript><span>Close</span></noscript></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><svg aria-hidden="true"><title>Close</title></svg></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><svg><desc>Decorative shape</desc></svg></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/info.svg" width="16" height="16" alt=""><span role="tooltip">More info</span></button>', "control", "interactive-control"),
+        ('<div role="button"><img src="/ui/play.svg" width="24" height="24" alt=""><button type="button">Mute</button></div>', "control", "interactive-control"),
+        ('<div id="style-lbl"><style>.x{}</style><script>var y=1;</script><template>Close</template></div><button type="button" aria-labelledby="style-lbl"><img src="/ui/close.svg" width="16" height="16" alt=""></button>', "control", "interactive-control"),
+        ('<button type="button" aria-labelledby="missing-id"><img src="/ui/close.svg" width="16" height="16" alt=""></button>', "control", "interactive-control"),
+        ('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt="Close"></button>', "control", "interactive-control"),
+        ('<button class="zoom"><img src="/cdn/products/shoe.jpg" width="600" height="600" alt=""></button>', "control", "interactive-control"),
+        ('<div role="button"><img src="/assets/icons/menu.svg" width="24" height="24"></div>', "control", "interactive-control"),
+        ('<ul role="tablist"><li role="presentation"><button role="tab"><img src="/ui/settings.svg" width="16" height="16"> Settings</button></li></ul>', "control", "interactive-control"),
+        ('<a href="/cart"><img src="/assets/icons/cart.svg" width="24" height="24"></a>', "control", "interactive-control"),
+        ('<a href=""><img src="/assets/icons/home.svg" width="24" height="24"></a>', "control", "interactive-control"),
+        ('<a href=""><img src="/assets/icons/home.svg" width="24" height="24" alt=""></a>', "control", "interactive-control"),
+        ('<label><input type="radio" name="color"><img src="/swatches/red.png" width="24" height="24"></label>', "control", "interactive-control"),
+        ('<label>Email <img src="/ui/help.svg" width="16" height="16" role="button" tabindex="0" alt=""></label>', "control", "interactive-control"),
+        ('<a href="/p">Shoe <img src="/ui/zoom.svg" width="16" height="16" onclick="zoom()" tabindex="0" alt=""></a>', "control", "interactive-control"),
+        ('<img src="/ui/close.svg" width="16" height="16" role="button">', "control", "interactive-control"),
+        ('<img src="/ui/close.svg" width="16" height="16" role="button" alt="">', "control", "interactive-control"),
+        ('<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close">', "control", "interactive-control"),
+        ('<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close" alt="">', "control", "interactive-control"),
+        ('<img src="/ui/x.svg" width="16" height="16" tabindex="0" role="presentation">', "control", "interactive-control"),
+        ('<img src="/ui/help.svg" width="20" height="20" tabindex="0">', "control", "interactive-control"),
+        ('<img src="/assets/icons/menu.svg" width="20" height="20" onclick="openMenu()">', "control", "interactive-control"),
+        # Content images (including star/rating/arrow/ui/flags paths, layout presentation tables, section wrappers, and pixel classes without <=48px size)
+        ('<img src="/products/shoe.jpg" width="800" height="600">', "content", None),
+        ('<table role="presentation"><tr><td><img src="/products/shoe.jpg" width="800" height="600"></td></tr></table>', "content", None),
+        ('<img src="/products/google-pixel-9-pro.jpg" width="800" height="800">', "content", None),
+        ('<img src="/products/star-wars-mug.jpg">', "content", None),
+        ('<img src="/media/michelin-star-chef.jpg">', "content", None),
+        ('<img src="/media/energy-rating-chart.png">', "content", None),
+        ('<img src="/media/silver-arrow-roadster.jpg">', "content", None),
+        ('<img src="/media/stars/constellation.jpg">', "content", None),
+        ('<img src="/media/ratings/energy-efficiency.png">', "content", None),
+        ('<img src="/media/arrows/carbon-arrow-set.jpg">', "content", None),
+        ('<img src="/assets/ui/dashboard-overview.png">', "content", None),
+        ('<img src="/media/flags/linen-bunting.jpg">', "content", None),
+        ('<img src="/blog/icons/brand-refresh.png">', "content", None),
+        ('<img src="/assets/icons/dashboard-screenshot.png">', "content", None),
+        ('<img src="/media/dashboard-screenshot.png" class="card-badge">', "content", None),
+        ('<div class="popover"><img src="/media/architecture-diagram.png"></div>', "content", None),
+        ('<div class="badge-showcase"><img src="/media/team.jpg"></div>', "content", None),
+        ('<section class="badge"><img src="/media/team.jpg"></section>', "content", None),
+        ('<body class="has-tooltips"><img src="/media/office.jpg"></body>', "content", None),
+        ('<img src="/media/star-diagram.png" width="640" height="480">', "content", None),
+        ('<img src="/media/phone-front.jpg" class="pixel-showcase">', "content", None),
+        ('<img src="/media/device.jpg" class="pixel">', "content", None),
+        ('<img src="/media/retro-art.png" id="pixel-art-hero">', "content", None),
+        (f'<img src="{GIF_1X1}" data-src="/products/camera.jpg">', "content", None),
+        ('<img src="/img/1x1.gif" data-srcset="/products/shoe-400.jpg 400w, /products/shoe-800.jpg 800w">', "content", None),
+        ('<button class="zoom"><img src="/cdn/products/shoe.jpg" width="600" height="600"></button>', "content", None),
+        ('<button class="gallery"><img src="/products/shoe.jpg"></button>', "content", None),
+        ('<img src="/banner.jpg" width="1200" height="40">', "content", None),
+        ('<img src="/photo.jpg" style="border-width: 1px;">', "content", None),
+        ('<img src="/photo.jpg" width="100%" height="auto">', "content", None),
+    ],
+)
+def test_image_classification_separates_content_from_unmarked_ui_and_pixels(
+    html, expected_class, expected_reason
+):
+    img = _image(html)
+    assert img["image_class"] == expected_class
+    assert img["classification_reason"] == expected_reason
+    assert img["decorative"] is (expected_class == "decorative")
+
+
+def test_images_summary_counts_missing_alt_per_class_on_catalog_page():
+    html = (
+        '<img src="/products/a.webp" alt="Blue jacket" width="800" height="600">'
+        '<img src="/products/b.webp" alt="Red scarf" width="800" height="600">'
+        '<img src="/products/c.webp" alt="Wool hat" width="800" height="600">'
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16"></button>'
+        '<button type="button"><img src="/ui/search.svg" width="16" height="16" alt="Search"></button>'
+        '<img src="/ui/info.svg" width="16" height="16" role="button" aria-label="Info">'
+        '<button type="button" hidden><img src="/ui/hidden.svg" width="16" height="16"></button>'
+        '<img src="/assets/icons/shipping.svg" width="24" height="24">'
+        '<img src="/static/badges/verified.png" alt="">'
+        '<div role="tooltip"><img src="/assets/hint.png"></div>'
+        '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">'
+    )
+    result = parse_html(html, PAGE)
+
+    assert result["images_summary"] == {
+        "total": 11,
+        "content": {"total": 3, "with_alt": 3, "empty_alt": 0, "missing_alt": 0},
+        "control": {"total": 3, "with_alt": 1, "empty_alt": 0, "missing_alt": 1},
+        "decorative": {"total": 5, "with_alt": 0, "empty_alt": 1, "missing_alt": 2},
+    }
+
+
+def test_labelledby_referencing_img_element_marks_enclosing_button_icon_decorative():
+    html = (
+        '<button type="button" aria-labelledby="icon-lbl">'
+        '<img src="/ui/x.svg" width="16" height="16" alt="">'
+        "</button>"
+        '<img id="icon-lbl" src="/products/close-preview.png" width="100" height="100" alt="Close">'
+    )
+    images = parse_html(html, PAGE)["images"]
+    assert images[0]["image_class"] == "decorative"
+    assert images[0]["classification_reason"] == "labeled-control-empty-alt"
+    assert images[0]["decorative"] is True
+
+
 def test_probe_images_asks_for_the_resolved_source(monkeypatch):
     probed = []
 
@@ -648,8 +806,8 @@ def test_existing_keys_keep_their_shape_and_the_output_is_json():
     assert list(result["images"][0])[:6] == ["src", "alt", "width", "height", "loading", "lazy_method"]
     assert set(result) == {
         "title", "meta_description", "meta_robots", "canonical", "h1", "h2", "h3",
-        "images", "links", "schema", "open_graph", "twitter_card", "word_count", "hreflang",
-        "heading_outline", "schema_invalid", "hidden_text",
+        "images", "images_summary", "links", "schema", "open_graph", "twitter_card", "word_count",
+        "hreflang", "heading_outline", "schema_invalid", "hidden_text",
     }
     json.dumps(result)
 

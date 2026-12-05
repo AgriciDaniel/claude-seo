@@ -149,7 +149,9 @@ POSITIVE: dict[str, dict] = {
     "uses-frames": {"html": FRAMESET},
     "deprecated-html-tags": {"body": main_content("<center>Old</center><font>markup</font>")},
     "placeholder-text": {"body": main_content("<p>Lorem ipsum dolor sit amet.</p>")},
-    "images-missing-alt": {"body": main_content('<img src="/chart.png" width="4" height="4">')},
+    "images-missing-alt": {"body": main_content('<img src="/chart.png" width="400" height="300">')},
+    "control-images-missing-alt": {"body": main_content('<button type="button"><img src="/ui/close.svg" width="16" height="16"></button>')},
+    "decorative-images-missing-alt": {"body": main_content('<img src="/assets/icons/shipping.svg" width="24" height="24">')},
     "images-missing-dimensions": {"body": main_content('<img src="/chart.png" alt="Roast curve chart">')},
     "first-image-lazy-loaded": {"body": main_content().replace("<img ", '<img loading="lazy" ', 1)},
     "links-without-text": {"body": main_content('<a href="/empty"></a>')},
@@ -204,6 +206,15 @@ NEAR_MISS: dict[str, dict] = {
         '<img src="/rule.png" alt="" width="4" height="4">'
         '<img src="/dot.png" role="presentation" width="4" height="4">'
         '<span aria-hidden="true"><img src="/flourish.png" width="4" height="4"></span>')},
+    "control-images-missing-alt": {"body": main_content(
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt="Close"></button>'
+        '<button type="button"><img src="/ui/save.svg" width="16" height="16" alt=""> Save</button>'
+        '<button type="button" aria-label="Menu"><img src="/ui/menu.svg" width="16" height="16" alt=""></button>')},
+    "decorative-images-missing-alt": {"body": main_content(
+        '<img src="/assets/icons/shipping.svg" width="24" height="24" alt="">'
+        '<img src="/dot.png" role="presentation" width="4" height="4">'
+        '<span aria-hidden="true"><img src="/flourish.png" width="4" height="4"></span>'
+        '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">')},
     "images-missing-dimensions": {"body": main_content('<img alt="Inline pixel" src="data:image/gif;base64,R0lGOD">')},
     "first-image-lazy-loaded": {"body": main_content(
         '<img loading="lazy" src="/later.webp" alt="Cooling tray" width="800" height="600">')},
@@ -244,14 +255,14 @@ NEAR_MISS: dict[str, dict] = {
 def test_every_check_id_has_a_positive_and_a_near_miss_case():
     assert set(POSITIVE) == set(page_checks.CHECKS)
     assert set(NEAR_MISS) == set(page_checks.CHECKS)
-    assert len(page_checks.CHECKS) == 47
+    assert len(page_checks.CHECKS) == 49
 
 
 def test_clean_page_raises_nothing():
     result = run()
     assert result["findings"] == []
     assert result["not_checked"] == []
-    assert result["summary"] == {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "total": 0, "checks_run": 47}
+    assert result["summary"] == {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "total": 0, "checks_run": 49}
     assert result["facts"]["title_length"] == len(TITLE)
     assert result["facts"]["canonical_status"] == "self"
     assert result["facts"]["word_count"] >= 200
@@ -323,7 +334,7 @@ def test_header_checks_are_listed_as_not_checked_without_headers():
     result = run(headers=None)
     assert result["headers_available"] is False
     assert {"noindex-header", "charset-mismatch"} == {row["id"] for row in result["not_checked"]}
-    assert result["summary"]["checks_run"] == 45
+    assert result["summary"]["checks_run"] == 47
     assert result["findings"] == []
     no_meta = finding(run(headers=None, charset=""), "missing-charset")
     assert "headers were not supplied" in no_meta["evidence"]
@@ -332,8 +343,19 @@ def test_header_checks_are_listed_as_not_checked_without_headers():
 def test_empty_alt_is_a_fact_not_a_finding():
     result = run(body=main_content('<img src="/rule.png" alt="" width="4" height="4">'))
     assert "images-missing-alt" not in ids(result)
+    assert "decorative-images-missing-alt" not in ids(result)
+    assert "control-images-missing-alt" not in ids(result)
     assert result["facts"]["images"] == {
-        "total": 2, "missing_alt": 0, "empty_alt": 1, "missing_dimensions": 0, "first_image_lazy": False,
+        "total": 2,
+        "content_total": 1,
+        "control_total": 0,
+        "decorative_total": 1,
+        "missing_alt": 0,
+        "control_missing_alt": 0,
+        "decorative_missing_alt": 0,
+        "empty_alt": 1,
+        "missing_dimensions": 0,
+        "first_image_lazy": False,
     }
 
 
@@ -341,8 +363,194 @@ def test_counted_findings_carry_a_count():
     body = main_content('<img src="/a.png"><img src="/b.png"><a href="/x">here</a><a href="/y">More &raquo;</a>')
     result = run(body=body)
     assert finding(result, "images-missing-alt")["count"] == 2
-    assert finding(result, "images-missing-alt")["evidence"].startswith("2 of 3 images")
+    assert finding(result, "images-missing-alt")["evidence"].startswith("2 of 3 content images")
     assert finding(result, "generic-anchor-text")["count"] == 2
+
+
+def test_tracking_pixels_stay_quiet_while_control_and_decorative_gaps_report_separately():
+    catalog = main_content(
+        '<img src="/products/mug.webp" alt="Ceramic coffee mug" width="600" height="600">'
+        '<img src="/assets/icons/shipping.svg" width="24" height="24">'
+        '<img src="/static/badges/verified.png" width="32" height="32">'
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16"></button>'
+        '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">'
+    )
+    result = run(body=catalog)
+    assert "images-missing-alt" not in ids(result)
+
+    control_finding = finding(result, "control-images-missing-alt")
+    assert control_finding["severity"] == "Medium"
+    assert control_finding["count"] == 1
+    assert "/ui/close.svg" in control_finding["evidence"]
+
+    decorative_finding = finding(result, "decorative-images-missing-alt")
+    assert decorative_finding["severity"] == "Low"
+    assert decorative_finding["count"] == 2
+    assert "/assets/icons/shipping.svg" in decorative_finding["evidence"]
+    assert "facebook.com" not in decorative_finding["evidence"]
+
+    assert result["facts"]["images"] == {
+        "total": 6,
+        "content_total": 2,
+        "control_total": 1,
+        "decorative_total": 3,
+        "missing_alt": 0,
+        "control_missing_alt": 1,
+        "decorative_missing_alt": 2,
+        "empty_alt": 0,
+        "missing_dimensions": 0,
+        "first_image_lazy": False,
+    }
+
+
+def test_control_images_require_accessible_alt_across_controls():
+    unlabeled_empty_alt = run(
+        body=main_content('<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""></button>')
+    )
+    assert "control-images-missing-alt" in ids(unlabeled_empty_alt)
+
+    unlabeled_zoom_empty_alt = run(
+        body=main_content('<button class="zoom"><img src="/cdn/products/shoe.jpg" width="600" height="600" alt=""></button>')
+    )
+    assert "control-images-missing-alt" in ids(unlabeled_zoom_empty_alt)
+    assert unlabeled_zoom_empty_alt["facts"]["images"]["control_total"] == 1
+    assert unlabeled_zoom_empty_alt["facts"]["images"]["control_missing_alt"] == 1
+
+    role_button = run(
+        body=main_content('<div role="button"><img src="/assets/icons/menu.svg" width="24" height="24"></div>')
+    )
+    assert "control-images-missing-alt" in ids(role_button)
+
+    labeled_missing_alt = run(
+        body=main_content('<button type="button"><img src="/ui/save.svg" width="16" height="16"> Save</button>')
+    )
+    assert "control-images-missing-alt" in ids(labeled_missing_alt)
+
+    labeled_empty_alt = run(
+        body=main_content('<button type="button"><img src="/ui/save.svg" width="16" height="16" alt=""> Save</button>')
+    )
+    assert labeled_empty_alt["findings"] == []
+
+    # Hidden text, nested popups/controls, aria-hidden icon, nested interactive img, or code-only aria-labelledby must not mask an unlabeled control
+    for unlabeled_variant in (
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" aria-hidden="true"></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt="Close" aria-hidden="true"></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span aria-hidden="true">x</span></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span hidden>Close</span></button>',
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span style="display:none">Close</span></button>',
+        '<button type="button"><img src="/ui/info.svg" width="16" height="16" alt=""><span role="tooltip">More info</span></button>',
+        '<div role="button"><img src="/ui/play.svg" width="24" height="24" alt=""><button type="button">Mute</button></div>',
+        '<div id="code-lbl"><style>.x{}</style><script>var a=1;</script><template>Close</template></div><button type="button" aria-labelledby="code-lbl"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
+        '<button type="button" aria-labelledby="missing"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
+        '<a href=""><img src="/assets/icons/home.svg" width="24" height="24"></a>',
+        '<label>Email <img src="/ui/help.svg" width="16" height="16" role="button" tabindex="0" alt=""></label>',
+        '<a href="/guides/">Shoe <img src="/ui/zoom.svg" width="16" height="16" onclick="zoom()" tabindex="0" alt=""></a>',
+        '<button type="button"><img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" width="16" height="16"></button>',
+        '<img src="/ui/close.svg" width="16" height="16" role="button">',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" alt="">',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close" aria-hidden="true">',
+        '<img src="/ui/x.svg" width="16" height="16" tabindex="0" role="presentation">',
+        '<img src="/ui/help.svg" width="20" height="20" tabindex="0">',
+        '<ul role="tablist"><li role="presentation"><button role="tab"><img src="/ui/settings.svg" width="16" height="16"> Settings</button></li></ul>',
+    ):
+        variant_res = run(body=main_content(unlabeled_variant))
+        assert "control-images-missing-alt" in ids(variant_res), unlabeled_variant
+
+    for valid_labeled_variant in (
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><span class="sr-only">Close</span></button>',
+        '<span id="close-lbl" hidden>Close</span><button type="button" aria-labelledby="close-lbl"><img src="/ui/close.svg" width="16" height="16" alt=""></button>',
+        '<img id="icon-lbl" src="/roaster.webp" width="40" height="40" alt="Close"><button type="button" aria-labelledby="icon-lbl"><img src="/ui/x.svg" width="16" height="16" alt=""></button>',
+        '<span id="span-lbl" aria-label="Close"></span><button type="button" aria-labelledby="span-lbl"><img src="/ui/x.svg" width="16" height="16" alt=""></button>',
+        '<a href="/guides/" aria-labelledby="link-lbl"></a><span id="link-lbl" aria-label="All guides"></span>',
+        '<label><input type="checkbox" aria-label="Accept terms"><img src="/ui/check.svg" width="16" height="16" alt=""></label>',
+        '<a href=""><img src="/assets/icons/home.svg" width="24" height="24" alt=""> Home</a>',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close">',
+        '<img src="/ui/close.svg" width="16" height="16" role="button" aria-label="Close" alt="">',
+        '<button type="button" hidden><img src="/ui/close.svg" width="16" height="16"></button>',
+        '<div style="display:none"><button type="button"><img src="/ui/close.svg" width="16" height="16"></button></div>',
+        '<div role="combobox"><input aria-label="Search"><img src="/assets/icons/chevron.svg" width="16" height="16" alt=""></div>',
+    ):
+        valid_res = run(body=main_content(valid_labeled_variant))
+        assert valid_res["findings"] == [], valid_labeled_variant
+
+    tooltip_link = run(body=main_content('<a href="/guides/"><span role="tooltip">Preview</span></a>'))
+    assert "links-without-text" in ids(tooltip_link)
+
+
+def test_parse_html_and_page_checks_agree_across_relative_paths_and_parsers(monkeypatch):
+    import parse_html as parse_html_mod
+
+    product_url = "https://example.com/products/espresso-grinder"
+    body = main_content(
+        '<img src="angle-view.jpg" class="badge-featured">'
+        '<img src="/img/1x1.gif" data-srcset="/products/shoe-400.jpg 400w, /products/shoe-800.jpg 800w" width="800" height="600">'
+        '<img src="DATA:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" srcset="/products/bean-bag.jpg 800w" width="800" height="600">'
+        '<table role="presentation"><tr><td><img src="/media/ui/dashboard.png"></td></tr></table>'
+        '<section class="badge-showcase"><img src="/media/team.jpg" width="400" height="300"></section>'
+        '<img src="/assets/icons/shipping.svg" width="24" height="24">'
+        '<button type="button"><img src="/ui/close.svg" width="16" height="16" alt=""><noscript><span>Close</span></noscript><template><span>Close</span></template><svg><desc>Shape</desc></svg></button>'
+        '<button type="button"><img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" width="16" height="16"></button>'
+        '<img src="/ui/info.svg" width="16" height="16" role="button" aria-label="Info">'
+        '<button type="button" hidden><img src="/ui/hidden.svg" width="16" height="16"></button>'
+        '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">'
+    )
+    html = build(canonical=product_url, og=OG.replace(f'content="{URL}"', f'content="{product_url}"'), body=body)
+
+    parsers = ["html.parser"]
+    if parse_html_mod._HTML_PARSER == "lxml":
+        parsers.insert(0, "lxml")
+
+    snapshots = []
+    for parser_name in parsers:
+        monkeypatch.setattr(parse_html_mod, "_HTML_PARSER", parser_name)
+        monkeypatch.setattr(page_checks, "_HTML_PARSER", parser_name)
+        parsed = parse_html_mod.parse_html(html, product_url)["images_summary"]
+        checked = page_checks.run_checks(html, product_url, HEADERS)["facts"]["images"]
+        assert parsed["content"]["missing_alt"] == checked["missing_alt"] == 5
+        assert (
+            parsed["control"]["missing_alt"] + parsed["control"]["empty_alt"]
+            == checked["control_missing_alt"]
+            == 2
+        )
+        assert parsed["decorative"]["missing_alt"] == checked["decorative_missing_alt"] == 1
+        snapshots.append((parsed, checked))
+
+    if len(snapshots) > 1:
+        assert snapshots[0] == snapshots[1]
+
+
+def test_missing_alt_ratio_counts_only_content_images():
+    catalog = main_content(
+        '<img src="/products/mug.webp" alt="Ceramic coffee mug" width="600" height="600">'
+        '<img src="/products/grinder.webp" width="600" height="600">'
+        '<img src="/assets/icons/shipping.svg" width="24" height="24">'
+        '<div role="tooltip"><img src="/assets/hint.png" width="24" height="24"></div>'
+        '<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">'
+    )
+    result = run(body=catalog)
+    item = finding(result, "images-missing-alt")
+    assert item["count"] == 1
+    assert item["evidence"].startswith("1 of 3 content images")
+    dec_item = finding(result, "decorative-images-missing-alt")
+    assert dec_item["severity"] == "Low"
+    assert dec_item["count"] == 2
+    assert result["facts"]["images"]["missing_alt"] == 1
+    assert result["facts"]["images"]["decorative_missing_alt"] == 2
+
+
+def test_star_rating_arrow_filenames_and_pixel_class_stay_content_findings():
+    body = main_content(
+        '<img src="/media/michelin-star-chef.jpg">'
+        '<img src="/media/energy-rating-chart.png">'
+        '<img src="/media/silver-arrow-roadster.jpg">'
+        '<img src="/media/phone-front.jpg" class="pixel-showcase">'
+        '<img src="/media/device.jpg" class="pixel">'
+    )
+    result = run(body=body)
+    assert "decorative-images-missing-alt" not in ids(result)
+    item = finding(result, "images-missing-alt")
+    assert item["count"] == 5
+    assert item["evidence"].startswith("5 of 6 content images")
 
 
 def test_invalid_jsonld_blocks_are_counted():
