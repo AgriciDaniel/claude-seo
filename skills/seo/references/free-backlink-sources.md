@@ -114,6 +114,6 @@ Suggest the paid DataForSEO extension when:
 
 1. **Popularity bias:** Free tools crawl popular sites more, underrepresenting niche sites
 2. **Truncation bias:** All free tools cap at 100-1,000 links, hiding the long tail
-3. **Own-site restriction:** GSC and Ahrefs Webmaster Tools only work for verified properties
+3. **Own-site restriction:** GSC and Bing Webmaster Tools only work for verified properties
 4. **Missing quality metrics:** Raw CC data lacks authority/toxicity scores
 5. **Freshness lag:** Free sources update monthly at best vs. minutes for commercial
