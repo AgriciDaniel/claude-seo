@@ -55,7 +55,7 @@ The plugin ships 29 sub-skills (22 core + 1 orchestrator + 1 framework integrati
     ├── seo-agentic.md          # Agent readiness, Lighthouse Agentic Browsing
     ├── seo-local.md            # GBP signals, NAP, reviews
     ├── seo-maps.md             # Geo-grid, competitor radius mapping
-    ├── seo-backlinks.md        # Moz, Bing Webmaster, Common Crawl
+    ├── seo-backlinks.md        # Bing Webmaster, Common Crawl, DataForSEO
     ├── seo-cluster.md          # Semantic clustering analysis
     ├── seo-sxo.md              # Page-type, user stories, personas
     ├── seo-drift.md            # Baseline comparison, regression detection
@@ -131,7 +131,7 @@ User request
                              │  - seo-agentic    (always in full audits)
                              │  - seo-sxo        (always in full audits)
                              │  - seo-cluster    (always in full audits, Audit Mode)
-                             │  - seo-backlinks  (always: Common Crawl; Moz/Bing with creds)
+                             │  - seo-backlinks  (always: Common Crawl; Bing with creds)
                              │
                              │  Conditional spawns:
                              │  - seo-google     (Google API creds detected)

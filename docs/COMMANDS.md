@@ -386,7 +386,7 @@ Maps intelligence: geo-grid rank tracking, GBP profile audits, review intelligen
 
 ### `/seo backlinks <url>`
 
-Backlink profile analysis with a 3-tier data cascade: free (Common Crawl + verification), free with signup (Moz, Bing Webmaster Tools), paid (DataForSEO).
+Backlink profile analysis with a 3-tier data cascade: free (Common Crawl + verification), free with signup (Bing Webmaster Tools), paid (DataForSEO).
 
 **Examples:**
 ```
@@ -399,7 +399,7 @@ Backlink profile analysis with a 3-tier data cascade: free (Common Crawl + verif
 ```
 
 **What it analyzes:**
-- Domain Authority and Page Authority (Moz)
+- Domain rank and authority distribution (DataForSEO)
 - Referring domain count and growth
 - Anchor text distribution (branded, exact, partial, naked URL)
 - Toxic / spammy backlink detection

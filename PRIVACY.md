@@ -40,13 +40,11 @@ Optional extensions make API calls to third-party services when you invoke their
 
 ## Backlink APIs
 
-These scripts transmit data to third-party services. The Moz, Bing, Keywords Everywhere and IndexNow scripts run only when configured with credentials; `commoncrawl_graph.py` and `verify_backlinks.py` need none:
+These scripts transmit data to third-party services. The Bing and IndexNow scripts run only when configured with credentials; `commoncrawl_graph.py` and `verify_backlinks.py` need none:
 
 | Script | Service | Data Sent | Privacy Policy |
 |--------|---------|-----------|---------------|
-| `moz_api.py` | Moz Link Explorer API | Domains you analyze | [Moz Privacy](https://moz.com/privacy-policy) |
 | `bing_webmaster.py` | Bing Webmaster Tools API | Domains you analyze | [Microsoft Privacy](https://privacy.microsoft.com/) |
-| `keywordseverywhere_api.py` | openpagerank.keywordseverywhere.com | Up to 100 domain names per request, with your API key in the `Authorization: Bearer` header | [Keywords Everywhere Privacy](https://keywordseverywhere.com/privacy-policy.html) |
 | `indexnow_submit.py` | IndexNow endpoints (Bing / Yandex / Seznam / Naver) | URLs submitted and key-verification URL data | Endpoint provider policies |
 | `commoncrawl_graph.py` | Common Crawl | No credentials needed and no domain sent: the public web-graph files are downloaded and filtered locally | [Common Crawl Terms](https://commoncrawl.org/terms-of-use) |
 | `verify_backlinks.py` | Target URLs directly | URLs to verify backlink existence | N/A (direct HTTP requests) |

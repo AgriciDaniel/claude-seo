@@ -19,7 +19,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 pytest.importorskip("requests")
 pytest.importorskip("bs4")
 import agentic_check as ac  # noqa: E402
-import keywordseverywhere_api as ke  # noqa: E402
 import lighthouse_agentic as la  # noqa: E402
 import ucp_check  # noqa: E402
 
@@ -90,27 +89,6 @@ def test_ucp_profile_hostile_shapes_do_not_crash():
     assert report["profile_present"]
 
 
-class _Resp:
-    def __init__(self, status, body):
-        self.status_code, self._body, self.text = status, body, ""
-
-    def json(self):
-        return self._body
-
-
-@pytest.mark.parametrize("body", [[1, 2], {"results": [1, "x", None]}, {"results": "nope"}])
-def test_keywordseverywhere_odd_success_bodies(body):
-    with patch.object(ke, "_post", return_value=_Resp(200, body)):
-        result = ke.get_rank(["example.com"], "opr_live_testkey")
-    assert result["status"] in ("error", "success")
-    assert "Traceback" not in json.dumps(result)
-
-
-def test_keywordseverywhere_never_echoes_a_malformed_key():
-    result = ke.get_rank(["example.com"], "SECRETKEY123\n")
-    assert "SECRETKEY123" not in json.dumps(result)
-
-
 @pytest.mark.parametrize("data", [
     {"lighthouseResult": None},
     {"categories": {"agentic-browsing": {"auditRefs": [{"id": "x"}]}}, "audits": {"x": "not-a-dict"}},
@@ -147,15 +125,6 @@ def test_ucp_list_transport_is_an_issue_not_a_crash():
         "capabilities": {"dev.ucp.shopping.cart": [{"version": "v", "spec": "s", "schema": "s"}]}}}
     parsed = ucp_check.parse_profile(json.dumps(profile))
     assert "unknown-transport" in parsed["services"][0]["issues"]
-
-
-def test_keywordseverywhere_deep_json_success_body():
-    class Deep(_Resp):
-        def json(self):
-            return json.loads(DEEP)
-    with patch.object(ke, "_post", return_value=Deep(200, None)):
-        result = ke.get_rank(["example.com"], "opr_live_testkey")
-    assert result["status"] == "error"
 
 
 @pytest.mark.parametrize("category", [
@@ -231,5 +200,3 @@ def test_seeded_shape_fuzz_never_raises():
             ucp_check.parse_profile(raw)
             la.explain(la.extract_lhr(wrapped))
             la.summarize(la.extract_lhr(wrapped), "fuzz")
-            with patch.object(ke, "_post", return_value=_Resp(200, wrapped)):
-                ke.get_rank(["example.com"], "opr_live_testkey")
