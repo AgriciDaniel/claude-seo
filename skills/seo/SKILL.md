@@ -277,9 +277,8 @@ The following ship in `extensions/` rather than `skills/` and require a separate
 installer to activate (see each extension's `install.sh`/`install.ps1`):
 
 All optional extensions are reachable through `/seo` subcommands once
-installed: firecrawl, dataforseo, and image-gen, plus `/seo ahrefs`,
-`/seo bing`, `/seo matomo`, `/seo posthog`, `/seo profound`, `/seo seranking`,
-`/seo shopify`, and `/seo unlighthouse`. Each installs as its own sub-skill,
+installed: firecrawl, dataforseo, and image-gen, plus `/seo bing`,
+`/seo matomo`, `/seo posthog`, `/seo shopify`, and `/seo unlighthouse`. Each installs as its own sub-skill,
 so the model also auto-routes to their descriptions without the `/seo` prefix.
 The seo-dataforseo, seo-image-gen, seo-bing, seo-shopify and seo-posthog skills
 already ship in `skills/` as mirrors; their installers only add what the skill
