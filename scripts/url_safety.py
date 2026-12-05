@@ -217,20 +217,35 @@ def _raw_authority(url: str) -> str:
 def _reject_authority_confusion(url: str, parsed) -> None:
     """Reject forms where URL parsers or HTTP stacks can disagree.
 
-    Backslashes, userinfo, and fragment/userinfo ambiguity have all been
-    used to make one parser see a public host while another connects to a
-    private host. claude-seo never needs credentials in audit URLs, so
-    userinfo is refused outright.
+    Leading or trailing whitespace, ASCII control characters, backslashes,
+    userinfo, and fragment/userinfo ambiguity have all been used to make one
+    parser see a public host while another connects to a private host.
+    claude-seo never needs credentials in audit URLs, so userinfo is refused
+    outright.
     """
+    if (
+        not isinstance(url, str)
+        or url != url.strip()
+        or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in url)
+    ):
+        raise URLSafetyError("URL contains whitespace or ASCII control characters")
+
     authority = _raw_authority(url)
+    netloc = parsed.netloc or ""
     authority_lower = authority.lower()
+    netloc_lower = netloc.lower()
     url_lower = url.lower()
 
-    if "\\" in authority or "%5c" in authority_lower:
+    if "\\" in authority or "%5c" in authority_lower or "\\" in netloc or "%5c" in netloc_lower:
         raise URLSafetyError("URL authority contains a backslash")
-    if "%" in authority:
+    if "%" in authority or "%" in netloc:
         raise URLSafetyError("URL authority contains percent-encoding")
-    if parsed.username is not None or parsed.password is not None or "@" in authority:
+    if (
+        parsed.username is not None
+        or parsed.password is not None
+        or "@" in authority
+        or "@" in netloc
+    ):
         raise URLSafetyError("URL userinfo is not allowed")
     if "#@" in url or "%23@" in url_lower:
         raise URLSafetyError("URL fragment/userinfo confusion refused")
@@ -1659,7 +1674,7 @@ def _proxy_configured(proxies: Optional[dict]) -> bool:
     return bool(proxies) or bool(requests.utils.getproxies())
 
 
-def _pinned_request(method: str, url: str, **kwargs):  # type: ignore[no-untyped-def]
+def _pinned_request(method: str, url: str, *, public_only: bool = False, **kwargs):  # type: ignore[no-untyped-def]
     """``requests.get`` / ``requests.head``, guarding hops sent through a proxy.
 
     With no proxy configured this is the plain ``requests`` call it always
@@ -1669,7 +1684,7 @@ def _pinned_request(method: str, url: str, **kwargs):  # type: ignore[no-untyped
     if not _proxy_configured(kwargs.get("proxies")):
         return getattr(requests, method)(url, **kwargs)
     kwargs.setdefault("allow_redirects", method != "head")
-    with _ProxyGuardSession(url) as session:
+    with _ProxyGuardSession(url, public_only=public_only) as session:
         return session.request(method, url, **kwargs)
 
 
@@ -1677,6 +1692,7 @@ def safe_requests_get(
     url: str,
     *,
     timeout: int = 30,
+    public_only: bool = False,
     **kwargs,
 ) -> requests.Response:
     """
@@ -1686,21 +1702,26 @@ def safe_requests_get(
     duration of the call. Standard ``requests`` semantics otherwise,
     except that browser-like default headers are supplied for any header
     the caller did not set (see ``DEFAULT_REQUEST_HEADERS``).
+
+    When ``public_only=True``, ``CLAUDE_SEO_LOCAL_TARGETS`` is ignored and
+    every resolved address must be public.
     """
-    norm_url, pinned_ip = validate_url_strict(url)
+    validate = validate_public_url_strict if public_only else validate_url_strict
+    norm_url, pinned_ip = validate(url)
     parsed = urlparse(norm_url)
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    assert parsed.hostname is not None  # validate_url_strict guarantees this
+    assert parsed.hostname is not None  # validate guarantees this
     kwargs = _with_redirect_body_cap(_with_default_headers(kwargs))
     exempt = _validated_proxy_hosts(norm_url, kwargs.get("proxies"))
     with _pin_dns(parsed.hostname, pinned_ip, port, exempt_hosts=exempt):
-        return _pinned_request("get", norm_url, timeout=timeout, **kwargs)
+        return _pinned_request("get", norm_url, timeout=timeout, public_only=public_only, **kwargs)
 
 
 def safe_requests_head(
     url: str,
     *,
     timeout: int = 30,
+    public_only: bool = False,
     **kwargs,
 ) -> requests.Response:
     """
@@ -1711,14 +1732,15 @@ def safe_requests_head(
     except that browser-like default headers are supplied for any header
     the caller did not set (see ``DEFAULT_REQUEST_HEADERS``).
     """
-    norm_url, pinned_ip = validate_url_strict(url)
+    validate = validate_public_url_strict if public_only else validate_url_strict
+    norm_url, pinned_ip = validate(url)
     parsed = urlparse(norm_url)
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     assert parsed.hostname is not None
     kwargs = _with_default_headers(kwargs)
     exempt = _validated_proxy_hosts(norm_url, kwargs.get("proxies"))
     with _pin_dns(parsed.hostname, pinned_ip, port, exempt_hosts=exempt):
-        return _pinned_request("head", norm_url, timeout=timeout, **kwargs)
+        return _pinned_request("head", norm_url, timeout=timeout, public_only=public_only, **kwargs)
 
 
 @contextmanager

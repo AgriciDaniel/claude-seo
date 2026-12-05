@@ -637,7 +637,7 @@ def main():
                 file=progress,
             )
         if result["success"]:
-            print(f"  ✓ Saved to {output_path}", file=progress)
+            print(f"  [OK] Saved to {output_path}", file=progress)
             if args.hide_overlays:
                 print(
                     f"  --hide-overlays: {result.get('overlays_hidden') or 0} "
@@ -645,7 +645,7 @@ def main():
                     file=progress,
                 )
         else:
-            print(f"  ✗ Failed: {result['error']}", file=progress)
+            print(f"  [FAIL] Failed: {result['error']}", file=progress)
 
     if args.json:
         print(json.dumps({"captures": captures}, indent=2, default=str))

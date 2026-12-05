@@ -927,7 +927,26 @@ def render_page(
             except Exception:
                 pass
 
+    for field in ("content", "raw_content", "extracted_text"):
+        if isinstance(result.get(field), str):
+            result[field] = _strip_unsafe_text_chars(result[field])
+
     return result
+
+
+def _strip_unsafe_text_chars(value: str) -> str:
+    """Delete invisible zero-width, bidi, control, and Unicode Tag characters."""
+    try:
+        from parse_html import strip_unsafe_text_chars as _strip
+    except ImportError:
+        return re.sub(
+            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
+            r"\u00ad\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff"
+            r"\U000e0000-\U000e007f]",
+            "",
+            value,
+        )
+    return _strip(value)
 
 
 def _non_negative_int(value: str) -> int:
@@ -944,7 +963,12 @@ def _json_summary(result: dict, *, max_text: int = 0) -> dict:
     content fields and record the original and returned character counts.
     """
     summary = dict(result)
-    full_content = result.get("content") or result.get("raw_content") or ""
+    for field in ("content", "raw_content", "extracted_text"):
+        if isinstance(summary.get(field), str):
+            summary[field] = _strip_unsafe_text_chars(summary[field])
+    full_content = summary.get("content") or summary.get("raw_content") or ""
+    if summary.get("mode_used") == "raw" and summary.get("content") == summary.get("raw_content"):
+        summary["raw_content"] = None
     summary["structured_data"] = _extract_json_ld(full_content)
     truncation = {"limit": max_text or None, "fields": {}}
     for field in ("content", "raw_content", "extracted_text"):
@@ -1039,12 +1063,18 @@ def _cli() -> None:
 
     full_content = res.get("content") or res.get("raw_content") or ""
     if args.json_ld_output:
+        parent = os.path.dirname(args.json_ld_output)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         extraction = _extract_json_ld(full_content, include_full=True)
         with open(args.json_ld_output, "w", encoding="utf-8") as fh:
             json.dump(extraction, fh, indent=2, ensure_ascii=False)
 
     output_written = False
     if args.output and not res["error"]:
+        parent = os.path.dirname(args.output)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         with open(args.output, "w", encoding="utf-8") as fh:
             fh.write(res["content"] or "")
         output_written = True

@@ -72,31 +72,68 @@ def redact(text: str) -> str:
     return _SECRET_RE.sub(r"\1=<redacted>", str(text))
 
 
-def _restrict_to_current_user_windows(path: str) -> None:
-    """Best-effort Windows ACL restriction to the current user (issue #290).
+_WINDOWS_SID_RE = re.compile(r"S-\d-\d+(?:-\d+)+")
 
-    POSIX mode bits are meaningless on NTFS, so ``icacls`` is the closest
-    equivalent. Mirrors ``backlinks_auth._restrict_to_current_user_windows``;
-    failures are warnings, never fatal, and POSIX never reaches this function.
+
+def _get_windows_current_user_sid() -> Optional[str]:
+    """Resolve the current Windows user SID via `whoami /user /fo csv /nh`."""
+    if os.name != "nt":
+        return None
+    env_sid = os.environ.get("CLAUDE_SEO_WIN_SID", "").strip()
+    if env_sid and _WINDOWS_SID_RE.fullmatch(env_sid):
+        return env_sid
+    try:
+        result = subprocess.run(
+            ["whoami", "/user", "/fo", "csv", "/nh"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode == 0 and getattr(result, "stdout", None):
+            match = _WINDOWS_SID_RE.search(result.stdout)
+            if match:
+                return match.group(0)
+    except Exception:
+        pass
+    return None
+
+
+def _restrict_to_current_user_windows(path: str) -> None:
+    """Best-effort Windows ACL restriction to the current user by SID (issue #290).
+
+    POSIX mode bits are meaningless on NTFS, so SID-based ``icacls`` is the
+    closest equivalent and matches renamed, domain, or localized accounts.
+    Failures are warnings, never fatal, and POSIX never reaches this function.
     """
     if os.name != "nt":
         return
-    user = os.environ.get("USERNAME", "").strip()
-    if not user:
-        print(
-            f"Warning: USERNAME is not set; could not restrict {path} to the current user",
-            file=sys.stderr,
-        )
-        return
+    sid = _get_windows_current_user_sid()
+    if sid:
+        grantee = f"*{sid}:F"
+        label = sid
+    else:
+        user = os.environ.get("USERNAME", "").strip()
+        if not user:
+            print(
+                f"Warning: could not resolve current user SID and USERNAME is not set; "
+                f"could not restrict {path} to the current user",
+                file=sys.stderr,
+            )
+            return
+        domain = os.environ.get("USERDOMAIN", "").strip()
+        principal = f"{domain}\\{user}" if domain else user
+        grantee = f"{principal}:F"
+        label = principal
     try:
         result = subprocess.run(
-            ["icacls", path, "/inheritance:r", "/grant:r", f"{user}:F"],
+            ["icacls", path, "/inheritance:r", "/grant:r", grantee],
             check=False, capture_output=True, text=True, timeout=10,
         )
         if result.returncode != 0:
-            detail = (result.stderr or result.stdout or "").strip()
+            detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "") or "").strip()
             print(
-                f"Warning: icacls could not restrict {path} to {user} "
+                f"Warning: icacls could not restrict {path} to {label} "
                 f"(exit {result.returncode}): {detail}",
                 file=sys.stderr,
             )
@@ -110,19 +147,9 @@ def _restrict_to_current_user_windows(path: str) -> None:
 def _write_secure_json(path: str, data: dict) -> None:
     """Write ``data`` to ``path`` as 0600 JSON, atomically.
 
-    The permission half is ``backlinks_auth._write_secure_json``'s pattern:
-    pre-chmod an existing file (closes a legacy umask=022 window), create with
-    an explicit 0600 mode, then ``fchmod`` the open fd to force 0600 even if
-    the file pre-existed, which defeats the exists()/open() TOCTOU race. On
-    Windows, a best-effort ``icacls`` pass, since the mode bits are a no-op
-    there.
-
-    The atomic half is this file's addition: the token is written to a
-    same-directory temp file and ``os.replace``d into position, so a crash or
-    a concurrent reader never sees a half-written credential file, and a
-    failed write leaves the previous credentials intact rather than truncated.
-    The temp file is 0600 from creation, so the token is never world-readable
-    even for the instant it exists under the temp name.
+    Stages to a same-directory temp file, applies 0o600 on POSIX and a
+    SID-based NTFS ACL on Windows BEFORE ``os.replace`` so the credential
+    file is never world-readable or half-written even briefly.
     """
     directory = os.path.dirname(path) or "."
     os.makedirs(directory, exist_ok=True)
@@ -137,11 +164,12 @@ def _write_secure_json(path: str, data: dict) -> None:
                 fchmod(fd, 0o600)
             except OSError:
                 pass  # FS may not support fchmod (some Windows filesystems)
-        with os.fdopen(fd, "w") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2)
             fh.flush()
             os.fsync(fh.fileno())
         _chmod_quiet(tmp, 0o600)
+        _restrict_to_current_user_windows(tmp)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -149,7 +177,6 @@ def _write_secure_json(path: str, data: dict) -> None:
         except OSError:
             pass
         raise
-    _restrict_to_current_user_windows(path)
 
 
 def save_config(config: dict) -> None:
@@ -188,7 +215,7 @@ def load_config() -> dict:
         _chmod_quiet(CONFIG_PATH, 0o600)
         _restrict_to_current_user_windows(CONFIG_PATH)
         try:
-            with open(CONFIG_PATH, "r") as f:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 file_config = json.load(f)
             for k, v in file_config.items():
                 if v is not None and v != "":
@@ -468,7 +495,7 @@ def detect_tier() -> dict:
             "tier": 1,
             "description": "Matomo configured (organic traffic + landing pages + referrers)",
             "capabilities": [
-                "VisitsSummary.get (total and per-day organic sessions)",
+                "API.get (total and per-day organic sessions and page views)",
                 "Actions.getEntryPageUrls (organic landing pages)",
                 "Actions.getPageUrls (all pages)",
                 "DevicesDetection.getType (device breakdown)",

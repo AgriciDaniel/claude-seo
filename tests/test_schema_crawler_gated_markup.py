@@ -5,7 +5,7 @@ search-engine crawlers (checked by IP / reverse DNS), so browser fetches,
 third-party validators, and spoofed Googlebot/YandexBot User-Agent headers see
 navigation markup only.
 
-The seo-schema skill and agent, seo-audit's Schema & Structured Data section,
+The seo-schema skill and agent, seo-audit's Schema & Structured Data findings,
 and seo-ecommerce's schema-completeness scoring must limit the "unverified"
 result to cases with evidence of crawler gating (a vendor statement or blocked
 or stripped responses, not a normal 200 page without schema), invoke
@@ -27,7 +27,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 SEO_SCHEMA_SKILL = REPO_ROOT / "skills" / "seo-schema" / "SKILL.md"
 SEO_SCHEMA_AGENT = REPO_ROOT / "agents" / "seo-schema.md"
-SEO_AUDIT_SKILL = REPO_ROOT / "skills" / "seo-audit" / "SKILL.md"
+SEO_AUDIT_DELIVERABLES = (
+    REPO_ROOT / "skills" / "seo-audit" / "references" / "audit-deliverables.md"
+)
 SEO_ECOMMERCE_SKILL = REPO_ROOT / "skills" / "seo-ecommerce" / "SKILL.md"
 SEO_ECOMMERCE_AGENT = REPO_ROOT / "agents" / "seo-ecommerce.md"
 
@@ -240,8 +242,10 @@ def test_seo_schema_agent_mirrors_crawler_gated_caveat() -> None:
 
 
 def test_seo_audit_schema_category_mirrors_crawler_gated_caveat() -> None:
-    raw = SEO_AUDIT_SKILL.read_text(encoding="utf-8")
-    schema_section = _section(raw, "### Schema & Structured Data", "### Performance")
+    raw = SEO_AUDIT_DELIVERABLES.read_text(encoding="utf-8")
+    schema_section = _section(
+        raw, "#### Schema & Structured Data findings", "### `ACTION-PLAN.md`"
+    )
     _assert_crawler_gating_guidance(schema_section)
     assert "score visible non-gated schema normally" in schema_section
     assert _RENORMALIZE_SCORE_RE.search(schema_section)

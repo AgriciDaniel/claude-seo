@@ -6,15 +6,18 @@ on:
   pull_request:
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   lint:
     name: Python syntax and lint
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -37,6 +40,8 @@ jobs:
   test:
     name: Test suite (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +49,8 @@ jobs:
         python-version: ["3.11", "3.12", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -59,7 +66,7 @@ jobs:
         # tests added imports through url_safety -> requests. Installing from
         # requirements.txt matches the documented user install path and keeps
         # CI in sync with the runtime contract.
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest==9.2.0
 
       - name: Run pytest
         env:
@@ -74,23 +81,27 @@ jobs:
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Scan tracked files for leaked credentials
         run: |
           set -uo pipefail
-          # High-signal credential patterns. Test fixtures and documented
-          # placeholders are allowlisted; auth-setup.md ships a private-key
-          # placeholder (BEGIN PRIVATE KEY\n...) that is not a real key.
-          PATTERN='AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|gh[ous]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}|sk-(proj-)?[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}'
+          # High-signal credential patterns. Documented placeholders and
+          # synthetic test fixtures are allowlisted narrowly; auth-setup.md
+          # ships a private-key placeholder that is not a real key.
+          PATTERN='AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|gh[ous]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}|sk-(proj-)?[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----'
           HITS=$(git ls-files -z \
-            | xargs -0 grep -nIEH "$PATTERN" 2>/dev/null \
-            | grep -vE 'DUMMY|EXAMPLE|YOUR_|REDACTED|placeholder|<[A-Z_]+>' \
-            | grep -vE '^tests/|/auth-setup\.md:' || true)
+            | xargs -0 grep -nIEH -e "$PATTERN" 2>/dev/null \
+            | grep -vE 'DUMMY|EXAMPLE|FAKE|YOUR_|REDACTED|placeholder|<[A-Z_]+>|secret-scan: ignore' \
+            | grep -vE '^tests/fixtures/|/auth-setup\.md:' || true)
           if [ -n "$HITS" ]; then
-            echo "::error::Potential leaked credentials in tracked files:"
-            echo "$HITS"
+            echo "::error::Potential leaked credentials in tracked files (values redacted):"
+            printf '%s\n' "$HITS" | cut -d: -f1,2
             exit 1
           fi
           echo "Secret scan clean: no credentials detected in tracked files."
@@ -98,6 +109,8 @@ jobs:
   portability:
     name: Portability (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       # Report both legs independently; a failure on one platform should not
       # hide the result on the other.
@@ -106,6 +119,8 @@ jobs:
         os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -115,7 +130,7 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install runtime + test deps
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest==9.2.0
 
       - name: Run pytest
         # The whole suite, not a hand-picked subset. The tests that assert
@@ -142,6 +157,8 @@ jobs:
     # fallback in browser_proxy.py. Windows and macOS run sandboxed.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -151,7 +168,7 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install runtime + test deps
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest==9.2.0
 
       - name: Install Chromium (Linux, with system libraries)
         if: runner.os == 'Linux'
@@ -191,12 +208,16 @@ jobs:
     # contourpy differ between 3.11 and 3.14), so audit both ends of the range.
     name: Dependency audit (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -204,7 +225,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install pip-audit
-        run: pip install pip-audit
+        run: pip install pip-audit==2.10.1
 
       - name: Audit requirements.txt against the PyPI advisory database
         # requirements.txt documents CVE floors per dependency in comments, but

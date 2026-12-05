@@ -72,3 +72,26 @@ def test_every_skill_has_untrusted_content_guidance_under_security_heading():
         ):
             problems.append(f"{path.relative_to(ROOT)}: sentence not in the Security section")
     assert not problems, problems
+
+
+def test_security_md_documents_indirect_prompt_injection():
+    text = " ".join((ROOT / "SECURITY.md").read_text(encoding="utf-8").lower().split())
+    assert "indirect prompt injection" in text, "SECURITY.md must document indirect prompt injection"
+    assert "read never widens the write" in text, (
+        "SECURITY.md must state the 'read never widens the write' defense control"
+    )
+
+
+def test_core_skills_include_anti_gaming_and_write_boundary():
+    targets = [
+        ROOT / "skills" / "seo" / "SKILL.md",
+        ROOT / "skills" / "seo-audit" / "SKILL.md",
+        ROOT / "skills" / "seo-geo" / "SKILL.md",
+    ]
+    for path in targets:
+        text = " ".join(path.read_text(encoding="utf-8").lower().split())
+        rel = path.relative_to(ROOT)
+        assert "read never widens the write" in text, f"{rel} missing write-boundary rule"
+        assert "anti-gaming" in text and "hidden" in text, (
+            f"{rel} missing anti-gaming / hidden AI instruction refusal"
+        )

@@ -135,9 +135,10 @@ silently allow private-IP fetches.
 ### 2. `seo-schema` flags retired rich-result types as Critical
 
 If your generated JSON-LD includes `@type: ClaimReview`, `Vehicle`,
-`EstimatedSalary`, `LearningVideo`, `SpecialAnnouncement`, or
-`CourseInfo` (carousel variant), the new
+`EstimatedSalary`, `LearningVideo` or `SpecialAnnouncement`, the new
 `scripts/schema_ecommerce_validate.py` will emit a `Critical` finding.
+Since v2.6.3 `Course` is not flagged: Google retired Course Info, which
+has no type of its own, and Course list is still live.
 
 **Action:** consult `skills/seo-schema/references/deprecated-types-2024-2026.md`
 for the recommended replacement per type. If you need to keep the
@@ -161,20 +162,22 @@ We considered but ultimately did **not** break the following:
 
 ## How to upgrade
 
-Caution: Prefer downloading, inspecting, then running remote scripts; the pipe-to-shell form below is the less-safe convenience option.
+Clone the release tag, inspect `install.sh`, and run it locally:
 
 ```bash
-# Pull v2.0.0
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh | bash
+# Clone the pinned release tag, review install.sh, then run
+git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git
+cat claude-seo/install.sh
+bash claude-seo/install.sh
 
 # Verify the new requirements pin landed
-pip install -r requirements.txt
+pip install -r claude-seo/requirements.txt
 
 # Confirm Playwright Chromium is installed (used by render_page)
 playwright install chromium
 
 # Verify manifest consistency
-python3 -m pytest tests/test_manifest_consistency.py -v
+python3 -m pytest claude-seo/tests/test_manifest_consistency.py -v
 ```
 
 That's it. The first time you run anything that touches

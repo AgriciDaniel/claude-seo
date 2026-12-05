@@ -29,11 +29,13 @@ _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _SCRIPTS_DIR)
 try:
     from backlinks_auth import get_bing_api_key, get_bing_verified_sites
-    from google_auth import validate_url
+    from google_auth import _chmod_quiet, _restrict_to_current_user_windows, validate_url
+    from profile_paths import profile_dir_or_exit
 except ImportError:
-    print("Error: backlinks_auth.py and google_auth.py required in scripts/", file=sys.stderr)
+    print("Error: backlinks_auth.py, google_auth.py, and profile_paths.py required in scripts/", file=sys.stderr)
     sys.exit(1)
 
+BING_CONFIG_PATH = str(profile_dir_or_exit() / "bing-webmaster.json")
 BING_API_BASE = "https://ssl.bing.com/webmaster/api.svc/json"
 MAX_LINK_COUNT_PAGES = 10
 MAX_TARGETS_TO_EXPAND = 10
@@ -42,6 +44,34 @@ MAX_URL_LINK_PAGES = 3
 # Polite delay between requests
 REQUEST_DELAY = 1
 _last_request_time = 0
+
+
+def load_bing_webmaster_config() -> dict:
+    """Load Bing Webmaster / IndexNow credentials from ~/.config/claude-seo/bing-webmaster.json."""
+    if not os.path.exists(BING_CONFIG_PATH):
+        return {}
+    _chmod_quiet(BING_CONFIG_PATH, 0o600)
+    _restrict_to_current_user_windows(BING_CONFIG_PATH)
+    try:
+        with open(BING_CONFIG_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (json.JSONDecodeError, OSError) as exc:
+        print(f"Warning: Could not read {BING_CONFIG_PATH}: {exc}", file=sys.stderr)
+        return {}
+
+
+def resolve_bing_api_key() -> Optional[str]:
+    """Resolve Bing Webmaster API key: env var first, then bing-webmaster.json, then backlinks-api.json."""
+    env_key = os.environ.get("BING_WEBMASTER_API_KEY", "").strip()
+    if env_key:
+        return env_key
+    cfg = load_bing_webmaster_config()
+    for field in ("BING_WEBMASTER_API_KEY", "bing_webmaster_api_key", "bing_api_key"):
+        val = cfg.get(field)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return get_bing_api_key()
 
 def _rate_limit():
     """Enforce polite 1-second delay between Bing API requests."""
@@ -234,7 +264,13 @@ def get_link_details(
     successful_detail_calls = 0
     detail_pages_fetched = 0
     count_total_pages = max(1, _bounded_int(payload.get("TotalPages"), 1))
-    complete = len(targets) == len(raw_targets) and page + 1 >= count_total_pages
+    # This call reads one discovery page, not every page preceding it.
+    # Reaching the last page alone cannot establish a complete inventory.
+    complete = len(targets) == len(raw_targets) and page == 0 and count_total_pages == 1
+    if page != 0 or count_total_pages > 1:
+        warnings.append(
+            f"Only GetLinkCounts page {page + 1} of {count_total_pages} was read"
+        )
 
     for target in targets:
         target_url = target["Url"]
@@ -544,8 +580,8 @@ def main():
             sys.exit(1)
         args.competitor_url = comp
 
-    # Get API key
-    api_key = get_bing_api_key()
+    # Get API key (env var -> ~/.config/claude-seo/bing-webmaster.json -> backlinks-api.json)
+    api_key = resolve_bing_api_key()
     if not api_key:
         result = {
             "status": "error",

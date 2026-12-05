@@ -24,7 +24,9 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
+import tempfile
 import time
 from typing import Optional
 
@@ -63,6 +65,14 @@ INDEXING_AUTH_COMMAND = (
     "python scripts/google_auth.py --auth --indexing --creds /path/to/client_secret.json"
 )
 OAUTH_REDIRECT_URI = "http://localhost:8085"
+ALLOWED_TOKEN_URIS = frozenset({
+    "https://oauth2.googleapis.com/token",
+    "https://www.googleapis.com/oauth2/v4/token",
+})
+ALLOWED_AUTH_URIS = frozenset({
+    "https://accounts.google.com/o/oauth2/auth",
+    "https://accounts.google.com/o/oauth2/v2/auth",
+})
 # How long --auth waits for the browser redirect, and how long the pending
 # sign-in (state + PKCE verifier) stays usable for a manual --exchange.
 SIGNIN_WAIT_SECONDS = 300
@@ -85,6 +95,19 @@ _GOOGLE_API_KEY_PREFIX = "AI" + "za"
 _GOOGLE_API_KEY_RE = re.compile(_GOOGLE_API_KEY_PREFIX + r"[0-9A-Za-z_-]+")
 _GOOGLE_KEY_QUERY_RE = re.compile(r"([?&])key=[^&\s'\"<>)]*(&?)")
 _GOOGLE_KEY_BARE_RE = re.compile(r"\bkey=[^&\s'\"<>)]*")
+_OAUTH_JSON_SECRET_RE = re.compile(
+    r'("(?:access_token|refresh_token|client_secret|id_token|code_verifier|code)"\s*:\s*")[^"]*(")',
+    re.IGNORECASE,
+)
+_OAUTH_PARAM_SECRET_RE = re.compile(
+    r"\b(access_token|refresh_token|client_secret|id_token|code_verifier|token|secret)=[^&\s'\"<>)]+",
+    re.IGNORECASE,
+)
+_OAUTH_BEARER_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]+=*", re.IGNORECASE)
+_OAUTH_TOKEN_LITERAL_RE = re.compile(
+    r"(?:ya29\.[0-9A-Za-z._-]+|1//[0-9A-Za-z._-]+|GOCSPX-[0-9A-Za-z._-]+)"
+)
+_WINDOWS_SID_RE = re.compile(r"S-\d-\d+(?:-\d+)+")
 
 
 def google_api_key_headers(api_key: str) -> dict:
@@ -107,6 +130,102 @@ def redact_google_api_key(value: object) -> str:
     text = text.replace("?&", "?")
     text = _GOOGLE_KEY_BARE_RE.sub("google_api_key_redacted", text)
     return _GOOGLE_API_KEY_RE.sub("GOOGLE_API_KEY_REDACTED", text)
+
+
+def _redact_oauth_exception(exc: BaseException, max_len: int = 200) -> str:
+    """Format an OAuth exception safely with tokens/secrets redacted and bounded length."""
+    detail = redact_google_api_key(exc)
+    detail = _OAUTH_JSON_SECRET_RE.sub(r"\1<redacted>\2", detail)
+    detail = _OAUTH_PARAM_SECRET_RE.sub(r"\1=<redacted>", detail)
+    detail = _OAUTH_BEARER_RE.sub("Bearer <redacted>", detail)
+    detail = _OAUTH_TOKEN_LITERAL_RE.sub("<redacted>", detail)
+    detail = " ".join(detail.split())
+    prefix = type(exc).__name__
+    msg = f"{prefix}: {detail}" if detail else prefix
+    if len(msg) > max_len:
+        msg = msg[: max_len - 3] + "..."
+    return msg
+
+
+def _validate_oauth_endpoint(uri: object, allowed: frozenset, label: str) -> str:
+    """Enforce a strict HTTPS allowlist on Google OAuth endpoints from client JSON."""
+    if not isinstance(uri, str) or uri not in allowed:
+        raise ValueError(
+            f"Untrusted OAuth {label} in client credentials: "
+            f"must be one of {sorted(allowed)}"
+        )
+    return uri
+
+
+def _get_windows_current_user_sid() -> Optional[str]:
+    """Resolve the current Windows user SID via `whoami /user /fo csv /nh`."""
+    if os.name != "nt":
+        return None
+    env_sid = os.environ.get("CLAUDE_SEO_WIN_SID", "").strip()
+    if env_sid and _WINDOWS_SID_RE.fullmatch(env_sid):
+        return env_sid
+    try:
+        result = subprocess.run(
+            ["whoami", "/user", "/fo", "csv", "/nh"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode == 0 and getattr(result, "stdout", None):
+            match = _WINDOWS_SID_RE.search(result.stdout)
+            if match:
+                return match.group(0)
+    except Exception:
+        pass
+    return None
+
+
+def _restrict_to_current_user_windows(path: str) -> None:
+    """Best-effort Windows NTFS ACL restriction to the current user by SID.
+
+    Prefers `*<SID>:F` so renamed, domain, or localized accounts always match.
+    Falls back to `USERDOMAIN\\USERNAME` or `USERNAME` only if SID lookup fails.
+    """
+    if os.name != "nt":
+        return
+    sid = _get_windows_current_user_sid()
+    if sid:
+        grantee = f"*{sid}:F"
+        label = sid
+    else:
+        user = os.environ.get("USERNAME", "").strip()
+        if not user:
+            print(
+                f"Warning: could not resolve current user SID and USERNAME is not set; "
+                f"could not restrict {path} to the current user",
+                file=sys.stderr,
+            )
+            return
+        domain = os.environ.get("USERDOMAIN", "").strip()
+        principal = f"{domain}\\{user}" if domain else user
+        grantee = f"{principal}:F"
+        label = principal
+    try:
+        result = subprocess.run(
+            ["icacls", path, "/inheritance:r", "/grant:r", grantee],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode != 0:
+            detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "") or "").strip()
+            print(
+                f"Warning: icacls could not restrict {path} to {label} "
+                f"(exit {result.returncode}): {detail}",
+                file=sys.stderr,
+            )
+    except Exception as exc:
+        print(
+            f"Warning: could not restrict {path} to the current user via icacls: {exc}",
+            file=sys.stderr,
+        )
 
 
 def load_config() -> dict:
@@ -279,6 +398,7 @@ def _load_oauth_token() -> Optional[dict]:
     if not os.path.exists(TOKEN_PATH):
         return None
     _chmod_quiet(TOKEN_PATH, 0o600)
+    _restrict_to_current_user_windows(TOKEN_PATH)
     try:
         with open(TOKEN_PATH, "r") as f:
             token_data = json.load(f)
@@ -299,36 +419,42 @@ def _save_oauth_token(token_data: dict):
 
 
 def _write_private_json(path: str, data: dict):
-    """Write JSON to ``path`` with secure (0o600) permissions.
+    """Write JSON to ``path`` atomically with secure (0o600 / Windows SID ACL) permissions.
 
-    Belt-and-suspenders sequence:
-        1. Pre-chmod any existing file (closes a v1.9.x umask=022 legacy).
-        2. ``os.open`` with explicit mode 0o600 (mode applies only to
-           newly-created files, ignored when the file already exists).
-        3. ``os.fchmod`` on the open fd to *force* 0o600 even if the
-           file pre-existed at step 2; defeats the
-           os.path.exists()/os.open() TOCTOU race where an external
-           creator could install a 0o644 file between the two calls.
-
-    The file is never world-readable, even briefly.
+    Stages to a same-directory temp file, applies 0o600 on POSIX and a
+    SID-based NTFS ACL on Windows BEFORE ``os.replace``, so the credential
+    file is never world-readable or half-written even briefly.
     """
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
     if os.path.exists(path):
         _chmod_quiet(path, 0o600)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    fd = os.open(path, flags, 0o600)
-    # fchmod on the open fd guarantees 0o600 even if the file existed at
-    # open time (in which case os.open's mode arg is ignored by the OS).
-    # os.fdopen takes ownership of fd: it closes the fd whether the
-    # write succeeds or raises, so there is no fd-leak path here.
+
+    prefix = f".{os.path.basename(path)}."
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=prefix, suffix=".tmp")
     try:
         fchmod = getattr(os, "fchmod", None)
         if fchmod is not None:
-            fchmod(fd, 0o600)
-    except OSError:
-        pass  # FS may not support fchmod (e.g. some Windows filesystems)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2)
+            try:
+                fchmod(fd, 0o600)
+            except OSError:
+                pass  # FS may not support fchmod (e.g. some Windows filesystems)
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        _chmod_quiet(tmp_path, 0o600)
+        _restrict_to_current_user_windows(tmp_path)
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def _pending_flow_path() -> str:
@@ -444,19 +570,7 @@ def _persist_oauth_client_path(creds_path: str):
         except (json.JSONDecodeError, IOError):
             config = {}
     config["oauth_client_path"] = abs_path
-    # Atomic write: tempfile + replace
-    import tempfile
-    fd, tmp_path = tempfile.mkstemp(
-        dir=os.path.dirname(CONFIG_PATH), prefix=".google-api.", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(config, f, indent=2)
-        os.replace(tmp_path, CONFIG_PATH)
-    except Exception:
-        if os.path.exists(tmp_path):
-            os.unlink(tmp_path)
-        raise
+    _write_private_json(CONFIG_PATH, config)
 
 
 def _refresh_oauth_token(client: dict, token_data: dict) -> Optional[dict]:
@@ -467,6 +581,12 @@ def _refresh_oauth_token(client: dict, token_data: dict) -> Optional[dict]:
     if not token_data.get("refresh_token"):
         return None
 
+    token_uri = _validate_oauth_endpoint(
+        client.get("token_uri", "https://oauth2.googleapis.com/token"),
+        ALLOWED_TOKEN_URIS,
+        "token_uri",
+    )
+
     params = urllib.parse.urlencode({
         "client_id": client["client_id"],
         "client_secret": client["client_secret"],
@@ -475,7 +595,7 @@ def _refresh_oauth_token(client: dict, token_data: dict) -> Optional[dict]:
     }).encode()
 
     try:
-        req = urllib.request.Request(client.get("token_uri", "https://oauth2.googleapis.com/token"), data=params)
+        req = urllib.request.Request(token_uri, data=params)
         with urllib.request.urlopen(req, timeout=30) as resp:
             new_data = json.loads(resp.read())
         token_data["access_token"] = new_data["access_token"]
@@ -483,7 +603,7 @@ def _refresh_oauth_token(client: dict, token_data: dict) -> Optional[dict]:
         _save_oauth_token(token_data)
         return token_data
     except Exception as e:
-        print(f"Error refreshing OAuth token: {e}", file=sys.stderr)
+        print(f"Error refreshing OAuth token: {_redact_oauth_exception(e)}", file=sys.stderr)
         return None
 
 
@@ -613,6 +733,17 @@ def run_oauth_flow(creds_path: str, include_indexing: bool = False):
         print("Error: Could not load OAuth client credentials.", file=sys.stderr)
         sys.exit(1)
 
+    auth_uri = _validate_oauth_endpoint(
+        client.get("auth_uri", "https://accounts.google.com/o/oauth2/auth"),
+        ALLOWED_AUTH_URIS,
+        "auth_uri",
+    )
+    _validate_oauth_endpoint(
+        client.get("token_uri", "https://oauth2.googleapis.com/token"),
+        ALLOWED_TOKEN_URIS,
+        "token_uri",
+    )
+
     # state binds the redirect to this run (CSRF); PKCE binds the code to
     # this machine. Both are kept on disk for the manual --exchange path.
     _clear_pending_flow()
@@ -621,7 +752,7 @@ def run_oauth_flow(creds_path: str, include_indexing: bool = False):
     _save_pending_flow(state, code_verifier)
 
     auth_url = (
-        client.get("auth_uri", "https://accounts.google.com/o/oauth2/auth")
+        auth_uri
         + "?"
         + urllib.parse.urlencode({
             "client_id": client["client_id"],
@@ -731,6 +862,12 @@ def _exchange_code(
     import urllib.parse
     import urllib.request
 
+    token_uri = _validate_oauth_endpoint(
+        client.get("token_uri", "https://oauth2.googleapis.com/token"),
+        ALLOWED_TOKEN_URIS,
+        "token_uri",
+    )
+
     fields = {
         "code": code,
         "client_id": client["client_id"],
@@ -743,9 +880,7 @@ def _exchange_code(
     params = urllib.parse.urlencode(fields).encode()
 
     try:
-        req = urllib.request.Request(
-            client.get("token_uri", "https://oauth2.googleapis.com/token"), data=params
-        )
+        req = urllib.request.Request(token_uri, data=params)
         with urllib.request.urlopen(req, timeout=30) as resp:
             token_data = json.loads(resp.read())
         token_data["expires_at"] = time.time() + token_data.get("expires_in", 3600)
@@ -764,7 +899,7 @@ def _exchange_code(
                 print(f"OAuth client path persisted to {CONFIG_PATH}")
             except Exception as e:
                 print(
-                    f"Warning: Could not persist oauth_client_path: {e}. "
+                    f"Warning: Could not persist oauth_client_path: {_redact_oauth_exception(e)}. "
                     f"Add 'oauth_client_path' to {CONFIG_PATH} manually for "
                     f"automatic token refresh.",
                     file=sys.stderr,
@@ -772,7 +907,7 @@ def _exchange_code(
 
         print(f"\nToken saved to: {TOKEN_PATH}")
     except Exception as e:
-        print(f"Error exchanging authorization code: {e}", file=sys.stderr)
+        print(f"Error exchanging authorization code: {_redact_oauth_exception(e)}", file=sys.stderr)
         sys.exit(1)
 
 
