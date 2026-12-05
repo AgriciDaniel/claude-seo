@@ -933,9 +933,9 @@ def _explicit_decorative_reason(img, stop_before=None) -> Optional[str]:
         if _attr_text(node, "aria-hidden").strip().lower() == "true":
             return "aria-hidden"
         if not crossed_stop:
-            role = _first_role_token(node)
+            roles = set(_attr_text(node, "role").lower().split())
             tag_name = (getattr(node, "name", None) or "").lower()
-            if role in ("presentation", "none") and (
+            if roles & {"presentation", "none"} and (
                 node is img or tag_name not in _LAYOUT_PRESENTATION_TAGS
             ):
                 return "role-presentation"
