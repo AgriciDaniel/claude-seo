@@ -40,6 +40,9 @@ When analyzing pages:
 - **Only emit verified facts in live JSON-LD:** Never invent unconfirmed ratings, review counts, prices, credentials, job titles, founding dates, awards, or placeholder `Clip` timestamps (`startOffset`/`endOffset`) inside deployable `.jsonld` files.
 - If a recommended property cannot be verified from the crawled site or user input, **omit it from the `.jsonld` file** so the file stays valid and deployable, and list it under `TO CONFIRM` in `schema.md` and `unconfirmed_facts` in `schema.json`.
 
+### Crawler-Gated Markup:
+- Some platforms serve `Product` / `Offer` markup only to verified search-engine crawlers (IP / reverse-DNS checked). Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), report "not visible to non-crawler fetches; unverified for crawlers" until verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (or another search engine's equivalent). Without gating evidence, report missing markup normally even on hosted stores. User-agent spoofing is not a substitute, and third-party validators do not see crawler-only responses.
+
 ## Validation Checklist
 
 For any schema block, verify:

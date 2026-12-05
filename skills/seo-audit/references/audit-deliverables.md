@@ -183,6 +183,11 @@ Never invent unconfirmed prices, credentials, job titles, review ratings, custom
 7. **Top 3-5 Inline Copy-Paste Fixes:** Compact snippets pointing to full files in `{domain}-audit/fixes/`.
 8. **Category Findings:** Evidence-backed findings per category (Technical, Content, On-Page, Schema, Performance, Images, AI Search, plus Supplementary Backlinks/SXO/Visual).
 
+#### Schema & Structured Data findings
+Report current implementation, validation errors and missing opportunities.
+
+**Crawler-gated markup caveat:** Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), do not report `Product` / `Offer` (or other) markup as absent from non-crawler fetches alone; verify with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (or another search engine's equivalent; user-agent spoofing is not a substitute), and until verified report "not visible to non-crawler fetches; unverified for crawlers" rather than flagging a defect. Score visible non-gated schema normally without penalizing gated markup as missing; if crawler gating leaves the entire `Schema / Structured Data` category unverified, record its score as `"Unverified"` (or `null`, never `0`) and renormalize its 10% weight across verified categories. Without gating evidence, report and score missing markup normally even on hosted stores.
+
 ### `ACTION-PLAN.md`
 - Split into **Quick Wins (Days 1-7)** vs **Strategic Investments (Weeks 2-8)**.
 - Group or tag every task with: **Priority**, **Surface** (`Codebase/CMS` vs `Off-Site Accounts` vs `Hosting/DNS`), **Effort** (`Low`/`Medium`/`High`), **Unblocks / Depends On**, **Verify / Falsify Check**, and **Leading Indicator**.
