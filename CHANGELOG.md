@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/crawl_site.py --user-agent <string>` sets the User-Agent header on every Stage 0
+  request (robots.txt, sitemaps and pages). Sites that serve prerendered HTML only to an
+  allowlist of bot user agents, such as Salesforce Experience Cloud, otherwise return an empty
+  client-side shell to the default browser UA. The default UA is unchanged, and robots.txt rules
+  are still matched as `ClaudeSEO` (#571).
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
