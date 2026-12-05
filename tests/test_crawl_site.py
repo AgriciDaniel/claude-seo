@@ -251,6 +251,48 @@ def test_live_fetch_routes_through_url_safety(monkeypatch: pytest.MonkeyPatch) -
     assert result["pages"][0]["title"] == "Ok"
 
 
+def _capture_live_requests(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict]]:
+    calls: list[tuple[str, dict]] = []
+
+    def fake_safe_get(url: str, **kwargs):
+        calls.append((url, kwargs))
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.headers = {"Content-Type": "text/html"}
+        resp.url = url
+        return resp
+
+    def fake_read_bounded(resp, max_bytes, deadline):
+        return (b"<html><head><title>Ok</title></head><body>Hi</body></html>", False, False)
+
+    monkeypatch.setattr(cs, "safe_requests_get", fake_safe_get)
+    monkeypatch.setattr(cs, "read_bounded_until", fake_read_bounded)
+    return calls
+
+
+def test_live_fetch_sends_custom_user_agent_on_every_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _capture_live_requests(monkeypatch)
+
+    cs.crawl_site("https://example.com/", max_pages=1, user_agent="TestBot/1.0")
+
+    urls = [url for url, _ in calls]
+    assert "https://example.com/robots.txt" in urls
+    assert "https://example.com/" in urls
+    assert "https://example.com/sitemap.xml" in urls
+    for _, kwargs in calls:
+        assert kwargs["headers"] == {"User-Agent": "TestBot/1.0"}
+
+
+def test_live_fetch_keeps_default_user_agent_without_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _capture_live_requests(monkeypatch)
+
+    cs.crawl_site("https://example.com/", max_pages=1)
+
+    assert calls
+    for _, kwargs in calls:
+        assert kwargs.get("headers") is None
+
+
 def test_redirect_target_dedup_prevents_double_crawl_and_summary_double_counting() -> None:
     long_body = " ".join(["content"] * 320)
     responses = {
@@ -482,6 +524,32 @@ def test_cli_json_and_output_file(tmp_path, monkeypatch: pytest.MonkeyPatch, cap
     captured = json.loads(capsys.readouterr().out)
     assert captured["meta"]["canonical_host"] == "example.com"
     assert json.loads(out_file.read_text(encoding="utf-8")) == fake_result
+
+
+def test_cli_passes_user_agent_and_rejects_blank_or_multiline(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    seen: dict = {}
+
+    def fake_crawl(*args, **kwargs):
+        seen.update(kwargs)
+        raise URLSafetyError("stop after argument check")
+
+    monkeypatch.setattr(cs, "crawl_site", fake_crawl)
+    monkeypatch.setattr(sys, "argv", ["crawl_site.py", "https://example.com", "--user-agent", " TestBot/1.0 ", "--json"])
+    cs.main()
+    assert seen["user_agent"] == "TestBot/1.0"
+
+    seen.clear()
+    monkeypatch.setattr(sys, "argv", ["crawl_site.py", "https://example.com", "--json"])
+    cs.main()
+    assert seen["user_agent"] is None
+    capsys.readouterr()
+
+    for bad in ("   ", "TestBot\r\nX-Injected: 1"):
+        seen.clear()
+        monkeypatch.setattr(sys, "argv", ["crawl_site.py", "https://example.com", "--user-agent", bad, "--json"])
+        assert cs.main() == 1
+        assert seen == {}
+        assert "--user-agent" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_caption_files_vtt_and_srt_excluded_from_html_crawl():

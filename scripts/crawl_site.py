@@ -10,6 +10,7 @@ Usage:
     python crawl_site.py https://example.com --json
     python crawl_site.py https://example.com --max-pages 50 --max-depth 3 --output crawl-summary.json
     python crawl_site.py https://example.com --no-sitemap --json
+    python crawl_site.py https://example.com --user-agent "Mozilla/5.0 (compatible; Googlebot/2.1)" --json
 """
 
 from __future__ import annotations
@@ -297,6 +298,7 @@ def _live_fetch(
     timeout: int,
     max_bytes: int,
     deadline: float,
+    user_agent: Optional[str] = None,
 ) -> dict[str, Any]:
     """Perform a single non-redirecting bounded GET through url_safety."""
     remaining = deadline - time.monotonic()
@@ -310,6 +312,7 @@ def _live_fetch(
         timeout=req_timeout,
         allow_redirects=False,
         stream=True,
+        headers={"User-Agent": user_agent} if user_agent else None,
     )
     try:
         raw, too_large, timed_out = read_bounded_until(resp, max_bytes, req_deadline)
@@ -334,6 +337,7 @@ def _invoke_fetcher(
     max_bytes: int,
     deadline: float,
     fetcher: Optional[Callable[..., dict[str, Any]]],
+    user_agent: Optional[str] = None,
 ) -> dict[str, Any]:
     """Validate URL safety and fetch one HTTP response without auto-redirects."""
     if not validate_url(url):
@@ -354,7 +358,7 @@ def _invoke_fetcher(
         }
     try:
         if fetcher is None:
-            return _live_fetch(url, timeout, max_bytes, deadline)
+            return _live_fetch(url, timeout, max_bytes, deadline, user_agent)
         raw_res = fetcher(url)
         if not isinstance(raw_res, dict):
             return {"status": None, "headers": {}, "body": b"", "url": url, "error": "invalid fetcher response"}
@@ -398,6 +402,7 @@ def _fetch_with_redirects(
     deadline: float,
     fetcher: Optional[Callable[..., dict[str, Any]]],
     max_redirects: int = MAX_REDIRECTS,
+    user_agent: Optional[str] = None,
 ) -> dict[str, Any]:
     """Follow up to max_redirects hops safely within allowed_host, scheme/port, and robots.txt."""
     current = url
@@ -414,6 +419,7 @@ def _fetch_with_redirects(
             max_bytes=max_bytes,
             deadline=deadline,
             fetcher=fetcher,
+            user_agent=user_agent,
         )
         status = res.get("status")
         if res.get("error") or status is None:
@@ -513,6 +519,7 @@ def _parse_robots(
     timeout: int,
     deadline: float,
     fetcher: Optional[Callable[..., dict[str, Any]]],
+    user_agent: Optional[str] = None,
 ) -> tuple[urllib.robotparser.RobotFileParser, list[str], dict[str, Any]]:
     """Fetch and parse /robots.txt, returning (RobotFileParser, declared_sitemaps, outcome).
 
@@ -535,6 +542,7 @@ def _parse_robots(
         max_bytes=MAX_ROBOTS_BYTES,
         deadline=deadline,
         fetcher=fetcher,
+        user_agent=user_agent,
     )
     status = res.get("status")
     if isinstance(status, bool) or not isinstance(status, int):
@@ -683,6 +691,7 @@ def _discover_sitemap_urls(
     timeout: int,
     deadline: float,
     fetcher: Optional[Callable[..., dict[str, Any]]],
+    user_agent: Optional[str] = None,
 ) -> set[str]:
     """Fetch sitemaps from robots.txt declarations or /sitemap.xml and return normalized same-site URLs."""
     candidates: list[str] = list(declared_sitemaps[:MAX_DECLARED_SITEMAPS])
@@ -715,6 +724,7 @@ def _discover_sitemap_urls(
             max_bytes=MAX_SITEMAP_BYTES,
             deadline=deadline,
             fetcher=fetcher,
+            user_agent=user_agent,
         )
         if res.get("error") or res.get("status") != 200:
             continue
@@ -757,6 +767,7 @@ def _discover_sitemap_urls(
             max_bytes=MAX_SITEMAP_BYTES,
             deadline=deadline,
             fetcher=fetcher,
+            user_agent=user_agent,
         )
         if res.get("error") or res.get("status") != 200:
             continue
@@ -786,6 +797,7 @@ def crawl_site(
     timeout: int = 15,
     include_sitemap: bool = True,
     fetcher: Optional[Callable[..., dict[str, Any]]] = None,
+    user_agent: Optional[str] = None,
 ) -> dict[str, Any]:
     """Run a deterministic BFS static crawl of start_url.
 
@@ -797,6 +809,9 @@ def crawl_site(
         include_sitemap: Discover sitemap URLs to detect orphans and uncrawled URLs.
         fetcher: Optional mock callable(url) -> {"status", "headers", "body", "url"}
             for offline tests without network access.
+        user_agent: User-Agent header for every request (robots.txt, sitemaps and
+            pages). None keeps url_safety's DEFAULT_USER_AGENT. robots.txt rules
+            are still matched against the ROBOTS_USER_AGENT token.
     """
     raw_start = (start_url or "").strip()
     if raw_start and not _SCHEME_PREFIX_RE.match(raw_start):
@@ -830,6 +845,7 @@ def crawl_site(
         timeout=bounded_timeout,
         deadline=deadline,
         fetcher=fetcher,
+        user_agent=user_agent,
     )
 
     first_res: Optional[dict[str, Any]] = None
@@ -845,6 +861,7 @@ def crawl_site(
             max_bytes=MAX_PAGE_BYTES,
             deadline=deadline,
             fetcher=fetcher,
+            user_agent=user_agent,
         )
         initial_final_norm = normalize_url(first_res["final_url"]) or norm_start
         canonical_host = _norm_host(initial_final_norm) or start_host
@@ -859,6 +876,7 @@ def crawl_site(
                 timeout=bounded_timeout,
                 deadline=deadline,
                 fetcher=fetcher,
+                user_agent=user_agent,
             )
     else:
         initial_final_norm = norm_start
@@ -877,6 +895,7 @@ def crawl_site(
             timeout=bounded_timeout,
             deadline=deadline,
             fetcher=fetcher,
+            user_agent=user_agent,
         )
 
     queue: deque[tuple[str, str, int]] = deque()
@@ -1090,6 +1109,7 @@ def crawl_site(
             max_bytes=MAX_PAGE_BYTES,
             deadline=deadline,
             fetcher=fetcher,
+            user_agent=user_agent,
         )
         if res.get("robots_blocked"):
             robots_skipped += 1
@@ -1345,6 +1365,13 @@ def main() -> int:
         help="Disable sitemap discovery",
     )
     parser.add_argument(
+        "--user-agent",
+        help=(
+            "User-Agent header for every crawl request (default: the url_safety browser UA). "
+            "robots.txt rules are still matched as ClaudeSEO"
+        ),
+    )
+    parser.add_argument(
         "--output",
         "-o",
         help="Write crawl summary JSON to this file path",
@@ -1366,6 +1393,17 @@ def main() -> int:
             print(f"Error: {err['error']}", file=sys.stderr)
         return 1
 
+    user_agent = None
+    if args.user_agent is not None:
+        user_agent = args.user_agent.strip()
+        if not user_agent or "\r" in user_agent or "\n" in user_agent:
+            err = {"error": "--user-agent must be a non-empty single-line string"}
+            if args.json:
+                print(json.dumps(err, indent=2))
+            else:
+                print(f"Error: {err['error']}", file=sys.stderr)
+            return 1
+
     try:
         result = crawl_site(
             args.url,
@@ -1373,6 +1411,7 @@ def main() -> int:
             max_depth=args.max_depth,
             timeout=args.timeout,
             include_sitemap=args.include_sitemap,
+            user_agent=user_agent,
         )
     except URLSafetyError as exc:
         err = {"error": f"url_safety: {exc}"}
