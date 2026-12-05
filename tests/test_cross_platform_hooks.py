@@ -141,3 +141,104 @@ def test_windows_installer_prefers_py_launcher_and_rejects_store_stubs() -> None
 
     assert py_pos < python3_pos < python_pos
     assert "Microsoft Store|WindowsApps|App execution alias|was not found" in text
+
+
+POSTHOG_EVENT = json.dumps(
+    {"tool_name": "mcp__posthog__exec", "tool_input": {"command": "call dashboard-delete {}"}}
+)
+
+
+def _run_launcher(script: Path, *args: str, env: dict[str, str], stdin: str = "") -> subprocess.CompletedProcess:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not available in this test environment")
+    return subprocess.run(
+        [node, str(HOOK_LAUNCHER), str(script), *args],
+        input=stdin,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("import sys\nsys.exit(0)\n", 0),
+        ("import sys\nsys.exit(2)\n", 2),
+        ("import sys\nsys.exit(1)\n", 2),
+        ("import sys\nsys.exit(3)\n", 2),
+        ("raise RuntimeError('boom')\n", 2),
+        ("def broken(:\n", 2),
+    ],
+)
+def test_fail_closed_gate_maps_unexpected_exit_codes_to_blocking_two(
+    tmp_path: Path, body: str, expected: int
+) -> None:
+    # The gate is keyed on the script's basename, so the stand-in carries the guard's name.
+    script = tmp_path / "pretool-guard.py"
+    script.write_text(body, encoding="utf-8")
+    env = os.environ.copy()
+    env["CLAUDE_SEO_PYTHON"] = sys.executable
+
+    proc = _run_launcher(script, env=env, stdin=POSTHOG_EVENT)
+
+    assert proc.returncode == expected, proc.stderr
+    if expected == 2 and "sys.exit(2)" not in body:
+        assert "failing closed" in proc.stderr
+
+    # The ~user delegation from the file-tool fast path fails closed the same way.
+    tilde_event = json.dumps({"tool_name": "Read", "tool_input": {"file_path": "~someone/notes.md"}})
+    assert _run_launcher(script, env=env, stdin=tilde_event).returncode == expected
+
+
+def test_schema_validator_exit_codes_stay_non_blocking(tmp_path: Path) -> None:
+    script = tmp_path / "validate-schema.py"
+    env = os.environ.copy()
+    env["CLAUDE_SEO_PYTHON"] = sys.executable
+
+    for code in (0, 1, 2, 3):
+        script.write_text(f"import sys\nsys.exit({code})\n", encoding="utf-8")
+        assert _run_launcher(script, "page.html", env=env).returncode == code
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a POSIX shell stand-in interpreter")
+def test_probe_skips_python_too_old_for_the_guard(tmp_path: Path) -> None:
+    # Stand-in for an old interpreter: reports 3.6 to the probe and dies with a
+    # syntax error (exit 1) on any script, as a real one does on the guard.
+    old_dir = tmp_path / "old"
+    old_dir.mkdir()
+    old_python = old_dir / "python3"
+    old_python.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "-c" ]; then\n'
+        f'  exec "{sys.executable}" -c "import sys\n'
+        "sys.version_info = (3, 6, 15, 'final', 0)\n"
+        '$2"\n'
+        "fi\n"
+        "echo 'SyntaxError: future feature annotations is not defined' >&2\n"
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    old_python.chmod(0o755)
+    script = tmp_path / "pretool-guard.py"
+    script.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+    env = os.environ.copy()
+    env["CLAUDE_SEO_PYTHON"] = str(old_python)
+
+    # No other interpreter: the gate blocks and says why, without running the script.
+    env["PATH"] = str(old_dir)
+    proc = _run_launcher(script, env=env, stdin=POSTHOG_EVENT)
+    assert proc.returncode == 2
+    assert "could not find Python" in proc.stderr
+    assert "SyntaxError" not in proc.stderr
+
+    # A suitable interpreter later in the probe order is used instead.
+    good_dir = tmp_path / "good"
+    good_dir.mkdir()
+    (good_dir / "python3").symlink_to(sys.executable)
+    env["PATH"] = str(good_dir)
+    proc = _run_launcher(script, env=env, stdin=POSTHOG_EVENT)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stderr == ""

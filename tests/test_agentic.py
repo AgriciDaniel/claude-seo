@@ -673,13 +673,21 @@ def _repeat(unit: str, chars: int = HOSTILE_CHARS) -> str:
 @pytest.mark.parametrize("pattern", [
     _repeat("*") + "x", "/" + _repeat("*") + "x$", _repeat("*a"), _repeat("*/") + "x",
     _repeat("/*") + "$", _repeat("a"), _repeat("$"),
+], ids=[
+    "stars-x", "slash-stars-x-anchor", "star-a-repeat", "star-slash-x",
+    "slash-star-anchor", "a-repeat", "dollar-repeat",
 ])
 def test_a_hostile_robots_wildcard_rule_is_matched_in_linear_time(pattern):
-    """The rule used to become a regex such as ``^.*.*.*x``."""
-    assert _seconds(ac.is_allowed, [("disallow", pattern)], "/" * 64) < 2
+    """The rule used to become a regex such as ``^.*.*.*x``.
+
+    The work is linear (about 0.4 s for the slowest full-size case on a desktop),
+    but a loaded CI runner has taken just over 2 s, so the limit leaves headroom.
+    The regex form took minutes or more, so 10 s still catches a regression.
+    """
+    assert _seconds(ac.is_allowed, [("disallow", pattern)], "/" * 64) < 10
     robots = f"User-agent: *\nDisallow: {pattern}\nAllow: {pattern}\n"
     with patch.object(ac, "fetch", return_value=_rec(200, robots)):
-        assert _seconds(ac.audit_robots, "https://example.com") < 2
+        assert _seconds(ac.audit_robots, "https://example.com") < 10
 
 
 def _robots_regex_reference(pattern: str, path: str) -> bool:

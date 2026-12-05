@@ -20,6 +20,7 @@ from pathlib import Path
 
 SETTINGS_PATH = Path.home() / ".claude.json"
 MCP_NAME = "nanobanana-mcp"
+MCP_PACKAGE = "@ycse/nanobanana-mcp@1.1.1"
 OUTPUT_DIR = Path.home() / "Documents" / "nanobanana_generated"
 
 
@@ -81,13 +82,27 @@ def main() -> int:
             mcp.get("command", "(missing)"),
         ))
 
-        # 5. Package is correct
+        # 5. Package is pinned to expected version
         args = mcp.get("args", [])
-        has_pkg = "@ycse/nanobanana-mcp" in args
+        has_pinned_pkg = MCP_PACKAGE in args
+        has_unpinned_pkg = any(
+            isinstance(a, str)
+            and (a == "@ycse/nanobanana-mcp" or (a.startswith("@ycse/nanobanana-mcp@") and a != MCP_PACKAGE))
+            for a in args
+        )
+        if has_pinned_pkg:
+            pkg_detail = str(args)
+        elif has_unpinned_pkg:
+            pkg_detail = (
+                f"WARNING: unpinned or mismatched package spec in {args}; "
+                f"expected pinned {MCP_PACKAGE}"
+            )
+        else:
+            pkg_detail = str(args)
         results.append(check(
-            "Package is @ycse/nanobanana-mcp",
-            has_pkg,
-            str(args),
+            f"Package is pinned to {MCP_PACKAGE}",
+            has_pinned_pkg,
+            pkg_detail,
         ))
 
         # 6. API key present

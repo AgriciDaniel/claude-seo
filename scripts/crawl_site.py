@@ -1,0 +1,1417 @@
+#!/usr/bin/env python3
+"""Deterministic BFS static site crawler for Stage 0 of /seo audit.
+
+Crawls a target site within strict safety and size bounds, reusing
+scripts/url_safety.py for all network requests and scripts/parse_html.py
+for HTML extraction. Produces a deterministic, sorted crawl summary JSON
+suitable for downstream audit stages and offline keyword discovery.
+
+Usage:
+    python crawl_site.py https://example.com --json
+    python crawl_site.py https://example.com --max-pages 50 --max-depth 3 --output crawl-summary.json
+    python crawl_site.py https://example.com --no-sitemap --json
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import io
+import json
+import os
+import re
+import sys
+import time
+import urllib.robotparser
+import zlib
+from collections import Counter, deque
+from typing import Any, Callable, Optional
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
+
+try:
+    from lxml import etree
+except ImportError:
+    etree = None  # type: ignore[assignment]
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import parse_html as _parse_html  # noqa: E402
+import requests  # noqa: E402
+from url_safety import (  # noqa: E402
+    MAX_PAGE_BYTES,
+    URLSafetyError,
+    decode_body,
+    read_bounded_until,
+    safe_requests_get,
+    validate_url,
+)
+
+MAX_PAGES_CEILING = 500
+MAX_REDIRECTS = 3
+MAX_ROBOTS_BYTES = 1024 * 1024
+MAX_SITEMAP_BYTES = 10 * 1024 * 1024
+MAX_DECLARED_SITEMAPS = 10
+MAX_SITEMAP_CHILDREN = 10
+MAX_SITEMAP_URLS = 50_000
+MAX_OUTLINKS_PER_PAGE = 2000
+THIN_WORD_THRESHOLD = 300
+# Page-controlled strings are capped before they reach crawl-summary.json and stdout.
+MAX_TITLE_CHARS = 512
+MAX_DESCRIPTION_CHARS = 1024
+MAX_H1_CHARS = 512
+MAX_H1_COUNT = 10
+MAX_ROBOTS_ERROR_CHARS = 200
+ROBOTS_OK = "ok"
+ROBOTS_UNAVAILABLE_4XX = "unavailable_4xx"
+ROBOTS_UNREACHABLE = "unreachable_disallow_all"
+ROBOTS_SERVER_ERROR = "server_error_disallow_all"
+ROBOTS_USER_AGENT = "ClaudeSEO"
+
+_TRACKING_PARAMS = frozenset({"fbclid", "gclid", "ref", "mc_cid", "mc_eid"})
+_SITEMAP_LINE_RE = re.compile(r"^\s*sitemap\s*:\s*(\S+)\s*$", re.IGNORECASE)
+_SCHEME_PREFIX_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+_NON_HTML_EXTENSIONS = frozenset(
+    {
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".gif",
+        ".webp",
+        ".avif",
+        ".svg",
+        ".ico",
+        ".bmp",
+        ".pdf",
+        ".zip",
+        ".tar",
+        ".gz",
+        ".rar",
+        ".7z",
+        ".mp4",
+        ".mp3",
+        ".webm",
+        ".ogg",
+        ".wav",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".eot",
+        ".otf",
+        ".css",
+        ".js",
+        ".mjs",
+        ".map",
+        ".xml",
+        ".json",
+        ".rss",
+        ".atom",
+        ".vtt",
+        ".srt",
+    }
+)
+
+
+def _strip_www(host: str) -> str:
+    """Return lowercase host without a single leading 'www.'."""
+    h = host.lower().rstrip(".")
+    return h[4:] if h.startswith("www.") else h
+
+
+def _norm_host(url: str) -> str:
+    """Return lowercase hostname without trailing dot, or empty string."""
+    try:
+        return (urlparse(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def is_same_site_host(candidate_host: str, canonical_host: str) -> bool:
+    """Allow exact match or apex <-> www equivalence only.
+
+    Subdomains such as blog.example.com vs example.com return False, and
+    third-party domains always return False.
+    """
+    cand = candidate_host.lower().rstrip(".")
+    canon = canonical_host.lower().rstrip(".")
+    if not cand or not canon:
+        return False
+    if cand == canon:
+        return True
+    return _strip_www(cand) == _strip_www(canon)
+
+
+def _url_scheme_and_port(url: str) -> tuple[str, int]:
+    """Return (scheme, effective_port) for an HTTP(S) URL."""
+    parsed = urlparse(url)
+    scheme = parsed.scheme.lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    eff_port = port if port is not None else (443 if scheme == "https" else 80)
+    return scheme, eff_port
+
+
+def _is_same_site_url(
+    candidate_url: str,
+    canonical_host: str,
+    *,
+    allowed_scheme: str,
+    allowed_port: int,
+    allow_https_upgrade: bool = False,
+) -> bool:
+    """Enforce same-site host, matching port, and no HTTPS->HTTP downgrade."""
+    if not candidate_url or not isinstance(candidate_url, str):
+        return False
+    try:
+        parsed = urlparse(candidate_url.strip())
+        cand_port = parsed.port
+    except ValueError:
+        return False
+    cand_scheme = parsed.scheme.lower()
+    if cand_scheme not in ("http", "https"):
+        return False
+    cand_host = (parsed.hostname or "").lower().rstrip(".")
+    if not is_same_site_host(cand_host, canonical_host):
+        return False
+    eff_port = cand_port if cand_port is not None else (443 if cand_scheme == "https" else 80)
+
+    if allowed_scheme == "https" and cand_scheme == "http":
+        return False
+
+    if cand_scheme == allowed_scheme:
+        return eff_port == allowed_port
+
+    if allow_https_upgrade and allowed_scheme == "http" and cand_scheme == "https":
+        return (allowed_port == 80 and eff_port == 443) or eff_port == allowed_port
+
+    return False
+
+
+def _normalize_url_impl(url: str, *, preserve_trailing_slash: bool) -> Optional[str]:
+    """Normalize an HTTP(S) URL, optionally preserving a single trailing slash."""
+    if not url or not isinstance(url, str):
+        return None
+    try:
+        parsed = urlparse(url.strip())
+        port = parsed.port
+    except ValueError:
+        return None
+
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+
+    display_host = f"[{host}]" if ":" in host else host
+    default_port = 443 if scheme == "https" else 80
+    netloc = f"{display_host}:{port}" if port and port != default_port else display_host
+
+    path = re.sub(r"/{2,}", "/", parsed.path or "/")
+    if not path.startswith("/"):
+        path = "/" + path
+    if not preserve_trailing_slash and len(path) > 1 and path.endswith("/"):
+        path = path.rstrip("/") or "/"
+
+    kept_params: list[tuple[str, str]] = []
+    if parsed.query:
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+            lower_key = key.lower()
+            if lower_key.startswith("utm_") or lower_key in _TRACKING_PARAMS:
+                continue
+            kept_params.append((key, value))
+    kept_params.sort(key=lambda item: (item[0], item[1]))
+    query = urlencode(kept_params, doseq=True)
+
+    return urlunparse((scheme, netloc, path, "", query, ""))
+
+
+def normalize_url(url: str) -> Optional[str]:
+    """Deterministically normalize an HTTP(S) URL for deduplication.
+
+    Strips fragments, drops tracking parameters (utm_*, fbclid, gclid, ref,
+    mc_cid, mc_eid), sorts remaining query parameters, collapses repeated path
+    slashes, and strips trailing slashes on non-root paths while preserving '/'.
+    """
+    return _normalize_url_impl(url, preserve_trailing_slash=False)
+
+
+def _prepare_fetch_url(url: str) -> Optional[str]:
+    """Prepare a resolved HTTP(S) URL for fetching while preserving trailing slashes."""
+    return _normalize_url_impl(url, preserve_trailing_slash=True)
+
+
+def _origin_of(url: str) -> str:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    display_host = f"[{host}]" if ":" in host else host
+    default_port = 443 if parsed.scheme.lower() == "https" else 80
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    netloc = f"{display_host}:{port}" if port and port != default_port else display_host
+    return f"{parsed.scheme.lower()}://{netloc}"
+
+
+def _looks_like_non_html_path(url: str) -> bool:
+    try:
+        path = urlparse(url).path.lower()
+    except ValueError:
+        return False
+    _, ext = os.path.splitext(path)
+    return ext in _NON_HTML_EXTENSIONS
+
+
+def _is_html_response(content_type: str, body_bytes: bytes) -> bool:
+    ct = (content_type or "").split(";", 1)[0].strip().lower()
+    if ct in ("text/html", "application/xhtml+xml"):
+        return True
+    if ct and not ct.startswith("text/html"):
+        return False
+    head = body_bytes[:256].lstrip().lower()
+    return head.startswith((b"<!doctype html", b"<html", b"<head", b"<body", b"<title"))
+
+
+def _extract_schema_types(schema_items: list[Any]) -> list[str]:
+    types: set[str] = set()
+    for item in schema_items:
+        if not isinstance(item, dict):
+            continue
+        raw_type = item.get("@type")
+        if isinstance(raw_type, str) and raw_type.strip():
+            types.add(raw_type.strip())
+        elif isinstance(raw_type, list):
+            for entry in raw_type:
+                if isinstance(entry, str) and entry.strip():
+                    types.add(entry.strip())
+    return sorted(types)
+
+
+def _live_fetch(
+    url: str,
+    timeout: int,
+    max_bytes: int,
+    deadline: float,
+) -> dict[str, Any]:
+    """Perform a single non-redirecting bounded GET through url_safety."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return {"status": None, "headers": {}, "body": b"", "url": url, "error": "crawl timeout exceeded"}
+
+    req_timeout = max(1.0, min(float(timeout), remaining))
+    req_deadline = min(deadline, time.monotonic() + max(req_timeout * 2.0, 5.0))
+    resp = safe_requests_get(
+        url,
+        timeout=req_timeout,
+        allow_redirects=False,
+        stream=True,
+    )
+    try:
+        raw, too_large, timed_out = read_bounded_until(resp, max_bytes, req_deadline)
+        headers = {k: v for k, v in resp.headers.items()}
+        return {
+            "status": resp.status_code,
+            "headers": headers,
+            "body": raw,
+            "url": resp.url or url,
+            "too_large": too_large,
+            "timed_out": timed_out,
+            "error": "read deadline exceeded" if timed_out else None,
+        }
+    finally:
+        resp.close()
+
+
+def _invoke_fetcher(
+    url: str,
+    *,
+    timeout: int,
+    max_bytes: int,
+    deadline: float,
+    fetcher: Optional[Callable[..., dict[str, Any]]],
+) -> dict[str, Any]:
+    """Validate URL safety and fetch one HTTP response without auto-redirects."""
+    if not validate_url(url):
+        return {
+            "status": None,
+            "headers": {},
+            "body": b"",
+            "url": url,
+            "error": "url_safety: blocked or invalid URL",
+        }
+    if time.monotonic() >= deadline:
+        return {
+            "status": None,
+            "headers": {},
+            "body": b"",
+            "url": url,
+            "error": "crawl timeout exceeded",
+        }
+    try:
+        if fetcher is None:
+            return _live_fetch(url, timeout, max_bytes, deadline)
+        raw_res = fetcher(url)
+        if not isinstance(raw_res, dict):
+            return {"status": None, "headers": {}, "body": b"", "url": url, "error": "invalid fetcher response"}
+        body = raw_res.get("body", b"")
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        if len(body) > max_bytes:
+            body = body[:max_bytes]
+        return {
+            "status": raw_res.get("status"),
+            "headers": dict(raw_res.get("headers") or {}),
+            "body": body,
+            "url": raw_res.get("url") or url,
+            "error": raw_res.get("error"),
+        }
+    except URLSafetyError as exc:
+        return {"status": None, "headers": {}, "body": b"", "url": url, "error": f"url_safety: {exc}"}
+    except requests.exceptions.RequestException as exc:
+        return {"status": None, "headers": {}, "body": b"", "url": url, "error": str(exc)}
+    except Exception as exc:  # pragma: no cover - defensive guard for custom fetchers
+        return {"status": None, "headers": {}, "body": b"", "url": url, "error": str(exc)}
+
+
+def _header_get(headers: dict[str, str], name: str) -> str:
+    lower_name = name.lower()
+    for key, val in headers.items():
+        if key.lower() == lower_name:
+            return val
+    return ""
+
+
+def _fetch_with_redirects(
+    url: str,
+    *,
+    allowed_host: str,
+    allowed_scheme: str = "",
+    allowed_port: Optional[int] = None,
+    robots_parser: Optional[urllib.robotparser.RobotFileParser] = None,
+    timeout: int,
+    max_bytes: int,
+    deadline: float,
+    fetcher: Optional[Callable[..., dict[str, Any]]],
+    max_redirects: int = MAX_REDIRECTS,
+) -> dict[str, Any]:
+    """Follow up to max_redirects hops safely within allowed_host, scheme/port, and robots.txt."""
+    current = url
+    chain = [url]
+    hops = 0
+    inferred_scheme, inferred_port = _url_scheme_and_port(url)
+    current_scheme = allowed_scheme or inferred_scheme
+    current_port = allowed_port if allowed_port is not None else inferred_port
+
+    while True:
+        res = _invoke_fetcher(
+            current,
+            timeout=timeout,
+            max_bytes=max_bytes,
+            deadline=deadline,
+            fetcher=fetcher,
+        )
+        status = res.get("status")
+        if res.get("error") or status is None:
+            return {
+                "status": status,
+                "final_url": current,
+                "headers": res.get("headers", {}),
+                "body": res.get("body", b""),
+                "redirect_hops": hops,
+                "chain": chain,
+                "error": res.get("error") or "no status returned",
+            }
+
+        if status in (301, 302, 303, 307, 308):
+            location = _header_get(res.get("headers", {}), "location").strip()
+            if not location:
+                return {
+                    "status": status,
+                    "final_url": current,
+                    "headers": res.get("headers", {}),
+                    "body": res.get("body", b""),
+                    "redirect_hops": hops,
+                    "chain": chain,
+                    "error": None,
+                }
+            next_url = urljoin(current, location)
+            next_host = _norm_host(next_url)
+            if not _is_same_site_url(
+                next_url,
+                allowed_host,
+                allowed_scheme=current_scheme,
+                allowed_port=current_port,
+                allow_https_upgrade=True,
+            ):
+                return {
+                    "status": status,
+                    "final_url": current,
+                    "headers": res.get("headers", {}),
+                    "body": b"",
+                    "redirect_hops": hops,
+                    "chain": chain + [next_url],
+                    "error": f"cross-origin or scheme/port redirect refused: {next_host or next_url}",
+                }
+            if robots_parser is not None and not robots_parser.can_fetch(ROBOTS_USER_AGENT, next_url):
+                return {
+                    "status": status,
+                    "final_url": current,
+                    "headers": res.get("headers", {}),
+                    "body": b"",
+                    "redirect_hops": hops,
+                    "chain": chain + [next_url],
+                    "robots_blocked": True,
+                    "error": f"robots.txt disallowed redirect target: {next_url}",
+                }
+            if hops >= max_redirects:
+                return {
+                    "status": status,
+                    "final_url": current,
+                    "headers": res.get("headers", {}),
+                    "body": b"",
+                    "redirect_hops": hops + 1,
+                    "chain": chain + [next_url],
+                    "error": f"redirect limit exceeded ({max_redirects})",
+                }
+            hops += 1
+            chain.append(next_url)
+            current = next_url
+            current_scheme, current_port = _url_scheme_and_port(next_url)
+            continue
+
+        return {
+            "status": status,
+            "final_url": res.get("url") or current,
+            "headers": res.get("headers", {}),
+            "body": res.get("body", b""),
+            "redirect_hops": hops,
+            "chain": chain,
+            "error": None,
+        }
+
+
+def _cap_text(value: Any, limit: int) -> tuple[Optional[str], bool]:
+    """Return (value cut to limit characters, whether it was cut); non-strings become None."""
+    if not isinstance(value, str):
+        return None, False
+    if len(value) <= limit:
+        return value, False
+    return value[:limit], True
+
+
+def _parse_robots(
+    origin: str,
+    *,
+    canonical_host: str,
+    canonical_scheme: str,
+    canonical_port: int,
+    timeout: int,
+    deadline: float,
+    fetcher: Optional[Callable[..., dict[str, Any]]],
+) -> tuple[urllib.robotparser.RobotFileParser, list[str], dict[str, Any]]:
+    """Fetch and parse /robots.txt, returning (RobotFileParser, declared_sitemaps, outcome).
+
+    Per RFC 9309 section 2.3.1: a 4xx response means no rules (allow), while an
+    HTTP 5xx response or an unreachable file (network error, timeout, refused or
+    excessive redirects) fails closed (disallow crawling). ``outcome`` records
+    which case applied as {"status", "http_status", "error"}.
+    """
+    rp = urllib.robotparser.RobotFileParser()
+    robots_url = f"{origin}/robots.txt"
+    rp.set_url(robots_url)
+    declared_sitemaps: list[str] = []
+
+    res = _fetch_with_redirects(
+        robots_url,
+        allowed_host=canonical_host,
+        allowed_scheme=canonical_scheme,
+        allowed_port=canonical_port,
+        timeout=timeout,
+        max_bytes=MAX_ROBOTS_BYTES,
+        deadline=deadline,
+        fetcher=fetcher,
+    )
+    status = res.get("status")
+    if isinstance(status, bool) or not isinstance(status, int):
+        status = None
+    error = res.get("error")
+    outcome: dict[str, Any] = {
+        "status": ROBOTS_OK,
+        "http_status": status,
+        "error": str(error)[:MAX_ROBOTS_ERROR_CHARS] if error else None,
+    }
+    if status is not None and 500 <= status <= 599:
+        outcome["status"] = ROBOTS_SERVER_ERROR
+        rp.parse(["User-agent: *", "Disallow: /"])
+        return rp, declared_sitemaps, outcome
+    if error or status is None or not (200 <= status <= 299 or 400 <= status <= 499):
+        # Unreachable: network error, timeout, read deadline, refused or excessive
+        # redirects, or a response that is neither a success nor a 4xx.
+        outcome["status"] = ROBOTS_UNREACHABLE
+        if not outcome["error"]:
+            outcome["error"] = f"unexpected robots.txt response status {status}"
+        rp.parse(["User-agent: *", "Disallow: /"])
+        return rp, declared_sitemaps, outcome
+    if status != 200:
+        if status >= 400:
+            outcome["status"] = ROBOTS_UNAVAILABLE_4XX
+        rp.parse([])
+        return rp, declared_sitemaps, outcome
+
+    text = decode_body(res.get("body", b""), _header_get(res.get("headers", {}), "content-type"))
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    lines = text.splitlines()
+    rp.parse(lines)
+
+    for raw_line in lines:
+        if len(declared_sitemaps) >= MAX_DECLARED_SITEMAPS:
+            break
+        line = raw_line.split("#", 1)[0]
+        match = _SITEMAP_LINE_RE.match(line)
+        if match:
+            sm_url = match.group(1).strip()
+            if sm_url not in declared_sitemaps:
+                declared_sitemaps.append(sm_url)
+    return rp, declared_sitemaps, outcome
+
+
+def _decompress_gzip_bounded(
+    data: bytes, max_bytes: int = MAX_SITEMAP_BYTES
+) -> Optional[bytes]:
+    """Stream-decompress gzipped bytes up to max_bytes, refusing zip bombs."""
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as gz:
+            while True:
+                chunk = gz.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    return None
+                chunks.append(chunk)
+    except (OSError, EOFError, ValueError, zlib.error):
+        return None
+    return b"".join(chunks)
+
+
+def _parse_sitemap_xml(
+    content: bytes, source_url: str = ""
+) -> tuple[list[str], list[str]]:
+    """Safely parse sitemap XML (or bounded .xml.gz) bytes into (page_urls, child_sitemap_urls)."""
+    if not content:
+        return [], []
+    is_gzip = content.startswith(b"\x1f\x8b") or (
+        bool(source_url) and source_url.lower().split("?", 1)[0].endswith(".gz")
+    )
+    if is_gzip:
+        if not content.startswith(b"\x1f\x8b"):
+            # Declared .gz URL that did not return gzip magic bytes; try raw XML fallback below.
+            pass
+        else:
+            decompressed = _decompress_gzip_bounded(content, MAX_SITEMAP_BYTES)
+            if decompressed is None:
+                return [], []
+            content = decompressed
+    if not content or not content.strip():
+        return [], []
+    if b"<!DOCTYPE" in content[:4096].upper():
+        return [], []
+    stripped = content.removeprefix(b"\xef\xbb\xbf").lstrip()
+    if not stripped.startswith(b"<"):
+        lines = [ln.strip() for ln in stripped.decode("utf-8", errors="replace").splitlines() if ln.strip()]
+        urls = [ln for ln in lines if ln.startswith(("http://", "https://"))]
+        return urls[:MAX_SITEMAP_URLS], []
+
+    if etree is None:
+        return [], []
+
+    try:
+        parser = etree.XMLParser(
+            resolve_entities=False,
+            no_network=True,
+            load_dtd=False,
+            recover=False,
+            huge_tree=False,
+        )
+        root = etree.fromstring(content, parser=parser)
+    except (etree.XMLSyntaxError, ValueError):
+        return [], []
+
+    local = etree.QName(root).localname.lower()
+    pages: list[str] = []
+    children: list[str] = []
+    if local == "urlset":
+        for node in root:
+            if not isinstance(node.tag, str) or node.tag.rsplit("}", 1)[-1].lower() != "url":
+                continue
+            for child in node:
+                if isinstance(child.tag, str) and child.tag.rsplit("}", 1)[-1].lower() == "loc":
+                    loc = (child.text or "").strip()
+                    if loc:
+                        pages.append(loc)
+                    break
+            if len(pages) >= MAX_SITEMAP_URLS:
+                break
+    elif local == "sitemapindex":
+        for node in root:
+            if not isinstance(node.tag, str) or node.tag.rsplit("}", 1)[-1].lower() != "sitemap":
+                continue
+            for child in node:
+                if isinstance(child.tag, str) and child.tag.rsplit("}", 1)[-1].lower() == "loc":
+                    loc = (child.text or "").strip()
+                    if loc:
+                        children.append(loc)
+                    break
+    return pages, children
+
+
+def _discover_sitemap_urls(
+    origin: str,
+    *,
+    canonical_host: str,
+    canonical_scheme: str,
+    canonical_port: int,
+    declared_sitemaps: list[str],
+    timeout: int,
+    deadline: float,
+    fetcher: Optional[Callable[..., dict[str, Any]]],
+) -> set[str]:
+    """Fetch sitemaps from robots.txt declarations or /sitemap.xml and return normalized same-site URLs."""
+    candidates: list[str] = list(declared_sitemaps[:MAX_DECLARED_SITEMAPS])
+    default_sm = f"{origin}/sitemap.xml"
+    if default_sm not in candidates:
+        candidates.append(default_sm)
+
+    seen_sitemaps: set[str] = set()
+    page_urls: set[str] = set()
+    child_queue: list[str] = []
+
+    for candidate in candidates:
+        if len(page_urls) >= MAX_SITEMAP_URLS:
+            break
+        if candidate in seen_sitemaps or not _is_same_site_url(
+            candidate,
+            canonical_host,
+            allowed_scheme=canonical_scheme,
+            allowed_port=canonical_port,
+            allow_https_upgrade=True,
+        ):
+            continue
+        seen_sitemaps.add(candidate)
+        res = _fetch_with_redirects(
+            candidate,
+            allowed_host=canonical_host,
+            allowed_scheme=canonical_scheme,
+            allowed_port=canonical_port,
+            timeout=timeout,
+            max_bytes=MAX_SITEMAP_BYTES,
+            deadline=deadline,
+            fetcher=fetcher,
+        )
+        if res.get("error") or res.get("status") != 200:
+            continue
+        pages, children = _parse_sitemap_xml(res.get("body", b""), source_url=candidate)
+        for loc in pages:
+            if len(page_urls) >= MAX_SITEMAP_URLS:
+                break
+            if _is_same_site_url(
+                loc,
+                canonical_host,
+                allowed_scheme=canonical_scheme,
+                allowed_port=canonical_port,
+                allow_https_upgrade=True,
+            ):
+                norm = normalize_url(loc)
+                if norm:
+                    page_urls.add(norm)
+        for child in children:
+            if child not in seen_sitemaps and len(child_queue) < MAX_SITEMAP_CHILDREN:
+                child_queue.append(child)
+
+    for child in child_queue[:MAX_SITEMAP_CHILDREN]:
+        if len(page_urls) >= MAX_SITEMAP_URLS:
+            break
+        if child in seen_sitemaps or not _is_same_site_url(
+            child,
+            canonical_host,
+            allowed_scheme=canonical_scheme,
+            allowed_port=canonical_port,
+            allow_https_upgrade=True,
+        ):
+            continue
+        seen_sitemaps.add(child)
+        res = _fetch_with_redirects(
+            child,
+            allowed_host=canonical_host,
+            allowed_scheme=canonical_scheme,
+            allowed_port=canonical_port,
+            timeout=timeout,
+            max_bytes=MAX_SITEMAP_BYTES,
+            deadline=deadline,
+            fetcher=fetcher,
+        )
+        if res.get("error") or res.get("status") != 200:
+            continue
+        pages, _ = _parse_sitemap_xml(res.get("body", b""), source_url=child)
+        for loc in pages:
+            if len(page_urls) >= MAX_SITEMAP_URLS:
+                break
+            if _is_same_site_url(
+                loc,
+                canonical_host,
+                allowed_scheme=canonical_scheme,
+                allowed_port=canonical_port,
+                allow_https_upgrade=True,
+            ):
+                norm = normalize_url(loc)
+                if norm:
+                    page_urls.add(norm)
+
+    return page_urls
+
+
+def crawl_site(
+    start_url: str,
+    *,
+    max_pages: int = 100,
+    max_depth: int = 4,
+    timeout: int = 15,
+    include_sitemap: bool = True,
+    fetcher: Optional[Callable[..., dict[str, Any]]] = None,
+) -> dict[str, Any]:
+    """Run a deterministic BFS static crawl of start_url.
+
+    Args:
+        start_url: Entry URL to crawl.
+        max_pages: Maximum pages to fetch (hard-capped at 500).
+        max_depth: Maximum BFS link depth from start_url.
+        timeout: Per-request timeout in seconds.
+        include_sitemap: Discover sitemap URLs to detect orphans and uncrawled URLs.
+        fetcher: Optional mock callable(url) -> {"status", "headers", "body", "url"}
+            for offline tests without network access.
+    """
+    raw_start = (start_url or "").strip()
+    if raw_start and not _SCHEME_PREFIX_RE.match(raw_start):
+        raw_start = f"https://{raw_start}"
+
+    if not validate_url(raw_start):
+        raise URLSafetyError(f"Unsafe or invalid start URL: {start_url!r}")
+
+    norm_start = normalize_url(raw_start)
+    fetch_start = _prepare_fetch_url(raw_start)
+    if not norm_start or not fetch_start:
+        raise URLSafetyError(f"Could not normalize start URL: {start_url!r}")
+
+    bounded_max_pages = max(1, min(int(max_pages), MAX_PAGES_CEILING))
+    bounded_max_depth = max(0, int(max_depth))
+    bounded_timeout = max(1, int(timeout))
+    crawl_budget_seconds = max(float(bounded_timeout) * 4.0, min(float(bounded_max_pages) * 3.0, 300.0))
+    deadline = time.monotonic() + crawl_budget_seconds
+    max_queue_size = max(bounded_max_pages * 10, 1000)
+
+    start_host = _norm_host(norm_start)
+    start_scheme, start_port = _url_scheme_and_port(fetch_start)
+    start_origin = _origin_of(fetch_start)
+
+    # Fetch and parse /robots.txt on the entry origin BEFORE fetching start_url.
+    rp, declared_sitemaps, robots_outcome = _parse_robots(
+        start_origin,
+        canonical_host=start_host,
+        canonical_scheme=start_scheme,
+        canonical_port=start_port,
+        timeout=bounded_timeout,
+        deadline=deadline,
+        fetcher=fetcher,
+    )
+
+    first_res: Optional[dict[str, Any]] = None
+    if rp.can_fetch(ROBOTS_USER_AGENT, fetch_start) and rp.can_fetch(ROBOTS_USER_AGENT, norm_start):
+        # Probe the entry URL so apex <-> www canonical host is established.
+        first_res = _fetch_with_redirects(
+            fetch_start,
+            allowed_host=start_host,
+            allowed_scheme=start_scheme,
+            allowed_port=start_port,
+            robots_parser=rp,
+            timeout=bounded_timeout,
+            max_bytes=MAX_PAGE_BYTES,
+            deadline=deadline,
+            fetcher=fetcher,
+        )
+        initial_final_norm = normalize_url(first_res["final_url"]) or norm_start
+        canonical_host = _norm_host(initial_final_norm) or start_host
+        canonical_scheme, canonical_port = _url_scheme_and_port(initial_final_norm)
+        canonical_origin = _origin_of(initial_final_norm)
+        if canonical_origin != start_origin:
+            rp, declared_sitemaps, robots_outcome = _parse_robots(
+                canonical_origin,
+                canonical_host=canonical_host,
+                canonical_scheme=canonical_scheme,
+                canonical_port=canonical_port,
+                timeout=bounded_timeout,
+                deadline=deadline,
+                fetcher=fetcher,
+            )
+    else:
+        initial_final_norm = norm_start
+        canonical_host = start_host
+        canonical_scheme, canonical_port = start_scheme, start_port
+        canonical_origin = start_origin
+
+    sitemap_urls: set[str] = set()
+    if include_sitemap and first_res is not None and not first_res.get("robots_blocked"):
+        sitemap_urls = _discover_sitemap_urls(
+            canonical_origin,
+            canonical_host=canonical_host,
+            canonical_scheme=canonical_scheme,
+            canonical_port=canonical_port,
+            declared_sitemaps=declared_sitemaps,
+            timeout=bounded_timeout,
+            deadline=deadline,
+            fetcher=fetcher,
+        )
+
+    queue: deque[tuple[str, str, int]] = deque()
+    queued: set[str] = set()
+    visited: set[str] = set()
+    pages_by_url: dict[str, dict[str, Any]] = {}
+    inlinks_map: dict[str, set[str]] = {}
+    link_edges: list[tuple[str, str]] = []
+    redirect_chains: list[dict[str, Any]] = []
+    robots_skipped = 0
+    errors_count = 0
+    queue_capped = False
+    depth_limited = False
+    timed_out = bool(first_res and first_res.get("error") == "crawl timeout exceeded")
+
+    def _record_and_expand(page_url: str, depth: int, res: dict[str, Any]) -> None:
+        nonlocal errors_count, queue_capped, depth_limited
+        visited.add(page_url)
+        final_norm = normalize_url(res["final_url"]) or page_url
+        already_seen_final = final_norm in visited and final_norm != page_url
+        visited.add(final_norm)
+        queued.add(final_norm)
+
+        status = res.get("status")
+        err_msg = res.get("error")
+        if err_msg:
+            errors_count += 1
+
+        hops = int(res.get("redirect_hops") or 0)
+        chain = list(res.get("chain") or [page_url])
+        if hops >= 2 or (err_msg and "redirect limit exceeded" in str(err_msg)):
+            redirect_chains.append(
+                {
+                    "url": page_url,
+                    "final_url": final_norm,
+                    "hops": hops,
+                    "chain": chain,
+                }
+            )
+
+        title: Optional[str] = None
+        meta_description: Optional[str] = None
+        h1_list: list[str] = []
+        h1_count = 0
+        title_len = 0
+        desc_len = 0
+        truncated_fields: list[str] = []
+        word_count = 0
+        canonical: Optional[str] = None
+        images_total = 0
+        images_missing_alt = 0
+        schema_types: list[str] = []
+        ai_directives_count = 0
+        outlink_targets: set[str] = set()
+        outlink_fetch_urls: dict[str, str] = {}
+        is_html = False
+
+        headers = res.get("headers") or {}
+        body_bytes = res.get("body") or b""
+        content_type = _header_get(headers, "content-type")
+
+        if (
+            status is not None
+            and 200 <= status < 300
+            and not err_msg
+            and _is_html_response(content_type, body_bytes)
+        ):
+            try:
+                html_text = decode_body(body_bytes, content_type)
+                parsed = _parse_html.parse_html(html_text, base_url=res["final_url"])
+                is_html = True
+            except Exception as exc:
+                parsed = None
+                err_msg = f"html parse error: {exc}"
+                errors_count += 1
+
+            if parsed is not None:
+                title_len = len(parsed.get("title") or "")
+                desc_len = len(parsed.get("meta_description") or "")
+                title, title_cut = _cap_text(parsed.get("title"), MAX_TITLE_CHARS)
+                meta_description, desc_cut = _cap_text(
+                    parsed.get("meta_description"), MAX_DESCRIPTION_CHARS
+                )
+                raw_h1 = list(parsed.get("h1") or [])
+                h1_count = len(raw_h1)
+                h1_capped = [_cap_text(h, MAX_H1_CHARS) for h in raw_h1[:MAX_H1_COUNT]]
+                h1_list = [h for h, _ in h1_capped if h is not None]
+                if title_cut:
+                    truncated_fields.append("title")
+                if desc_cut:
+                    truncated_fields.append("meta_description")
+                if h1_count > MAX_H1_COUNT or any(cut for _, cut in h1_capped):
+                    truncated_fields.append("h1")
+                word_count = int(parsed.get("word_count") or 0)
+                canonical = parsed.get("canonical")
+
+                images = parsed.get("images") or []
+                images_total = len(images)
+                images_missing_alt = sum(
+                    1
+                    for img in images
+                    if not img.get("decorative")
+                    and (img.get("alt") is None or not str(img.get("alt")).strip())
+                )
+                schema_types = _extract_schema_types(parsed.get("schema") or [])
+                ai_directives_count = len((parsed.get("hidden_text") or {}).get("ai_directives") or [])
+
+                for link in (parsed.get("links") or {}).get("internal") or []:
+                    if len(outlink_targets) >= MAX_OUTLINKS_PER_PAGE:
+                        break
+                    href = link.get("href", "")
+                    if not href:
+                        continue
+                    if not _is_same_site_url(
+                        href,
+                        canonical_host,
+                        allowed_scheme=canonical_scheme,
+                        allowed_port=canonical_port,
+                        allow_https_upgrade=True,
+                    ):
+                        continue
+                    target_norm = normalize_url(href)
+                    target_fetch = _prepare_fetch_url(href)
+                    if not target_norm or not target_fetch or _looks_like_non_html_path(target_norm):
+                        continue
+                    if target_norm not in (page_url, final_norm):
+                        outlink_targets.add(target_norm)
+                        outlink_fetch_urls.setdefault(target_norm, target_fetch)
+
+                if not already_seen_final:
+                    for target_norm in sorted(outlink_targets):
+                        if target_norm not in queued and target_norm not in visited:
+                            if depth + 1 <= bounded_max_depth:
+                                if len(queued) < max_queue_size:
+                                    queued.add(target_norm)
+                                    queue.append((target_norm, outlink_fetch_urls[target_norm], depth + 1))
+                                else:
+                                    queue_capped = True
+                            else:
+                                depth_limited = True
+
+                        if target_norm in queued or target_norm in visited or target_norm in sitemap_urls:
+                            inlinks_map.setdefault(target_norm, set()).add(page_url)
+                            link_edges.append((page_url, target_norm))
+
+        record: dict[str, Any] = {
+            "url": page_url,
+            "final_url": final_norm,
+            "status": status,
+            "depth": depth,
+            "redirect_hops": hops,
+            "title": title,
+            "title_len": title_len,
+            "meta_description": meta_description,
+            "desc_len": desc_len,
+            "h1": h1_list,
+            "h1_count": h1_count,
+            "word_count": word_count,
+            "canonical": canonical,
+            "inlinks": 0,
+            "outlinks": len(outlink_targets),
+            "images_total": images_total,
+            "images_missing_alt": images_missing_alt,
+            "schema_types": schema_types,
+            "ai_directives_count": ai_directives_count,
+            "_is_html": is_html,
+        }
+        if truncated_fields:
+            record["truncated_fields"] = truncated_fields
+        if err_msg:
+            record["error"] = err_msg
+        pages_by_url[page_url] = record
+
+    # Process the initial entry page (respecting robots.txt on entry and final target).
+    if first_res is None or first_res.get("robots_blocked"):
+        robots_skipped += 1
+    else:
+        initial_urls_to_check = [fetch_start, norm_start, initial_final_norm] + list(
+            first_res.get("chain") or []
+        )
+        if all(rp.can_fetch(ROBOTS_USER_AGENT, u) for u in initial_urls_to_check):
+            queued.add(norm_start)
+            queued.add(initial_final_norm)
+            _record_and_expand(norm_start, 0, first_res)
+        else:
+            robots_skipped += 1
+
+    # BFS loop up to bounded_max_pages (with consecutive 429/503 circuit breaker).
+    consecutive_rate_limits = 0
+    rate_limited = False
+    while queue and len(pages_by_url) < bounded_max_pages:
+        if time.monotonic() >= deadline:
+            timed_out = True
+            break
+        next_norm, next_fetch, depth = queue.popleft()
+        if next_norm in visited:
+            continue
+        if not rp.can_fetch(ROBOTS_USER_AGENT, next_fetch) or not rp.can_fetch(
+            ROBOTS_USER_AGENT, next_norm
+        ):
+            robots_skipped += 1
+            visited.add(next_norm)
+            continue
+        res = _fetch_with_redirects(
+            next_fetch,
+            allowed_host=canonical_host,
+            allowed_scheme=canonical_scheme,
+            allowed_port=canonical_port,
+            robots_parser=rp,
+            timeout=bounded_timeout,
+            max_bytes=MAX_PAGE_BYTES,
+            deadline=deadline,
+            fetcher=fetcher,
+        )
+        if res.get("robots_blocked"):
+            robots_skipped += 1
+            visited.add(next_norm)
+            chain_tail = (res.get("chain") or [])[-1:]
+            for blocked_u in chain_tail:
+                blocked_norm = normalize_url(blocked_u)
+                if blocked_norm:
+                    visited.add(blocked_norm)
+            continue
+        if res.get("error") == "crawl timeout exceeded":
+            timed_out = True
+        _record_and_expand(next_norm, depth, res)
+        if res.get("status") in (429, 503):
+            consecutive_rate_limits += 1
+            if consecutive_rate_limits >= 6:
+                rate_limited = True
+                break
+        else:
+            consecutive_rate_limits = 0
+
+    # Populate final inlink counts on every crawled page.
+    for url_key, record in pages_by_url.items():
+        final_u = record["final_url"]
+        sources = set(inlinks_map.get(url_key, set()))
+        if final_u and final_u != url_key:
+            sources |= inlinks_map.get(final_u, set())
+        sources.discard(url_key)
+        sources.discard(final_u)
+        record["inlinks"] = len(sources)
+
+    # Deduplicate summary aggregation by final_norm so redirect aliases never double-count.
+    reps_by_final: dict[str, dict[str, Any]] = {}
+    for url_key in sorted(pages_by_url.keys()):
+        rec = pages_by_url[url_key]
+        dedup_key = rec.get("final_url") or url_key
+        existing = reps_by_final.get(dedup_key)
+        if existing is None:
+            reps_by_final[dedup_key] = rec
+        else:
+            rec_rank = (0 if rec["url"] == dedup_key else 1, rec["redirect_hops"], rec["depth"], rec["url"])
+            cur_rank = (
+                0 if existing["url"] == dedup_key else 1,
+                existing["redirect_hops"],
+                existing["depth"],
+                existing["url"],
+            )
+            if rec_rank < cur_rank:
+                reps_by_final[dedup_key] = rec
+
+    status_counts: Counter[str] = Counter()
+    title_groups: dict[str, list[str]] = {}
+    desc_groups: dict[str, list[str]] = {}
+    h1_groups: dict[str, list[str]] = {}
+    missing_titles: list[str] = []
+    missing_descriptions: list[str] = []
+    thin_pages: list[str] = []
+    ai_directive_pages: list[str] = []
+
+    for rec in sorted(reps_by_final.values(), key=lambda r: r["url"]):
+        url_key = rec["url"]
+        status = rec["status"]
+        status_key = str(status) if status is not None else "error"
+        status_counts[status_key] += 1
+
+        is_2xx_html = bool(rec["_is_html"]) and status is not None and 200 <= status < 300
+        if is_2xx_html:
+            if rec["title"] and rec["title"].strip():
+                title_groups.setdefault(rec["title"].strip(), []).append(url_key)
+            else:
+                missing_titles.append(url_key)
+
+            if rec["meta_description"] and rec["meta_description"].strip():
+                desc_groups.setdefault(rec["meta_description"].strip(), []).append(url_key)
+            else:
+                missing_descriptions.append(url_key)
+
+            if rec["h1"]:
+                first_h1 = rec["h1"][0].strip()
+                if first_h1:
+                    h1_groups.setdefault(first_h1, []).append(url_key)
+
+            if rec["word_count"] < THIN_WORD_THRESHOLD:
+                thin_pages.append(url_key)
+
+        if rec["ai_directives_count"] > 0:
+            ai_directive_pages.append(url_key)
+
+    duplicate_titles = [
+        {"title": t, "urls": sorted(urls)}
+        for t, urls in sorted(title_groups.items())
+        if len(urls) > 1
+    ]
+    duplicate_descriptions = [
+        {"meta_description": d, "urls": sorted(urls)}
+        for d, urls in sorted(desc_groups.items())
+        if len(urls) > 1
+    ]
+    duplicate_h1s = [
+        {"h1": h, "urls": sorted(urls)}
+        for h, urls in sorted(h1_groups.items())
+        if len(urls) > 1
+    ]
+
+    broken_internal_links_set: set[tuple[str, str, int]] = set()
+    for src, tgt in link_edges:
+        target_rec = pages_by_url.get(tgt)
+        if target_rec is not None:
+            tgt_status = target_rec["status"]
+            if tgt_status is not None and 400 <= tgt_status < 500 and tgt_status != 429:
+                broken_internal_links_set.add((src, tgt, tgt_status))
+    broken_internal_links = [
+        {"source_url": src, "target_url": tgt, "status": code}
+        for src, tgt, code in sorted(broken_internal_links_set)
+    ]
+
+    html_2xx_count = sum(
+        1
+        for rec in reps_by_final.values()
+        if bool(rec["_is_html"]) and rec["status"] is not None and 200 <= rec["status"] < 300
+    )
+    has_rate_limit_or_5xx = any(
+        rec["status"] is not None and (rec["status"] == 429 or rec["status"] >= 500)
+        for rec in pages_by_url.values()
+    )
+    has_pending = any(u not in visited for u, _, _ in queue)
+    truncated = bool(timed_out or queue_capped or has_pending or depth_limited or rate_limited)
+    crawl_complete = bool(
+        not truncated and errors_count == 0 and not has_rate_limit_or_5xx and html_2xx_count > 0
+    )
+
+    entry_urls = {norm_start, initial_final_norm}
+    crawled_url_set = set(pages_by_url.keys()) | {
+        rec["final_url"] for rec in pages_by_url.values() if rec.get("final_url")
+    }
+    observed_unlinked = sorted(
+        u for u in sitemap_urls if u not in entry_urls and len(inlinks_map.get(u, set())) == 0
+    )
+    orphans_verified = crawl_complete
+    if orphans_verified:
+        orphan_urls = observed_unlinked
+        unverified_orphan_candidates: list[str] = []
+    else:
+        orphan_urls = []
+        unverified_orphan_candidates = observed_unlinked
+    uncrawled_sitemap_urls = sorted(u for u in sitemap_urls if u not in crawled_url_set)
+
+    redirect_chains.sort(key=lambda item: (item["url"], item["final_url"], item["hops"]))
+
+    sorted_pages: list[dict[str, Any]] = []
+    for url_key in sorted(pages_by_url.keys()):
+        rec = dict(pages_by_url[url_key])
+        rec.pop("_is_html", None)
+        sorted_pages.append(rec)
+
+    top_linked = [
+        {"url": p["url"], "inlinks": p["inlinks"]}
+        for p in sorted(sorted_pages, key=lambda p: (-p["inlinks"], p["url"]))[:10]
+    ]
+    least_linked = [
+        {"url": p["url"], "inlinks": p["inlinks"]}
+        for p in sorted(sorted_pages, key=lambda p: (p["inlinks"], p["url"]))[:10]
+    ]
+
+    crawl_blocked_reason: Optional[str] = None
+    if robots_outcome["status"] in (ROBOTS_UNREACHABLE, ROBOTS_SERVER_ERROR):
+        http_note = (
+            f"HTTP {robots_outcome['http_status']}"
+            if robots_outcome["http_status"] is not None
+            else "no HTTP response"
+        )
+        detail = f": {robots_outcome['error']}" if robots_outcome["error"] else ""
+        crawl_blocked_reason = (
+            f"robots.txt could not be read ({robots_outcome['status']}, {http_note}{detail}). "
+            "Per RFC 9309 the crawler assumed complete disallow and crawled no pages. "
+            "This is a blocked crawl, not an empty site."
+        )
+
+    return {
+        "meta": {
+            "start_url": norm_start,
+            "canonical_host": canonical_host,
+            "pages_crawled": len(sorted_pages),
+            "max_pages": bounded_max_pages,
+            "robots_skipped": robots_skipped,
+            "robots_status": robots_outcome["status"],
+            "robots_http_status": robots_outcome["http_status"],
+            "robots_error": robots_outcome["error"],
+            "crawl_blocked_reason": crawl_blocked_reason,
+            "errors_count": errors_count,
+            "sitemap_urls_count": len(sitemap_urls),
+            "depth_limited": depth_limited,
+            "rate_limited": rate_limited,
+            "truncated": truncated,
+            "crawl_complete": crawl_complete,
+        },
+        "summary": {
+            "status_counts": {k: status_counts[k] for k in sorted(status_counts.keys())},
+            "duplicate_titles": duplicate_titles,
+            "duplicate_descriptions": duplicate_descriptions,
+            "duplicate_h1s": duplicate_h1s,
+            "missing_titles": sorted(missing_titles),
+            "missing_descriptions": sorted(missing_descriptions),
+            "thin_pages_under_300w": sorted(thin_pages),
+            "redirect_chains": redirect_chains,
+            "broken_internal_links": broken_internal_links,
+            "orphan_urls": orphan_urls,
+            "orphans_verified": orphans_verified,
+            "unverified_orphan_candidates": unverified_orphan_candidates,
+            "uncrawled_sitemap_urls": uncrawled_sitemap_urls,
+            "ai_directive_pages": sorted(ai_directive_pages),
+            "top_linked_pages": top_linked,
+            "least_linked_pages": least_linked,
+        },
+        "pages": sorted_pages,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Deterministic BFS static site crawler for Stage 0 of /seo audit"
+    )
+    parser.add_argument("url", help="Target site URL to crawl")
+    parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=100,
+        help="Maximum pages to crawl (default: 100, hard ceiling: 500)",
+    )
+    parser.add_argument(
+        "--max-depth",
+        type=int,
+        default=4,
+        help="Maximum BFS depth from start URL (default: 4)",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=15,
+        help="Per-request timeout in seconds (default: 15)",
+    )
+    parser.add_argument(
+        "--sitemap",
+        dest="include_sitemap",
+        action="store_true",
+        default=True,
+        help="Discover sitemap URLs to compute orphans and uncrawled URLs (default: enabled)",
+    )
+    parser.add_argument(
+        "--no-sitemap",
+        dest="include_sitemap",
+        action="store_false",
+        help="Disable sitemap discovery",
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        help="Write crawl summary JSON to this file path",
+    )
+    parser.add_argument(
+        "--json",
+        "-j",
+        action="store_true",
+        help="Output JSON to stdout",
+    )
+
+    args = parser.parse_args()
+
+    if etree is None:
+        err = {"error": "lxml is required for crawl_site.py. Install with: pip install lxml"}
+        if args.json:
+            print(json.dumps(err, indent=2))
+        else:
+            print(f"Error: {err['error']}", file=sys.stderr)
+        return 1
+
+    try:
+        result = crawl_site(
+            args.url,
+            max_pages=args.max_pages,
+            max_depth=args.max_depth,
+            timeout=args.timeout,
+            include_sitemap=args.include_sitemap,
+        )
+    except URLSafetyError as exc:
+        err = {"error": f"url_safety: {exc}"}
+        if args.json:
+            print(json.dumps(err, indent=2))
+        else:
+            print(f"Error: {err['error']}", file=sys.stderr)
+        return 1
+
+    if args.output:
+        out_path = os.path.abspath(args.output)
+        parent = os.path.dirname(out_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as fh:
+            json.dump(result, fh, indent=2)
+
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        meta = result["meta"]
+        summary = result["summary"]
+        if meta.get("crawl_blocked_reason"):
+            print(f"CRAWL BLOCKED: {meta['crawl_blocked_reason']}")
+        print(f"Crawled {meta['pages_crawled']} page(s) on {meta['canonical_host']}")
+        print(f"  Status counts:         {summary['status_counts']}")
+        print(f"  Robots skipped:        {meta['robots_skipped']}")
+        if meta.get("robots_status"):
+            print(f"  Robots.txt fetch:      {meta['robots_status']}")
+        print(f"  Errors:                {meta['errors_count']}")
+        print(f"  Missing titles:        {len(summary['missing_titles'])}")
+        print(f"  Missing descriptions:  {len(summary['missing_descriptions'])}")
+        print(f"  Thin pages (<300w):    {len(summary['thin_pages_under_300w'])}")
+        print(f"  Broken internal links: {len(summary['broken_internal_links'])}")
+        print(f"  Orphan sitemap URLs:   {len(summary['orphan_urls'])}")
+        print(f"  AI directive pages:    {len(summary['ai_directive_pages'])}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
