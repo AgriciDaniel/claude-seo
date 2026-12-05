@@ -145,7 +145,7 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 </details>
 <details>
 <summary><b>Extensions</b> (5 commands)</summary>
-<ul><li><code>/seo image-gen [use-case]</code>: AI image generation for SEO assets</li><li><code>/seo seranking [command]</code>: AI Share-of-Voice across ChatGPT, Gemini, Perplexity, AI Overviews, AI Mode</li><li><code>/seo profound [command]</code>: LLM citation tracking with time-series data</li><li><code>/seo bing [command] &lt;url&gt;</code>: Bing Webmaster Tools + IndexNow URL submission</li><li><code>/seo unlighthouse &lt;url&gt;</code>: Multi-page Lighthouse runner, runs locally</li></ul>
+<ul><li><code>/seo image-gen [use-case]</code>: AI image generation for SEO assets</li><li><code>/seo firecrawl [command] &lt;url&gt;</code>: Full-site crawling and site mapping</li><li><code>/seo posthog [command]</code>: PostHog product analytics: GA4 alternative or complement</li><li><code>/seo bing [command] &lt;url&gt;</code>: Bing Webmaster Tools + IndexNow URL submission</li><li><code>/seo unlighthouse &lt;url&gt;</code>: Multi-page Lighthouse runner, runs locally</li></ul>
 </details>
 
 ## Pricing
@@ -355,8 +355,6 @@ Uninstalling removes the skills and agents only. Credentials and DataForSEO spen
 Optional add-ons that bring in more data. Claude SEO works fully without them.
 
 - **Banana:** AI images for SEO, from social previews to blog heroes ([Claude Banana](https://github.com/AgriciDaniel/banana-claude))
-- **SE Ranking:** your share of voice in ChatGPT, Gemini, Perplexity and Google AI answers
-- **Profound:** tracks when AI models cite your site
 - **Bing Webmaster:** Bing data plus instant IndexNow submission
 - **Unlighthouse:** Lighthouse scores for every page of your site
 - **Shopify Crawler Access:** a complete, sitemap-driven crawl of a Shopify store you

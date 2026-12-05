@@ -164,16 +164,13 @@ claude-seo/
     shopify_crawl.py             # Signed sitemap-driven Shopify storefront crawl
     runtime.py                   # Managed runtime behind the claude-seo launcher
   schema/                          # Schema.org JSON-LD templates
-  extensions/                      # 11 optional add-ons (5 MCP, 6 non-MCP)
+  extensions/                      # 8 optional add-ons (4 MCP, 4 non-MCP)
     dataforseo/                  # DataForSEO MCP install scripts
     firecrawl/                   # Firecrawl MCP install scripts
     banana/                      # Banana MCP install scripts
-    ahrefs/                      # Ahrefs MCP install scripts
     posthog/                     # PostHog MCP install scripts (skill and agent mirrored)
     bing-webmaster/              # Bing Webmaster and IndexNow key setup (API keys, no MCP)
     matomo/                      # Matomo Reporting API skill, agent and install scripts (no MCP)
-    profound/                    # Profound API key install scripts and API helper profound_api.py (no MCP)
-    seranking/                   # SE Ranking API key install scripts and API helper seranking_api.py (no MCP)
     unlighthouse/                # Unlighthouse install scripts (local CLI, no MCP)
     shopify/                     # Shopify Crawler Access crawl extension (no MCP, skill mirrored)
   docs/                            # Extended documentation
@@ -210,9 +207,6 @@ claude-seo/
 | `/seo dataforseo [command]` | Live SEO data (extension) |
 | `/seo image-gen [use-case] <desc>` | AI image generation (extension) |
 | `/seo firecrawl [command] <url>` | Full-site crawling (extension) |
-| `/seo ahrefs [command] <url>` | Backlinks, organic keywords, and content data via the official Ahrefs MCP (extension) |
-| `/seo seranking [command]` | AI Share-of-Voice across ChatGPT, Gemini, Perplexity, AI Overviews, AI Mode (extension) |
-| `/seo profound [command]` | LLM citation tracking with time-series data (extension) |
 | `/seo bing [command] <url>` | Bing Webmaster Tools + IndexNow URL submission (extension) |
 | `/seo matomo [command] [args]` | Matomo Reporting API: GA4 alternative or complement (extension) |
 | `/seo posthog [command]` | PostHog via MCP: GA4 alternative or complement (extension) |
@@ -267,7 +261,7 @@ Part of the Claude Code skill family:
 1. **Progressive Disclosure**: Metadata always loaded, instructions on activation, resources on demand
 2. **Industry Detection**: Auto-detect SaaS, e-commerce, local, publisher, agency
 3. **Parallel Execution**: Full audits spawn up to 18 subagents simultaneously
-4. **Extension System**: 11 extensions. DataForSEO, Firecrawl, Banana, Ahrefs, and PostHog connect an MCP server; SE Ranking, Profound, Bing Webmaster, Matomo, Unlighthouse, and Shopify do not
+4. **Extension System**: 8 extensions. DataForSEO, Firecrawl, Banana, and PostHog connect an MCP server; Bing Webmaster, Matomo, Unlighthouse, and Shopify do not
 
 ## Repository Topology
 

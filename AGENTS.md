@@ -92,10 +92,7 @@ integration + 3 extension mirrors), and 68 Python execution scripts.
 | `/seo dataforseo [cmd]` | Live SEO data via DataForSEO (extension) |
 | `/seo image-gen [use-case]` | AI image generation for SEO assets (extension) |
 | `/seo firecrawl [cmd] <url>` | Full-site crawling and site mapping (extension) |
-| `/seo ahrefs [cmd] <target>` | Ahrefs backlink and keyword data (extension) |
 | `/seo bing [cmd] <url>` | Bing Webmaster data and IndexNow (extension) |
-| `/seo profound [cmd]` | LLM brand-citation tracking (extension) |
-| `/seo seranking [cmd]` | AI share-of-voice tracking (extension) |
 | `/seo matomo [cmd] [args]` | Matomo Reporting API: GA4 alternative or supplement (extension) |
 | `/seo posthog [cmd]` | PostHog via MCP: GA4 alternative or supplement (extension) |
 | `/seo unlighthouse <url>` | Multi-page Lighthouse audits (extension) |
@@ -175,7 +172,7 @@ skills/                    # 29 sub-skills (auto-discovered)
 agents/                    # 20 subagents
 scripts/                   # 68 Python scripts, including the managed runtime
 schema/                    # JSON-LD templates
-extensions/                # 11 extensions. 5 MCP: DataForSEO, Firecrawl, Banana, Ahrefs, PostHog. 6 non-MCP: SE Ranking, Profound, Bing Webmaster, Matomo, Unlighthouse, Shopify
+extensions/                # 8 extensions. 4 MCP: DataForSEO, Firecrawl, Banana, PostHog. 4 non-MCP: Bing Webmaster, Matomo, Unlighthouse, Shopify
 ```
 
 ## Key Principles

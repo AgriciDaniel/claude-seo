@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+DataForSEO is now the single paid data provider.
+
+- The Ahrefs, SE Ranking and Profound extensions (`extensions/ahrefs/`, `extensions/seranking/`,
+  `extensions/profound/`) and their `/seo ahrefs`, `/seo seranking` and `/seo profound`
+  commands. There are now 8 extensions: 4 connect an MCP server (DataForSEO, Firecrawl, Banana,
+  PostHog) and 4 do not (Bing Webmaster, Matomo, Unlighthouse, Shopify).
+- The Moz and Keywords Everywhere backlink clients (`scripts/moz_api.py`,
+  `scripts/keywordseverywhere_api.py`) and their keys in `backlinks_auth.py`. `/seo backlinks`
+  keeps Common Crawl, the verification crawler, Bing Webmaster and DataForSEO. The credential
+  tiers are now 0 (Common Crawl and verify), 1 (plus Bing) and 2 (plus DataForSEO).
+- `validate_audit_data.py` (and the `google_report.py` fallback list) accept DataForSEO as the
+  only paid measured keyword, live SERP and live assistant visibility source. GSC, Google Ads
+  Keyword Planner, Bing Webmaster, GA4 and the ChatGPT and Perplexity assistant sources still
+  count as measured.
+- The Ahrefs, Semrush, kwrds.ai and SEO Review Tools rows in `docs/MCP-INTEGRATION.md`.
+
+### Clean up an existing install
+
+The removed extensions installed files outside this repository. Updating does not delete them;
+remove them by hand if you installed any of them:
+
+- `claude mcp remove ahrefs`, or delete the `mcpServers.ahrefs` entry from `~/.claude.json`.
+- `~/.config/claude-seo/profound.json` and `~/.config/claude-seo/seranking.json` (or the same
+  files in your `CLAUDE_SEO_PROFILE_DIR`).
+- The copied skill folders `~/.claude/skills/seo-ahrefs`, `~/.claude/skills/seo-profound` and
+  `~/.claude/skills/seo-seranking`, plus `~/.claude/skills/seo/extensions/profound` and
+  `~/.claude/skills/seo/extensions/seranking` on manual installs.
+- The `moz_api_key` and `keywordseverywhere_api_key` fields in
+  `~/.config/claude-seo/backlinks-api.json`, and the `MOZ_API_KEY` and
+  `KEYWORDSEVERYWHERE_API_KEY` environment variables. They are now ignored.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
