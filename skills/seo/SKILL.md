@@ -240,7 +240,7 @@ Weighted aggregate of all categories:
 
 ## Sub-Skills
 
-This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integration + 5 extension mirrors; `seo` is the 29th skill in `skills/`):
+This skill orchestrates 29 specialized sub-skills (23 core + 1 framework integration + 5 extension mirrors; `seo` is the 30th skill in `skills/`):
 
 1. **seo-audit** - Full website audit with parallel subagents
 2. **seo-page** - Deep single-page analysis
@@ -270,6 +270,7 @@ This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integra
 26. **seo-bing** - Bing Webmaster Tools and IndexNow (extension mirror)
 27. **seo-shopify** - Shopify Crawler Access signed crawl (extension mirror)
 28. **seo-posthog** - PostHog analytics via MCP (extension mirror)
+29. **seo-publish** - Git-backed blog PR publishing and optional MCP CMS publishing
 
 ### Optional Extensions
 
