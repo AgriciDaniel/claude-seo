@@ -106,8 +106,23 @@ def _requirements_hash(root: Path) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _own_plugin_data() -> str | None:
+    """Return CLAUDE_PLUGIN_DATA only when Claude Code scoped it to this plugin.
+
+    Claude Code names a plugin's data directory after its id, ``claude-seo@<marketplace>``
+    with other characters replaced by ``-``. Another plugin's SessionStart hook can export its
+    own directory to every shell of the session (openai/codex-plugin-cc#562); that value is
+    ignored so the runtime is not installed into the other plugin's data.
+    """
+    raw = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not raw:
+        return None
+    name = Path(raw).name
+    return raw if name == "claude-seo" or name.startswith("claude-seo-") else None
+
+
 def _is_plugin(root: Path) -> bool:
-    if os.environ.get("CLAUDE_PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_ROOT"):
+    if _own_plugin_data() or os.environ.get("CLAUDE_PLUGIN_ROOT"):
         return True
     return (root / ".claude-plugin" / "plugin.json").is_file() and not (root / ".git").exists()
 
@@ -129,7 +144,7 @@ def _data_dir(root: Path) -> tuple[Path, str]:
     override = os.environ.get("CLAUDE_SEO_DATA_DIR")
     if override:
         return _configured_data_dir(override), "override"
-    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    plugin_data = _own_plugin_data()
     if plugin_data:
         return _configured_data_dir(plugin_data), "plugin"
     if _is_plugin(root):
