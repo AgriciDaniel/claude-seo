@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The runtime no longer installs into another plugin's data directory.** It used any
+  `CLAUDE_PLUGIN_DATA` it found, but another plugin's SessionStart hook can export its own
+  directory to every shell of the session (the Codex plugin does, openai/codex-plugin-cc#562),
+  so `setup` put the `.venv` and Chromium (about 1.3 GB) in that plugin's directory and a git
+  checkout ran in `plugin` mode instead of `manual`. `scripts/runtime.py` now uses
+  `CLAUDE_PLUGIN_DATA` only when the directory is named after this plugin's id
+  (`claude-seo-<marketplace>`), and otherwise falls back as if it were unset.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
