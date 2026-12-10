@@ -7,7 +7,7 @@ set -euo pipefail
 # It lives in scripts/ rather than bin/ because hosted marketplaces reject any
 # plugin that ships a top-level bin/ directory. Skills, agents, and hooks call
 # it as "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"; runtime.py is a sibling.
-launcher_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+launcher_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && (pwd -W 2>/dev/null || pwd -P))"
 runtime="${launcher_dir}/runtime.py"
 
 if [[ ! -f "${runtime}" ]]; then
@@ -70,6 +70,25 @@ while (( minor >= min_minor )); do
     try_python "python3.${minor}" || true
     minor=$(( minor - 1 ))
 done
+
+# On macOS, GUI apps (Claude Desktop, IDEs) launch with a minimal PATH that omits
+# Homebrew and python.org framework locations while /usr/bin/python3 stays on 3.9.
+if [[ "$(uname -s 2>/dev/null || true)" == "Darwin" ]]; then
+    for mac_dir in /opt/homebrew/bin /usr/local/bin; do
+        [[ -x "${mac_dir}/python3" ]] && try_python "${mac_dir}/python3" || true
+        minor=${max_minor}
+        while (( minor >= min_minor )); do
+            [[ -x "${mac_dir}/python3.${minor}" ]] && try_python "${mac_dir}/python3.${minor}" || true
+            minor=$(( minor - 1 ))
+        done
+    done
+    minor=${max_minor}
+    while (( minor >= min_minor )); do
+        fw_py="/Library/Frameworks/Python.framework/Versions/3.${minor}/bin/python3"
+        [[ -x "${fw_py}" ]] && try_python "${fw_py}" || true
+        minor=$(( minor - 1 ))
+    done
+fi
 
 echo "Claude SEO needs Python ${range_text}. Found: ${seen:-no Python}. Install Python 3.${max_minor} from python.org or set CLAUDE_SEO_PYTHON to a supported interpreter." >&2
 exit 2

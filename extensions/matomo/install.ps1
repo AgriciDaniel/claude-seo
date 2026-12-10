@@ -1,5 +1,25 @@
 $ErrorActionPreference = "Stop"
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python 3 required" }
+function Resolve-Python {
+    $candidates = @()
+    if ($env:CLAUDE_SEO_PYTHON) { $candidates += @{ Exe = $env:CLAUDE_SEO_PYTHON; Args = @() } }
+    $candidates += @(
+        @{ Exe = 'py'; Args = @('-3') },
+        @{ Exe = 'python3'; Args = @() },
+        @{ Exe = 'python'; Args = @() }
+    )
+    foreach ($c in $candidates) {
+        if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { continue }
+        try {
+            $ErrorActionPreference = "Continue"
+            $out = & $c.Exe @($c.Args + @('-c', 'print("OK")')) 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -and $out.Trim() -eq 'OK' -and $out -notmatch 'Microsoft Store|WindowsApps|App execution alias|was not found') {
+                return $c
+            }
+        } catch { } finally { $ErrorActionPreference = "Stop" }
+    }
+    throw "Python 3 required (tried CLAUDE_SEO_PYTHON, py -3, python3, python)."
+}
+$PyCmd = Resolve-Python
 $SkillDir = Join-Path $HOME ".claude/skills"
 $AgentsDir = Join-Path $HOME ".claude/agents"
 if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "claude-seo not installed" }
@@ -16,7 +36,12 @@ $MatomoAuth = Join-Path $RepoRoot "scripts/matomo_auth.py"
 # addresses unless they are named in CLAUDE_SEO_LOCAL_TARGETS. Tell the user
 # now, with the exact host:port, rather than at the first failed call.
 if (Test-Path $MatomoAuth) {
-    $Hint = & python $MatomoAuth --local-target-hint $MatomoUrl 2>$null
+    try {
+        $ErrorActionPreference = "Continue"
+        $Hint = & $PyCmd.Exe @($PyCmd.Args + @($MatomoAuth, '--local-target-hint', $MatomoUrl)) 2>$null
+    } finally {
+        $ErrorActionPreference = "Stop"
+    }
     if ($Hint) {
         Write-Host ""
         Write-Host "! $MatomoUrl is on a private address."
@@ -26,10 +51,14 @@ if (Test-Path $MatomoAuth) {
 }
 $SkillTarget = Join-Path $SkillDir "seo-matomo"
 New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
-Copy-Item (Join-Path $SourceDir "skills/seo-matomo/SKILL.md") (Join-Path $SkillTarget "SKILL.md") -Force
+$skillRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-matomo/SKILL.md"))
+$skillRewritten = $skillRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+[System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $skillRewritten, (New-Object System.Text.UTF8Encoding $false))
 $AgentTarget = Join-Path $AgentsDir "seo-matomo.md"
 New-Item -ItemType Directory -Path $AgentsDir -Force | Out-Null
-Copy-Item (Join-Path $SourceDir "agents/seo-matomo.md") $AgentTarget -Force
+$agentRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "agents/seo-matomo.md"))
+$agentRewritten = $agentRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+[System.IO.File]::WriteAllText($AgentTarget, $agentRewritten, (New-Object System.Text.UTF8Encoding $false))
 # Credentials go to matomo.json (0600 on POSIX, an icacls-restricted ACL on
 # Windows, written atomically via os.replace) in ~/.config/claude-seo/, or in
 # $env:CLAUDE_SEO_PROFILE_DIR when it is set, not into ~/.claude/settings.json:
@@ -61,7 +90,7 @@ print('Wrote Matomo credentials to ' + matomo_auth.CONFIG_PATH)
 "@
 $env:CLAUDE_SEO_SECRET = $TokenPlain
 try {
-    $py | python - $MatomoAuth $MatomoUrl $SiteId
+    $py | & $PyCmd.Exe @($PyCmd.Args + @('-', $MatomoAuth, $MatomoUrl, $SiteId))
     # A native command's non-zero exit does not throw, even with Stop.
     if ($LASTEXITCODE -ne 0) { throw "Nothing was saved (python exited $LASTEXITCODE). See the message above." }
 } finally { Remove-Item Env:CLAUDE_SEO_SECRET -ErrorAction SilentlyContinue }

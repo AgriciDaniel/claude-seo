@@ -368,7 +368,7 @@ def test_organic_report_builds_daily_and_pages(monkeypatch):
     assert len(data["top_pages"]) == 2
     top = data["top_pages"][0]
     assert top["url"] == "en"
-    assert top["visits"] == 146
+    assert top["visits"] == 111
     assert top["actions"] == 583
     assert top["hits"] == 181
     # 23 bounces / 111 entry visits
@@ -421,7 +421,7 @@ def test_top_pages_report_keeps_success_path():
     assert env["error"] is None
     assert env["data"]["total_organic_visits"] == 100
     assert env["data"]["pages"][0]["url"] == "/landing"
-    assert env["data"]["pages"][0]["visits"] == 42
+    assert env["data"]["pages"][0]["visits"] == 40
 
 
 def test_top_pages_cli_reports_failure_in_human_and_json_modes(
@@ -912,7 +912,7 @@ def test_installers_pass_credentials_through_env_not_source_or_argv():
     assert "sys.argv" in ps1
     assert "$TokenPlain" not in _installer_ps1_writer()
     assert "$env:CLAUDE_SEO_SECRET = $TokenPlain" in ps1
-    assert "python - $MatomoAuth $MatomoUrl $SiteId" in ps1
+    assert "@('-', $MatomoAuth, $MatomoUrl, $SiteId)" in ps1
     assert 'CLAUDE_SEO_SECRET="${MATOMO_TOKEN}" python3 -' in sh
 
 

@@ -36,9 +36,15 @@ def tree(tmp_path):
     return root, outside
 
 
+def _tree_sha256(files: dict[str, str]) -> str:
+    tree_input = "".join(f"{sha}  {path}\n" for path, sha in sorted(files.items()))
+    return hashlib.sha256(tree_input.encode("utf-8")).hexdigest()
+
+
 def _manifest(tmp_path, files: dict) -> Path:
     path = tmp_path / "release-manifest.json"
-    path.write_text(json.dumps({"version": "0", "files": files}), encoding="utf-8")
+    payload = {"version": "0", "files": files, "tree_sha256": _tree_sha256(files)}
+    path.write_text(json.dumps(payload), encoding="utf-8")
     return path
 
 

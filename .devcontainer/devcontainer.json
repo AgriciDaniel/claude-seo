@@ -1,7 +1,7 @@
 {
   "name": "Claude SEO Development",
-  "image": "mcr.microsoft.com/devcontainers/python:3.12",
-  "postCreateCommand": "pip install -r requirements.txt && python -m playwright install chromium || true",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12@sha256:4c12f5b63120240d923320ddc16fb8a386d4a5e35236f3d0b6e5c2c170355041",
+  "postCreateCommand": "pip install -r requirements.txt && (python -m playwright install chromium || true)",
   "customizations": {
     "vscode": {
       "extensions": [

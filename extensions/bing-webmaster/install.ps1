@@ -1,7 +1,28 @@
 $ErrorActionPreference = "Stop"
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python 3 required" }
+function Resolve-Python {
+    $candidates = @()
+    if ($env:CLAUDE_SEO_PYTHON) { $candidates += @{ Exe = $env:CLAUDE_SEO_PYTHON; Args = @() } }
+    $candidates += @(
+        @{ Exe = 'py'; Args = @('-3') },
+        @{ Exe = 'python3'; Args = @() },
+        @{ Exe = 'python'; Args = @() }
+    )
+    foreach ($c in $candidates) {
+        if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { continue }
+        try {
+            $ErrorActionPreference = "Continue"
+            $out = & $c.Exe @($c.Args + @('-c', 'print("OK")')) 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -and $out.Trim() -eq 'OK' -and $out -notmatch 'Microsoft Store|WindowsApps|App execution alias|was not found') {
+                return $c
+            }
+        } catch { } finally { $ErrorActionPreference = "Stop" }
+    }
+    throw "Python 3 required (tried CLAUDE_SEO_PYTHON, py -3, python3, python)."
+}
+$PyCmd = Resolve-Python
 $SkillDir = Join-Path $HOME ".claude/skills"
-$SettingsJson = Join-Path $HOME ".claude/settings.json"
+$ConfigDir = if ($env:CLAUDE_SEO_PROFILE_DIR) { $env:CLAUDE_SEO_PROFILE_DIR } else { Join-Path $HOME ".config/claude-seo" }
+$ConfigJson = Join-Path $ConfigDir "bing-webmaster.json"
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 # Plugin installs already ship the skill (skills/seo-bing), so only the keys are
 # stored. Manual installs (~/.claude/skills/seo) also get the skill copied with
@@ -42,31 +63,72 @@ if ($InstallMode -eq "manual") {
     [System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $Doc, (New-Object System.Text.UTF8Encoding $false))
     Write-Host "Installed skill: $SkillTarget"
 }
-$SettingsParent = Split-Path -Parent $SettingsJson
-if (-not (Test-Path $SettingsParent)) { New-Item -ItemType Directory -Path $SettingsParent -Force | Out-Null }
+$ConfigParent = Split-Path -Parent $ConfigJson
+if (-not (Test-Path $ConfigParent)) { New-Item -ItemType Directory -Path $ConfigParent -Force | Out-Null }
+$Sid = ""
+try {
+    $Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+} catch { $Sid = "" }
 $py = @"
-import json, os, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
+
 path = sys.argv[1]
 idx_loc = sys.argv[2] if len(sys.argv) > 2 else ''
 bing = os.environ.get('CLAUDE_SEO_SECRET', '')
 idx_key = os.environ.get('CLAUDE_SEO_INDEXNOW_KEY', '')
 data = {}
 if os.path.exists(path):
-    try: data = json.load(open(path))
-    except ValueError: sys.exit('x ' + path + ' is not valid JSON. Nothing was changed; fix it and rerun.')
-env = data.setdefault('env', {})
-if bing: env['BING_WEBMASTER_API_KEY'] = bing
-if idx_key: env['INDEXNOW_KEY'] = idx_key
-if idx_loc: env['INDEXNOW_KEY_LOCATION'] = idx_loc
-fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix='.settings.', suffix='.json')
-with os.fdopen(fd, 'w') as fh: json.dump(data, fh, indent=2)
-os.replace(tmp, path)
+    try:
+        with open(path, 'r', encoding='utf-8') as fh:
+            data = json.load(fh)
+    except ValueError:
+        sys.exit('x ' + path + ' is not valid JSON. Nothing was changed; fix it and rerun.')
+if bing:
+    data['BING_WEBMASTER_API_KEY'] = bing
+if idx_key:
+    data['INDEXNOW_KEY'] = idx_key
+if idx_loc:
+    data['INDEXNOW_KEY_LOCATION'] = idx_loc
+os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix='.bing-webmaster.', suffix='.json')
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+        json.dump(data, fh, indent=2)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    if os.name == 'nt':
+        sid = os.environ.get('CLAUDE_SEO_WIN_SID', '').strip()
+        if not sid:
+            try:
+                res = subprocess.run(['whoami', '/user', '/fo', 'csv', '/nh'], check=False, capture_output=True, text=True, timeout=10)
+                m = re.search(r'S-\d-\d+(?:-\d+)+', res.stdout or '')
+                if m:
+                    sid = m.group(0)
+            except Exception:
+                sid = ''
+        if sid:
+            subprocess.run(['icacls', tmp, '/inheritance:r', '/grant:r', '*' + sid + ':F'], check=False, capture_output=True, text=True, timeout=10)
+    os.replace(tmp, path)
+except BaseException:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
 "@
 $env:CLAUDE_SEO_SECRET = $BingPlain
 $env:CLAUDE_SEO_INDEXNOW_KEY = $IdxKey
+$env:CLAUDE_SEO_WIN_SID = $Sid
 try {
-    $py | python - $SettingsJson $IdxLoc
+    $py | & $PyCmd.Exe @($PyCmd.Args + @('-', $ConfigJson, $IdxLoc))
     # A native command's non-zero exit does not throw, even with Stop.
     if ($LASTEXITCODE -ne 0) { throw "Nothing was saved (python exited $LASTEXITCODE). See the message above." }
-} finally { Remove-Item Env:CLAUDE_SEO_SECRET -ErrorAction SilentlyContinue; Remove-Item Env:CLAUDE_SEO_INDEXNOW_KEY -ErrorAction SilentlyContinue }
-Write-Host "Done. Restart Claude Code so the new env values load, then run: /seo bing verify-indexnow --host example.com"
+} finally {
+    Remove-Item Env:CLAUDE_SEO_SECRET -ErrorAction SilentlyContinue
+    Remove-Item Env:CLAUDE_SEO_INDEXNOW_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:CLAUDE_SEO_WIN_SID -ErrorAction SilentlyContinue
+}
+Write-Host "Done. Wrote Bing + IndexNow credentials to $ConfigJson (env vars override the file)."
+Write-Host "Run: /seo bing verify-indexnow --host example.com"
