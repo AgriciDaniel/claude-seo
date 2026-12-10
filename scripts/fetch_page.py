@@ -213,8 +213,10 @@ def fetch_page(
         headers.update(valid_extra)
 
     try:
-        session_options = {"public_only": True} if public_only else {}
-        with safe_requests_session(norm_url, extra_headers=valid_extra, **session_options) as session:
+        session_options: dict = {"public_only": True} if public_only else {}
+        if valid_extra:
+            session_options["extra_headers"] = valid_extra
+        with safe_requests_session(norm_url, **session_options) as session:
             session.max_redirects = max_redirects
             response = session.get(
                 norm_url,

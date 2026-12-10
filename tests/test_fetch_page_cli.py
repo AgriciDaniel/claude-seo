@@ -340,12 +340,34 @@ def test_playwright_route_handler_origin_scoping():
     from unittest.mock import patch
     import url_safety
 
+    class DummyResponse:
+        def __init__(self, status=200, headers=None):
+            self.status = status
+            self.headers = headers or {}
+
     class DummyRoute:
-        def __init__(self):
+        def __init__(self, response=None):
+            self.continued = False
             self.continued_headers = None
-        def abort(self): pass
+            self.fetched_headers = None
+            self.fetched_max_redirects = None
+            self.fulfilled_response = None
+            self._response = response or DummyResponse()
+
+        def abort(self):
+            pass
+
         def continue_(self, headers=None):
+            self.continued = True
             self.continued_headers = headers
+
+        def fetch(self, *, headers=None, max_redirects=None):
+            self.fetched_headers = headers
+            self.fetched_max_redirects = max_redirects
+            return self._response
+
+        def fulfill(self, *, response=None):
+            self.fulfilled_response = response
 
     class DummyRequest:
         def __init__(self, url):
@@ -361,18 +383,26 @@ def test_playwright_route_handler_origin_scoping():
     fake_addrinfo = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
 
     with patch.object(url_safety.socket, "getaddrinfo", return_value=fake_addrinfo):
-        # 1. Request to audited origin -> receives extra headers
-        r1 = DummyRoute()
+        # 1. Request to audited origin -> uses route.fetch(max_redirects=0) + fulfill()
+        redirect_resp = DummyResponse(302, {"location": "https://sso.other-domain.com/login"})
+        r1 = DummyRoute(response=redirect_resp)
         handler(r1, DummyRequest("https://audited.example.com/api/data"))
-        assert r1.continued_headers is not None
-        assert r1.continued_headers.get("X-Custom") == "val123"
+        assert r1.continued is False
+        assert r1.fetched_max_redirects == 0
+        assert r1.fetched_headers is not None
+        assert r1.fetched_headers.get("X-Custom") == "val123"
+        assert r1.fulfilled_response is redirect_resp
 
-        # 2. Request to third-party host -> does NOT receive extra headers
+        # 2. Request to third-party host -> continue_() with NO extra headers
         r2 = DummyRoute()
         handler(r2, DummyRequest("https://cdn.thirdparty.com/bundle.js"))
+        assert r2.continued is True
         assert r2.continued_headers is None
+        assert r2.fetched_headers is None
 
-        # 3. Request to redirected origin -> does NOT receive extra headers
+        # 3. Follow-up request to cross-origin redirect target -> continue_() with NO extra headers
         r3 = DummyRoute()
-        handler(r3, DummyRequest("https://other-domain.com/landing"))
+        handler(r3, DummyRequest("https://sso.other-domain.com/login"))
+        assert r3.continued is True
         assert r3.continued_headers is None
+        assert r3.fetched_headers is None

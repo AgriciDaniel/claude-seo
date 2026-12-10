@@ -1916,7 +1916,11 @@ def make_safe_playwright_route_handler(
                 req_h = getattr(request, "headers", None)
                 h = dict(req_h() if callable(req_h) else (req_h or {}))
                 h.update(validated_headers)
-                route.continue_(headers=h)
+                # Use route.fetch(max_redirects=0) + fulfill() instead of
+                # route.continue_(headers=...) so Playwright does not carry
+                # custom headers across 3xx redirects to other origins.
+                response = route.fetch(headers=h, max_redirects=0)
+                route.fulfill(response=response)
             else:
                 route.continue_()
         except Exception:  # pragma: no cover - fail-closed
