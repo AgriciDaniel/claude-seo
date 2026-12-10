@@ -72,7 +72,7 @@ from urllib.parse import unquote, urljoin, urlparse, urlunparse
 
 try:
     from bs4 import BeautifulSoup, Comment, Tag
-    from bs4.element import PreformattedString
+    from bs4.element import CData, NavigableString, PreformattedString, TemplateString
 except ImportError:
     print(json.dumps({"error": "beautifulsoup4 is required. Install with: pip install beautifulsoup4"}))
     sys.exit(1)
@@ -382,8 +382,28 @@ def _rels(el) -> list[str]:
     return _attr(el, "rel").lower().split()
 
 
+# Text a browser renders. BeautifulSoup files every string under <template> as
+# TemplateString and leaves it out of get_text(); declarative shadow DOM
+# (<template shadowrootmode>) is rendered, so its text counts.
+_RENDERED_STRING_TYPES = (NavigableString, CData, TemplateString)
+
+
+def _is_shadow_root_template(tag) -> bool:
+    return (tag.name or "").lower() == "template" and (
+        tag.has_attr("shadowrootmode") or tag.has_attr("shadowroot"))
+
+
 def _text(el) -> str:
-    return re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
+    return re.sub(r"\s+", " ", el.get_text(" ", strip=True, types=_RENDERED_STRING_TYPES)).strip()
+
+
+def _heading_text(el) -> str:
+    """A heading's accessible text: its text, else its aria-label, else the alt text of its images.
+
+    A logo heading such as <h1><a><img alt="Brand"></a></h1> is a real H1 with text.
+    """
+    return (_text(el) or _attr(el, "aria-label").strip()
+            or " ".join(alt for alt in (_attr(img, "alt").strip() for img in el.find_all("img")) if alt))
 
 
 def _join(base: str, href: str) -> str:
@@ -818,6 +838,8 @@ def _visible_text(html: str) -> str:
             controlled_ids.update(_attr(node, "aria-controls").split())
         if node.name in chrome_names:
             to_decompose.append(node)
+        elif node.name == "template" and not _is_shadow_root_template(node):
+            to_decompose.append(node)  # an inert template is never rendered
         elif node.name == "header":
             headers.append(node)
         elif "hidden" in attrs or "style" in attrs:
@@ -838,7 +860,7 @@ def _visible_text(html: str) -> str:
         if tag.has_attr("hidden") or _has_inline_hiding(_attr(tag, "style")):
             if not _is_collapsed_panel(tag, controlled_ids):
                 tag.decompose()
-    return re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
+    return _text(soup)
 
 
 def _dom_stats(soup) -> dict:
@@ -851,7 +873,8 @@ def _dom_stats(soup) -> dict:
         nodes += 1
         max_depth = max(max_depth, depth)
         children = [c for c in el.children if isinstance(c, Tag)]
-        if len(children) > max_children:
+        # Lighthouse measures width under <body>; <head> metadata is not laid out.
+        if el.name != "head" and len(children) > max_children:
             max_children = len(children)
             widest = el.name or ""
         stack.extend((c, depth + 1) for c in children)
@@ -873,7 +896,7 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
     for h in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
         if _attr(h, "aria-hidden").lower() == "true":
             continue
-        text = _text(h)
+        text = _heading_text(h)
         if not text:
             continue
         level = int(h.name[1])

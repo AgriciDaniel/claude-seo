@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/page_checks.py` no longer reports `missing-h1` for a logo heading such as
+  `<h1><a><img alt="Brand"></a></h1>`: a heading with no text takes its `aria-label`, then the
+  alt text of its images.
+- `scripts/page_checks.py` reads text inside declarative shadow DOM
+  (`<template shadowrootmode>`), which browsers render. Links in web components (MDN's language
+  switcher, for one) are no longer counted under `links-without-text`, and that text now counts
+  toward `word_count`. An inert `<template>` is left out of `word_count`.
+- `scripts/page_checks.py` no longer raises `wide-dom-node` for `<head>`: like Lighthouse, it
+  measures child counts under `<body>`. Pages with many `hreflang` or preload links in the head
+  were flagged.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror

@@ -384,6 +384,51 @@ def test_site_chrome_is_not_body_text():
 
 
 # ---------------------------------------------------------------------------
+# Patterns seen on real sites (logo H1, declarative shadow DOM, wide <head>)
+# ---------------------------------------------------------------------------
+
+
+def test_logo_image_h1_counts_as_an_h1_with_its_alt_text():
+    """News homepages often wrap the logo in the H1: <h1><a><img alt></a></h1>."""
+    logo = '<header><h1><a href="/"><img src="/logo.svg" alt="Daily Roast news" width="80" height="20"></a></h1></header>'
+    result = run(body=logo + main_content(h1=""))
+    assert result["facts"]["h1"] == ["Daily Roast news"]
+    assert "missing-h1" not in ids(result)
+
+
+def test_h1_with_only_an_unlabelled_image_is_still_missing():
+    result = run(body=main_content(h1='<h1><img src="/logo.svg" alt="" width="80" height="20"></h1>'))
+    assert "missing-h1" in ids(result)
+
+
+@pytest.mark.parametrize("parser", ["html.parser", "lxml"])
+def test_text_inside_declarative_shadow_dom_is_rendered_text(monkeypatch, parser):
+    """Lit/web-component sites ship <template shadowrootmode>; browsers render that text."""
+    monkeypatch.setattr(page_checks, "_HTML_PARSER", parser)
+    shadow = ('<lang-switch><template shadowrootmode="open"><ul>'
+              '<li><a href="/de/guides/coffee-roasting"><!--lit-part-->Deutsch<!--/lit-part--></a></li>'
+              "</ul></template></lang-switch>")
+    result = run(body=main_content(shadow))
+    assert result["facts"]["links"]["without_text"] == 0
+    assert "links-without-text" not in ids(result)
+    assert "Deutsch" in page_checks._visible_text(build(body=main_content(shadow)))
+
+
+def test_inert_template_text_is_not_body_text():
+    inert = "<template><p>" + "draft " * 300 + "</p></template>"
+    result = run(body=inert + words(50))
+    assert result["facts"]["word_count"] == 50
+
+
+def test_many_head_elements_are_not_a_wide_dom_node():
+    """Lighthouse measures child counts under <body>; preloads and hreflang links are metadata."""
+    head = "".join(f'<link rel="alternate" hreflang="x{i}" href="https://example.com/{i}/">' for i in range(120))
+    result = run(head=head)
+    assert result["facts"]["dom"]["widest_element"] != "head"
+    assert "wide-dom-node" not in ids(result)
+
+
+# ---------------------------------------------------------------------------
 # Severity, wording and untrusted text
 # ---------------------------------------------------------------------------
 
