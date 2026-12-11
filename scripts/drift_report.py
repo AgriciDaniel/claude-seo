@@ -58,19 +58,31 @@ def _escape(text) -> str:
     return html.escape(str(text))
 
 
+def _safe_int(value, default: int = 0) -> int:
+    """Coerce an untrusted summary count to an integer."""
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def generate_html(comparison: dict) -> str:
     """Generate a self-contained HTML report from comparison data."""
     url = comparison.get("url", "Unknown URL")
     baseline_ts = comparison.get("baseline_timestamp", "")
     compare_ts = comparison.get("comparison_timestamp", "")
     summary = comparison.get("summary", {})
+    if not isinstance(summary, dict):
+        summary = {}
     triggered = comparison.get("triggered_findings", [])
     untriggered = comparison.get("untriggered_findings", [])
 
-    critical = summary.get("critical", 0)
-    warning = summary.get("warning", 0)
-    info = summary.get("info", 0)
-    total_triggered = summary.get("triggered", 0)
+    critical = _safe_int(summary.get("critical", 0))
+    warning = _safe_int(summary.get("warning", 0))
+    info = _safe_int(summary.get("info", 0))
+    total_triggered = _safe_int(summary.get("triggered", 0))
 
     # Overall status badge
     if critical > 0:
@@ -89,13 +101,13 @@ def generate_html(comparison: dict) -> str:
     # Build finding cards
     finding_cards = ""
     for finding in triggered:
-        sev = finding.get("severity", "INFO")
+        sev = str(finding.get("severity", "INFO"))
         color = SEVERITY_COLORS.get(sev, COLORS["navy"])
         bg = SEVERITY_BG.get(sev, COLORS["light_gray"])
         finding_cards += f"""
         <div class="finding-card" style="border-left: 4px solid {color}; background: {bg};">
             <div class="finding-header">
-                <span class="severity-badge" style="background: {color}; color: {COLORS['white']};">{sev}</span>
+                <span class="severity-badge" style="background: {color}; color: {COLORS['white']};">{_escape(sev)}</span>
                 <span class="rule-name">{_escape(finding.get('rule', ''))}</span>
             </div>
             <p class="finding-message">{_escape(finding.get('message', ''))}</p>
@@ -282,20 +294,20 @@ def generate_html(comparison: dict) -> str:
 
     <div class="summary-grid">
         <div class="summary-card">
-            <div class="count" style="color: {COLORS['red']};">{critical}</div>
+            <div class="count" style="color: {COLORS['red']};">{_escape(str(int(critical)))}</div>
             <div class="label">Critical</div>
         </div>
         <div class="summary-card">
-            <div class="count" style="color: {COLORS['amber']};">{warning}</div>
+            <div class="count" style="color: {COLORS['amber']};">{_escape(str(int(warning)))}</div>
             <div class="label">Warning</div>
         </div>
         <div class="summary-card">
-            <div class="count" style="color: {COLORS['navy']};">{info}</div>
+            <div class="count" style="color: {COLORS['navy']};">{_escape(str(int(info)))}</div>
             <div class="label">Info</div>
         </div>
     </div>
 
-    {"<h2 class='section-title'>Findings (" + str(total_triggered) + " triggered)</h2>" + finding_cards if total_triggered > 0 else ""}
+    {"<h2 class='section-title'>Findings (" + _escape(str(int(total_triggered))) + " triggered)</h2>" + finding_cards if total_triggered > 0 else ""}
 
     <h2 class="section-title">Passed Checks ({len(untriggered)})</h2>
     <div class="passed-section">

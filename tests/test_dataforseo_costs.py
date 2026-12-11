@@ -182,3 +182,96 @@ def test_check_reports_whether_credentials_are_in_env(tmp_path, monkeypatch):
             capture_output=True, text=True, env=e, check=True).stdout)
     assert run(env)["credentials_in_env"] is False
     assert run({**env, "DATAFORSEO_USERNAME": "u", "DATAFORSEO_PASSWORD": "p"})["credentials_in_env"] is True
+
+
+# ---------------------------------------------------------------------------
+# cost table coverage & daily budget enforcement
+# ---------------------------------------------------------------------------
+
+
+def test_every_pinned_mcp_tool_is_present_in_cost_table() -> None:
+    """Every tool in the pinned dataforseo-mcp-server@2.8.10 fixture must be priced."""
+    import importlib.util
+
+    fixture = _REPO / "tests" / "fixtures" / "dataforseo_mcp_2_8_10_tools.txt"
+    tools = set(fixture.read_text(encoding="utf-8").split())
+    assert len(tools) == 80
+
+    spec = importlib.util.spec_from_file_location("_dataforseo_costs_test", _SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    missing = sorted(tools - set(mod.COST_TABLE))
+    assert not missing, f"Pinned DataForSEO MCP tools missing from COST_TABLE: {missing}"
+
+    # Free metadata/lookup/filter/model endpoints must be priced at $0.00.
+    free_expected = {
+        "serp_locations",
+        "serp_youtube_locations",
+        "kw_data_google_ads_locations",
+        "kw_data_google_trends_categories",
+        "dataforseo_labs_available_filters",
+        "backlinks_available_filters",
+        "domain_analytics_technologies_available_filters",
+        "domain_analytics_whois_available_filters",
+        "business_data_business_listings_filters",
+        "ai_optimization_chat_gpt_scraper_locations",
+        "ai_optimization_llm_mentions_filters",
+        "ai_optimization_llm_models",
+        "ai_opt_kw_data_loc_and_lang",
+        "ai_opt_llm_ment_loc_and_lang",
+    }
+    for tool in free_expected:
+        assert mod.COST_TABLE[tool] == 0.0, f"{tool} should be priced at 0.0"
+
+    for tool in tools - free_expected:
+        assert mod.COST_TABLE[tool] > 0.0, f"Paid tool {tool} should have positive unit cost"
+
+
+def test_free_lookup_endpoints_are_approved_at_zero_cost(tmp_path) -> None:
+    res = _run(tmp_path, "check", "serp_locations")
+    assert res.returncode == 0
+    payload = json.loads(res.stdout)
+    assert payload["status"] == "approved"
+    assert payload["unit_cost_usd"] == 0.0
+    assert payload["total_cost_usd"] == 0.0
+
+
+def test_unknown_endpoint_cannot_bypass_daily_budget_limit(tmp_path) -> None:
+    """Unknown endpoints must be blocked once daily spend meets or exceeds daily_limit."""
+    (tmp_path / "dataforseo-costs.json").write_text(
+        json.dumps({"mode": "threshold", "threshold": 0.50, "daily_limit": 1.00}),
+        encoding="utf-8",
+    )
+
+    # Under budget: unknown endpoint asks for approval.
+    under = json.loads(_run(tmp_path, "check", "unlisted_future_tool").stdout)
+    assert under["status"] == "needs_approval"
+    assert under["approval_reason"] == "unknown_endpoint"
+
+    # Spend $0.98: estimated $0.05 pushes total ($1.03) past $1.00 limit -> blocked.
+    _run(tmp_path, "log", "serp_organic_live_advanced", "0.98")
+    over_est = json.loads(_run(tmp_path, "check", "unlisted_future_tool").stdout)
+    assert over_est["status"] == "blocked"
+    assert over_est["reason"] == "daily_limit_exceeded"
+
+    # Spend reaches $1.00 exactly: blocked even before adding estimate.
+    _run(tmp_path, "log", "serp_organic_live_advanced", "0.02")
+    at_limit = json.loads(_run(tmp_path, "check", "unlisted_future_tool").stdout)
+    assert at_limit["status"] == "blocked"
+    assert at_limit["reason"] == "daily_limit_exceeded"
+
+
+def test_negative_nan_and_invalid_count_are_rejected(tmp_path) -> None:
+    for bad_cost in ("-100.0", "nan", "inf", "-inf"):
+        res = _run(tmp_path, "log", "serp_organic_live_advanced", bad_cost)
+        assert res.returncode != 0, f"log should reject cost={bad_cost}"
+
+    for bad_flag in (["--daily-limit", "-1"], ["--daily-limit", "nan"], ["--threshold", "nan"]):
+        res = _run(tmp_path, "config", *bad_flag)
+        assert res.returncode != 0, f"config should reject {bad_flag}"
+
+    for bad_count in ("0", "-10"):
+        res = _run(tmp_path, "check", "serp_organic_live_advanced", "--count", bad_count)
+        assert res.returncode != 0, f"check should reject --count {bad_count}"

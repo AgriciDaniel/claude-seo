@@ -9,7 +9,7 @@ argument-hint: "[url or generate]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "2.6.3"
+  version: "2.7.1"
   category: seo
 ---
 
