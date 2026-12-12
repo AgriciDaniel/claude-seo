@@ -495,3 +495,154 @@ def test_is_same_origin_treats_a_malformed_port_as_another_origin():
     assert not url_safety.is_same_origin("https://example.com/", "https://example.com:99999/")
     assert not url_safety.is_same_origin("https://example.com/", "https://example.com:abc/")
     assert not url_safety.is_same_origin("https://example.com/", "http://example.com/")
+
+
+def test_is_same_origin_compares_idn_hosts_in_their_wire_form():
+    """validate_url_strict keeps a Unicode host, requests sends punycode:
+    both forms name one origin. A host that cannot be IDNA-encoded is never
+    the same origin (fail closed)."""
+    import url_safety
+
+    assert url_safety.is_same_origin(
+        "https://Bücher.example/x", "https://xn--bcher-kva.example/y"
+    )
+    assert url_safety.is_same_origin(
+        "https://xn--bcher-kva.example/", "https://bücher.example/"
+    )
+    assert not url_safety.is_same_origin(
+        "https://bücher.example/", "https://bucher.example/"
+    )
+    assert not url_safety.is_same_origin(
+        "https://bücher.example/", "http://xn--bcher-kva.example/"
+    )
+    # U+2024 is disallowed by IDNA: no wire form, so not the same origin,
+    # not even as itself.
+    assert not url_safety.is_same_origin(
+        "https://a․b.example/", "https://a․b.example/"
+    )
+
+
+def test_session_sends_custom_headers_to_an_idn_origin():
+    """Drive real requests preparation: the first hop to an IDN host goes out
+    as punycode and must still carry the headers; a redirect to another IDN
+    host drops them."""
+    import url_safety
+    from requests.adapters import BaseAdapter
+    from requests.models import Response
+
+    chain = {
+        "https://xn--bcher-kva.example/a": "https://xn--bcher-kva.example/b",
+        "https://xn--bcher-kva.example/b": "https://xn--mnchen-3ya.example/c",
+    }
+    seen = []
+
+    class Adapter(BaseAdapter):
+        def send(self, request, **_kwargs):
+            seen.append((request.url, dict(request.headers)))
+            response = Response()
+            response.request = request
+            response.url = request.url
+            response._content = b""
+            if request.url in chain:
+                response.status_code = 302
+                response.headers["Location"] = chain[request.url]
+            else:
+                response.status_code = 200
+            return response
+
+        def close(self):
+            pass
+
+    extra = {"X-Access": "token"}
+    validated = "https://bücher.example/a"
+    session = url_safety._ProxyGuardSession(validated, extra_headers=extra)
+    session.trust_env = False
+    session.mount("https://", Adapter())
+    response = session.get(validated, headers=dict(extra))
+    assert response.status_code == 200
+    sent = dict(seen)
+    assert list(sent) == [
+        "https://xn--bcher-kva.example/a",
+        "https://xn--bcher-kva.example/b",
+        "https://xn--mnchen-3ya.example/c",
+    ]
+    assert sent["https://xn--bcher-kva.example/a"].get("X-Access") == "token"
+    assert sent["https://xn--bcher-kva.example/b"].get("X-Access") == "token"
+    assert "X-Access" not in sent["https://xn--mnchen-3ya.example/c"]
+
+
+def test_header_user_agent_overrides_user_agent_and_googlebot(monkeypatch):
+    """-H 'User-Agent: ...' wins over --user-agent and --googlebot on the
+    audited origin, as the help text and docs say."""
+    real_fetch = fetch_page.fetch_page
+    called_with = {}
+
+    def mock_fetch(url, **kwargs):
+        called_with.update(kwargs)
+        return {
+            "url": url,
+            "status_code": 200,
+            "content": "ok",
+            "headers": {},
+            "redirect_chain": [],
+            "redirect_details": [],
+            "too_large": False,
+            "error": None,
+        }
+
+    monkeypatch.setattr(fetch_page, "fetch_page", mock_fetch)
+    monkeypatch.setattr(sys, "argv", [
+        "fetch_page.py", "https://example.com", "--googlebot",
+        "-H", "User-Agent: StagingBot/1.0",
+    ])
+    fetch_page.main()
+    assert called_with["user_agent"] == fetch_page.GOOGLEBOT_USER_AGENT
+    assert called_with["extra_headers"] == {"User-Agent": "StagingBot/1.0"}
+
+    import requests
+
+    captured = {}
+
+    class DummySession:
+        max_redirects = 5
+
+        def get(self, url, headers=None, **kwargs):
+            captured.update(headers or {})
+            raise requests.exceptions.ConnectionError("stop after the request is built")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+    monkeypatch.setattr(fetch_page, "validate_url_strict", lambda u: (u, "93.184.216.34"))
+    monkeypatch.setattr(fetch_page, "safe_requests_session", lambda u, **kw: DummySession())
+    real_fetch(
+        "https://example.com",
+        user_agent=fetch_page.GOOGLEBOT_USER_AGENT,
+        extra_headers={"User-Agent": "StagingBot/1.0"},
+    )
+    assert captured["User-Agent"] == "StagingBot/1.0"
+
+
+def test_session_restores_the_default_user_agent_off_origin():
+    """A -H User-Agent is a custom header like any other: dropped on a hop to
+    another origin, which then gets the public default User-Agent rather
+    than the HTTP library's own."""
+    import url_safety
+
+    seen = []
+    extra = {"User-Agent": "SecretGateUA/1.0"}
+    session = url_safety._ProxyGuardSession("https://example.com/a", extra_headers=extra)
+    session.trust_env = False
+    session.mount("https://", _redirecting_adapter(seen))
+    session.get("https://example.com/a", headers=dict(extra))
+    sent = dict(seen)
+    assert sent["https://example.com/a"]["User-Agent"] == "SecretGateUA/1.0"
+    assert sent["https://example.com/b"]["User-Agent"] == "SecretGateUA/1.0"
+    assert (
+        sent["https://other.example.net/c"]["User-Agent"]
+        == url_safety.DEFAULT_USER_AGENT
+    )
+    assert sent["https://example.com/d"]["User-Agent"] == url_safety.DEFAULT_USER_AGENT

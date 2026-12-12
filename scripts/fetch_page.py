@@ -150,6 +150,8 @@ def fetch_page(
             addresses are fetched.
         extra_headers: Custom HTTP headers to include with the request. Sent
             only to the audited origin; stripped across redirects to other hosts.
+            A ``User-Agent`` here wins over ``user_agent`` on that origin; a
+            hop to another origin gets the default User-Agent instead.
 
     Returns:
         Dictionary with url, status_code, content, headers, redirect_chain,
@@ -411,7 +413,8 @@ def main():
             "Custom HTTP request header in 'Name: Value' format, repeatable "
             "(for a staging site behind an access header). Sent only to the "
             "URL's origin and dropped on a redirect to any other origin. "
-            "Raw HTTP only: refused with --render auto or always."
+            "A -H 'User-Agent: ...' wins over --user-agent and --googlebot "
+            "on that origin. Raw HTTP only: refused with --render auto or always."
         ),
     )
     parser.add_argument(

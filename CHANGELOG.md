@@ -16,7 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `render_page.py` in any mode but `--mode never` refuse them (a JSON `error` with
   `--json`), as the headless browser could only send them by fetching from outside its egress
   guard. `Host`, the framing, connection and proxy headers, names that are not HTTP tokens, and
-  values with CR, LF or other control characters are refused (#397 by @Anmolop97, issue #338).
+  values with CR, LF or other control characters are refused. An internationalised host is
+  compared in its punycode form, so the headers reach `https://bücher.example/`. A
+  `-H 'User-Agent: ...'` wins over `--user-agent` and `--googlebot` on the origin (#397 by
+  @Anmolop97, issue #338).
 
 ### Documentation
 

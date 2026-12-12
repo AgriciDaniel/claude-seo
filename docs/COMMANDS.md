@@ -34,7 +34,14 @@ fetching outside its egress guard. `Host`, `Content-Length`,
 `Transfer-Encoding`, the connection headers and `Proxy-Authorization` are
 refused, as are names that are not HTTP tokens and values with CR, LF or other
 control characters; a malformed `--header` exits 2. Error messages never echo
-a header's value.
+a header's value. An internationalised host matches its punycode (`xn--`)
+form, so the headers reach the first request to `https://bücher.example/`.
+Precedence: a `--header 'User-Agent: ...'` wins over `--user-agent` and
+`--googlebot` on the URL's origin; like every custom header it is dropped on a
+hop to another origin, which then gets the default User-Agent. Prefer an
+access header to `Cookie`: the HTTP library drops a `Cookie` header on every
+redirect hop, the same origin included, so a site that redirects `/` to `/en/`
+would show its gate.
 
 Combine `--json --output page.html` to save successful HTML while keeping JSON
 on stdout. `output_written` indicates whether HTML was saved. On fetch errors,

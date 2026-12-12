@@ -1646,16 +1646,29 @@ class _ProxyGuardSession(requests.Session):
         self._public_only = public_only
         self._extra_headers = validate_custom_headers(extra_headers) if extra_headers else None
 
+    def _strip_custom_headers(self, prepared_request) -> None:  # type: ignore[no-untyped-def]
+        """Drop the custom headers from a hop that left the validated origin.
+
+        A custom header that replaced one of :data:`DEFAULT_REQUEST_HEADERS`
+        (``-H 'User-Agent: ...'``) goes back to that public default instead
+        of leaving the hop with the HTTP library's own value.
+        """
+        if not self._extra_headers or is_same_origin(
+            self._validated_url, prepared_request.url or ""
+        ):
+            return
+        defaults = {k.lower(): v for k, v in DEFAULT_REQUEST_HEADERS.items()}
+        for k in self._extra_headers:
+            prepared_request.headers.pop(k, None)
+            if k.lower() in defaults:
+                prepared_request.headers[k] = defaults[k.lower()]
+
     def rebuild_auth(self, prepared_request, response):  # type: ignore[no-untyped-def]
         super().rebuild_auth(prepared_request, response)
-        if self._extra_headers and not is_same_origin(self._validated_url, prepared_request.url):
-            for k in self._extra_headers:
-                prepared_request.headers.pop(k, None)
+        self._strip_custom_headers(prepared_request)
 
     def send(self, request, **kwargs):  # type: ignore[no-untyped-def]
-        if self._extra_headers and not is_same_origin(self._validated_url, request.url or ""):
-            for k in self._extra_headers:
-                request.headers.pop(k, None)
+        self._strip_custom_headers(request)
         proxies = kwargs.get("proxies")
         if proxies is None:
             proxies = requests.utils.resolve_proxies(
@@ -1680,8 +1693,40 @@ class _ProxyGuardSession(requests.Session):
         return super().send(request, **kwargs)
 
 
+def _origin_host(hostname: Optional[str]) -> Optional[str]:
+    """The host as ``requests`` puts it on the wire, or None when unclear.
+
+    ``validate_url_strict`` keeps an internationalised host in Unicode
+    (``bücher.example``), while ``requests`` IDNA-encodes it before sending
+    (``xn--bcher-kva.example``). Comparing the two forms as text would call
+    the first hop another origin. An ASCII host is only lower-cased, as
+    ``requests`` sends it unchanged; a non-ASCII host is encoded the way
+    ``requests`` encodes it (IDNA 2008 with UTS 46 mapping). A host that
+    cannot be encoded gives None, so the comparison fails closed.
+    """
+    if not hostname:
+        return None
+    if hostname.isascii():
+        return hostname.lower()
+    try:
+        import idna  # a dependency of requests, which encodes hosts with it
+    except ImportError:  # pragma: no cover - requests always ships idna
+        return None
+    try:
+        encoded = idna.encode(hostname, uts46=True).decode("ascii")
+    except (idna.IDNAError, UnicodeError, ValueError):
+        return None
+    return encoded.lower() or None
+
+
 def is_same_origin(url1: str, url2: str) -> bool:
-    """Whether two URLs share the exact scheme, hostname, and port."""
+    """Whether two URLs share the exact scheme, hostname, and port.
+
+    Hostnames are compared in the IDNA (punycode) form that ``requests``
+    sends, so a Unicode host and its ``xn--`` form are the same origin. A
+    host that cannot be encoded, a malformed port, a missing scheme or a
+    trailing-dot difference all count as another origin (fail closed).
+    """
     if not url1 or not url2:
         return False
     p1 = urlparse(url1)
@@ -1690,8 +1735,8 @@ def is_same_origin(url1: str, url2: str) -> bool:
     s2 = p2.scheme.lower()
     if not s1 or not s2 or s1 != s2:
         return False
-    h1 = (p1.hostname or "").lower()
-    h2 = (p2.hostname or "").lower()
+    h1 = _origin_host(p1.hostname)
+    h2 = _origin_host(p2.hostname)
     if not h1 or not h2 or h1 != h2:
         return False
     try:
