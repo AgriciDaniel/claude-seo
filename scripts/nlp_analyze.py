@@ -337,7 +337,8 @@ def main():
         type=language_code,
         help="Content language as a BCP-47 code, e.g. en or pt-BR (default: auto-detect)",
     )
-    parser.add_argument("--api-key", help="API key override")
+    parser.add_argument("--api-key", help="API key override (deprecated on argv; use GOOGLE_API_KEY or --api-key-stdin)")
+    parser.add_argument("--api-key-stdin", action="store_true", help="Read API key from stdin")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
 
     args = parser.parse_args()
@@ -346,15 +347,26 @@ def main():
         print("Error: Provide --text or --url to analyze.", file=sys.stderr)
         sys.exit(1)
 
+    cli_key = None
+    if args.api_key:
+        print(
+            "Warning: --api-key on the command line is deprecated (visible in process listings); "
+            "use GOOGLE_API_KEY or --api-key-stdin instead.",
+            file=sys.stderr,
+        )
+        cli_key = args.api_key
+    elif args.api_key_stdin:
+        cli_key = sys.stdin.read().strip() or None
+
     features = [f.strip() for f in args.features.split(",")]
 
     if args.url:
         result = analyze_url(
-            args.url, features=features, api_key=args.api_key, language=args.language
+            args.url, features=features, api_key=cli_key, language=args.language
         )
     else:
         result = analyze_text(
-            args.text, features=features, api_key=args.api_key, language=args.language
+            args.text, features=features, api_key=cli_key, language=args.language
         )
 
     if result.get("error"):

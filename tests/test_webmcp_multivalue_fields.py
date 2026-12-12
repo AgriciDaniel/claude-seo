@@ -74,7 +74,7 @@ def test_multivalue_options_cannot_close_the_generated_script():
     script = drafter.draft_webmcp("https://example.com/", html)[0]["imperative_js"]
 
     assert "</script" not in script.rsplit("</script>", 1)[0]
-    assert r"\u003c/script>" in script
+    assert r"\u003c/script\u003e" in script  # main escapes ">" too (2.7.0)
 
 
 @pytest.fixture(scope="module")

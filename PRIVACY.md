@@ -2,7 +2,7 @@
 
 ## Data Handling
 
-Claude SEO is a Claude Code skill that runs on your local machine. The core skill makes no third-party API calls by default (audits still fetch the target URLs you point them at), and does not collect, store, or transmit any personal data to a vendor.
+Claude SEO is a Claude Code skill that runs on your local machine. It has no telemetry and does not collect, store, or transmit any personal data to a vendor. Without any API key or extension, a full audit still makes network requests: it fetches the target URLs you point it at, downloads Common Crawl's public web-graph files for backlink metrics, and runs search checks through Claude Code's own WebSearch and WebFetch tools. Everything else listed below is contacted only when you configure it or ask for it.
 
 ## What Stays Local
 
@@ -10,6 +10,15 @@ Claude SEO is a Claude Code skill that runs on your local machine. The core skil
 - HTML parsing, content analysis, and report generation happen locally
 - Generated reports (PDF, HTML, Excel) are saved to your local filesystem
 - No telemetry, analytics, or usage tracking
+
+## Core requests without keys or extensions
+
+| Script or tool | Service | Data Sent | When |
+|----------------|---------|-----------|------|
+| `commoncrawl_graph.py` | Common Crawl (`index.commoncrawl.org`, `data.commoncrawl.org`) | Nothing about your site: the public web-graph files are downloaded and filtered on your machine | Every full audit (the `seo-backlinks` agent always runs) and `/seo backlinks` |
+| WebSearch and WebFetch (Claude Code tools) | The search and fetch backend of your Claude Code session | Search queries built from the audited site's brand, topics and keywords, and the URLs fetched | Full audits (`seo-geo`, `seo-cluster`, `seo-sxo`) and commands that research the SERP |
+| `keyword_discover.py --autocomplete` | `suggestqueries.google.com` and `ac.duckduckgo.com` | Up to 15 queries: seed keywords taken from the crawled site (or passed with `--seeds`) and question variants of them | Opt-in only. The flag is off by default, and the skills pass it only after you agree in the conversation |
+| `domain_history.py` | WHOIS: the system `whois` binary, or `whois.iana.org` and the registry's WHOIS server on port 43 | The domain name | Only when this script is run; no audit runs it by default |
 
 ## Extension APIs
 
@@ -31,7 +40,7 @@ Optional extensions make API calls to third-party services when you invoke their
 
 ## Backlink APIs
 
-When configured with backlink API credentials, these scripts transmit data to third-party services:
+These scripts transmit data to third-party services. The Moz, Bing, Keywords Everywhere and IndexNow scripts run only when configured with credentials; `commoncrawl_graph.py` and `verify_backlinks.py` need none:
 
 | Script | Service | Data Sent | Privacy Policy |
 |--------|---------|-----------|---------------|
@@ -39,7 +48,7 @@ When configured with backlink API credentials, these scripts transmit data to th
 | `bing_webmaster.py` | Bing Webmaster Tools API | Domains you analyze | [Microsoft Privacy](https://privacy.microsoft.com/) |
 | `keywordseverywhere_api.py` | openpagerank.keywordseverywhere.com | Up to 100 domain names per request, with your API key in the `Authorization: Bearer` header | [Keywords Everywhere Privacy](https://keywordseverywhere.com/privacy-policy.html) |
 | `indexnow_submit.py` | IndexNow endpoints (Bing / Yandex / Seznam / Naver) | URLs submitted and key-verification URL data | Endpoint provider policies |
-| `commoncrawl_graph.py` | Common Crawl | Domains (public dataset query) | [Common Crawl Terms](https://commoncrawl.org/terms-of-use) |
+| `commoncrawl_graph.py` | Common Crawl | No credentials needed and no domain sent: the public web-graph files are downloaded and filtered locally | [Common Crawl Terms](https://commoncrawl.org/terms-of-use) |
 | `verify_backlinks.py` | Target URLs directly | URLs to verify backlink existence | N/A (direct HTTP requests) |
 
 ## Matomo Reporting API
@@ -90,6 +99,17 @@ Google API usage is governed by [Google's Privacy Policy](https://policies.googl
 `api.github.com` (the `AgriciDaniel/flow` repository) when you run a Flow sync.
 It sends no data about your sites; the request carries only a GitHub token if
 you have one set for the `gh` CLI.
+
+## DataForSEO spend records
+
+`scripts/dataforseo_costs.py` and the plugin's hook keep two files in
+`~/.config/claude-seo/` (or the directory set in `CLAUDE_SEO_CONFIG_DIR`):
+
+- `dataforseo-costs.json`: your budget settings (approval mode, approval threshold, daily limit, and the endpoints that always ask first).
+- `dataforseo-ledger.json`: one entry per logged DataForSEO call with a timestamp, the endpoint name, the cost in USD and an optional note. It does not record the keywords, domains or URLs you queried.
+
+Both files stay on your machine. They are read and written by local scripts
+only and are never sent to DataForSEO or anyone else.
 
 ## Credentials
 
