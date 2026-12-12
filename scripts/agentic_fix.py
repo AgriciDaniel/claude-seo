@@ -234,7 +234,9 @@ def _tool_name(form, index: int) -> str:
     return base[:48]
 
 
-def _form_fields(form, flagged: list[str] | None = None) -> list:
+def _form_fields(
+    form, flagged: list[str] | None = None, notes: list[str] | None = None
+) -> list:
     fields = []
     elements = form.find_all(["input", "select", "textarea"])
     # Checkbox groups (several checkboxes sharing one name) take an array of
@@ -242,6 +244,11 @@ def _form_fields(form, flagged: list[str] | None = None) -> list:
     # cleaning as labels and options: a flagged value is dropped from the
     # enum, never copied into the draft.
     checkbox_values: dict[str, list[str]] = {}
+    # Fields with a choice whose cleaned value no longer equals the DOM value
+    # (the generated handler compares raw DOM values, so it cannot select
+    # it), and checkbox groups with a flagged value left out of the enum.
+    unmatched: set[str] = set()
+    dropped_boxes: set[str] = set()
     for el in elements:
         if el.name != "input" or (el.get("type") or "").lower() != "checkbox":
             continue
@@ -277,6 +284,10 @@ def _form_fields(form, flagged: list[str] | None = None) -> list:
                     if flagged is not None:
                         flagged.append(f"field '{name}' option value")
                     continue
+                # Without a value attribute the DOM value is the collapsed
+                # text, which is what cleaning gives; with one it is verbatim.
+                if opt.has_attr("value") and clean_opt != raw_opt:
+                    unmatched.add(name)
                 clean_options.append(clean_opt)
             if el.has_attr("multiple"):
                 # An empty value is a real choice in a multi-value control.
@@ -293,7 +304,10 @@ def _form_fields(form, flagged: list[str] | None = None) -> list:
                 if value_flagged:
                     if flagged is not None:
                         flagged.append(f"field '{name}' checkbox value")
+                    dropped_boxes.add(name)
                     continue
+                if clean_value != raw_value:
+                    unmatched.add(name)
                 clean_values.append(clean_value)
             schema = {"type": "array", "description": name, "uniqueItems": True,
                       "items": {"type": "string", "enum": list(dict.fromkeys(clean_values))}}
@@ -320,6 +334,19 @@ def _form_fields(form, flagged: list[str] | None = None) -> list:
             elif val:
                 schema["enum"].append(val)
         fields.append({"name": name, "schema": schema, "required": el.has_attr("required")})
+    if notes is not None:
+        for name in sorted(unmatched):
+            notes.append(
+                f"Field '{name}' has a choice whose value changed when invisible or "
+                "repeated whitespace characters were removed; the tool cannot select "
+                "it until the page's value attribute matches the enum."
+            )
+        for name in sorted(dropped_boxes):
+            notes.append(
+                f"Field '{name}' had a flagged checkbox value left out of the enum; "
+                "setting the field through the tool unchecks that box, even when the "
+                "page checks it by default."
+            )
     return fields
 
 
@@ -330,7 +357,8 @@ def draft_webmcp(url: str, html: str) -> list:
     drafts = []
     for index, form in enumerate(soup.find_all("form")):
         flagged: list[str] = []
-        fields = _form_fields(form, flagged=flagged)
+        field_notes: list[str] = []
+        fields = _form_fields(form, flagged=flagged, notes=field_notes)
         if not fields:
             continue
         name = _tool_name(form, index)
@@ -360,6 +388,7 @@ def draft_webmcp(url: str, html: str) -> list:
             "confirmation step; consequentialHint does not replace it.",
             "Log SubmitEvent.agentInvoked server-side and rate-limit agent submissions.",
         ]
+        review_notes[1:1] = field_notes
         if flagged:
             review_notes.insert(
                 0,

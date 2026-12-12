@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Single checkboxes remain booleans, and hidden fallback fields are preserved.
   Checkbox values and multiple-selection options go through the same 2.7.0
   remote-text cleaning as other page text, so a value carrying an AI directive is
-  dropped from the schema and listed under `flagged_ai_directives` (#542 by
+  dropped from the schema and listed under `flagged_ai_directives`. The draft's
+  review notes name a field whose value cleaning changed (the tool cannot select
+  it) and a checkbox group whose flagged box the tool would uncheck (#542 by
   @Afloat16).
 
 ### Documentation
