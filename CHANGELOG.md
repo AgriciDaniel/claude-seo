@@ -9,17 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Agent-agnostic plugin marketplace at `.agents/plugins/marketplace.json` (primary catalog)
-  plus a Codex listing in `.codex-plugin/plugin.json` with enriched interface metadata
-  (logo, websiteURL, supportURL, privacyPolicyURL, longDescription, category, keywords).
-  Official site icon committed as `assets/plugin-logo.png` (and `.claude-plugin/icon.png`).
-  Existing Claude marketplace reused; plugin name stays `claude-seo` /
-  `claude-seo@agricidaniel-claude-seo`. No bundled `.mcp.json` (this repo does not ship its
-  own MCP server).
+- **Codex install (limited).** A Codex plugin manifest, `.codex-plugin/plugin.json`, and a
+  Codex repo marketplace, `.agents/plugins/marketplace.json`, let Codex install claude-seo with
+  `codex plugin marketplace add AgriciDaniel/claude-seo`. Only the skills run there: the 20
+  sub-agents are Claude Code definitions, and the manifest sets `"hooks": {}` so Codex does not
+  load the Claude Code guard hooks (credential isolation, DataForSEO spend gate, PostHog
+  read-only gate). The listing uses `assets/plugin-logo.png` as its icon. The Claude Code
+  marketplace entry gains `displayName: "Claude SEO"`. New tests keep the Codex manifest's
+  version, author, links, keywords and counts equal to `.claude-plugin/plugin.json`, so a
+  release bump that misses it fails CI. (#567 by @GamerDubz)
 
 ### Documentation
 
-- `README.md` Install section documents the agent marketplace entry point.
+- `README.md` Install section has a Codex part that lists what does not run under Codex
+  (sub-agents, guard hooks) and the `CLAUDE_PLUGIN_ROOT` workaround for the bundled tools. (#567)
 - `CLAUDE.md` describes a single public repository; the private mirror
   `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
   historical.
