@@ -51,16 +51,20 @@ Full website SEO audit with parallel analysis.
 ```
 
 **What it does:**
-1. Crawls up to 500 pages
+1. Runs Stage 0 fetch-once corpus sharing (`crawl_site.py` default 100 pages, ceiling 500; `keyword_discover.py`)
 2. Detects business type
-3. Delegates to up to 17 specialist subagents in parallel (9 always-on + 8 conditional)
-4. Generates SEO Health Score (0-100)
-5. Creates prioritized action plan
+3. Delegates to up to 18 specialist subagents in parallel (11 always-on, including `seo-cluster`, `seo-agentic`, `seo-sxo`, and `seo-backlinks` + 7 conditional: `seo-google`, `seo-posthog`, `seo-dataforseo`, `seo-local`, `seo-maps`, `seo-ecommerce`, `seo-drift`). The Matomo extension adds a 19th, `seo-matomo`, when it is installed and configured
+4. Generates SEO Health Score (0-100) and validates `audit-data.json`
+5. Creates prioritized action plan, Ready-to-Paste Fix Kit, and optional PDF/Interactive HTML Workbench
 
 **Output:**
 - `FULL-AUDIT-REPORT.md`
 - `ACTION-PLAN.md`
+- `audit-data.json`
+- `findings/` (per-specialist `.md` and `.json` findings)
+- `fixes/` (Ready-to-Paste Fix Kit)
 - `screenshots/` (if Playwright available)
+- Interactive HTML Workbench / A4 PDF / XLSX (via `google_report.py`)
 
 ---
 
@@ -765,7 +769,7 @@ AI-visibility + SERP via SE Ranking (extension). **Prerequisites:** SE Ranking e
 
 ### `/seo unlighthouse <url>`
 
-Multi-page Lighthouse audit via Unlighthouse (extension, MIT, no API quota). **Prerequisites:** Node 18+ and the unlighthouse npm package (`./extensions/unlighthouse/install.sh`).
+Multi-page Lighthouse audit via Unlighthouse (extension, MIT, no API quota). **Prerequisites:** Node.js 22+ and the unlighthouse npm package (`./extensions/unlighthouse/install.sh`).
 ```
 /seo unlighthouse https://example.com
 /seo unlighthouse https://example.com --device desktop

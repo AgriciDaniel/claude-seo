@@ -144,7 +144,8 @@ def main():
     parser.add_argument("--image", required=True, help="Path to input image")
     parser.add_argument("--prompt", required=True, help="Edit instruction")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Model ID (or set NANOBANANA_MODEL env)")
-    parser.add_argument("--api-key", default=None, help="Google AI API key (or set GOOGLE_AI_API_KEY env)")
+    parser.add_argument("--api-key", default=None, help="Google AI API key (deprecated on argv; use GOOGLE_AI_API_KEY env or --api-key-stdin)")
+    parser.add_argument("--api-key-stdin", action="store_true", help="Read Google AI API key from stdin")
 
     args = parser.parse_args()
 
@@ -152,9 +153,20 @@ def main():
         print(json.dumps({"error": True, "message": "No model. Set NANOBANANA_MODEL or pass --model."}))
         sys.exit(1)
 
-    api_key = args.api_key or os.environ.get("GOOGLE_AI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    cli_key = None
+    if args.api_key:
+        print(
+            "Warning: --api-key on the command line is deprecated (visible in process listings); "
+            "use GOOGLE_AI_API_KEY or --api-key-stdin instead.",
+            file=sys.stderr,
+        )
+        cli_key = args.api_key
+    elif args.api_key_stdin:
+        cli_key = sys.stdin.read().strip() or None
+
+    api_key = cli_key or os.environ.get("GOOGLE_AI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
-        print(json.dumps({"error": True, "message": "No API key. Set GOOGLE_AI_API_KEY env or pass --api-key"}))
+        print(json.dumps({"error": True, "message": "No API key. Set GOOGLE_AI_API_KEY env or pass --api-key-stdin"}))
         sys.exit(1)
 
     result = edit_image(

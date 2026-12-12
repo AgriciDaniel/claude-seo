@@ -48,11 +48,13 @@ main() {
     echo
 
     mkdir -p "${SKILL_DIR}/seo-matomo"
-    cp "${SOURCE_DIR}/skills/seo-matomo/SKILL.md" "${SKILL_DIR}/seo-matomo/SKILL.md"
+    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+        "${SOURCE_DIR}/skills/seo-matomo/SKILL.md" > "${SKILL_DIR}/seo-matomo/SKILL.md"
     echo "✓ Installed skill: ${SKILL_DIR}/seo-matomo/SKILL.md"
 
     mkdir -p "${AGENTS_DIR}"
-    cp "${SOURCE_DIR}/agents/seo-matomo.md" "${AGENTS_DIR}/seo-matomo.md"
+    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+        "${SOURCE_DIR}/agents/seo-matomo.md" > "${AGENTS_DIR}/seo-matomo.md"
     echo "✓ Installed agent: ${AGENTS_DIR}/seo-matomo.md"
 
     # Credentials go to matomo.json (0600, atomic) in ~/.config/claude-seo/,

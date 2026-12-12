@@ -411,7 +411,13 @@ def _body_length(method: str, status: int, headers: list[tuple[bytes, bytes]]) -
     return int(lengths[0])
 
 
-def _open_tunnel(addresses: tuple[str, ...], host: str, port: int) -> tuple[socket.socket, bytes]:
+def _open_tunnel(
+    addresses: tuple[str, ...],
+    host: str,
+    port: int,
+    *,
+    allow_upstream_creds: bool = True,
+) -> tuple[socket.socket, bytes]:
     """Open the TCP stream for a CONNECT to an already validated destination.
 
     Direct: connect to one of the validated addresses. Behind the operator's
@@ -423,6 +429,10 @@ def _open_tunnel(addresses: tuple[str, ...], host: str, port: int) -> tuple[sock
         return _connect(addresses, port), b""
 
     address, proxy_port, authorization = proxy
+    if authorization and not allow_upstream_creds:
+        raise URLSafetyError(
+            "Refusing to attach upstream proxy credentials on an unauthenticated local guard"
+        )
     authority = _authority(host, port)
     head = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
     if authorization:
@@ -500,6 +510,13 @@ class _ProxyHandler(BaseHTTPRequestHandler):
         with suppress(OSError):
             self.connection.close()
 
+    def _allow_upstream_creds(self) -> bool:
+        """Whether this guard may attach operator credentials to an upstream proxy."""
+        return (
+            getattr(self.server, "proxy_authorization", None) is not None
+            or bool(getattr(self.server, "allow_unauth_upstream_creds", False))
+        )
+
     def do_CONNECT(self) -> None:
         if not self._authorized():
             return
@@ -508,7 +525,12 @@ class _ProxyHandler(BaseHTTPRequestHandler):
                 raise URLSafetyError("Malformed CONNECT target")
             # urlsplit validates IPv6 brackets and rejects malformed ports.
             pinned, host, port = _destination(f"https://{self.path}/")
-            upstream, early = _open_tunnel(_as_addresses(pinned), host, port)
+            upstream, early = _open_tunnel(
+                _as_addresses(pinned),
+                host,
+                port,
+                allow_upstream_creds=self._allow_upstream_creds(),
+            )
         except (URLSafetyError, ValueError):
             self._reject(403, "Destination refused")
             return
@@ -615,6 +637,10 @@ class _ProxyHandler(BaseHTTPRequestHandler):
                 raise URLSafetyError("Only HTTP requests use direct proxy forwarding")
             body = self._read_body()
             proxy = upstream_http_proxy(self.path)
+            if proxy is not None and proxy[2] and not self._allow_upstream_creds():
+                raise URLSafetyError(
+                    "Refusing to attach upstream proxy credentials on an unauthenticated local guard"
+                )
         except _Rejected as exc:
             self._reject(exc.status, exc.reason)
             return
@@ -716,6 +742,8 @@ class _GuardServer(ThreadingHTTPServer):
     request_queue_size = 128
     # ``base64(user:password)`` every request must present, or None.
     proxy_authorization: Optional[bytes] = None
+    # Explicit opt-in required to forward operator upstream credentials without local auth.
+    allow_unauth_upstream_creds: bool = False
 
     def handle_error(self, request, client_address) -> None:  # type: ignore[no-untyped-def]
         # A client that went away mid-request is routine; keep stderr clean.
@@ -723,7 +751,11 @@ class _GuardServer(ThreadingHTTPServer):
 
 
 @contextmanager
-def guarded_proxy(credentials: Optional[tuple[str, str]] = None):
+def guarded_proxy(
+    credentials: Optional[tuple[str, str]] = None,
+    *,
+    allow_unauth_upstream_creds: bool = False,
+):
     """Run a local proxy that refuses non-public destinations at each hop.
 
     ``credentials`` is a ``(username, password)`` pair every request must
@@ -731,8 +763,14 @@ def guarded_proxy(credentials: Optional[tuple[str, str]] = None):
     Without it any local process can use the proxy while it runs. That is
     the mode for a client that cannot authenticate to a proxy (Chrome under
     Unlighthouse, which takes the proxy from ``--proxy-server``).
+
+    When ``credentials`` is None, forwarding an authenticated upstream proxy
+    (``proxy[2]`` present in ``HTTP_PROXY`` / ``HTTPS_PROXY``) is refused
+    unless ``allow_unauth_upstream_creds=True`` is explicitly passed, so
+    another local process cannot ride the operator's upstream credentials.
     """
     server = _GuardServer(("127.0.0.1", 0), _ProxyHandler)
+    server.allow_unauth_upstream_creds = bool(allow_unauth_upstream_creds)
     if credentials is not None:
         server.proxy_authorization = base64.b64encode(
             ":".join(credentials).encode("utf-8")

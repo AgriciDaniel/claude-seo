@@ -13,7 +13,7 @@ license: MIT
 compatibility: "Requires DataForSEO MCP server"
 metadata:
   author: AgriciDaniel
-  version: "2.6.3"
+  version: "2.7.1"
   category: seo
 ---
 
@@ -55,7 +55,9 @@ DataForSEO charges per API call. Be efficient:
 - If `"status": "needs_approval"` → show the cost estimate to the user and ask for confirmation before proceeding
 - If `"status": "blocked"` → inform the user that the daily budget limit would be exceeded; do NOT proceed
 
-**After each API call completes**, log the cost:
+**After each API call completes:**
+- On Claude Code plugin installs, the `PostToolUse` hook (`hooks/pretool-guard.py`) automatically logs estimated spend to `dataforseo-ledger.json` (do NOT run `dataforseo_costs.py log` manually or spend will be double-counted).
+- On manual installs or non-Claude-Code harnesses without `hooks/hooks.json`, log the cost manually:
 ```
 "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py log <endpoint> <actual_cost>
 ```
