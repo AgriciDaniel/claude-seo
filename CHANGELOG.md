@@ -14,7 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   belong to the reserved Event, TrainTrip, or Flight. The reserved object is no
   longer always a Place outside the default restaurant case. Unsupported taxi
   end times and party sizes on unrelated types produce an actionable usage error
-  instead of emitting invalid fields.
+  instead of emitting invalid fields. Where Gmail's reservation markup names a
+  field differently, both names are written: `reservationNumber` beside
+  `reservationId`, and for hotels `checkinDate`/`checkoutDate` beside
+  `checkinTime`/`checkoutTime`. The CLI notes on stderr which fields Gmail also
+  requires that it has no input for, such as the venue address (#539 by
+  @Afloat16).
 
 ### Documentation
 

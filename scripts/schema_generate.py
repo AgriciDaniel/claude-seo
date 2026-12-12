@@ -64,6 +64,31 @@ _RESERVATION_SHAPES = {
     "FlightReservation": ("Flight", "departureTime", "arrivalTime", True),
 }
 
+# Google's consumer of Reservation markup is Gmail, not Search, and Gmail's
+# markup reference names two fields differently from schema.org. Both names
+# are emitted: the schema.org one for schema.org consumers, Gmail's for
+# Gmail (developers.google.com/workspace/gmail/markup/reference/...).
+# Gmail marks checkinDate/checkoutDate required for hotels and
+# reservationNumber required for restaurants, hotels and trains.
+_GMAIL_TIME_ALIASES = {
+    "LodgingReservation": {"checkinTime": "checkinDate", "checkoutTime": "checkoutDate"},
+}
+
+# Fields Gmail's reference marks "(Required)" that this generator has no
+# input for. Listed only where the reference table was read in full or in
+# part; the CLI prints them as a note so they can be added by hand.
+_GMAIL_REQUIRED_EXTRA = {
+    "FoodEstablishmentReservation": (
+        "reservationFor.address", "partySize", "reservationNumber", "underName.name",
+    ),
+    "LodgingReservation": (
+        "reservationFor.address", "reservationFor.telephone", "checkoutDate",
+        "reservationNumber", "underName.name",
+    ),
+    "RentalCarReservation": ("pickupLocation", "dropoffLocation", "dropoffTime"),
+    "TrainReservation": ("reservationNumber", "underName.name"),
+}
+
 
 def reservation(
     provider: str,
@@ -84,6 +109,13 @@ def reservation(
     TaxiReservation has a pickup time only. party_size is supported for food
     and taxi reservations; it does not describe rooms, tickets or passengers
     on the other subtypes.
+
+    Where Gmail's reservation markup uses another name for the same field,
+    the value is written under both names: ``reservationId`` and
+    ``reservationNumber``, and for lodging ``checkinTime``/``checkoutTime``
+    and ``checkinDate``/``checkoutDate``. The schema.org names stay, so
+    schema.org consumers keep working; a schema.org validator may list the
+    Gmail names as unrecognised properties.
     """
     if kind not in _RESERVATION_SHAPES:
         raise ValueError(f"Unsupported reservation kind: {kind!r}")
@@ -104,13 +136,19 @@ def reservation(
         },
     }
     time_target = payload["reservationFor"] if nested else payload
+    aliases = _GMAIL_TIME_ALIASES.get(kind, {})
     time_target[start_key] = start
+    if start_key in aliases:
+        time_target[aliases[start_key]] = start
     if end:
         time_target[end_key] = end
+        if end_key in aliases:
+            time_target[aliases[end_key]] = end
     if party_size is not None:
         payload["partySize"] = int(party_size)
     if reservation_id:
         payload["reservationId"] = reservation_id
+        payload["reservationNumber"] = reservation_id
     if customer_name or customer_email:
         person: dict = {"@type": "Person"}
         if customer_name:
@@ -119,6 +157,22 @@ def reservation(
             person["email"] = customer_email
         payload["underName"] = person
     return payload
+
+
+def gmail_missing_fields(payload: dict) -> list[str]:
+    """Fields Gmail's markup reference requires that ``payload`` lacks.
+
+    Covers only the subtypes and fields in ``_GMAIL_REQUIRED_EXTRA``; an
+    empty list is not proof that Gmail will accept the markup.
+    """
+    missing = []
+    for path in _GMAIL_REQUIRED_EXTRA.get(payload.get("@type", ""), ()):
+        node = payload
+        for part in path.split("."):
+            node = node.get(part) if isinstance(node, dict) else None
+        if node in (None, ""):
+            missing.append(path)
+    return missing
 
 
 def order_action(
@@ -355,6 +409,14 @@ def main() -> int:
             )
         except ValueError as exc:
             res.error(str(exc))
+        missing = gmail_missing_fields(payload)
+        if missing:
+            print(
+                "note: Gmail's reservation markup also requires "
+                + ", ".join(missing)
+                + "; add them by hand if the markup is for Gmail.",
+                file=sys.stderr,
+            )
     elif args.kind == "order":
         payload = order_action(
             args.merchant, order_url=args.order_url, name=args.name,

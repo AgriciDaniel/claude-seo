@@ -126,3 +126,65 @@ def test_cli_invalid_subtype_options_are_usage_errors(args):
     assert completed.stdout == ""
     assert "error:" in completed.stderr
     assert "Traceback" not in completed.stderr
+
+
+# Gmail is Google's consumer of Reservation markup. Its reference pages
+# (developers.google.com/workspace/gmail/markup/reference/hotel-reservation
+# and restaurant-reservation, train-reservation) use checkinDate/checkoutDate
+# and reservationNumber where schema.org uses checkinTime/checkoutTime and
+# reservationId. Both names must be present.
+
+
+def test_lodging_emits_gmail_check_in_and_out_dates_beside_schema_org_times():
+    result = schema_generate.reservation("Hotel", START, end=END, kind="LodgingReservation")
+    assert result["checkinTime"] == START
+    assert result["checkoutTime"] == END
+    assert result["checkinDate"] == START
+    assert result["checkoutDate"] == END
+
+
+@pytest.mark.parametrize("kind", [case[0] for case in CASES if case[0] != "LodgingReservation"])
+def test_gmail_date_names_stay_on_lodging_only(kind):
+    end = None if kind == "TaxiReservation" else END
+    result = schema_generate.reservation("Provider", START, end=end, kind=kind)
+    flat = json.dumps(result)
+    assert "checkinDate" not in flat
+    assert "checkoutDate" not in flat
+
+
+@pytest.mark.parametrize("kind", [case[0] for case in CASES])
+def test_reservation_id_is_also_gmail_reservation_number(kind):
+    result = schema_generate.reservation("Provider", START, kind=kind, reservation_id="B-1")
+    assert result["reservationId"] == "B-1"
+    assert result["reservationNumber"] == "B-1"
+
+
+def test_gmail_missing_fields_lists_only_what_was_not_supplied():
+    hotel = schema_generate.reservation(
+        "Hotel", START, end=END, kind="LodgingReservation",
+        reservation_id="H-1", customer_name="Alex",
+    )
+    assert schema_generate.gmail_missing_fields(hotel) == [
+        "reservationFor.address",
+        "reservationFor.telephone",
+    ]
+    food = schema_generate.reservation("Diner", START)
+    assert schema_generate.gmail_missing_fields(food) == [
+        "reservationFor.address", "partySize", "reservationNumber", "underName.name",
+    ]
+    taxi = schema_generate.reservation("Cab", START, kind="TaxiReservation")
+    assert schema_generate.gmail_missing_fields(taxi) == []
+
+
+def test_cli_notes_gmail_required_fields_on_stderr_only():
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPTS / "schema_generate.py"), "reservation",
+         "--provider", "Hotel", "--start", START, "--end", END,
+         "--reservation-kind", "LodgingReservation"],
+        capture_output=True, text=True, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout)
+    assert result["checkinDate"] == START
+    assert "Gmail's reservation markup also requires" in completed.stderr
+    assert "reservationFor.address" in completed.stderr
