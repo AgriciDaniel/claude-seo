@@ -865,12 +865,19 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
     nav, footer and aside, and outside the main content (such as the site
     header), are counted apart, so a footer widget cannot flag every page.
     Without a main content root, header headings stay in the content sequence.
+    The first content heading is still compared with a nav, aside or footer
+    heading in the content scope just before it, so a page whose only H1 sits
+    in a nav and whose content starts at H3 still reports the skip.
     """
     h1: list[str] = []
     content_skips = template_skips = 0
     main_root = soup.find("main") or soup.find(attrs={"role": "main"}) or soup.find("article")
     prev_level: Optional[int] = None
     prev_template_level: Optional[int] = None
+    # Level of the last nav/aside/footer heading inside the content scope seen
+    # before any content heading. Only the first content heading is compared
+    # with it; after that the two sequences stay apart.
+    lead_in_level: Optional[int] = None
     for h in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
         if _attr(h, "aria-hidden").lower() == "true":
             continue
@@ -894,8 +901,11 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
             if prev_template_level is not None and level > prev_template_level + 1:
                 template_skips += 1
             prev_template_level = level
+            if prev_level is None and (main_root is None or in_main):
+                lead_in_level = level
         else:
-            if prev_level is not None and level > prev_level + 1:
+            baseline = prev_level if prev_level is not None else lead_in_level
+            if baseline is not None and level > baseline + 1:
                 content_skips += 1
             prev_level = level
         if level == 1:

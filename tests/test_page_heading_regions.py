@@ -111,3 +111,35 @@ def test_hidden_and_empty_headings_do_not_reset_either_sequence():
 
     assert out["facts"]["heading_level_skips"] == 1
     assert out["facts"]["template_heading_level_skips"] == 1
+
+
+@pytest.mark.parametrize("region", ["nav", "aside", "footer"])
+@pytest.mark.parametrize(
+    "template",
+    ["<main>{lead}<h3>First content</h3></main>", "{lead}<div><h3>First content</h3></div>"],
+)
+def test_content_starting_two_levels_below_a_template_only_h1_is_still_a_skip(region, template):
+    """Review fix-up: the page's only H1 sits in a nav (a logo heading) and the
+    content starts at H3. main reports this skip, so isolating the regions must
+    not hide it."""
+    lead = f"<{region}><h1>Brand</h1></{region}>"
+    out = check(template.format(lead=lead))
+
+    assert out["facts"]["heading_level_skips"] == 1
+    finding = next(item for item in out["findings"] if item["id"] == "heading-level-skip")
+    assert finding["count"] == 1
+
+
+def test_lead_in_comparison_uses_the_last_template_heading_and_only_the_first_content_heading():
+    # Nav H1 then H2 leads into content H3: no skip, as on main.
+    out = check("<main><nav><h1>Brand</h1><h2>Menu</h2></nav><h3>First content</h3><h4>Detail</h4></main>")
+    assert out["facts"]["heading_level_skips"] == 0
+    # After the first content heading, later template headings still do not bridge or reset.
+    out = check("<main><nav><h1>Brand</h1></nav><h2>Intro</h2><aside><h3>Note</h3></aside><h4>Deep</h4></main>")
+    assert out["facts"]["heading_level_skips"] == 1
+
+
+def test_site_header_outside_main_does_not_lead_into_the_content_sequence():
+    # Unchanged from main: a header outside <main> is template and is not compared.
+    out = check("<header><h1>Brand</h1></header><main><h3>First content</h3></main>")
+    assert out["facts"]["heading_level_skips"] == 0

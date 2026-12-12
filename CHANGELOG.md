@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   previous level. Their skips are counted in the template facts. Headers inside the content
   root keep their headings in the content sequence, and so do headers on a page with no
   `<main>`, `<article>` or `role="main"`, where they cannot be told apart from the content: a
-  page title in `<header>` followed by an H3 is still reported as a skip.
+  page title in `<header>` followed by an H3 is still reported as a skip. The first content
+  heading is still compared with a nav, aside or footer heading in the content just before it,
+  so a logo H1 in a nav followed by content that starts at H3 is still reported.
 
 ### Documentation
 
