@@ -240,7 +240,6 @@ def test_fetch_page_cli_parses_header_flags(monkeypatch, capsys):
         "https://example.com",
         "--header", "X-Custom-Auth: key123",
         "-H", "X-Env: staging",
-        "-H", "malformed_header",
     ])
 
     fetch_page.main()
@@ -248,8 +247,23 @@ def test_fetch_page_cli_parses_header_flags(monkeypatch, capsys):
         "X-Custom-Auth": "key123",
         "X-Env": "staging",
     }
-    captured = capsys.readouterr()
-    assert "Warning: header 'malformed_header' ignored" in captured.err
+
+
+def test_fetch_page_cli_refuses_malformed_header(monkeypatch, capsys):
+    """A header without a colon is refused, not dropped: sending the request
+    without the credential the operator meant to pass would fetch the
+    staging gate instead of the page."""
+    def must_not_fetch(*_a, **_k):
+        raise AssertionError("no fetch for a refused header")
+
+    monkeypatch.setattr(fetch_page, "fetch_page", must_not_fetch)
+    monkeypatch.setattr(sys, "argv", [
+        "fetch_page.py", "https://example.com", "-H", "malformed_header",
+    ])
+    with pytest.raises(SystemExit) as exc:
+        fetch_page.main()
+    assert exc.value.code == 2
+    assert "'Name: Value' format" in capsys.readouterr().err
 
 
 def test_validate_custom_headers_rules():
@@ -335,74 +349,140 @@ def test_session_redirect_strips_custom_headers_on_cross_origin():
     assert "X-Secret" not in req_port.headers
 
 
-def test_playwright_route_handler_origin_scoping():
-    import socket
-    from unittest.mock import patch
-    import url_safety
+def _redirecting_adapter(seen):
+    from requests.adapters import BaseAdapter
+    from requests.models import Response
 
-    class DummyResponse:
-        def __init__(self, status=200, headers=None):
-            self.status = status
-            self.headers = headers or {}
+    chain = {
+        "https://example.com/a": "https://example.com/b",
+        "https://example.com/b": "https://other.example.net/c",
+        "https://other.example.net/c": "https://example.com/d",
+    }
 
-    class DummyRoute:
-        def __init__(self, response=None):
-            self.continued = False
-            self.continued_headers = None
-            self.fetched_headers = None
-            self.fetched_max_redirects = None
-            self.fulfilled_response = None
-            self._response = response or DummyResponse()
+    class Adapter(BaseAdapter):
+        def send(self, request, **_kwargs):
+            seen.append((request.url, dict(request.headers)))
+            response = Response()
+            response.request = request
+            response.url = request.url
+            response._content = b""
+            if request.url in chain:
+                response.status_code = 302
+                response.headers["Location"] = chain[request.url]
+            else:
+                response.status_code = 200
+            return response
 
-        def abort(self):
+        def close(self):
             pass
 
-        def continue_(self, headers=None):
-            self.continued = True
-            self.continued_headers = headers
+    return Adapter()
 
-        def fetch(self, *, headers=None, max_redirects=None):
-            self.fetched_headers = headers
-            self.fetched_max_redirects = max_redirects
-            return self._response
 
-        def fulfill(self, *, response=None):
-            self.fulfilled_response = response
+def test_session_redirect_chain_sends_headers_to_origin_only():
+    """Drive real requests redirect handling: the headers reach the audited
+    origin, are dropped on the hop to another host, and stay dropped after
+    the chain comes back (fail closed)."""
+    import url_safety
 
-    class DummyRequest:
-        def __init__(self, url):
-            self.url = url
-            self.resource_type = "document"
-            self.headers = {"User-Agent": "test-bot"}
+    extra = {"X-Secret": "abc123", "Authorization": "Bearer token"}
+    seen = []
+    session = url_safety._ProxyGuardSession("https://example.com/a", extra_headers=extra)
+    session.trust_env = False
+    session.mount("https://", _redirecting_adapter(seen))
+    response = session.get("https://example.com/a", headers=dict(extra))
+    assert response.status_code == 200
+    urls = [url for url, _ in seen]
+    assert urls == [
+        "https://example.com/a",
+        "https://example.com/b",
+        "https://other.example.net/c",
+        "https://example.com/d",
+    ]
+    sent = {url: headers for url, headers in seen}
+    assert sent["https://example.com/a"]["X-Secret"] == "abc123"
+    assert sent["https://example.com/b"]["X-Secret"] == "abc123"
+    assert "X-Secret" not in sent["https://other.example.net/c"]
+    assert "Authorization" not in sent["https://other.example.net/c"]
+    assert "X-Secret" not in sent["https://example.com/d"]
 
-    handler = url_safety.make_safe_playwright_route_handler(
-        extra_headers={"X-Custom": "val123"},
-        target_url="https://audited.example.com/start",
+
+def test_validate_custom_headers_refuses_framing_proxy_and_bad_names():
+    import url_safety
+
+    for name in (
+        "Content-Length",
+        "transfer-encoding",
+        "Connection",
+        "Proxy-Authorization",
+        "Upgrade",
+        "TE",
+    ):
+        with pytest.raises(ValueError, match="is not allowed"):
+            url_safety.validate_custom_headers({name: "1"})
+    for name in ("X Bad", "X:Bad", "X-Bad\x00", "Ünicode"):
+        with pytest.raises(ValueError, match="not a valid HTTP token"):
+            url_safety.validate_custom_headers({name: "1"})
+    with pytest.raises(ValueError, match="control characters"):
+        url_safety.validate_custom_headers({"X-Key": "abc\x00def"})
+    # Tabs inside a value are legal field content.
+    assert url_safety.validate_custom_headers({"X-Key": "a\tb"}) == {"X-Key": "a\tb"}
+
+
+def test_header_errors_never_echo_the_value():
+    import url_safety
+
+    secret = "s3cr3t-token-value"
+    for bad in (
+        {"X-Key": secret + "\r\nX-Injected: 1"},
+        {"X-Key": secret + "\x01"},
+    ):
+        with pytest.raises(ValueError) as exc:
+            url_safety.validate_custom_headers(bad)
+        assert secret not in str(exc.value)
+
+
+def test_parse_header_option_splits_on_first_colon():
+    import url_safety
+
+    assert url_safety.parse_header_option("Authorization: Bearer a:b") == (
+        "Authorization",
+        "Bearer a:b",
     )
+    with pytest.raises(ValueError, match="'Name: Value' format"):
+        url_safety.parse_header_option("no-colon")
 
-    fake_addrinfo = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
 
-    with patch.object(url_safety.socket, "getaddrinfo", return_value=fake_addrinfo):
-        # 1. Request to audited origin -> uses route.fetch(max_redirects=0) + fulfill()
-        redirect_resp = DummyResponse(302, {"location": "https://sso.other-domain.com/login"})
-        r1 = DummyRoute(response=redirect_resp)
-        handler(r1, DummyRequest("https://audited.example.com/api/data"))
-        assert r1.continued is False
-        assert r1.fetched_max_redirects == 0
-        assert r1.fetched_headers is not None
-        assert r1.fetched_headers.get("X-Custom") == "val123"
-        assert r1.fulfilled_response is redirect_resp
+@pytest.mark.parametrize("render", ["auto", "always"])
+def test_fetch_page_render_mode_refuses_headers_with_json_error(
+    monkeypatch, capsys, render
+):
+    """The browser path does not send custom headers, so a render with them
+    is refused before any request, as a JSON error under --json."""
+    def no_network(*_a, **_k):
+        raise AssertionError("no request may be made")
 
-        # 2. Request to third-party host -> continue_() with NO extra headers
-        r2 = DummyRoute()
-        handler(r2, DummyRequest("https://cdn.thirdparty.com/bundle.js"))
-        assert r2.continued is True
-        assert r2.continued_headers is None
-        assert r2.fetched_headers is None
+    monkeypatch.setattr(render_page, "safe_requests_get", no_network)
+    monkeypatch.setattr(render_page, "validate_url_strict", no_network)
+    monkeypatch.setattr(sys, "argv", [
+        "fetch_page.py", "https://staging.example.com", "--render", render,
+        "-H", "X-Access: token", "--json",
+    ])
+    with pytest.raises(SystemExit) as exc:
+        fetch_page.main()
+    assert exc.value.code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["error"] == render_page.HEADERS_NEED_RAW_MODE
+    assert payload["output_written"] is False
 
-        # 3. Follow-up request to cross-origin redirect target -> continue_() with NO extra headers
-        r3 = DummyRoute()
-        handler(r3, DummyRequest("https://sso.other-domain.com/login"))
-        assert r3.continued is True
-        assert r3.continued_headers is None
-        assert r3.fetched_headers is None
+
+def test_route_handler_never_fetches_from_the_driver():
+    """The Playwright route handler takes no custom headers: a route.fetch
+    from the driver would bypass the browser egress guard and the size cap."""
+    import inspect
+
+    import url_safety
+
+    params = inspect.signature(url_safety.make_safe_playwright_route_handler).parameters
+    assert "extra_headers" not in params
+    assert "route.fetch" not in inspect.getsource(url_safety.make_safe_playwright_route_handler)

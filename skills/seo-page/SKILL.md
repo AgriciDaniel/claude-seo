@@ -161,7 +161,7 @@ If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real
 | Scenario | Action |
 |----------|--------|
 | URL unreachable (DNS failure, connection refused) | Report the error clearly. Do not guess page content. Suggest the user verify the URL and try again. |
-| Page requires authentication (401/403) | Report that the page is behind authentication. Suggest the user provide the rendered HTML directly or a publicly accessible URL. |
+| Page requires authentication (401/403) | Report that the page is behind authentication. Suggest the user provide the rendered HTML directly or a publicly accessible URL. For a staging site behind an access header the user gives you, fetch it with `fetch_page.py <url> --header 'Name: Value' --output page.html` (raw HTTP only; `--render` refuses headers) and run `page_checks.py --file`. Never repeat the header's value in the report. |
 | JavaScript-rendered content (empty body in HTML) | Note that key content may be rendered client-side. Analyze the available HTML and flag that results may be incomplete. Suggest using a browser-rendered snapshot if available. |
 
 ## Security

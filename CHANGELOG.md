@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Custom HTTP request headers (`--header` / `-H`)** in `fetch_page.py` and `render_page.py`.
-  Allows testing and auditing password-protected staging and beta sites by passing
-  custom credentials or headers. Headers are restricted strictly to the audited
-  origin, stripping them on redirect or subresource calls, with `Host` and
-  CR/LF values rejected (fixes #338).
+- **Custom request headers for staging sites.** `fetch_page.py` and `render_page.py` take
+  `--header 'Name: Value'` (`-H`, repeatable), so a staging or beta site behind an access header
+  can be fetched. The headers go only to the URL's origin and are dropped on a redirect to any
+  other origin. They are sent on the raw HTTP path only: `fetch_page.py --render auto|always`
+  and `render_page.py` in any mode but `--mode never` refuse them (a JSON `error` with
+  `--json`), as the headless browser could only send them by fetching from outside its egress
+  guard. `Host`, the framing, connection and proxy headers, names that are not HTTP tokens, and
+  values with CR, LF or other control characters are refused (#397 by @Anmolop97, issue #338).
 
 ### Documentation
 

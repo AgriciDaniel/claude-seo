@@ -13,6 +13,7 @@ Usage:
     python fetch_page.py https://example.com --render auto    # SPA-aware
     python fetch_page.py https://example.com --render always  # force render
     python fetch_page.py https://example.com --max-time 20    # total budget
+    python fetch_page.py https://staging.example.com -H "X-Access: token"
 
 Timing
 ======
@@ -52,6 +53,7 @@ from url_safety import (  # noqa: E402
     URLSafetyError,
     decode_body,
     decode_response_text,
+    parse_header_option,
     read_bounded_until,
     safe_requests_session,
     validate_custom_headers,
@@ -205,7 +207,11 @@ def fetch_page(
 
     result["url"] = norm_url
 
-    valid_extra = validate_custom_headers(extra_headers) if extra_headers else None
+    try:
+        valid_extra = validate_custom_headers(extra_headers) if extra_headers else None
+    except ValueError as exc:
+        result["error"] = f"invalid header: {exc}"
+        return finish()
     headers = dict(DEFAULT_HEADERS)
     if user_agent:
         headers["User-Agent"] = user_agent
@@ -402,8 +408,10 @@ def main():
         action="append",
         default=[],
         help=(
-            "Custom HTTP header in 'Name: Value' format. "
-            "Can be repeated to pass multiple headers."
+            "Custom HTTP request header in 'Name: Value' format, repeatable "
+            "(for a staging site behind an access header). Sent only to the "
+            "URL's origin and dropped on a redirect to any other origin. "
+            "Raw HTTP only: refused with --render auto or always."
         ),
     )
     parser.add_argument(
@@ -422,21 +430,12 @@ def main():
 
     extra_headers: dict[str, str] = {}
     for raw_header in args.header:
-        if ":" in raw_header:
-            name, val = raw_header.split(":", 1)
-            name = name.strip()
-            val = val.strip()
-            try:
-                validate_custom_headers({name: val})
-            except ValueError as exc:
-                print(f"Error: {exc}", file=sys.stderr)
-                sys.exit(2)
-            extra_headers[name] = val
-        else:
-            print(
-                f"Warning: header '{raw_header}' ignored (must be in 'Name: Value' format)",
-                file=sys.stderr,
-            )
+        try:
+            name, val = parse_header_option(raw_header)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(2)
+        extra_headers[name] = val
 
     ua = args.user_agent
     if args.googlebot:

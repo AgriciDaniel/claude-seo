@@ -23,6 +23,19 @@ Pass `--max-text N` to cap the `content`, `raw_content`, and `extracted_text`
 fields at N characters each; `truncation.fields` reports the original and
 returned character counts per field. `--max-text 0` (default) keeps full text.
 
+Pass `--header 'Name: Value'` (`-H`, repeatable) to fetch a staging or beta site
+behind an access header. The headers go only to the URL's origin (scheme, host
+and port) and are dropped on any redirect hop to another origin; they stay
+dropped if the chain later returns. They are sent on the raw HTTP path only:
+with `--render auto` or `--render always` (and in `render_page.py` with any
+mode but `--mode never`) the fetch is refused before any request, with the
+reason in `error`, because the headless browser could send them only by
+fetching outside its egress guard. `Host`, `Content-Length`,
+`Transfer-Encoding`, the connection headers and `Proxy-Authorization` are
+refused, as are names that are not HTTP tokens and values with CR, LF or other
+control characters; a malformed `--header` exits 2. Error messages never echo
+a header's value.
+
 Combine `--json --output page.html` to save successful HTML while keeping JSON
 on stdout. `output_written` indicates whether HTML was saved. On fetch errors,
 the output file is left untouched. Without `--json`, existing text output is

@@ -159,10 +159,19 @@ from url_safety import (  # noqa: E402  (sys.path massage above is intentional)
     decode_body,
     make_safe_playwright_route_handler,
     new_guarded_context,
+    parse_header_option,
     read_bounded,
     safe_requests_get,
     validate_custom_headers,
     validate_url_strict,
+)
+
+# Returned as ``error`` when custom headers meet a mode that may launch the
+# browser. fetch_page.py relays it for its own --render flag.
+HEADERS_NEED_RAW_MODE = (
+    "custom headers (--header) are sent on the raw HTTP path only; the "
+    "headless browser does not send them. Use render_page.py --mode never "
+    "or fetch_page.py without --render (or --render never)."
 )
 
 VIEWPORTS: dict[str, dict[str, int]] = {
@@ -704,6 +713,11 @@ def render_page(
     a Playwright CDP session and attached to ``result['accessibility_tree']``. Used by
     ``agent_ux_check.py`` for agent-friendliness scoring (Google AI
     optimization guide / web.dev agent UX criteria).
+
+    ``extra_headers``: custom request headers for the raw fetch, sent only
+    to ``url``'s origin and dropped on a redirect hop to any other origin.
+    Only ``mode='never'`` accepts them; any other mode returns
+    :data:`HEADERS_NEED_RAW_MODE` as ``error`` before a request is made.
     """
     result: dict = {
         "url": url,
@@ -738,7 +752,20 @@ def render_page(
         result["error"] = f"Invalid viewport: {viewport!r}"
         return result
 
-    valid_extra = validate_custom_headers(extra_headers) if extra_headers else None
+    # Custom headers go on the raw HTTP path only. The headless browser does
+    # not send them: Playwright cannot attach a header to one origin's
+    # requests without fetching them itself from the driver, outside the
+    # browser egress guard and the page size cap. A render without them
+    # would show the gate the headers were meant to pass, so refuse instead
+    # of quietly rendering a different page.
+    if extra_headers and mode != "never":
+        result["error"] = HEADERS_NEED_RAW_MODE
+        return result
+    try:
+        valid_extra = validate_custom_headers(extra_headers) if extra_headers else None
+    except ValueError as exc:
+        result["error"] = f"invalid header: {exc}"
+        return result
 
     # Pre-flight SSRF check.
     try:
@@ -810,11 +837,7 @@ def render_page(
 
         vp = VIEWPORTS[viewport]
         blocked = set(block_resources or [])
-        route_handler = make_safe_playwright_route_handler(
-            blocked,
-            extra_headers=valid_extra,
-            target_url=norm_url,
-        )
+        route_handler = make_safe_playwright_route_handler(blocked)
         start = time.monotonic()
 
         try:
@@ -1068,28 +1091,24 @@ def _cli() -> None:
         "-H",
         action="append",
         default=[],
-        help="Custom HTTP header in 'Name: Value' format (can be repeated)",
+        help=(
+            "custom HTTP request header in 'Name: Value' format (repeatable), "
+            "for a staging site behind an access header. Raw HTTP only: "
+            "requires --mode never, sent only to the URL's origin and dropped "
+            "on a redirect to any other origin"
+        ),
     )
     parser.add_argument("--output", "-o", help="write HTML content to file")
     args = parser.parse_args()
 
     extra_headers: dict[str, str] = {}
     for raw_header in args.header:
-        if ":" in raw_header:
-            name, val = raw_header.split(":", 1)
-            name = name.strip()
-            val = val.strip()
-            try:
-                validate_custom_headers({name: val})
-            except ValueError as exc:
-                print(f"Error: {exc}", file=sys.stderr)
-                sys.exit(2)
-            extra_headers[name] = val
-        else:
-            print(
-                f"Warning: header '{raw_header}' ignored (must be in 'Name: Value' format)",
-                file=sys.stderr,
-            )
+        try:
+            name, val = parse_header_option(raw_header)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(2)
+        extra_headers[name] = val
 
     effective_mode = "always" if args.a11y_tree else args.mode
     res = render_page(

@@ -155,6 +155,7 @@ __all__ = [
     "make_safe_playwright_route_handler",
     "is_same_origin",
     "validate_custom_headers",
+    "parse_header_option",
     "DEFAULT_USER_AGENT",
     "DEFAULT_REQUEST_HEADERS",
 ]
@@ -1698,15 +1699,45 @@ def is_same_origin(url1: str, url2: str) -> bool:
     return port1 == port2
 
 
+# Header names are RFC 9110 tokens. Anything else (spaces, colons, control
+# characters) is refused instead of being passed on for requests to judge.
+_HEADER_NAME_RE = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+# Headers a caller may not set: ``Host`` would change which site the pinned
+# connection talks to; the framing and connection headers would let a value
+# desynchronise the request body or the connection; ``Proxy-*`` would go to
+# a proxy, not to the audited origin.
+_FORBIDDEN_CUSTOM_HEADERS = frozenset(
+    {
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "keep-alive",
+        "te",
+        "trailer",
+        "upgrade",
+        "proxy-authorization",
+        "proxy-connection",
+    }
+)
+
+
 def validate_custom_headers(headers: Optional[dict[str, str]]) -> dict[str, str]:
     """Validate and sanitize custom HTTP request headers.
 
     Raises ``ValueError`` if any header name or value:
       * is not a string,
-      * specifies 'Host' (case-insensitive), or
-      * contains carriage return (CR, \\r) or line feed (LF, \\n).
+      * has a name that is empty or not an RFC 9110 token,
+      * names ``Host``, a framing or connection header (``Content-Length``,
+        ``Transfer-Encoding``, ``Connection``, ``Keep-Alive``, ``TE``,
+        ``Trailer``, ``Upgrade``) or a proxy header (``Proxy-Authorization``,
+        ``Proxy-Connection``), compared case-insensitively, or
+      * contains carriage return (CR, \\r), line feed (LF, \\n) or any other
+        control character except tab.
 
-    Returns a clean copy of the headers dictionary with stripped keys and values.
+    Error messages name the header but never echo its value, which is often
+    a credential. Returns a clean copy with stripped keys and values.
     """
     if not headers:
         return {}
@@ -1718,14 +1749,34 @@ def validate_custom_headers(headers: Optional[dict[str, str]]) -> dict[str, str]
         s_value = value.strip()
         if not s_name:
             raise ValueError("Header name cannot be empty")
+        if "\r" in s_name or "\n" in s_name:
+            raise ValueError("Header name contains illegal newline characters")
+        if not _HEADER_NAME_RE.match(s_name):
+            raise ValueError(f"Header name {s_name!r} is not a valid HTTP token")
         if s_name.lower() == "host":
             raise ValueError("Custom 'Host' header is not allowed")
-        if "\r" in s_name or "\n" in s_name:
-            raise ValueError(f"Header name '{s_name}' contains illegal newline characters")
+        if s_name.lower() in _FORBIDDEN_CUSTOM_HEADERS:
+            raise ValueError(f"Custom {s_name!r} header is not allowed")
         if "\r" in s_value or "\n" in s_value:
             raise ValueError(f"Header '{s_name}' value contains illegal newline characters")
+        if any((ord(ch) < 0x20 and ch != "\t") or ord(ch) == 0x7F for ch in s_value):
+            raise ValueError(f"Header '{s_name}' value contains control characters")
         clean[s_name] = s_value
     return clean
+
+
+def parse_header_option(raw: str) -> tuple[str, str]:
+    """Split one ``--header 'Name: Value'`` CLI argument and validate it.
+
+    Raises ``ValueError`` when the argument has no colon or fails
+    :func:`validate_custom_headers`. The message never echoes the value.
+    """
+    if not isinstance(raw, str) or ":" not in raw:
+        raise ValueError("--header must be in 'Name: Value' format")
+    name, value = raw.split(":", 1)
+    clean = validate_custom_headers({name: value})
+    ((c_name, c_value),) = clean.items()
+    return c_name, c_value
 
 
 def _hostname_or_none(url: str) -> Optional[str]:
@@ -1866,9 +1917,6 @@ def safe_requests_session(
 
 def make_safe_playwright_route_handler(
     blocked_resource_types: Optional[set] = None,
-    *,
-    extra_headers: Optional[dict[str, str]] = None,
-    target_url: Optional[str] = None,
 ):
     """
     Build a Playwright ``page.route()`` callback that aborts subresource
@@ -1886,17 +1934,12 @@ def make_safe_playwright_route_handler(
             ``script``, ``xhr``, ``fetch``, ``websocket``, ``manifest``,
             ``other``) to abort regardless of IP. Used for fast
             "skip images and fonts" renders.
-        extra_headers: custom HTTP request headers to include only on
-            requests matching the audited origin of ``target_url``.
-        target_url: the top-level URL being audited. Required if
-            ``extra_headers`` is supplied.
 
     Returns:
         Callable ``(route, request) -> None`` suitable for
         ``page.route("**/*", handler)``.
     """
     blocked = set(blocked_resource_types or ())
-    validated_headers = validate_custom_headers(extra_headers) if extra_headers else None
 
     def handler(route, request):  # type: ignore[no-untyped-def]
         try:
@@ -1947,18 +1990,7 @@ def make_safe_playwright_route_handler(
             if not ips or any(not is_safe_ip(ip) for ip in ips):
                 route.abort()
                 return
-
-            if validated_headers and target_url and is_same_origin(target_url, request.url):
-                req_h = getattr(request, "headers", None)
-                h = dict(req_h() if callable(req_h) else (req_h or {}))
-                h.update(validated_headers)
-                # Use route.fetch(max_redirects=0) + fulfill() instead of
-                # route.continue_(headers=...) so Playwright does not carry
-                # custom headers across 3xx redirects to other origins.
-                response = route.fetch(headers=h, max_redirects=0)
-                route.fulfill(response=response)
-            else:
-                route.continue_()
+            route.continue_()
         except Exception:  # pragma: no cover - fail-closed
             try:
                 route.abort()
