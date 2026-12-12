@@ -513,6 +513,23 @@ def _positive_int(value: Any) -> int | None:
     return None
 
 
+# Largest result count a single DataForSEO call can bill for: SERP and merchant
+# `depth` tops out at 700, and the per-row endpoints cap `limit`, `keywords` and
+# `targets` at 1,000. A size parameter that is present but not a positive int
+# (a float such as 100.0, a string, a bool, zero) is priced at this ceiling, so
+# a malformed request is never estimated below what it could cost.
+_MAX_DEPTH = 700
+_MAX_ROWS = 1000
+
+
+def _size_param(tool_input: dict[str, Any], key: str, ceiling: int) -> int | None:
+    """Read a size parameter, or the ceiling when it is present but unusable."""
+    if key not in tool_input or tool_input[key] is None:
+        return None
+    value = _positive_int(tool_input[key])
+    return ceiling if value is None else value
+
+
 def _estimate_dataforseo_count(endpoint: str, tool_input: dict[str, Any]) -> int:
     """Estimate the number of billed tasks without over-charging bulk keyword POSTs."""
     tasks = tool_input.get("tasks")
@@ -521,16 +538,37 @@ def _estimate_dataforseo_count(endpoint: str, tool_input: dict[str, Any]) -> int
     return 1
 
 
-def _estimate_dataforseo_items(endpoint: str, tool_input: dict[str, Any]) -> int | None:
-    """Results or rows per call: SERP `depth`, otherwise the request's `limit`.
+def _estimate_dataforseo_items(
+    endpoint: str, tool_input: dict[str, Any], default_items: int = 100
+) -> int | None:
+    """Results or rows billed per call, never below what the request can cost.
 
-    The cost module rounds SERP depth up to its billed block (10 organic
-    results per SERP) and assumes its default for per-row endpoints when this
-    returns None.
+    SERP and merchant tools bill per started block of `depth` results. The
+    per-row tools bill per returned row: `limit` for list endpoints, and one
+    row per submitted keyword or target for the bulk ones (Labs search_intent,
+    bulk_keyword_difficulty, keyword_overview, historical_keyword_data,
+    bulk_traffic_estimation and every backlinks_bulk_* tool take a `keywords`
+    or `targets` list and no `limit`). The estimate is the largest of `limit`
+    (or the cost module's default when `limit` is absent) and the length of
+    those lists. None means "no size given": the cost module then assumes one
+    SERP block or its per-row default.
     """
-    if endpoint.startswith("serp_"):
-        return _positive_int(tool_input.get("depth"))
-    return _positive_int(tool_input.get("limit"))
+    if endpoint.startswith(("serp_", "merchant_")):
+        sizes = [
+            _size_param(tool_input, "depth", _MAX_DEPTH),
+            _size_param(tool_input, "limit", _MAX_DEPTH),
+        ]
+        sizes = [n for n in sizes if n is not None]
+        return max(sizes) if sizes else None
+    default_items = _positive_int(default_items) or 100
+    limit = _size_param(tool_input, "limit", _MAX_ROWS)
+    submitted = max(
+        (len(tool_input[key]) for key in ("keywords", "targets") if isinstance(tool_input.get(key), list)),
+        default=0,
+    )
+    if limit is None and submitted <= default_items:
+        return None
+    return max(limit if limit is not None else default_items, submitted)
 
 
 def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: Any) -> int:
@@ -554,7 +592,7 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
     else:
         if isinstance(tool_input, dict):
             count = _estimate_dataforseo_count(endpoint, tool_input)
-            items = _estimate_dataforseo_items(endpoint, tool_input)
+            items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
         else:
             count, items = 1, None
         priced = _estimate_call_cost(mod, endpoint, count, items)
@@ -597,7 +635,7 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
         )
 
     count = _estimate_dataforseo_count(endpoint, tool_input)
-    items = _estimate_dataforseo_items(endpoint, tool_input)
+    items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
     result: dict[str, Any]
     buf = io.StringIO()
     try:

@@ -1257,3 +1257,139 @@ def test_search_patterns_allow_project_globs_and_block_store_targets(tmp_path: P
             env_overrides=env,
         )
         _parse_ask_decision(res_ask)
+
+
+# ---------------------------------------------------------------------------
+# DataForSEO: bulk tools bill per keyword or target submitted, and a size
+# parameter that is not a positive int is priced high, never low.
+# ---------------------------------------------------------------------------
+
+
+def _ask_reason_with_threshold(tmp_path: Path, tool: str, tool_input: dict, threshold: float = 0.05) -> str:
+    cfg_dir = tmp_path / "cfg"
+    cfg_dir.mkdir(exist_ok=True)
+    (cfg_dir / "dataforseo-costs.json").write_text(
+        json.dumps({"mode": "threshold", "threshold": threshold, "daily_limit": 10.00}),
+        encoding="utf-8",
+    )
+    res = _run_guard(
+        {"tool_name": f"mcp__dataforseo__{tool}", "tool_input": tool_input},
+        env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(cfg_dir)},
+    )
+    return _parse_ask_decision(res)["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "key", "n", "expected"),
+    [
+        # Labs: $0.012 + $0.00012 per keyword or domain submitted
+        ("dataforseo_labs_search_intent", "keywords", 1000, "0.1320"),
+        ("dataforseo_labs_bulk_keyword_difficulty", "keywords", 1000, "0.1320"),
+        ("dataforseo_labs_google_keyword_overview", "keywords", 700, "0.0960"),
+        ("dataforseo_labs_google_historical_keyword_data", "keywords", 500, "0.0720"),
+        ("dataforseo_labs_bulk_traffic_estimation", "targets", 1000, "0.1320"),
+        # Backlinks: $0.024 + $0.000036 per target submitted
+        ("backlinks_bulk_backlinks", "targets", 1000, "0.0600"),
+        ("backlinks_bulk_new_lost_backlinks", "targets", 1000, "0.0600"),
+        ("backlinks_bulk_new_lost_referring_domains", "targets", 1000, "0.0600"),
+        ("backlinks_bulk_pages_summary", "targets", 1000, "0.0600"),
+        ("backlinks_bulk_ranks", "targets", 1000, "0.0600"),
+        ("backlinks_bulk_referring_domains", "targets", 1000, "0.0600"),
+        ("backlinks_bulk_spam_score", "targets", 1000, "0.0600"),
+    ],
+)
+def test_dataforseo_hook_prices_bulk_tools_per_keyword_or_target(
+    tmp_path: Path, tool: str, key: str, n: int, expected: str
+) -> None:
+    values = [f"item{i}.example" for i in range(n)]
+    assert expected in _ask_reason_with_threshold(tmp_path, tool, {key: values})
+
+
+def test_dataforseo_hook_uses_the_larger_of_limit_and_submitted_list(tmp_path: Path) -> None:
+    # keyword_ideas takes seed keywords and bills per returned row (limit): a
+    # small seed list must not shrink the 1,000-row limit, and vice versa.
+    reason = _ask_reason_with_threshold(
+        tmp_path, "dataforseo_labs_google_keyword_ideas", {"keywords": ["seo"], "limit": 1000}
+    )
+    assert "0.1320" in reason
+    reason = _ask_reason_with_threshold(
+        tmp_path,
+        "dataforseo_labs_search_intent",
+        {"keywords": [f"k{i}" for i in range(1000)], "limit": 10},
+    )
+    assert "0.1320" in reason
+
+
+@pytest.mark.parametrize("bad", [700.0, "100", True, 0, -5, [10]])
+def test_dataforseo_hook_prices_an_unparseable_serp_depth_at_the_maximum(tmp_path: Path, bad) -> None:
+    # 700 results is 70 SERPs of 10 at $0.002 each.
+    reason = _ask_reason_with_threshold(tmp_path, "serp_organic_live_advanced", {"keyword": "seo", "depth": bad})
+    assert "0.1400" in reason
+
+
+@pytest.mark.parametrize("bad", [100.0, "100", True, 0])
+def test_dataforseo_hook_prices_an_unparseable_limit_at_the_maximum(tmp_path: Path, bad) -> None:
+    # 1,000 rows on backlinks_anchors: $0.024 + 1000 * $0.000036.
+    reason = _ask_reason_with_threshold(tmp_path, "backlinks_anchors", {"target": "example.com", "limit": bad})
+    assert "0.0600" in reason
+
+
+def test_dataforseo_hook_reads_merchant_depth(tmp_path: Path) -> None:
+    # Google Shopping bills $0.001 per started block of 40: depth 100 is 3 blocks.
+    reason = _ask_reason_with_threshold(
+        tmp_path, "merchant_google_products_search", {"keyword": "shoes", "depth": 100}, threshold=0.002
+    )
+    assert "0.0030" in reason
+
+
+def test_dataforseo_hook_always_asks_for_llm_responses(tmp_path: Path) -> None:
+    # The LLM's own charge is not published, so even mode "none" asks.
+    cfg_dir = tmp_path / "llm"
+    cfg_dir.mkdir()
+    (cfg_dir / "dataforseo-costs.json").write_text(
+        json.dumps({"mode": "none", "threshold": 0.50, "daily_limit": 10.00,
+                    "warn_endpoints": ["backlinks_backlinks"]}),
+        encoding="utf-8",
+    )
+    res = _run_guard(
+        {
+            "tool_name": "mcp__dataforseo__ai_optimization_llm_response",
+            "tool_input": {"user_prompt": "best seo tools", "model_name": "gpt-4o-mini"},
+        },
+        env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(cfg_dir)},
+    )
+    _parse_ask_decision(res)
+
+
+def test_dataforseo_post_tool_logs_bulk_targets_at_full_cost(tmp_path: Path) -> None:
+    cfg_dir = tmp_path / "post"
+    cfg_dir.mkdir()
+    res = _run_guard(
+        {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__dataforseo__backlinks_bulk_ranks",
+            "tool_input": {"targets": [f"site{i}.example" for i in range(1000)]},
+            "tool_response": {"is_error": False},
+        },
+        env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(cfg_dir)},
+    )
+    assert res.returncode == 0, res.stderr
+    entries = json.loads((cfg_dir / "dataforseo-ledger.json").read_text(encoding="utf-8"))["entries"]
+    assert entries[-1]["cost"] == pytest.approx(0.06)
+
+
+def test_estimate_dataforseo_items_keeps_the_default_for_small_lists() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("pretool_guard_items", HOOK)
+    guard = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guard)
+    est = guard._estimate_dataforseo_items
+    # A short keyword list on a limit-billed tool leaves the module default.
+    assert est("dataforseo_labs_google_keyword_ideas", {"keywords": ["a", "b"]}) is None
+    assert est("dataforseo_labs_search_intent", {"keywords": ["a"] * 250}) == 250
+    assert est("backlinks_bulk_ranks", {"targets": ["a"] * 300, "limit": 50}) == 300
+    assert est("serp_organic_live_advanced", {}) is None
+    assert est("serp_organic_live_advanced", {"depth": None}) is None
+    assert est("serp_organic_live_advanced", {"depth": 30}) == 30
+    assert est("backlinks_anchors", {"limit": "50"}) == 1000

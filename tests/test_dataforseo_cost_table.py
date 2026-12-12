@@ -226,3 +226,34 @@ def test_negative_items_are_rejected(tmp_path) -> None:
                           capture_output=True, text=True, env=env)
     assert proc.returncode != 0
     assert "must be 0 or greater" in proc.stderr
+
+
+@pytest.mark.parametrize("llm", ["chat_gpt", "claude", "gemini", "perplexity"])
+def test_llm_responses_always_need_approval(tmp_path, llm) -> None:
+    """The LLM's own charge is unpublished, so the $0.05 guess never auto-approves.
+
+    A saved config in mode none whose warn_endpoints list predates these paths
+    must still ask.
+    """
+    (tmp_path / "dataforseo-costs.json").write_text(json.dumps({
+        "mode": "none", "threshold": 0.5, "daily_limit": 10.0,
+        "warn_endpoints": ["backlinks_backlinks"],
+    }))
+    out = _run(tmp_path, "check", f"/v3/ai_optimization/{llm}/llm_responses/live")
+    assert out["status"] == "needs_approval"
+    assert out["approval_reason"] == "unverified_price"
+    assert f"/v3/ai_optimization/{llm}/llm_responses/live" in costs.WARN_ENDPOINTS
+
+
+def test_llm_responses_alias_needs_approval_by_default(tmp_path) -> None:
+    out = _run(tmp_path, "check", "ai_optimization_llm_response")
+    assert out["status"] == "needs_approval"
+
+
+def test_ecommerce_merchant_checks_pass_the_default_depth() -> None:
+    """dataforseo_merchant.py defaults to depth 100: 3 Google Shopping blocks of 40."""
+    skill = (_SCRIPT.parents[1] / "skills" / "seo-ecommerce" / "SKILL.md").read_text(encoding="utf-8")
+    for name in ("merchant_google_products_search", "merchant_amazon_products_search"):
+        assert f"dataforseo_costs.py check {name} --items 100" in skill
+    unit, items = costs.call_cost(costs.canonical_endpoint("merchant_google_products_search"), 100)
+    assert items == 100 and unit == pytest.approx(0.003)

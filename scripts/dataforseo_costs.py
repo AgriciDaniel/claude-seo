@@ -75,8 +75,9 @@ LOCK_FILE = CONFIG_DIR / "dataforseo-ledger.lock"
 #                             depth is rounded up to the next block)
 # A price that is per task only is {"task": T, "item": 0}.
 #
-# Paid parameters are not modelled: search operators (x5) and pixel rankings
-# or AI Overview (+1 base) on SERP, include_clickstream_data (x2) on Labs,
+# Paid parameters are not modelled: search operators (x5), pixel rankings or
+# AI Overview (+1 base) and people_also_ask_click_depth (extra per click) on
+# SERP, include_clickstream_data (x2) on Labs,
 # enable_javascript / enable_browser_rendering and similar on On-Page. The
 # billed amount is the `cost` field of the real response; with
 # dataforseo-mcp-server 3.x it is returned only when `noAiMode` is true.
@@ -167,8 +168,9 @@ COST_TABLE = {
     "/v3/business_data/business_listings/search/live": {"task": 0.012, "item": 0.00036},
     # AI Optimization API. LLM Mentions: $0.1 per task plus $0.001 per row for
     # every /llm_mentions/* endpoint. LLM Responses: $0.0006 plus the LLM
-    # provider's own charge, which the pricing page does not list, so 0.05 is a
-    # conservative estimate. AI Keyword Search Volume: $0.01 + $0.0001 per row
+    # provider's own charge, which the pricing page does not list, so 0.05 is an
+    # unverified estimate and these calls always need approval
+    # (UNVERIFIED_PRICE_ENDPOINTS). AI Keyword Search Volume: $0.01 + $0.0001 per row
     # (the pricing page announces $0.02 + $0.0002 from 2027-01-13).
     "/v3/ai_optimization/chat_gpt/llm_scraper/locations": {"task": 0.0, "item": 0},
     "/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced": {"task": 0.004, "item": 0},
@@ -292,11 +294,23 @@ V2_ALIASES = {
 
 # Items assumed per call for per-item endpoints when the caller does not pass
 # --items. 100 is the default `limit` of the Labs, Backlinks and Content
-# Analysis endpoints; pass the real limit for larger requests.
+# Analysis endpoints; pass the real limit for larger requests, or on bulk
+# endpoints the number of keywords or targets submitted (one row each).
 DEFAULT_ITEMS = 100
 
 # Conservative per-call estimate for endpoints missing from COST_TABLE
 UNKNOWN_ENDPOINT_ESTIMATE_USD = 0.05
+
+# Endpoints whose COST_TABLE price is a guess, not a published figure: LLM
+# Responses bills the LLM provider's own charge on top of DataForSEO's fee, and
+# that charge is not on the pricing page. They always need confirmation, in
+# every mode and even when a saved config's warn_endpoints list predates them.
+UNVERIFIED_PRICE_ENDPOINTS = frozenset({
+    "/v3/ai_optimization/chat_gpt/llm_responses/live",
+    "/v3/ai_optimization/claude/llm_responses/live",
+    "/v3/ai_optimization/gemini/llm_responses/live",
+    "/v3/ai_optimization/perplexity/llm_responses/live",
+})
 
 # Endpoints that always require confirmation regardless of mode
 WARN_ENDPOINTS = {
@@ -305,6 +319,7 @@ WARN_ENDPOINTS = {
     "/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced",
     "/v3/ai_optimization/llm_mentions/search/live",
     "/v3/merchant/amazon/products/task_post",
+    *UNVERIFIED_PRICE_ENDPOINTS,
 }
 
 
@@ -667,7 +682,10 @@ def cmd_check(args):
 
     # Saved configs may still list v2 names; compare canonical forms.
     warn = {canonical_endpoint(e) for e in cfg.get("warn_endpoints", WARN_ENDPOINTS)}
-    if endpoint in warn:
+    if endpoint in UNVERIFIED_PRICE_ENDPOINTS:
+        needs_approval = True
+        approval_reason = "unverified_price"
+    elif endpoint in warn:
         needs_approval = True
         approval_reason = "warn_endpoint"
     elif mode == "always":

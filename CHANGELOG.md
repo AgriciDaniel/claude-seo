@@ -13,12 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that DataForSEO bills, with every dataforseo-mcp-server 2.8.10 tool name kept as an alias, and
   is priced from the pricing pages (checked 2026-12-12): per task, per task plus per row, or per
   started block of results. `check` and `estimate` take `--items` (the request's `limit` or
-  `depth`), and the hook guard passes SERP `depth` and the request `limit`. Prices that were
-  wrong: Google Ads search volume is $0.09 per task (was $0.05), On-Page instant pages $0.00015
-  (was $0.01), LLM Mentions $0.1 plus $0.001 per row (was a flat $0.103), Content Analysis
-  summary $0.024 per task with no per-row fee, and SERP depth is billed per 10 results (depth
-  700 is 70 SERPs, not 7). The ledger stores the v3 path. (#466 by @elliottwaves-20, part of
-  #319)
+  `depth`), and the hook guard passes SERP and merchant `depth`, the request `limit`, and for
+  bulk tools the number of `keywords` or `targets` submitted, whichever is largest; a size sent
+  as a float, string or bool is priced at the endpoint maximum. LLM Responses calls always need
+  approval, because the LLM's own charge is not published. Prices that were wrong: Google Ads
+  search volume is $0.09 per task (was $0.05), On-Page instant pages $0.00015 (was $0.01), LLM
+  Mentions $0.1 plus $0.001 per row (was a flat $0.103 for search and $0.05 for the others),
+  Content Analysis summary $0.024 per task with no per-row fee, and SERP depth is billed per 10
+  results (depth 700 is 70 SERPs, not 7). The ledger stores the v3 path. (#466 by
+  @elliottwaves-20, part of #319)
 
 ### Documentation
 
