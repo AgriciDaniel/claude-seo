@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **HTML charset detection respects comments and tag boundaries.** The shared decoder skips
+  commented declarations and markup inside another tag's attributes, recognizes only the exact
+  `meta` tag name, and keeps quoted greater-than signs inside attributes. Non-ASCII metadata is
+  no longer garbled by these false encoding declarations. The byte-scan limit and BOM/header
+  encoding precedence remain unchanged. (#543, Afloat16)
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
