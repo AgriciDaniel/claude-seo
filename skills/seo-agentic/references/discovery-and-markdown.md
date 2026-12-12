@@ -87,7 +87,7 @@ curl -sI https://example.com/pricing | grep -i vary
 
 ## Agentic Resource Discovery: ard.json
 
-ARD 1.0 (agenticresourcediscovery.org/spec; ards-project/ard-spec) lists a
+ARD (agenticresourcediscovery.org/spec; ards-project/ard-spec) lists a
 site's agent-facing resources: MCP server cards, A2A agent cards, agent skills,
 nested catalogs. Lighthouse 13.8.0 validates it against ARD 0.91
 (`ard-schema`) and fetches only the first link of each kind. Serve the

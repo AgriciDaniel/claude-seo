@@ -866,7 +866,9 @@ def test_ard_media_type_classes():
 
 
 def test_ard_catalog_rejects_non_json_numbers():
-    assert ac.validate_ai_catalog('{"entries": [], "x": NaN}')["errors"]
+    # JSON.parse rejects NaN and Infinity; Python's json module accepts them.
+    errors = ac.validate_ai_catalog('{"entries": [], "x": NaN}')["errors"]
+    assert errors and "NaN" in errors[0]
 
 
 @pytest.mark.parametrize("body,ctype", [

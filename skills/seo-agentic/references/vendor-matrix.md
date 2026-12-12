@@ -33,7 +33,7 @@ Opera and Comet agent actions is unverified.
 | ChatGPT Instant Checkout | reported moved to Apps in 2026-03 | S |
 | Project Mariner | reported shut down 2026-05-04 | S |
 | Chrome WebMCP origin trial | M149 to M156; no ship milestone announced | P (range), S (end date 2026-11-17) |
-| Lighthouse | 13.8.0 (npm release 2026-12-09; pinned and source-verified 2026-12-12). PSI reported 13.6.0 on 2026-11-28; its current version is unverified | P (npm), S (PSI) |
+| Lighthouse | 13.8.0 (npm release 2026-12-09; pinned and source-verified 2026-12-12). Issue #550 reported PSI serving 13.6.0 on 2026-11-22 and 2026-11-28; the version PSI serves now is unverified | P (npm), S (PSI) |
 | Web Bot Auth | `draft-ietf-webbotauth-httpsig-protocol-00` (2026-09-01); `Signature-Agent` dictionary form | P |
 | Content-Signal | Cloudflare CC0 policy; IETF individual draft expired 2026-04-04 (P); no Google statement found, and Google's robots.txt spec does not list the field (S) | P/S |
 | MCP Server Card | SEP-2127 open and unmerged (updated 2026-09-12) | P |
