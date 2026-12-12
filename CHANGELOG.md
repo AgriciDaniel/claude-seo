@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the actual `data` payload inside a response envelope, so a success status and metadata cannot
   substitute for missing measurements. Measured zero counts, direct payloads, and partial
   responses containing data continue to pass the source-availability check. (#540, Afloat16)
+- Backlink exact matching preserves path, query and parameter identity while sharing page-check
+  URL normalization, including tracking-parameter removal. (#476, Afloat16)
 
 ### Documentation
 
