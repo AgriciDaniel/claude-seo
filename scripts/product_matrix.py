@@ -15,7 +15,9 @@ Inputs (one or more files, mixed freely):
                   (gtin8/12/13/14, ean, upc), price, currency, availability,
                   rating, review count. Every other column is an attribute.
                   A unit goes in the header: ``Range (km)`` or
-                  ``Weight [kg]``.
+                  ``Weight [kg]``. A bracket that is not a known unit or
+                  currency (``Range (WLTP)``, ``Price (MSRP)``) is a
+                  qualifier and stays part of the header.
   .json           a list of product objects, or ``{"products": [...]}``.
                   Keys work like CSV columns; an ``attributes`` object is
                   read too. A value may be ``{"value": 400, "unit": "km",
@@ -40,7 +42,12 @@ Rules:
     unit (a listed unit such as km, kWh or %, an ISO 4217 currency code or
     symbol) or the unit the source states for that column or value.
     Otherwise the whole value stays text: "4WD", "4x4", "4K", "1e3" and
-    "2nd row" are text, never 4 plus a made-up unit.
+    "2nd row" are text, never 4 plus a made-up unit. A short unit glued to
+    the number ("5g", "3d", "5A") is read only when the header or the value
+    states it, or every other value in the column has it ("5 g", "10g");
+    otherwise it stays text (``glued_unit`` warning). Ordinals ("1st",
+    "21st") and numbers with a leading zero ("0420", "00123") are always
+    text.
   - Units are never converted. A cell whose unit differs from its column's
     header unit keeps its own unit and adds a ``unit_mismatch`` warning; a
     column with mixed units, or with numbers next to text, shows the unit
@@ -54,6 +61,12 @@ Rules:
   - A Product-typed value inside a product (``model``, ``isSimilarTo``,
     ``offers.itemOffered`` and the like) is that product's attribute, never
     a row of its own (``nested_product_skipped`` warning).
+  - A JSON file is JSON-LD when its top level says so: an object with
+    ``@type``, ``@graph`` or ``@context``, or a list (or ``products`` list)
+    whose members carry ``@type``. Otherwise it is plain product JSON, and a
+    ``@type`` nested inside a plain product never turns the file into
+    JSON-LD. A list that mixes both is read member by member
+    (``mixed_input`` warning); no row is dropped.
   - Input is decoded strictly (byte order mark, else UTF-8, or
     ``--encoding``); undecodable bytes are an error, never replaced. The CSV
     delimiter (comma, semicolon or tab) is detected, or set with
@@ -76,7 +89,8 @@ Usage::
 
 Output: JSON by default (``--format json``) with keys ``ok``, ``inputs``,
 ``columns``, ``products``, ``warnings``, ``warning_counts``,
-``warnings_omitted`` and ``summary``. ``--format
+``warnings_omitted``, ``summary`` and ``jsonld_notes`` (what the JSON-LD
+output would leave out, and why). ``--format
 markdown``, ``html`` and ``jsonld`` print the rendered table or markup.
 Exit code 0 on success, 2 when no product could be read or an input is
 invalid (then ``{"ok": false, "error": ...}`` in JSON mode).
@@ -204,8 +218,10 @@ XCG XOF XPF YER ZAR ZMW ZWG ZWL
 # Units a number may carry in the same cell ("410 km", "60kWh", "45%").
 # Anything else written next to a number ("4WD", "4x4", "4K", "1e3",
 # "2nd row", "1080p") is not a unit, and the whole value stays text. A unit
-# the source states for the value or column (CSV header "Range (furlongs)",
-# a JSON "unit", JSON-LD unitText/unitCode) is accepted for that value too.
+# the source states for the value (a JSON "unit", JSON-LD unitText/unitCode)
+# is accepted for that value too, even when it is not listed. A CSV or JSON
+# header bracket counts as a unit only when it is listed here or is a
+# currency ("Range (km)"); "Range (WLTP)" is a qualifier, not a unit.
 # Matching is case-sensitive on purpose: "K" is not listed, so "4K" is text.
 UNITS = frozenset("""
 mm cm dm m km um µm nm in inch inches ft feet foot yd mi mile miles " ' ″ ′
@@ -221,6 +237,18 @@ Hz kHz MHz GHz rpm RPM fps
 °C °F ° % ‰ dB dBA lm lx lux px dpi ppi MP Mpx
 bar mbar psi Pa kPa hPa MPa atm mpg MPG
 """.split()) | frozenset({"sq ft", "cu ft", "fl oz", "g CO2/km"})
+
+# Listed units that also read as a letter, a grade or a suffix when glued to
+# a number: "5g" (5G), "3d" (3D), "5A" and "4B" (grades), "5s" (a model),
+# "1st". Glued to a number they are read only when the header or the value
+# states the unit, or every other value in the column has it; "5 g" (with a
+# space) is always read.
+_AMBIGUOUS_GLUED_UNITS = frozenset("m l L g t W V A N J B s h d st ct pt".split())
+_RATING_SCALE = re.compile(r"out of [0-9]+(?:\.[0-9]+)?")
+_ORDINAL = re.compile(r"[0-9]+(?:st|nd|rd|th)", re.I)
+# A float with more significant digits than this would print digits the
+# source does not have, so such a value stays text.
+MAX_FLOAT_DIGITS = 15
 
 _HEADER_UNIT = re.compile(r"^(?P<label>.*?)\s*(?:\((?P<p>[^()]{1,20})\)|\[(?P<b>[^\[\]]{1,20})\])\s*$")
 _CURRENCY_SYMBOLS = "$€£¥"
@@ -239,7 +267,7 @@ _SYMBOL_CODES = {
 _VALUE_RE = re.compile(
     r"^(?:(?P<sym>[$€£¥])\s?|(?P<code>[A-Z]{3})\s)?"
     r"(?P<num>[-+]?[0-9](?:[0-9., ]*[0-9])?)"
-    r"(?:\s?(?P<unit>[^\s0-9].{0,23}))?$"
+    r"(?:(?P<space>\s)?(?P<unit>[^\s0-9].{0,23}))?$"
 )
 
 
@@ -293,18 +321,33 @@ def norm_key(label: str) -> str:
     return re.sub(r"[\s_]+", " ", clean_text(label)).strip().casefold()
 
 
+def _header_bracket(header: str) -> tuple[str, Optional[str]]:
+    """``"Range (WLTP)"`` -> ``("Range", "WLTP")``: the label before a final bracket, and the bracket."""
+    match = _HEADER_UNIT.match(header)
+    if match and match.group("label"):
+        return match.group("label"), (match.group("p") or match.group("b")).strip()
+    return header, None
+
+
 def split_header_unit(header: str) -> tuple[str, Optional[str]]:
     """``"Range (km)"`` -> ``("Range", "km")``; no unit -> ``(header, None)``.
 
-    A bracket holding only digits ("Model (2024)") is a note, not a unit.
+    The final bracket is a unit only when it is a listed unit, an ISO 4217
+    code, a currency symbol, a compound of listed units (``km/h``) or a
+    rating scale (``Rating (out of 5)``).
+    Anything else is a qualifier and stays in the label: ``"Range (WLTP)"``,
+    ``"Price (MSRP)"`` and ``"Model (2024)"`` come back whole with no unit.
     """
     header = clean_text(header)
-    match = _HEADER_UNIT.match(header)
-    if match and match.group("label"):
-        unit = (match.group("p") or match.group("b")).strip()
-        if re.search(r"[^\d\s.,]", unit):
-            return match.group("label"), unit
+    label, bracket = _header_bracket(header)
+    if bracket and (_is_unit(bracket) or _RATING_SCALE.fullmatch(bracket)):
+        return label, bracket
     return header, None
+
+
+def _header_base(header: str) -> str:
+    """The header without its final bracket, unit or qualifier, for matching reserved names."""
+    return _header_bracket(clean_text(header))[0]
 
 
 def _is_unit(unit: str, stated: Optional[set] = None) -> bool:
@@ -378,7 +421,11 @@ def _number(token: str, decimal: str) -> tuple[Optional[int | float], bool]:
         whole = whole.replace(sep, "")
     elif not re.fullmatch(r"[0-9]+", whole):
         return None, False
+    if len(whole) > 1 and whole[0] == "0":
+        return None, False  # "0420", "00123": a code, not a number; the zeros would be lost
     if frac:
+        if len((whole + frac).lstrip("0")) > MAX_FLOAT_DIGITS:
+            return None, False  # a float would show digits the source does not have
         return float(f"{sign}{whole}.{frac}"), False
     return int(f"{sign}{whole}"), False
 
@@ -408,8 +455,20 @@ def _parse(raw: Any, decimal: str = "auto", stated: Optional[set] = None
         return text, None, text, issue
     unit = match.group("unit")
     unit = unit.strip() if unit else None
+    glued = bool(unit) and not match.group("space")
+    if glued and _ORDINAL.fullmatch(text):
+        return text, None, text, issue  # "1st", "21st", "3rd": an ordinal, never a number and a unit
     if unit and not _is_unit(unit, stated):
         return text, None, text, issue
+    if glued and unit in _AMBIGUOUS_GLUED_UNITS and not (stated and unit in stated):
+        # "5g", "3d", "5A": text for now; _settle_glued reads it as a number
+        # and unit only if the rest of the column shows the unit is meant.
+        if match.group("sym") or match.group("code"):
+            return text, None, text, issue
+        number, ambiguous = _number(match.group("num"), decimal)
+        if number is None:
+            return text, None, text, "ambiguous_number" if ambiguous else issue
+        return text, unit, text, "glued_unit"
     code = match.group("code")
     if code and code not in CURRENCY_CODES:
         return text, None, text, issue
@@ -441,7 +500,10 @@ def parse_value(raw: Any, decimal_comma: bool = False, decimal: Optional[str] = 
     ``decimal_comma=True`` is the same as ``decimal="comma"``.
     """
     mode = decimal or ("comma" if decimal_comma else "auto")
-    return _parse(raw, mode, stated)[:3]
+    value, unit, raw_text, issue = _parse(raw, mode, stated)
+    if issue == "glued_unit":
+        return value, None, raw_text  # "5g" alone: text, see _settle_glued for the column rule
+    return value, unit, raw_text
 
 
 def make_cell(value: Any, unit: Optional[str], raw: Optional[str], source: str) -> dict:
@@ -520,7 +582,11 @@ class _Builder:
         if cached is not None:
             return cached
         label, header_unit = split_header_unit(header)
-        key = norm_key(label)
+        # Reserved names match without the final bracket: "Price (MSRP)" is
+        # still the price, "Name (model)" still the name.
+        base_label, qualifier = _header_bracket(clean_text(header))
+        key = norm_key(base_label)
+        core = next((k for k, (_lbl, aliases) in _CORE_COLUMNS.items() if key in aliases), None)
         if key in _NAME_ALIASES:
             result: tuple[str, Any, Optional[str]] = ("name", None, None)
         elif key in _URL_ALIASES:
@@ -529,6 +595,12 @@ class _Builder:
             result = ("currency", None, None)
         elif key in _IDENTIFIER_ALIASES:
             result = ("identifier", _IDENTIFIER_ALIASES[key], None)
+        elif core and qualifier and header_unit is None:
+            # A qualifier on a core column stays visible: "Price (MSRP)".
+            column = self.columns[core]
+            if column["label"] == _CORE_COLUMNS[core][0]:
+                column["label"] = f"{column['label']} ({qualifier})"
+            result = ("column", core, None)
         else:
             result = ("column", self.column_for(label, header_unit), header_unit)
         self._headers[header] = result
@@ -577,6 +649,12 @@ class _Builder:
             value, cell_unit, raw_text, issue = None, None, None, None
         else:
             value, cell_unit, raw_text, issue = _parse(raw, self.decimal, {expected} if expected else None)
+        glued = None
+        if issue == "glued_unit":
+            # "5g": kept as text; _settle_glued reads it as 5 g only if the
+            # column shows that g is meant (see _AMBIGUOUS_GLUED_UNITS).
+            glued = (_parse(raw_text, self.decimal, {cell_unit})[0], cell_unit)
+            cell_unit = None
         if issue == "ambiguous_number":
             self.warn("ambiguous_number", f"{product['name']!r}: {label!r} is {raw_text!r}, which could be a "
                       "thousands group or a decimal part; kept as text. Pass --decimal point or "
@@ -592,6 +670,11 @@ class _Builder:
         else:
             cell_unit = None
         cell = make_cell(value, cell_unit, raw_text, source)
+        if glued and expected is None:
+            cell["_glued"] = glued
+        elif glued:
+            self.warn("glued_unit", f"{product['name']!r}: {label!r} is {raw_text!r}, which does not match the "
+                      f"column unit {expected!r}; kept as text.", source)
         if unit_is_code and cell_unit and cell_unit == expected:
             # A UN/CEFACT unitCode such as KGM, shown as written, never translated.
             cell["unit_code"] = True
@@ -620,6 +703,9 @@ def _set_url(builder: _Builder, product: dict, raw: Any, source: str) -> None:
     if len(_collapse(raw)) > MAX_URL_CHARS:
         builder.warn("invalid_url", f"{product['name']!r}: url longer than {MAX_URL_CHARS} characters; "
                      "not used (a URL is never shortened).", source)
+    elif re.match(r"^https?://", shown, re.I):
+        builder.warn("invalid_url", f"{product['name']!r}: url {shown!r} is not a valid http(s) URL (it has "
+                     "a space or no host); not used.", source)
     else:
         builder.warn("invalid_url", f"{product['name']!r}: url {shown!r} is not http(s); not used.", source)
 
@@ -666,7 +752,7 @@ def _pointer(parts: list) -> str:
 
 def _has_name_column(headers: list[str]) -> Optional[int]:
     return next((i for i, h in enumerate(headers)
-                 if norm_key(split_header_unit(h)[0]) in _NAME_ALIASES), None)
+                 if norm_key(_header_base(h)) in _NAME_ALIASES), None)
 
 
 def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[str, list[str], int]:
@@ -697,8 +783,17 @@ def read_csv(builder: _Builder, text: str, label: str, delimiter: Optional[str] 
     if not text.strip():
         raise InputError(f"{label}: empty CSV")
     # A cell can be as large as the file; the cell itself is then capped.
-    if csv.field_size_limit() < MAX_INPUT_BYTES + 1:
+    # The limit is process-wide, so it is put back after this read.
+    saved_limit = csv.field_size_limit()
+    if saved_limit < MAX_INPUT_BYTES + 1:
         csv.field_size_limit(MAX_INPUT_BYTES + 1)
+    try:
+        return _read_csv_rows(builder, text, label, delimiter)
+    finally:
+        csv.field_size_limit(saved_limit)
+
+
+def _read_csv_rows(builder: _Builder, text: str, label: str, delimiter: Optional[str]) -> tuple[int, str]:
     delimiter, headers, name_index = _pick_delimiter(text, label, delimiter)
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
     next(reader, None)
@@ -740,14 +835,47 @@ def _json_fields(obj: dict, base: list) -> list[tuple[str, Any, list, Optional[s
     return fields
 
 
+def _product_list(data: Any) -> tuple[Optional[list], list]:
+    """The product list of plain product JSON and its pointer base, or (None, [])."""
+    if isinstance(data, dict) and isinstance(data.get("products"), list):
+        return data["products"], ["products"]
+    if isinstance(data, list):
+        return data, []
+    return None, []
+
+
+def _read_plain_item(builder: _Builder, item: Any, label: str, path: list) -> int:
+    """Read one plain product object. Returns 1 when a product was added."""
+    item_source = f"{label}{_pointer(path)}"
+    if not isinstance(item, dict):
+        builder.warn("invalid_product", "Entry is not an object; skipped.", item_source)
+        return 0
+    if builder.full:
+        builder.products_over_cap += 1
+        return 0
+    name = next((v for k, v in item.items() if norm_key(k) in _NAME_ALIASES), None)
+    product = builder.add_product(name, item_source)
+    if product is None:
+        return 0
+    fields = []
+    for key, raw, fpath, unit, custom in _json_fields(item, path):
+        source = f"{label}{_pointer(fpath)}"
+        if isinstance(custom, str) and _collapse(custom):
+            custom_url = _clean_url(custom)
+            if custom_url or len(_collapse(custom)) <= MAX_CELL_CHARS:
+                source = f"{source} ({custom_url or _collapse(custom)})"
+            else:
+                builder.warn("invalid_source", f"{product['name']!r}: source for {key!r} is too long or "
+                             "not an http(s) URL; the file locator is kept instead.", source)
+        fields.append((key, raw, source, unit))
+    _record_fields(builder, product, fields)
+    return 1
+
+
 def read_product_json(builder: _Builder, data: Any, label: str) -> int:
     """Read a list of plain product objects (not JSON-LD)."""
-    base: list = []
-    if isinstance(data, dict) and isinstance(data.get("products"), list):
-        items, base = data["products"], ["products"]
-    elif isinstance(data, list):
-        items = data
-    else:
+    items, base = _product_list(data)
+    if items is None:
         raise InputError(f"{label}: expected a list of products, {{\"products\": [...]}}, JSON-LD, "
                          "or parse_html/render_page JSON output")
     added = 0
@@ -755,27 +883,49 @@ def read_product_json(builder: _Builder, data: Any, label: str) -> int:
         if builder.full:
             builder.products_over_cap += sum(1 for rest in items[index:] if isinstance(rest, dict))
             break
-        item_source = f"{label}{_pointer(base + [index])}"
-        if not isinstance(item, dict):
-            builder.warn("invalid_product", "Entry is not an object; skipped.", item_source)
-            continue
-        name = next((v for k, v in item.items() if norm_key(k) in _NAME_ALIASES), None)
-        product = builder.add_product(name, item_source)
-        if product is None:
-            continue
-        added += 1
-        fields = []
-        for key, raw, path, unit, custom in _json_fields(item, base + [index]):
-            source = f"{label}{_pointer(path)}"
-            if isinstance(custom, str) and _collapse(custom):
-                custom_url = _clean_url(custom)
-                if custom_url or len(_collapse(custom)) <= MAX_CELL_CHARS:
-                    source = f"{source} ({custom_url or _collapse(custom)})"
-                else:
-                    builder.warn("invalid_source", f"{product['name']!r}: source for {key!r} is too long or "
-                                 "not an http(s) URL; the file locator is kept instead.", source)
-            fields.append((key, raw, source, unit))
-        _record_fields(builder, product, fields)
+        added += _read_plain_item(builder, item, label, base + [index])
+    return added
+
+
+def _is_jsonld_node(value: Any) -> bool:
+    """A JSON object that is JSON-LD by its own keys: @type, @graph or @context."""
+    return isinstance(value, dict) and any(k in value for k in ("@type", "@graph", "@context"))
+
+
+def read_json(builder: _Builder, data: Any, label: str) -> int:
+    """Read JSON as JSON-LD or plain products, decided by the top level only.
+
+    JSON-LD: an object with @type, @graph or @context, or a list (or
+    ``products`` list) whose object members all carry one. Plain products:
+    a list or ``products`` list whose members carry none; a ``@type`` nested
+    inside a plain product is a value of that product and never makes the
+    file JSON-LD. A list that mixes the two is read member by member, each
+    as what it is, with a ``mixed_input`` warning, so no row is dropped.
+    """
+    if _is_jsonld_node(data):
+        return read_jsonld(builder, data, label)
+    items, base = _product_list(data)
+    if items is None:
+        # No plain product list to lose: look for JSON-LD products anywhere
+        # (for example {"data": {"items": [...]}}), else report the shape.
+        if _find_products(data, [])[0]:
+            return read_jsonld(builder, data, label)
+        return read_product_json(builder, data, label)
+    members = [item for item in items if isinstance(item, dict)]
+    linked = [item for item in members if _is_jsonld_node(item)]
+    if not linked:
+        return read_product_json(builder, data, label)
+    if len(linked) == len(members):
+        return read_jsonld(builder, items, label, base=base)
+    builder.warn("mixed_input", f"{len(linked)} of {len(members)} entries are JSON-LD nodes and the rest are "
+                 "plain product objects; each entry is read as what it is. Check that no product is listed "
+                 "twice.", f"{label}{_pointer(base)}")
+    added = 0
+    for index, item in enumerate(items):
+        if _is_jsonld_node(item):
+            added += read_jsonld(builder, item, label, base=base + [index])
+        else:
+            added += _read_plain_item(builder, item, label, base + [index])
     return added
 
 
@@ -997,6 +1147,9 @@ def _decode(raw: bytes, path: str, encoding: Optional[str]) -> tuple[str, str]:
         name = "utf-8-sig"
     else:
         name = "utf-8"
+    if not encoding and name == "utf-8" and b"\x00" in raw:
+        raise InputError(f"{path}: contains NUL bytes; it may be UTF-16 without a byte order mark. "
+                         "Pass --encoding utf-16-le (or utf-16-be).")
     try:
         text = raw.decode(name)
     except LookupError as exc:
@@ -1044,17 +1197,44 @@ def read_input(builder: _Builder, path: str, encoding: Optional[str] = None,
         page = _web_url(data.get("url"))
         parsed = _parse_html_payload(data["content"], page)
         return read_jsonld(builder, parsed["schema"], path, page, ["content", "schema"]), meta
-    if _find_products(data, [])[0]:
-        return read_jsonld(builder, data, path), meta
-    return read_product_json(builder, data, path), meta
+    return read_json(builder, data, path), meta
 
 
 # ---------------------------------------------------------------------------
 # Matrix
 # ---------------------------------------------------------------------------
 
+def _settle_glued(builder: _Builder) -> None:
+    """Read "5g"-style cells as number and unit only where the column shows the unit is meant.
+
+    A glued short unit (see ``_AMBIGUOUS_GLUED_UNITS``) is read when every
+    known cell in the column is that unit (glued, or with a space) and there
+    are at least two of them: "5g" next to "10 g" or "12g". "1st" never gets
+    here. Otherwise the cell stays text with a ``glued_unit`` warning.
+    """
+    for column in builder.columns.values():
+        key = column["key"]
+        cells = [(p, p["cells"][key]) for p in builder.products
+                 if key in p["cells"] and p["cells"][key]["status"] == "known"]
+        units = {c["_glued"][1] if "_glued" in c else (c["unit"] if _is_number(c["value"]) else None)
+                 for _p, c in cells}
+        agreed = len(cells) >= 2 and len(units) == 1 and None not in units
+        for product, cell in cells:
+            glued = cell.pop("_glued", None)
+            if glued is None:
+                continue
+            if agreed:
+                cell["value"], cell["unit"] = glued
+            else:
+                builder.warn("glued_unit", f"{product['name']!r}: {column['label']!r} is {cell['raw']!r}; "
+                             f"{glued[1]!r} right after a number is not clearly a unit, so it is kept as text. "
+                             f"Write '{_format_number(glued[0])} {glued[1]}' or put the unit in the header.",
+                             cell["source"])
+
+
 def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict], list[dict]]:
     """Fill unknown cells, pick columns and settle each column's display unit."""
+    _settle_glued(builder)
     columns = [c for c in builder.columns.values()
                if any(p["cells"].get(c["key"], {}).get("status") == "known" for p in builder.products)]
     if wanted:
@@ -1062,7 +1242,13 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
         picked = []
         for label in wanted:
             key = norm_key(split_header_unit(label)[0])
-            key = next((k for k, (lbl, aliases) in _CORE_COLUMNS.items() if key in aliases or key == norm_key(lbl)), key)
+            base = norm_key(_header_base(label))
+            key = next((k for k, (lbl, aliases) in _CORE_COLUMNS.items()
+                        if key in aliases or key == norm_key(lbl) or base in aliases or base == norm_key(lbl)), key)
+            if key not in by_key:
+                # "Range" picks the column "Range (WLTP)" when it is the only one with that base.
+                matches = [k for k, c in by_key.items() if norm_key(_header_base(c["label"])) == base]
+                key = matches[0] if len(matches) == 1 else key
             if key in by_key and by_key[key] not in picked:
                 picked.append(by_key[key])
             else:
@@ -1092,9 +1278,14 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
         if len(units) > 1:
             builder.warn("mixed_units", f"Column {column['label']!r} mixes units "
                          f"{sorted(u or 'none' for u in units)}; each cell shows its own unit, nothing converted.")
+        label = column["label"]
+        if unit is None and column["header_unit"] and any(not _is_number(c["value"]) for c in known):
+            # The header states a unit but the cells are not all numbers in
+            # it ("39.990" under "Preis (EUR)"): keep the stated unit visible.
+            label = f"{label} ({column['header_unit']})"
         out_columns.append({
             "key": column["key"],
-            "label": column["label"],
+            "label": label,
             "unit": unit,
             "kind": column["kind"],
             "numeric": bool(known) and len(numeric) == len(known),
@@ -1196,11 +1387,15 @@ def column_header(column: dict) -> str:
     return f"{column['label']} ({column['unit']})" if column["unit"] else column["label"]
 
 
-_MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|#])")
+_MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|#&~])")
+# GFM turns a bare "https://..." or "www." into a link; an escaped ":" or
+# "." stops that, so source text never becomes a link on the page.
+_MD_AUTOLINK = re.compile(r"(?i)\b(https?|ftp)://|\b(www)\.")
 
 
 def _md(text: str) -> str:
-    return _MD_SPECIAL.sub(r"\\\1", text.replace("\n", " "))
+    escaped = _MD_SPECIAL.sub(r"\\\1", text.replace("\n", " "))
+    return _MD_AUTOLINK.sub(lambda m: f"{m.group(1)}\\://" if m.group(1) else f"{m.group(2)}\\.", escaped)
 
 
 _MD_URL_ESCAPES = {" ": "%20", "(": "%28", ")": "%29", "<": "%3C", ">": "%3E", "|": "%7C",

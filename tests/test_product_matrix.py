@@ -704,3 +704,203 @@ def test_cut_text_is_warned_about(tmp_path):
     data = [{"name": "N" * 400, "Note": "x" * 400}]
     matrix = pm.build_matrix([_write(tmp_path, "t.json", data)])
     assert matrix["warning_counts"]["text_truncated"] == 2
+
+
+# ---------------------------------------------------------------------------
+# Second fix-up after recheck: glued short units, leading zeros, header
+# qualifiers, plain JSON with a nested @type, and smaller points
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("raw", ["1st", "21st", "2nd", "3rd", "4th", "3d", "5A", "4B", "5g", "5s", "14st"])
+def test_glued_short_units_and_ordinals_stay_text(raw):
+    assert pm.parse_value(raw) == (raw, None, raw)
+
+
+def test_glued_unit_is_read_when_stated_or_spaced_but_ordinals_never():
+    assert pm.parse_value("5g", stated={"g"})[:2] == (5, "g")
+    assert pm.parse_value("5 g")[:2] == (5, "g")
+    assert pm.parse_value("60kWh")[:2] == (60, "kWh")  # not an ambiguous unit
+    assert pm.parse_value("1st", stated={"st"}) == ("1st", None, "1st")
+
+
+def test_car_generation_ordinals_stay_text(tmp_path):
+    car = {"@context": "https://schema.org", "@type": "Car", "name": "Golf",
+           "additionalProperty": [{"@type": "PropertyValue", "name": "Generation", "value": "1st"}]}
+    car2 = dict(car, name="Born", additionalProperty=[{"@type": "PropertyValue", "name": "Generation",
+                                                       "value": "2nd"}])
+    matrix = pm.build_matrix([_write(tmp_path, "c.json", [car, car2])])
+    assert [p["cells"]["generation"]["value"] for p in matrix["products"]] == ["1st", "2nd"]
+    assert "| Golf | 1st |" in pm.render_markdown(matrix)
+    payload, _notes = pm.build_jsonld(matrix)
+    prop = payload["itemListElement"][0]["item"]["additionalProperty"][0]
+    assert prop == {"@type": "PropertyValue", "name": "Generation", "value": "1st"}
+
+
+def test_glued_unit_is_read_only_when_the_column_agrees(tmp_path):
+    path = _write(tmp_path, "g.csv", "name,Weight,Network,Grade,Pack (g)\nA,5g,5g,5A,7g\nB,10 g,LTE,4B,12g\nC,12g,4g,5A,9g\n")
+    matrix = pm.build_matrix([path])
+    cells = {p["name"]: p["cells"] for p in matrix["products"]}
+    assert [(cells[n]["weight"]["value"], cells[n]["weight"]["unit"]) for n in "ABC"] == [(5, "g"), (10, "g"), (12, "g")]
+    assert [cells[n]["network"]["value"] for n in "ABC"] == ["5g", "LTE", "4g"]
+    assert [cells[n]["grade"]["value"] for n in "ABC"] == ["5A", "4B", "5A"]
+    assert [cells[n]["pack"]["value"] for n in "ABC"] == [7, 12, 9]  # the header states g
+    assert matrix["warning_counts"]["glued_unit"] == 5
+    assert all("_glued" not in c for p in matrix["products"] for c in p["cells"].values())
+
+
+def test_glued_unit_alone_in_its_column_stays_text(tmp_path):
+    matrix = pm.build_matrix([_write(tmp_path, "one.csv", "name,Size\nA,3d\nB,\n")])
+    assert _product(matrix, "A")["cells"]["size"]["value"] == "3d"
+    assert any(w["code"] == "glued_unit" for w in matrix["warnings"])
+
+
+@pytest.mark.parametrize("raw", ["0420", "00123", "007", "010.5", "0 123"])
+def test_leading_zeros_stay_text(raw):
+    assert pm.parse_value(raw) == (raw, None, raw)
+
+
+@pytest.mark.parametrize("raw, value", [("0", 0), ("0.5", 0.5), ("-0.5", -0.5), ("10", 10)])
+def test_zero_and_zero_point_are_numbers(raw, value):
+    assert pm.parse_value(raw)[0] == value
+
+
+def test_leading_zero_codes_keep_their_zeros(tmp_path):
+    path = _write(tmp_path, "z.csv", "name,Part no\nA,00123\n")
+    car = {"@context": "https://schema.org", "@type": "Car", "name": "B",
+           "additionalProperty": {"@type": "PropertyValue", "name": "Engine code", "value": "0420"}}
+    matrix = pm.build_matrix([path, _write(tmp_path, "b.jsonld", car)])
+    assert _product(matrix, "A")["cells"]["part no"]["value"] == "00123"
+    assert _product(matrix, "B")["cells"]["engine code"]["value"] == "0420"
+    payload, _notes = pm.build_jsonld(matrix)
+    props = payload["itemListElement"][1]["item"]["additionalProperty"]
+    assert {"@type": "PropertyValue", "name": "Engine code", "value": "0420"} in props
+
+
+def test_float_beyond_precision_stays_text():
+    assert pm.parse_value("12345678901234567.5")[0] == "12345678901234567.5"
+    assert pm.parse_value("0.1234567890123456789 kg")[1] is None
+    assert pm.parse_value("1234.56789")[0] == 1234.56789
+
+
+@pytest.mark.parametrize("header, expected", [
+    ("Range (WLTP)", ("Range (WLTP)", None)),
+    ("Price (MSRP)", ("Price (MSRP)", None)),
+    ("Consumption (combined)", ("Consumption (combined)", None)),
+    ("Range (furlongs)", ("Range (furlongs)", None)),
+    ("Range (WLTP) (km)", ("Range (WLTP)", "km")),
+    ("Speed (km/h)", ("Speed", "km/h")),
+    ("Price ($)", ("Price", "$")),
+    ("Preis (EUR)", ("Preis", "EUR")),
+    ("Rating (out of 5)", ("Rating", "out of 5")),
+])
+def test_header_bracket_is_a_unit_only_when_known(header, expected):
+    assert pm.split_header_unit(header) == expected
+
+
+def test_header_qualifiers_stay_in_the_header(tmp_path):
+    path = _write(tmp_path, "q.csv", "name,Range (WLTP),Price (MSRP),Currency,Consumption (combined)\n"
+                                     "Golf,410 km,39000,EUR,5.6\nBorn,420,41000,EUR,15.1 kWh/100km\n")
+    matrix = pm.build_matrix([path])
+    labels = {c["key"]: c["label"] for c in matrix["columns"]}
+    assert labels["range (wltp)"] == "Range (WLTP)" and labels["price"] == "Price (MSRP)"
+    golf, born = _product(matrix, "Golf")["cells"], _product(matrix, "Born")["cells"]
+    assert (born["range (wltp)"]["value"], born["range (wltp)"]["unit"]) == (420, None)
+    assert (golf["consumption (combined)"]["value"], golf["consumption (combined)"]["unit"]) == (5.6, None)
+    assert not any(w["code"] == "unit_mismatch" for w in matrix["warnings"])
+    payload, notes = pm.build_jsonld(matrix)
+    items = [e["item"] for e in payload["itemListElement"]]
+    assert [i["offers"] for i in items] == [{"@type": "Offer", "price": 39000, "priceCurrency": "EUR"},
+                                            {"@type": "Offer", "price": 41000, "priceCurrency": "EUR"}]
+    assert not notes
+    units = [p.get("unitText") for i in items for p in i["additionalProperty"]]
+    assert "WLTP" not in units and "combined" not in units
+    md = pm.render_markdown(matrix)
+    assert "| Product | Price (MSRP) (EUR) | Range (WLTP) | Consumption (combined) |" in md
+
+
+def test_stated_header_unit_stays_visible_when_cells_are_text(tmp_path):
+    path = _write(tmp_path, "s.csv", "Name;Preis (EUR);Größe (cm)\nGolf;39.990;12,5\nBorn;41.990;13,5\n")
+    matrix = pm.build_matrix([path])
+    labels = [c["label"] for c in matrix["columns"]]
+    assert labels == ["Preis (EUR)", "Größe (cm)"]
+    assert "| Product | Preis (EUR) | Größe (cm) |" in pm.render_markdown(matrix)
+    assert all(c["unit"] is None for c in matrix["columns"])
+
+
+def test_requested_column_matches_a_qualified_header(tmp_path):
+    path = _write(tmp_path, "q.csv", "name,Range (WLTP),Note\nA,410,x\n")
+    matrix = pm.build_matrix([path], columns=["Range"])
+    assert [c["label"] for c in matrix["columns"]] == ["Range (WLTP)"]
+
+
+def test_plain_json_with_nested_type_keeps_every_row(tmp_path):
+    data = {"products": [{"name": "Golf", "Range (km)": 410,
+                          "similar": {"@type": "Product", "name": "Injected Row"}},
+                         {"name": "Born", "Range (km)": 420}]}
+    matrix = pm.build_matrix([_write(tmp_path, "plain.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["Golf", "Born"]
+    assert [p["cells"]["range"]["value"] for p in matrix["products"]] == [410, 420]
+    assert matrix["warnings"]  # the nested object is reported, never silently dropped
+    assert "Injected Row" not in json.dumps(matrix["products"])
+
+
+def test_list_of_jsonld_nodes_is_jsonld(tmp_path):
+    data = [{"@context": "https://schema.org", "@type": "Product", "name": "A",
+             "offers": {"@type": "Offer", "price": "10", "priceCurrency": "EUR"}},
+            {"@type": "Product", "name": "B"}]
+    matrix = pm.build_matrix([_write(tmp_path, "l.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["A", "B"]
+    assert _product(matrix, "A")["cells"]["price"]["unit"] == "EUR"
+    assert "@type" not in {c["key"] for c in matrix["columns"]}
+
+
+def test_mixed_list_reads_every_entry_with_a_warning(tmp_path):
+    data = [{"name": "Plain", "Range (km)": 400}, {"@type": "Product", "name": "Linked"}]
+    matrix = pm.build_matrix([_write(tmp_path, "m.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["Plain", "Linked"]
+    assert matrix["warning_counts"]["mixed_input"] == 1
+    assert _product(matrix, "Linked")["source"].endswith("m.json#/1")
+
+
+def test_jsonld_products_inside_an_unknown_wrapper_are_still_found(tmp_path):
+    data = {"data": {"items": [{"@type": "Product", "name": "W"}]}}
+    matrix = pm.build_matrix([_write(tmp_path, "w.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["W"]
+
+
+def test_markdown_neutralises_entities_strikethrough_and_bare_urls(tmp_path):
+    data = [{"name": "&lt;img&gt; ~~x~~ https://auto.example/a", "Note": "see www.example.com & more"}]
+    md = pm.render_markdown(pm.build_matrix([_write(tmp_path, "m.json", data)]))
+    row = next(line for line in md.splitlines() if line.startswith("| \\&lt;"))
+    assert "\\&lt;img\\&gt;" in row and "\\~\\~x\\~\\~" in row
+    assert "https\\://auto.example/a" in row and "www\\.example.com \\& more" in row
+    assert "https://" not in row and "www." not in row.replace("www\\.", "")
+
+
+def test_invalid_https_url_message_names_the_real_problem(tmp_path):
+    data = [{"name": "A", "url": "https://a.example/has space"}, {"name": "B", "url": "ftp://b.example/"}]
+    messages = [w["message"] for w in pm.build_matrix([_write(tmp_path, "u.json", data)])["warnings"]
+                if w["code"] == "invalid_url"]
+    assert any("not a valid http(s) URL" in m and "'A'" in m for m in messages)
+    assert any("is not http(s)" in m and "'B'" in m for m in messages)
+
+
+def test_csv_field_size_limit_is_restored(tmp_path):
+    import csv
+    original = csv.field_size_limit(131072)  # the stdlib default
+    try:
+        pm.build_matrix([_write(tmp_path, "a.csv", "name,Note\nA,x\n")])
+        assert csv.field_size_limit() == 131072
+    finally:
+        csv.field_size_limit(original)
+
+
+def test_utf16_without_bom_with_non_ascii_text_gets_the_nul_hint(tmp_path):
+    path = tmp_path / "le.csv"
+    path.write_bytes("name,Range\nÄ,1\nŽ,2\n".encode("utf-16-le"))
+    with pytest.raises(pm.InputError, match="NUL"):
+        pm.build_matrix([str(path)])
+
+
+def test_module_docstring_lists_jsonld_notes():
+    assert "jsonld_notes" in pm.__doc__
