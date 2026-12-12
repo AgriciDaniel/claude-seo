@@ -15,10 +15,11 @@ H2 sections that each hold a list of `[name](url)` links with optional
 `: notes`. An `## Optional` section marks links an agent may skip. The file
 may live at `/llms.txt` or on a subpath.
 
-Lighthouse `llms-txt` rules: 4xx is N/A; 5xx or fetch error fails; otherwise
-an H1, one Markdown link, and 50+ characters. A soft 404 (HTML with 200)
-is not a Lighthouse rule, but it almost never has a `# ` line, so it fails in
-practice; `agentic_check.py` also notes it separately. Draft one with
+Lighthouse `llms-txt` rules (13.8.0): 4xx other than 429 is N/A; 429, 5xx or
+fetch error fails; an HTML page fails (a soft 404 or a bot challenge: a body
+that starts like an HTML document, or an HTML start tag served as
+`text/html`); otherwise an H1, one Markdown link, and 50+ characters, each
+matched within one line. `agentic_check.py` mirrors these rules. Draft one with
 `agentic_fix.py llms <url>`, then edit the TODOs.
 
 The `llms-txt` evidence also carries `format_notes`: line-level checks against
@@ -88,7 +89,8 @@ curl -sI https://example.com/pricing | grep -i vary
 
 ARD 1.0 (agenticresourcediscovery.org/spec; ards-project/ard-spec) lists a
 site's agent-facing resources: MCP server cards, A2A agent cards, agent skills,
-nested catalogs. Lighthouse 13.6 validates it (`ard-schema`). Serve the
+nested catalogs. Lighthouse 13.8.0 validates it against ARD 0.91
+(`ard-schema`) and fetches only the first link of each kind. Serve the
 manifest at `/.well-known/ard.json` or link it with `<link rel="ard">` / `Link
 ...; rel="ard"`; robots.txt `Agentmap: <url>` also works. The predecessor
 `/.well-known/ai-catalog.json` and `rel="ai-catalog"` are still read, but a
@@ -110,9 +112,10 @@ required to check that location.
 }
 ```
 
-Rules: `identifier` matches `urn:air:<publisher>[:<namespace>]:<name>`;
-exactly one of `url` or `data`; 2 to 5 `representativeQueries`; no top-level
-`collections`. Publish only when there is a real resource to list. An
+Rules: only `entries` is required (`specVersion` is ignored); `identifier`
+matches `urn:air:<publisher>:<name>[:<kind>]`; exactly one of `url` or
+`data`; 2 to 5 `representativeQueries`; a top-level `collections` is a
+warning. Publish only when there is a real resource to list. An
 invalid or unreachable signalled catalog adds a **counted failure** to the
 Lighthouse fraction. Draft with `agentic_fix.py ai-catalog` and serve the
 result at `/.well-known/ard.json` (or link it with `rel="ard"`).

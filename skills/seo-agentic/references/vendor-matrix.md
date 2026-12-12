@@ -2,7 +2,8 @@
 
 Fast-moving facts live here and nowhere else in this skill. Each row carries a
 source grade: **P** = primary (vendor docs, spec, source code), **S** =
-secondary only, **C** = conflicting sources. Last full check: **2026-09-23**.
+secondary only, **C** = conflicting sources. Last full check: **2026-09-23**
+(the Lighthouse row was re-checked 2026-12-12; the other rows were not).
 Refresh before quoting any row older than 60 days (see "Refresh procedure").
 
 ## What each agent reads and whether it calls WebMCP
@@ -32,7 +33,7 @@ Opera and Comet agent actions is unverified.
 | ChatGPT Instant Checkout | reported moved to Apps in 2026-03 | S |
 | Project Mariner | reported shut down 2026-05-04 | S |
 | Chrome WebMCP origin trial | M149 to M156; no ship milestone announced | P (range), S (end date 2026-11-17) |
-| Lighthouse | 13.5.0 (pinned/verified 2026-09-23; PSI runs 13.x) | P |
+| Lighthouse | 13.8.0 (npm release 2026-12-09; pinned and source-verified 2026-12-12). PSI reported 13.6.0 on 2026-11-28; its current version is unverified | P (npm), S (PSI) |
 | Web Bot Auth | `draft-ietf-webbotauth-httpsig-protocol-00` (2026-09-01); `Signature-Agent` dictionary form | P |
 | Content-Signal | Cloudflare CC0 policy; IETF individual draft expired 2026-04-04 (P); no Google statement found, and Google's robots.txt spec does not list the field (S) | P/S |
 | MCP Server Card | SEP-2127 open and unmerged (updated 2026-09-12) | P |
