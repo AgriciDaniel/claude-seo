@@ -5,7 +5,8 @@
 Source: the per-API pages under https://dataforseo.com/pricing, read 2026-11-15 and re-checked 2026-12-12.
 The cost script `dataforseo_costs.py` holds the same figures, keyed on the v3 path. The
 2.8.10 tool names in the third column are accepted as aliases. Lookup endpoints
-(`*_locations`, `*_available_filters`, LLM models, Google Trends categories) are priced at $0.
+(`*_locations`, `*_available_filters`, LLM models, Google Trends categories) are priced at $0:
+the pricing pages do not list them, so that figure is not verified.
 
 | Category | v3 path | 2.8.10 tool name | Price | Notes |
 |----------|---------|------------------|-------|-------|
@@ -27,7 +28,7 @@ The cost script `dataforseo_costs.py` holds the same figures, keyed on the v3 pa
 | **AI/GEO** | `/v3/ai_optimization/llm_mentions/*/live` | `ai_opt_llm_ment_*` | $0.1 + $0.001 per row | 100 rows = $0.20 |
 | **AI/GEO** | `/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced` | `ai_optimization_chat_gpt_scraper` | $0.004 per result page | |
 | **AI/GEO** | `/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live` | `ai_optimization_keyword_data_search_volume` | $0.01 + $0.0001 per row | $0.02 + $0.0002 from 2027-01-13 (announced) |
-| **AI/GEO** | `/v3/ai_optimization/{llm}/llm_responses/live` | `ai_optimization_llm_response` | $0.0006 + the LLM's own charge | Script estimates $0.05 per task |
+| **AI/GEO** | `/v3/ai_optimization/{llm}/llm_responses/live` | `ai_optimization_llm_response` | $0.0006 + the LLM's own charge | The LLM's charge is not published; the script's $0.05 per task is an unverified estimate |
 | **Merchant** | `/v3/merchant/google/products/task_post` | `merchant_google_products_search` | $0.001 per 40 products | Standard queue |
 | **Merchant** | `/v3/merchant/google/sellers/task_post` | `merchant_google_sellers_search` | $0.001 per 10 sellers | Standard queue |
 | **Merchant** | `/v3/merchant/amazon/products/task_post` | `merchant_amazon_products_search` | $0.0015 per 100 results | Standard queue |

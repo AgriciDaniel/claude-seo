@@ -352,6 +352,7 @@ def estimate_cost(name, count=1, items=None):
     unit_cost, _ = call_cost(endpoint, items)
     return endpoint, unit_cost * count
 
+
 DEFAULT_CONFIG = {
     "mode": "threshold",
     "threshold": 0.50,
