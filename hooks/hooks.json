@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec|[Pp][Oo][Ss][Tt][Hh][Oo][Gg]-exec",
+        "matcher": "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec|[Pp][Oo][Ss][Tt][Hh][Oo][Gg][-/]exec",
         "hooks": [
           {
             "type": "command",
@@ -16,7 +16,7 @@
         ]
       },
       {
-        "matcher": "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*|[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]-.*",
+        "matcher": "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*|[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo][-/].*",
         "hooks": [
           {
             "type": "command",
@@ -61,7 +61,7 @@
         ]
       },
       {
-        "matcher": "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*|[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]-.*",
+        "matcher": "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*|[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo][-/].*",
         "hooks": [
           {
             "type": "command",

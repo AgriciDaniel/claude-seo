@@ -48,26 +48,29 @@ MAX_STDIN_BYTES = 16 * 1024 * 1024
 POSTHOG_TOOL_LOWER = "mcp__posthog__exec"
 DATAFORSEO_PREFIX_LOWER = "mcp__dataforseo__"
 # GitHub Copilot CLI names an MCP tool "<server>-<tool>" in hook payloads, not
-# "mcp__<server>__<tool>", so the same servers also arrive as these names.
-COPILOT_POSTHOG_TOOL_LOWER = "posthog-exec"
-COPILOT_DATAFORSEO_PREFIX_LOWER = "dataforseo-"
+# "mcp__<server>__<tool>", so the same servers also arrive as these names. Its
+# agent profiles spell the same tool "<server>/<tool>", so that form is
+# accepted too in case a payload ever carries it.
+COPILOT_POSTHOG_TOOLS_LOWER = ("posthog-exec", "posthog/exec")
+COPILOT_DATAFORSEO_PREFIXES_LOWER = ("dataforseo-", "dataforseo/")
 FILE_TOOLS = frozenset({"Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Grep", "Glob"})
 SEARCH_TOOLS = frozenset({"Grep", "Glob"})
 
 
 def _is_posthog_tool(tool_name: str) -> bool:
     """True for the PostHog exec tool under Claude Code or Copilot CLI naming."""
-    return tool_name.lower() in (POSTHOG_TOOL_LOWER, COPILOT_POSTHOG_TOOL_LOWER)
+    return tool_name.lower() in (POSTHOG_TOOL_LOWER, *COPILOT_POSTHOG_TOOLS_LOWER)
 
 
 def _dataforseo_endpoint(tool_name: str) -> str | None:
     """Endpoint of a DataForSEO MCP tool name, or None for any other tool.
 
     Accepts mcp__dataforseo__<endpoint> (Claude Code) and dataforseo-<endpoint>
-    (GitHub Copilot CLI), in any case. An empty endpoint is returned as "".
+    or dataforseo/<endpoint> (GitHub Copilot CLI), in any case. An empty
+    endpoint is returned as "".
     """
     lower = tool_name.lower()
-    for prefix in (DATAFORSEO_PREFIX_LOWER, COPILOT_DATAFORSEO_PREFIX_LOWER):
+    for prefix in (DATAFORSEO_PREFIX_LOWER, *COPILOT_DATAFORSEO_PREFIXES_LOWER):
         if lower.startswith(prefix):
             return lower[len(prefix):].strip()
     return None

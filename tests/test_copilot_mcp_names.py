@@ -25,13 +25,19 @@ HOOK = ROOT / "hooks" / "pretool-guard.py"
 RUNNER = ROOT / "hooks" / "run-python-hook.js"
 HOOKS_JSON = ROOT / "hooks" / "hooks.json"
 
-POSTHOG_NAMES = ("mcp__posthog__exec", "mcp__PostHog__exec", "posthog-exec", "PostHog-exec")
+# The "<server>/<tool>" spelling is Copilot's agent-profile form; the guard
+# accepts it too in case a hook payload ever carries it.
+POSTHOG_NAMES = (
+    "mcp__posthog__exec", "mcp__PostHog__exec", "posthog-exec", "PostHog-exec", "posthog/exec", "PostHog/exec",
+)
 DATAFORSEO_NAMES = (
     "mcp__dataforseo__serp_organic_live_advanced",
     "mcp__DataForSEO__backlinks_summary",
     "dataforseo-serp_organic_live_advanced",
     "dataforseo-api_request",
     "DataForSEO-backlinks_summary",
+    "dataforseo/serp_organic_live_advanced",
+    "DataForSEO/backlinks_summary",
 )
 UNRELATED_NAMES = (
     "Read",
@@ -40,6 +46,9 @@ UNRELATED_NAMES = (
     "view",
     "github-mcp-server-list_issues",
     "posthog-execute",
+    "posthog/execute",
+    "posthog_exec",
+    "dataforseo_serp",
     "mcp__posthog__exec_query",
     "other-exec",
     "mcp__other__tool",
@@ -114,7 +123,7 @@ def _ask(proc: subprocess.CompletedProcess) -> dict:
 
 
 @pytest.mark.parametrize("via_node", [False, True], ids=["python", "node-runner"])
-@pytest.mark.parametrize("tool_name", ["posthog-exec", "PostHog-exec"])
+@pytest.mark.parametrize("tool_name", ["posthog-exec", "PostHog-exec", "posthog/exec"])
 def test_posthog_write_guard_blocks_copilot_name(tool_name: str, via_node: bool) -> None:
     blocked = _run_guard(
         {"tool_name": tool_name, "tool_input": {"command": "call dashboard-delete {}"}}, via_node=via_node
@@ -149,8 +158,15 @@ def test_dataforseo_copilot_generic_tool_needs_approval(tmp_path: Path) -> None:
     assert "unknown_endpoint" in out["permissionDecisionReason"]
 
 
-def test_dataforseo_copilot_name_without_endpoint_is_blocked(tmp_path: Path) -> None:
-    assert _run_guard({"tool_name": "dataforseo-", "tool_input": {}}, tmp_path).returncode == 2
+@pytest.mark.parametrize("tool_name", ["dataforseo-", "dataforseo/"])
+def test_dataforseo_copilot_name_without_endpoint_is_blocked(tmp_path: Path, tool_name: str) -> None:
+    assert _run_guard({"tool_name": tool_name, "tool_input": {}}, tmp_path).returncode == 2
+
+
+def test_dataforseo_slash_name_gets_the_same_cost_decision(tmp_path: Path) -> None:
+    payload = {"tool_name": "dataforseo/backlinks_backlinks", "tool_input": {"target": "example.com"}}
+    out = _ask(_run_guard(payload, tmp_path))
+    assert "backlinks_backlinks" in out["permissionDecisionReason"]
 
 
 def test_dataforseo_copilot_name_is_blocked_over_the_daily_limit(tmp_path: Path) -> None:

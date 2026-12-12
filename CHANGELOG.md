@@ -16,11 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mcp__posthog__exec` grants gave them no MCP tools. The agents now also list `dataforseo/*`
   and `posthog/exec`. Copilot ignores tool names it does not recognise, and on Claude Code the
   new names match no tool, so each product keeps only its own grant.
-  The `hooks/hooks.json` matchers and `hooks/pretool-guard.py` also accept the Copilot names,
-  so those calls are budget-checked, spend-logged and write-blocked exactly as under Claude
-  Code. Claude Code behaviour is unchanged. Until Copilot can start the plugin's hooks (#564),
-  Copilot denies these calls, as it already denies file tools, because the guard fails closed.
-  (#565)
+  The `hooks/hooks.json` matchers and `hooks/pretool-guard.py` also accept the Copilot names
+  (both `<server>-<tool>` and `<server>/<tool>`), so those calls are budget-checked,
+  spend-logged and write-blocked exactly as under Claude Code, and `SECURITY.md` lists them as
+  gated. The `/seo` and `/seo audit` orchestrators also look for `posthog-exec` when deciding
+  whether to spawn `seo-posthog`. Claude Code behaviour is unchanged. Until Copilot can start
+  the plugin's hooks (#564), Copilot denies these calls, as it already denies file tools,
+  because the guard fails closed. (issue #565, reported by chrisballam)
 
 ### Documentation
 
