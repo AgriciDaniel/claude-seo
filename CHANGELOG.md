@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shopify crawls recover from interrupted streamed responses: page bodies use the existing retry
   limit, failed reads stay resumable without counting as successful pages, and a broken sitemap
   does not abort sibling discovery. (#548, Afloat16)
+- **Saved Shopify HTML no longer overwrites another page with a similar URL.** Artifact names
+  include a full-URL digest, keeping query variants, punctuation, long paths, and case-sensitive
+  paths separate. Each saved page's `html_file` field identifies its filename inside the crawl's
+  `html/` directory. (#541, Afloat16)
 
 ### Documentation
 
