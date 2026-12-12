@@ -29,7 +29,7 @@ SCRIPT = os.path.join(_SCRIPTS, "product_matrix.py")
 
 CARS_CSV = (
     "Product,Brand,Price (EUR),Range (km),Battery [kWh],Charging,url\n"
-    'Model A,Acme,"34,990",410,58,DC 135 kW,https://example.com/a\n'
+    'Model A,Acme,"34,990.00",410,58,DC 135 kW,https://example.com/a\n'
     "Model B,Bolt,35990 EUR,n/a,60 kWh,,https://example.com/b\n"
     "Model C,,$39000,380 mi,,-,ftp://example.com/c\n"
 )
@@ -105,8 +105,18 @@ def test_missing_markers_are_unknown(raw):
 @pytest.mark.parametrize("raw, value, unit", [
     ("410", 410, None),
     ("410 km", 410, "km"),
-    ("34,990", 34990, None),
+    ("34,990.00", 34990, None),
+    ("1,299,000", 1299000, None),
+    ("1.299,50", 1299.5, None),
+    ("1 299", 1299, None),
+    ("0.125", 0.125, None),
     ("1,299.50 EUR", 1299.5, "EUR"),
+    ("EUR 1299", 1299, "EUR"),
+    ("$1,299.00 USD", 1299.0, "USD"),
+    ("410km", 410, "km"),
+    ("100 km/h", 100, "km/h"),
+    ("12 m²", 12, "m²"),
+    ("-12.5 °C", -12.5, "°C"),
     ("$39000", 39000, "$"),
     ("1299 €", 1299, "€"),
     ("6.2 l/100 km", 6.2, "l/100 km"),
@@ -386,7 +396,7 @@ def test_cli_json_output(tmp_path):
     data = json.loads(result.stdout)
     assert data["ok"] is True
     assert set(data) >= {"ok", "inputs", "columns", "products", "warnings", "summary", "jsonld_notes"}
-    assert data["inputs"] == [{"path": path, "products": 3}]
+    assert data["inputs"] == [{"path": path, "products": 3, "encoding": "utf-8", "delimiter": ","}]
     assert data["summary"]["products"] == 3
 
 
@@ -420,3 +430,277 @@ def test_jsonld_rating_needs_a_stated_count(tmp_path):
     assert items["B"]["aggregateRating"] == {"@type": "AggregateRating", "ratingValue": 4.0,
                                              "bestRating": 5, "reviewCount": 12}
     assert any(n["code"] == "rating_not_emitted" for n in notes)
+
+
+# ---------------------------------------------------------------------------
+# Fix-up after review: values that only look like a number plus a unit
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("raw", ["4WD", "4x4", "4K", "1e3", "0x1F", "2nd row", "1080p", "5G", "3 TBD",
+                                 "5 seats", "€5 USD", "$5 km"])
+def test_alphanumeric_values_stay_whole_text(raw):
+    assert pm.parse_value(raw) == (raw, None, raw)
+
+
+def test_unit_stated_by_the_source_is_accepted():
+    assert pm.parse_value("3 furlongs") == ("3 furlongs", None, "3 furlongs")
+    assert pm.parse_value("3 furlongs", stated={"furlongs"})[:2] == (3, "furlongs")
+
+
+def test_car_jsonld_drive_4wd_stays_text(tmp_path):
+    car = {"@context": "https://schema.org", "@type": "Car", "name": "VW Golf GTI",
+           "brand": {"@type": "Brand", "name": "VW"}, "driveWheelConfiguration": "4WD",
+           "offers": {"@type": "Offer", "price": "39000", "priceCurrency": "EUR"}}
+    matrix = pm.build_matrix([_write(tmp_path, "car.jsonld", car)])
+    drive = _product(matrix, "VW Golf GTI")["cells"]["drive"]
+    assert (drive["value"], drive["unit"]) == ("4WD", None)
+    column = next(c for c in matrix["columns"] if c["key"] == "drive")
+    assert column["unit"] is None and column["numeric"] is False
+    md = pm.render_markdown(matrix)
+    assert "| Product | Brand | Price (EUR) | Drive |" in md and "| VW Golf GTI | VW | 39000 | 4WD |" in md
+    payload, _notes = pm.build_jsonld(matrix)
+    props = payload["itemListElement"][0]["item"]["additionalProperty"]
+    assert props == [{"@type": "PropertyValue", "name": "Drive", "value": "4WD"}]
+
+
+def test_csv_alphanumeric_cell_under_unit_header_is_text(tmp_path):
+    path = _write(tmp_path, "r.csv", "name,Range (km),Drive\nA,410,4WD\nB,4x4,AWD\nC,380,FWD\n")
+    matrix = pm.build_matrix([path])
+    b = _product(matrix, "B")["cells"]
+    assert (b["range"]["value"], b["range"]["unit"]) == ("4x4", None)
+    assert not any(w["code"] == "unit_mismatch" for w in matrix["warnings"])
+    columns = {c["key"]: c for c in matrix["columns"]}
+    assert columns["drive"]["unit"] is None  # never "Drive (WD)"
+    assert [p["cells"]["drive"]["value"] for p in matrix["products"]] == ["4WD", "AWD", "FWD"]
+    assert columns["range"]["unit"] == "km"  # stated by the header, every number agrees
+
+
+def test_unit_is_not_hoisted_when_numbers_share_the_column_with_text(tmp_path):
+    data = [{"name": "A", "Power": "110 kW"}, {"name": "B", "Power": "approx. 120 kW"},
+            {"name": "C", "Power": "4 kW"}]
+    matrix = pm.build_matrix([_write(tmp_path, "p.json", data)])
+    power = next(c for c in matrix["columns"] if c["key"] == "power")
+    assert power["unit"] is None
+    md = pm.render_markdown(matrix)
+    assert "| Product | Power |" in md
+    assert "| A | 110 kW |" in md and "| B | approx. 120 kW |" in md
+
+
+def test_header_bracket_with_only_digits_is_not_a_unit():
+    assert pm.split_header_unit("Model (2024)") == ("Model (2024)", None)
+
+
+# ---------------------------------------------------------------------------
+# Fix-up after review: nested products are attributes, not rows
+# ---------------------------------------------------------------------------
+
+def test_nested_products_are_attributes_not_rows(tmp_path):
+    car = {"@context": "https://schema.org", "@type": "Car", "name": "VW Golf GTI",
+           "model": {"@type": "ProductModel", "name": "Golf"},
+           "isSimilarTo": {"@type": "Product", "name": "Ford Focus ST"},
+           "isRelatedTo": [{"@type": "Product", "name": "Roof box"}],
+           "offers": {"@type": "Offer", "price": "39000", "priceCurrency": "EUR",
+                      "itemOffered": {"@type": "Product", "name": "VW Golf GTI"}}}
+    matrix = pm.build_matrix([_write(tmp_path, "car.jsonld", car)])
+    assert [p["name"] for p in matrix["products"]] == ["VW Golf GTI"]
+    assert _product(matrix, "VW Golf GTI")["cells"]["model"]["value"] == "Golf"
+    assert matrix["warning_counts"]["nested_product_skipped"] == 4
+    assert not any(w["code"] == "duplicate_product" for w in matrix["warnings"])
+    payload, _notes = pm.build_jsonld(matrix)
+    assert payload["numberOfItems"] == 1
+
+
+def test_graph_itemlist_and_variants_stay_rows(tmp_path):
+    graph = {"@context": "https://schema.org", "@graph": [
+        {"@type": "Product", "name": "A", "isSimilarTo": {"@id": "#b"}},
+        {"@type": "Product", "@id": "#b", "name": "B"},
+        {"@type": "ItemList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "item": {"@type": "Product", "name": "C"}}]},
+        {"@type": "ProductGroup", "name": "Shirt", "hasVariant": [
+            {"@type": "Product", "name": "Shirt S"}, {"@type": "Product", "name": "Shirt M"}]},
+        {"@type": ["ProductGroup", "Product"], "name": "Shoe", "hasVariant": [
+            {"@type": "Product", "name": "Shoe 42"}]},
+    ]}
+    matrix = pm.build_matrix([_write(tmp_path, "g.jsonld", graph)])
+    assert [p["name"] for p in matrix["products"]] == ["A", "B", "C", "Shirt S", "Shirt M", "Shoe 42"]
+    assert "nested_product_skipped" not in matrix["warning_counts"]
+
+
+# ---------------------------------------------------------------------------
+# Fix-up after review: ambiguous numbers and currencies
+# ---------------------------------------------------------------------------
+
+def test_ambiguous_numbers_stay_text_with_a_warning(tmp_path):
+    path = _write(tmp_path, "a.csv", 'name,Engine (l),Price\nA,"1,598",1.299 EUR\n')
+    matrix = pm.build_matrix([path])
+    cells = _product(matrix, "A")["cells"]
+    assert cells["engine"]["value"] == "1,598" and cells["engine"]["unit"] is None
+    assert cells["price"]["value"] == "1.299 EUR" and cells["price"]["unit"] is None
+    assert matrix["warning_counts"]["ambiguous_number"] == 2
+    payload, notes = pm.build_jsonld(matrix)
+    assert "offers" not in payload["itemListElement"][0]["item"]
+    assert any(n["code"] == "price_not_emitted" for n in notes)
+
+    point = _product(pm.build_matrix([path], decimal="point"), "A")["cells"]
+    assert (point["engine"]["value"], point["price"]["value"], point["price"]["unit"]) == (1598, 1.299, "EUR")
+    comma = _product(pm.build_matrix([path], decimal="comma"), "A")["cells"]
+    assert (comma["engine"]["value"], comma["price"]["value"]) == (1.598, 1299)
+    assert _product(pm.build_matrix([path], decimal_comma=True), "A")["cells"]["price"]["value"] == 1299
+
+
+def test_dollar_with_currency_code_keeps_the_code(tmp_path):
+    path = _write(tmp_path, "d.csv", 'name,price,currency\nA,"$1,299.00 USD",USD\nB,"$1,299 USD",USD\n')
+    matrix = pm.build_matrix([path])
+    a, b = _product(matrix, "A")["cells"]["price"], _product(matrix, "B")["cells"]["price"]
+    assert (a["value"], a["unit"]) == (1299.0, "USD")
+    assert b["value"] == "$1,299 USD"  # ambiguous: the raw text, currency and all, is kept
+    assert "unit_mismatch" not in matrix["warning_counts"]
+    offer = pm.build_jsonld(matrix)[0]["itemListElement"][0]["item"]["offers"]
+    assert offer == {"@type": "Offer", "price": 1299.0, "priceCurrency": "USD"}
+    b_point = _product(pm.build_matrix([path], decimal="point"), "B")["cells"]["price"]
+    assert (b_point["value"], b_point["unit"]) == (1299, "USD")
+
+
+# ---------------------------------------------------------------------------
+# Fix-up after review: bounded output and clean failures
+# ---------------------------------------------------------------------------
+
+def test_product_cap_warns_once_with_a_count(tmp_path):
+    rows = "".join(f"p{i}\n" for i in range(pm.MAX_PRODUCTS + 500))
+    matrix = pm.build_matrix([_write(tmp_path, "m.csv", "name\n" + rows)])
+    assert matrix["summary"]["products"] == pm.MAX_PRODUCTS
+    capped = [w for w in matrix["warnings"] if w["code"] == "too_many_products"]
+    assert len(capped) == 1 and capped[0]["message"].startswith("500 more products")
+
+
+def test_attribute_cap_warns_once_with_a_count(tmp_path):
+    headers = ",".join(f"c{i}" for i in range(pm.MAX_ATTRIBUTES + 50))
+    values = ",".join("1" for _ in range(pm.MAX_ATTRIBUTES + 50))
+    matrix = pm.build_matrix([_write(tmp_path, "w.csv", f"name,{headers}\nA,{values}\nB,{values}\n")])
+    assert matrix["summary"]["columns"] == pm.MAX_ATTRIBUTES
+    capped = [w for w in matrix["warnings"] if w["code"] == "too_many_attributes"]
+    assert len(capped) == 1 and capped[0]["message"].startswith("50 attributes dropped")
+
+
+def test_warning_examples_are_capped_but_counted(tmp_path):
+    rows = "".join(f",{i}\n" for i in range(60)) + "Real,1\n"
+    matrix = pm.build_matrix([_write(tmp_path, "n.csv", "name,Size\n" + rows)])
+    assert matrix["warning_counts"]["missing_name"] == 60
+    assert sum(1 for w in matrix["warnings"] if w["code"] == "missing_name") == pm.MAX_WARNING_EXAMPLES
+    assert matrix["warnings_omitted"] == 60 - pm.MAX_WARNING_EXAMPLES
+
+
+def test_deeply_nested_json_is_an_input_error(tmp_path):
+    deep = _write(tmp_path, "deep.json", "[" * 100000 + "]" * 100000)
+    with pytest.raises(pm.InputError, match="nested too deeply"):
+        pm.build_matrix([deep])
+    result = _run(deep)
+    assert result.returncode == 2 and json.loads(result.stdout)["ok"] is False
+    assert "Traceback" not in result.stderr
+
+
+def test_huge_csv_cell_is_read_and_cut_with_a_warning(tmp_path):
+    path = _write(tmp_path, "big.csv", "name,Note\nA," + "x" * 200000 + "\n")
+    result = _run(path)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert len(data["products"][0]["cells"]["note"]["value"]) == pm.MAX_CELL_CHARS + 3
+    assert data["warning_counts"] == {"text_truncated": 1}
+
+
+def test_malformed_csv_is_an_input_error_not_a_traceback(tmp_path, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise pm.csv.Error("line contains NUL")
+    monkeypatch.setattr(pm, "read_csv", broken)
+    with pytest.raises(pm.InputError, match="CSV could not be read"):
+        pm.build_matrix([_write(tmp_path, "x.csv", "name\nA\n")])
+
+
+# ---------------------------------------------------------------------------
+# Fix-up after review: encodings and delimiters
+# ---------------------------------------------------------------------------
+
+def test_non_utf8_input_is_an_error_not_replaced(tmp_path):
+    path = tmp_path / "latin1.csv"
+    path.write_bytes("name,Größe (cm)\nCafé,12\n".encode("latin-1"))
+    with pytest.raises(pm.InputError, match="not valid utf-8"):
+        pm.build_matrix([str(path)])
+    matrix = pm.build_matrix([str(path)], encoding="cp1252")
+    assert matrix["products"][0]["name"] == "Café"
+    assert matrix["columns"][0]["label"] == "Größe" and matrix["columns"][0]["unit"] == "cm"
+    cli = _run(str(path), "--format", "markdown")
+    assert cli.returncode == 2 and "�" not in cli.stdout + cli.stderr
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig", "utf-32"])
+def test_byte_order_marks_pick_the_encoding(tmp_path, encoding):
+    path = tmp_path / "bom.csv"
+    path.write_bytes("name,Range (km)\nÄ,410\n".encode(encoding))
+    matrix = pm.build_matrix([str(path)])
+    assert matrix["products"][0]["name"] == "Ä"
+    assert matrix["products"][0]["cells"]["range"]["value"] == 410
+
+
+def test_utf16_without_bom_is_reported(tmp_path):
+    path = tmp_path / "le.csv"
+    path.write_bytes("name,Range\nA,1\n".encode("utf-16-le"))
+    with pytest.raises(pm.InputError, match="NUL"):
+        pm.build_matrix([str(path)])
+    assert pm.build_matrix([str(path)], encoding="utf-16-le")["summary"]["products"] == 1
+
+
+@pytest.mark.parametrize("text, delimiter", [
+    ("name;Price (EUR);Range (km)\nA;1.299,50;410\nB;35990;380\n", ";"),
+    ("name\tRange (km)\nA\t410\n", "\t"),
+    ("name,Note\nA,\"x;y;z\"\nB,\"p;q\"\n", ","),
+])
+def test_csv_delimiter_is_detected(tmp_path, text, delimiter):
+    matrix = pm.build_matrix([_write(tmp_path, "d.csv", text)])
+    assert matrix["inputs"][0]["delimiter"] == delimiter
+    assert matrix["summary"]["products"] == text.count("\n") - 1
+
+
+def test_cli_delimiter_option(tmp_path):
+    path = _write(tmp_path, "p.csv", "name|Range (km)\nA|410\n")
+    result = _run(path, "--delimiter", "|")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["products"][0]["cells"]["range"]["value"] == 410
+    assert _run(path, "--delimiter", "ab").returncode == 2
+
+
+# ---------------------------------------------------------------------------
+# Fix-up after review: Markdown tables, URLs and truncation
+# ---------------------------------------------------------------------------
+
+def test_markdown_escapes_pipes_in_urls_and_cells(tmp_path):
+    data = [{"name": "P", "url": "https://a.example/x|y\\z", "Note": "a|b"}]
+    md = pm.render_markdown(pm.build_matrix([_write(tmp_path, "p.json", data)]))
+    row = next(line for line in md.splitlines() if line.startswith("| [P]"))
+    assert row == "| [P](https://a.example/x%7Cy%5Cz) | a\\|b |"
+    # Two cells: no unescaped pipe inside a cell.
+    assert len([part for part in row.replace("\\|", "").split("|") if part.strip()]) == 2
+
+
+def test_markdown_table_with_no_attribute_columns_is_valid(tmp_path):
+    matrix = pm.build_matrix([_write(tmp_path, "n.csv", "name\nOnly\n")])
+    assert pm.render_markdown(matrix).splitlines()[:3] == ["| Product |", "| --- |", "| Only |"]
+    cols = pm.render_markdown(matrix, orientation="columns").splitlines()
+    assert cols[:2] == ["| Attribute | Only |", "| --- | --- |"]
+
+
+def test_long_urls_are_never_cut(tmp_path):
+    long_url = "https://a.example/" + "y" * 500
+    too_long = "https://a.example/" + "z" * pm.MAX_URL_CHARS
+    path = _write(tmp_path, "u.csv", f"name,url\nA,{long_url}\nB,{too_long}\n")
+    matrix = pm.build_matrix([path])
+    assert _product(matrix, "A")["url"] == long_url
+    assert _product(matrix, "B")["url"] is None
+    assert any(w["code"] == "invalid_url" and "never shortened" in w["message"] for w in matrix["warnings"])
+    for product in matrix["products"]:
+        assert not (product["url"] or "").endswith("...")
+
+
+def test_cut_text_is_warned_about(tmp_path):
+    data = [{"name": "N" * 400, "Note": "x" * 400}]
+    matrix = pm.build_matrix([_write(tmp_path, "t.json", data)])
+    assert matrix["warning_counts"]["text_truncated"] == 2

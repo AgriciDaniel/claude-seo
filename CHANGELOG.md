@@ -16,7 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header row, units in the headers, one product per row or per column) and optional `ItemList`
   JSON-LD. A value the source does not state stays `null` and shows as "Unknown", every cell
   keeps its source (file plus CSV row and column, or a JSON pointer), units and currencies are
-  never converted, and the JSON-LD carries known values only. Documented in
+  never converted, and the JSON-LD carries known values only. A value is split into a number and
+  a unit only for a known unit or currency (or the unit the column states), so `4WD`, `4x4` and
+  `4K` stay text; `1,598` and `1.299` stay text with an `ambiguous_number` warning unless
+  `--decimal point` or `--decimal comma` says which; a Product nested inside a product (`model`,
+  `isSimilarTo`, `offers.itemOffered`) is an attribute, not an extra row. Input is decoded
+  strictly (BOM or UTF-8, or `--encoding`), the CSV delimiter is detected, warnings are capped
+  per kind with counts, and unreadable input returns `{"ok": false}` with exit code 2. Documented in
   `skills/seo-ecommerce/references/product-comparison-matrix.md`. Part of #363.
 
 ### Documentation

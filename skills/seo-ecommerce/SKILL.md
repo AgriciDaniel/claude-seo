@@ -308,7 +308,9 @@ CSV or JSON spec list, and the Product JSON-LD of pages fetched with
 It never invents a value: a value the source does not state is shown as
 "Unknown", every cell keeps its source, units are never converted, and the
 optional `ItemList` JSON-LD carries known values only. Report its warnings
-(`unit_mismatch`, `mixed_units`, `duplicate_product`) to the user. Inputs,
+(`unit_mismatch`, `mixed_units`, `ambiguous_number`, `nested_product_skipped`,
+`duplicate_product`) to the user; for `ambiguous_number`, ask which decimal
+separator the sheet uses and rerun with `--decimal point` or `--decimal comma`. Inputs,
 rules, output formats and the JSON-LD caveat: `references/product-comparison-matrix.md`.
 Page layout and copy for "X vs Y" pages stay with `seo-competitor-pages`.
 

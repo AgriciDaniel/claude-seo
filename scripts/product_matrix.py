@@ -36,12 +36,31 @@ Rules:
     "unknown", "tbd" and the like) count as not stated.
   - Every cell keeps its ``source``: the input file plus a locator (CSV row
     and column, or a JSON pointer into the file).
+  - A value is split into a number and a unit only when the unit is a real
+    unit (a listed unit such as km, kWh or %, an ISO 4217 currency code or
+    symbol) or the unit the source states for that column or value.
+    Otherwise the whole value stays text: "4WD", "4x4", "4K", "1e3" and
+    "2nd row" are text, never 4 plus a made-up unit.
   - Units are never converted. A cell whose unit differs from its column's
     header unit keeps its own unit and adds a ``unit_mismatch`` warning; a
-    column with mixed units shows the unit in each cell instead of the
-    header.
+    column with mixed units, or with numbers next to text, shows the unit
+    in each cell instead of the header.
+  - No guessing on numbers: "1,598" and "1.299" could each be a thousands
+    group or a decimal part, so they stay text with an ``ambiguous_number``
+    warning unless ``--decimal point`` or ``--decimal comma`` says which.
   - Prices keep the currency the source gives. A bare symbol such as "$" is
-    kept as written and is not mapped to a currency code.
+    kept as written and is not mapped to a currency code; "$1,299.00 USD"
+    keeps USD.
+  - A Product-typed value inside a product (``model``, ``isSimilarTo``,
+    ``offers.itemOffered`` and the like) is that product's attribute, never
+    a row of its own (``nested_product_skipped`` warning).
+  - Input is decoded strictly (byte order mark, else UTF-8, or
+    ``--encoding``); undecodable bytes are an error, never replaced. The CSV
+    delimiter (comma, semicolon or tab) is detected, or set with
+    ``--delimiter``.
+  - Output is bounded: at most 200 products, 100 attributes and 300
+    characters per text cell (a cut cell is warned about; URLs are never
+    cut), and at most 20 examples per warning kind plus a count per kind.
   - JSON-LD output (ItemList of Product) carries only known values. Google
     product rich results only support pages that focus on a single product,
     so this markup is for entity clarity on a comparison page, not a rich
@@ -56,15 +75,17 @@ Usage::
     python scripts/product_matrix.py products.csv --format jsonld --output matrix.jsonld
 
 Output: JSON by default (``--format json``) with keys ``ok``, ``inputs``,
-``columns``, ``products``, ``warnings`` and ``summary``. ``--format
+``columns``, ``products``, ``warnings``, ``warning_counts``,
+``warnings_omitted`` and ``summary``. ``--format
 markdown``, ``html`` and ``jsonld`` print the rendered table or markup.
 Exit code 0 on success, 2 when no product could be read or an input is
-invalid.
+invalid (then ``{"ok": false, "error": ...}`` in JSON mode).
 """
 
 from __future__ import annotations
 
 import argparse
+import codecs
 import csv
 import html
 import io
@@ -89,8 +110,12 @@ MAX_INPUT_BYTES = 5 * 1024 * 1024
 MAX_PRODUCTS = 200
 MAX_ATTRIBUTES = 100
 MAX_CELL_CHARS = 300
+MAX_URL_CHARS = 2048
+MAX_DIGITS = 30
+MAX_WARNING_EXAMPLES = 20
 
 UNKNOWN_LABEL = "Unknown"
+DECIMAL_MODES = ("auto", "point", "comma")
 
 # Lower-cased, whitespace-collapsed cell text that means "not stated". A cell
 # made only of dash punctuation ("-", "--" and the typographic dashes) is
@@ -162,9 +187,60 @@ _JSONLD_ATTRIBUTES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("vehicleModelDate",), "Model year"),
 )
 
+# ISO 4217 currency codes. A three-letter word outside this list is not a
+# currency, so "3 TBD" stays text.
+CURRENCY_CODES = frozenset("""
+AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV
+BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU CRC CUP CVE CZK
+DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL
+HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT
+LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR
+MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF
+SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND
+TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST XAF XCD
+XCG XOF XPF YER ZAR ZMW ZWG ZWL
+""".split())
+
+# Units a number may carry in the same cell ("410 km", "60kWh", "45%").
+# Anything else written next to a number ("4WD", "4x4", "4K", "1e3",
+# "2nd row", "1080p") is not a unit, and the whole value stays text. A unit
+# the source states for the value or column (CSV header "Range (furlongs)",
+# a JSON "unit", JSON-LD unitText/unitCode) is accepted for that value too.
+# Matching is case-sensitive on purpose: "K" is not listed, so "4K" is text.
+UNITS = frozenset("""
+mm cm dm m km um µm nm in inch inches ft feet foot yd mi mile miles " ' ″ ′
+m2 m3 cm2 cm3 ft2 ft3 sqft cc ccm l L ml mL cl dl gal qt pt
+mg g kg Kg KG t lb lbs Lbs LBS oz st ct
+W kW KW MW mW hp HP bhp PS kWh KWh MWh Wh mAh Ah J kJ cal kcal Cal BTU
+V kV mV A mA Ω ohm ohms N Nm N·m kNm lb-ft lbft
+kmh kph mph kn knots
+s sec secs ms µs min mins h hr hrs hour hours d day days wk week weeks
+mo month months yr year years
+B kB KB MB GB TB PB bit kbit Mbit Gbit kbps Kbps Mbps Gbps
+Hz kHz MHz GHz rpm RPM fps
+°C °F ° % ‰ dB dBA lm lx lux px dpi ppi MP Mpx
+bar mbar psi Pa kPa hPa MPa atm mpg MPG
+""".split()) | frozenset({"sq ft", "cu ft", "fl oz", "g CO2/km"})
+
 _HEADER_UNIT = re.compile(r"^(?P<label>.*?)\s*(?:\((?P<p>[^()]{1,20})\)|\[(?P<b>[^\[\]]{1,20})\])\s*$")
-_UNIT = r"[^\W\d_][\w/%°²³·.\-]{0,11}(?: [\w/%°²³·.\-]{1,11})?|%|°[CF]?|\"|'|[$€£¥]"
 _CURRENCY_SYMBOLS = "$€£¥"
+# Codes a symbol can stand for, so "$1,299.00 USD" is one price and
+# "€5 USD" is not.
+_SYMBOL_CODES = {
+    "€": frozenset({"EUR"}),
+    "£": frozenset({"GBP", "GIP", "FKP", "SHP", "EGP", "SYP", "LBP", "SSP", "SDG"}),
+    "¥": frozenset({"JPY", "CNY"}),
+    "$": frozenset({"USD", "CAD", "AUD", "NZD", "HKD", "SGD", "TWD", "BSD", "BBD", "BZD", "BMD", "BND",
+                    "KYD", "FJD", "GYD", "JMD", "LRD", "NAD", "SBD", "SRD", "TTD", "XCD", "MXN", "ARS",
+                    "CLP", "COP", "CUP", "DOP", "UYU"}),
+}
+# Optional currency (symbol, or ISO code and a space), the number, then
+# whatever follows. What follows is a unit only if _is_unit accepts it.
+_VALUE_RE = re.compile(
+    r"^(?:(?P<sym>[$€£¥])\s?|(?P<code>[A-Z]{3})\s)?"
+    r"(?P<num>[-+]?[0-9](?:[0-9., ]*[0-9])?)"
+    r"(?:\s?(?P<unit>[^\s0-9].{0,23}))?$"
+)
 
 
 class InputError(ValueError):
@@ -175,17 +251,36 @@ class InputError(ValueError):
 # Value parsing
 # ---------------------------------------------------------------------------
 
-def clean_text(value: Any) -> str:
-    """Collapse whitespace, drop control and format characters, cap length."""
+def _collapse(value: Any) -> str:
+    """Collapse whitespace and drop control and format characters (no cap)."""
     text = "".join(
         " " if ch.isspace() else ch
         for ch in str(value)
         if ch.isspace() or unicodedata.category(ch) not in ("Cc", "Cf")
     )
-    text = re.sub(r"\s+", " ", text).strip()
-    if len(text) > MAX_CELL_CHARS:
-        text = text[:MAX_CELL_CHARS].rstrip() + "..."
-    return text
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _cap(text: str) -> str:
+    return text[:MAX_CELL_CHARS].rstrip() + "..." if len(text) > MAX_CELL_CHARS else text
+
+
+def clean_text(value: Any) -> str:
+    """Collapse whitespace, drop control and format characters, cap length.
+
+    Never use this for URLs: a cut URL is a different URL. See _clean_url.
+    """
+    return _cap(_collapse(value))
+
+
+def _clean_url(value: Any) -> Optional[str]:
+    """A whole http(s) URL, or None. URLs are never shortened."""
+    if not isinstance(value, str):
+        return None
+    url = _collapse(value)
+    if len(url) <= MAX_URL_CHARS and re.match(r"^https?://[^\s/]+", url, re.I) and " " not in url:
+        return url
+    return None
 
 
 def _is_missing(text: str) -> bool:
@@ -199,56 +294,154 @@ def norm_key(label: str) -> str:
 
 
 def split_header_unit(header: str) -> tuple[str, Optional[str]]:
-    """``"Range (km)"`` -> ``("Range", "km")``; no unit -> ``(header, None)``."""
+    """``"Range (km)"`` -> ``("Range", "km")``; no unit -> ``(header, None)``.
+
+    A bracket holding only digits ("Model (2024)") is a note, not a unit.
+    """
     header = clean_text(header)
     match = _HEADER_UNIT.match(header)
     if match and match.group("label"):
-        return match.group("label"), (match.group("p") or match.group("b")).strip()
+        unit = (match.group("p") or match.group("b")).strip()
+        if re.search(r"[^\d\s.,]", unit):
+            return match.group("label"), unit
     return header, None
 
 
-def _number_pattern(decimal_comma: bool) -> re.Pattern:
-    if decimal_comma:
-        num = r"[-+]?(?:\d{1,3}(?:[.  ]\d{3})+|\d+)(?:,\d+)?"
+def _is_unit(unit: str, stated: Optional[set] = None) -> bool:
+    """True when ``unit`` is a real unit: listed, a currency code, or stated by the source."""
+    if stated and unit in stated:
+        return True
+    if unit in UNITS or unit in CURRENCY_CODES or (len(unit) == 1 and unit in _CURRENCY_SYMBOLS):
+        return True
+    if unit[-1:] in "²³" and unit[:-1] in UNITS:
+        return True
+    parts = unit.split("/")
+    if len(parts) == 2 and all(parts):
+        # km/h, l/100 km, kWh/100km, Wh/kg: each side a listed unit, the
+        # divisor optionally preceded by a quantity such as "100".
+        top = parts[0].strip()
+        bottom = re.sub(r"^[0-9]+\s?", "", parts[1].strip())
+        return top in UNITS and bottom in UNITS
+    return False
+
+
+def _number(token: str, decimal: str) -> tuple[Optional[int | float], bool]:
+    """Read a number token. Returns ``(number or None, ambiguous)``.
+
+    ``decimal`` is ``point`` (1,299.50), ``comma`` (1.299,50) or ``auto``.
+    In ``auto`` mode a single group of three digits after one separator
+    (``1,598``, ``1.299``) could be a thousands group or a decimal part, so
+    it is reported as ambiguous and not read. A decimal comma is read in
+    ``auto`` mode only when a thousands separator shows it (``1.299,50``,
+    ``1 299,50``); ``4,5`` stays text.
+    """
+    text = token
+    sign = ""
+    if text[:1] in "+-":
+        sign, text = text[0], text[1:]
+    if sum(ch.isdigit() for ch in text) > MAX_DIGITS:
+        return None, False
+    if decimal == "point":
+        dec, thousands = ".", {",", " "}
+    elif decimal == "comma":
+        dec, thousands = ",", {".", " "}
     else:
-        num = r"[-+]?(?:\d{1,3}(?:[,  ]\d{3})+|\d+)(?:\.\d+)?"
-    return re.compile(
-        rf"^(?:(?P<pre>[{_CURRENCY_SYMBOLS}])\s?)?(?P<num>{num})(?:\s?(?P<unit>{_UNIT}))?$"
-    )
-
-
-def _to_number(text: str, decimal_comma: bool) -> int | float:
-    if decimal_comma:
-        text = text.replace(".", "").replace(" ", "").replace(" ", "").replace(",", ".")
+        has_comma, has_point = "," in text, "." in text
+        if has_comma and has_point:
+            dec = "," if text.rfind(",") > text.rfind(".") else "."
+            thousands = {"." if dec == "," else ","}
+        elif has_comma or has_point:
+            sep = "." if has_point else ","
+            if re.fullmatch(r"[1-9][0-9]{0,2}[.,][0-9]{3}", text):
+                return None, True
+            if text.count(sep) > 1:
+                dec, thousands = None, {sep}
+            elif sep == "." or " " in text:
+                dec, thousands = sep, {" "}
+            else:
+                return None, False
+        else:
+            dec, thousands = None, {" "}
+    if dec is not None and text.count(dec) > 1:
+        return None, False
+    if dec is not None and dec in text:
+        whole, _, frac = text.partition(dec)
+        if not re.fullmatch(r"[0-9]+", frac):
+            return None, False
     else:
-        text = text.replace(",", "").replace(" ", "").replace(" ", "")
-    return float(text) if "." in text else int(text)
+        whole, frac = text, ""
+    seps = set(re.sub(r"[0-9]", "", whole))
+    if seps:
+        sep = seps.pop()
+        if seps or sep not in thousands or not re.fullmatch(r"[0-9]{1,3}(?:" + re.escape(sep) + r"[0-9]{3})+", whole):
+            return None, False
+        whole = whole.replace(sep, "")
+    elif not re.fullmatch(r"[0-9]+", whole):
+        return None, False
+    if frac:
+        return float(f"{sign}{whole}.{frac}"), False
+    return int(f"{sign}{whole}"), False
 
 
-def parse_value(raw: Any, decimal_comma: bool = False) -> tuple[Any, Optional[str], Optional[str]]:
+def _parse(raw: Any, decimal: str = "auto", stated: Optional[set] = None
+           ) -> tuple[Any, Optional[str], Optional[str], Optional[str]]:
+    """Parse one cell. Returns ``(value, unit, raw_text, issue)``.
+
+    ``issue`` is ``ambiguous_number`` or ``text_truncated`` when the caller
+    should warn, else None.
+    """
+    if raw is None:
+        return None, None, None, None
+    if isinstance(raw, bool):
+        return raw, None, "yes" if raw else "no", None
+    if isinstance(raw, (int, float)):
+        if raw != raw or raw in (float("inf"), float("-inf")):
+            return None, None, str(raw), None
+        return raw, None, str(raw), None
+    full = _collapse(raw)
+    text = _cap(full)
+    issue = "text_truncated" if len(full) > MAX_CELL_CHARS else None
+    if _is_missing(text):
+        return None, None, text or None, None
+    match = _VALUE_RE.match(text)
+    if not match:
+        return text, None, text, issue
+    unit = match.group("unit")
+    unit = unit.strip() if unit else None
+    if unit and not _is_unit(unit, stated):
+        return text, None, text, issue
+    code = match.group("code")
+    if code and code not in CURRENCY_CODES:
+        return text, None, text, issue
+    prefix = match.group("sym") or code
+    if prefix and unit:
+        # "$1,299.00 USD": the code names the currency, the symbol agrees.
+        # A second unit that is not a currency code, or two different
+        # codes, cannot be read as one price.
+        sym = match.group("sym")
+        if unit not in CURRENCY_CODES or (code and code != unit) or (sym and unit not in _SYMBOL_CODES[sym]):
+            return text, None, text, issue
+    elif prefix:
+        unit = prefix
+    number, ambiguous = _number(match.group("num"), decimal)
+    if number is None:
+        return text, None, text, "ambiguous_number" if ambiguous else issue
+    return number, unit, text, None
+
+
+def parse_value(raw: Any, decimal_comma: bool = False, decimal: Optional[str] = None,
+                stated: Optional[set] = None) -> tuple[Any, Optional[str], Optional[str]]:
     """Parse one cell. Returns ``(value, unit, raw_text)``.
 
     ``value`` is None when the source does not state a value. Numbers come back
-    as int or float with the unit written next to them (or a leading currency
-    symbol); anything else is kept as cleaned text with no unit. Booleans stay
-    booleans.
+    as int or float with a unit only when that unit is a real unit (see
+    ``UNITS``, ``CURRENCY_CODES``) or one the source states (``stated``);
+    anything else is kept as cleaned text with no unit. Booleans stay
+    booleans. ``decimal`` is ``auto`` (default), ``point`` or ``comma``;
+    ``decimal_comma=True`` is the same as ``decimal="comma"``.
     """
-    if raw is None:
-        return None, None, None
-    if isinstance(raw, bool):
-        return raw, None, "yes" if raw else "no"
-    if isinstance(raw, (int, float)):
-        if raw != raw or raw in (float("inf"), float("-inf")):
-            return None, None, str(raw)
-        return raw, None, str(raw)
-    text = clean_text(raw)
-    if _is_missing(text):
-        return None, None, text or None
-    match = _number_pattern(decimal_comma).match(text)
-    if match:
-        unit = match.group("pre") or match.group("unit")
-        return _to_number(match.group("num"), decimal_comma), (unit.strip() if unit else None), text
-    return text, None, text
+    mode = decimal or ("comma" if decimal_comma else "auto")
+    return _parse(raw, mode, stated)[:3]
 
 
 def make_cell(value: Any, unit: Optional[str], raw: Optional[str], source: str) -> dict:
@@ -270,19 +463,33 @@ def make_cell(value: Any, unit: Optional[str], raw: Optional[str], source: str) 
 class _Builder:
     """Collects products, columns and warnings across all inputs."""
 
-    def __init__(self, decimal_comma: bool = False):
-        self.decimal_comma = decimal_comma
+    def __init__(self, decimal: str = "auto"):
+        self.decimal = decimal
         self.products: list[dict] = []
         self.columns: dict[str, dict] = {}
         self.warnings: list[dict] = []
+        self.warning_counts: dict[str, int] = {}
+        self.attribute_count = 0
+        self.dropped_attributes: dict[str, None] = {}
+        self.products_over_cap = 0
+        self._headers: dict[str, tuple[str, Any, Optional[str]]] = {}
         for key, (label, _aliases) in _CORE_COLUMNS.items():
             self.columns[key] = {"key": key, "label": label, "kind": "core", "header_unit": None}
 
     def warn(self, code: str, message: str, source: Optional[str] = None) -> None:
+        """Count every warning; keep the first MAX_WARNING_EXAMPLES of each kind."""
+        count = self.warning_counts.get(code, 0) + 1
+        self.warning_counts[code] = count
+        if count > MAX_WARNING_EXAMPLES:
+            return
         entry = {"code": code, "message": message}
         if source:
             entry["source"] = source
         self.warnings.append(entry)
+
+    @property
+    def full(self) -> bool:
+        return len(self.products) >= MAX_PRODUCTS
 
     def column_for(self, label: str, header_unit: Optional[str] = None) -> Optional[str]:
         """Column key for an attribute label, creating the column if needed."""
@@ -293,24 +500,51 @@ class _Builder:
                     self.columns[core_key]["header_unit"] = header_unit
                 return core_key
         if key not in self.columns:
-            attributes = sum(1 for c in self.columns.values() if c["kind"] == "attribute")
-            if attributes >= MAX_ATTRIBUTES:
-                self.warn("too_many_attributes", f"Attribute {label!r} dropped: more than {MAX_ATTRIBUTES} attributes.")
+            if self.attribute_count >= MAX_ATTRIBUTES:
+                self.dropped_attributes.setdefault(key, None)
                 return None
+            self.attribute_count += 1
             self.columns[key] = {"key": key, "label": clean_text(label), "kind": "attribute",
                                  "header_unit": header_unit}
         elif header_unit and not self.columns[key]["header_unit"]:
             self.columns[key]["header_unit"] = header_unit
         return key
 
+    def classify(self, header: str) -> tuple[str, Any, Optional[str]]:
+        """What a CSV/JSON field header means, cached: (kind, target, header_unit).
+
+        kind is name, url, currency, identifier (target: property) or column
+        (target: column key, None when the attribute cap dropped it).
+        """
+        cached = self._headers.get(header)
+        if cached is not None:
+            return cached
+        label, header_unit = split_header_unit(header)
+        key = norm_key(label)
+        if key in _NAME_ALIASES:
+            result: tuple[str, Any, Optional[str]] = ("name", None, None)
+        elif key in _URL_ALIASES:
+            result = ("url", None, None)
+        elif key in _CURRENCY_ALIASES:
+            result = ("currency", None, None)
+        elif key in _IDENTIFIER_ALIASES:
+            result = ("identifier", _IDENTIFIER_ALIASES[key], None)
+        else:
+            result = ("column", self.column_for(label, header_unit), header_unit)
+        self._headers[header] = result
+        return result
+
     def add_product(self, name: Any, source: str, page: Optional[str] = None) -> Optional[dict]:
-        name_text = clean_text(name) if isinstance(name, (str, int, float)) and not isinstance(name, bool) else ""
-        if not name_text or _is_missing(name_text):
+        if self.full:
+            self.products_over_cap += 1
+            return None
+        name_full = _collapse(name) if isinstance(name, (str, int, float)) and not isinstance(name, bool) else ""
+        if not name_full or _is_missing(name_full):
             self.warn("missing_name", "Product skipped: it has no name, and a name is never invented.", source)
             return None
-        if len(self.products) >= MAX_PRODUCTS:
-            self.warn("too_many_products", f"Product {name_text!r} skipped: more than {MAX_PRODUCTS} products.", source)
-            return None
+        name_text = _cap(name_full)
+        if len(name_full) > MAX_CELL_CHARS:
+            self.warn("text_truncated", f"Product name {name_text!r} cut to {MAX_CELL_CHARS} characters.", source)
         product = {
             "id": f"p{len(self.products) + 1}",
             "name": name_text,
@@ -333,44 +567,61 @@ class _Builder:
         """
         if column_key is None:
             return
+        label = self.columns[column_key]["label"]
         if column_key in product["cells"] and product["cells"][column_key]["status"] == "known":
-            self.warn("duplicate_value", f"{product['name']!r}: second value for "
-                      f"{self.columns[column_key]['label']!r} ignored.", source)
+            self.warn("duplicate_value", f"{product['name']!r}: second value for {label!r} ignored.", source)
             return
+        expected = clean_text(unit) if isinstance(unit, str) and unit.strip() else self.columns[column_key]["header_unit"]
         if isinstance(raw, (dict, list)):
-            self.warn("unsupported_value", f"{product['name']!r}: nested value for "
-                      f"{self.columns[column_key]['label']!r} not read.", source)
-            value, cell_unit, raw_text = None, None, None
+            self.warn("unsupported_value", f"{product['name']!r}: nested value for {label!r} not read.", source)
+            value, cell_unit, raw_text, issue = None, None, None, None
         else:
-            value, cell_unit, raw_text = parse_value(raw, self.decimal_comma)
-        expected = clean_text(unit) if unit else self.columns[column_key]["header_unit"]
+            value, cell_unit, raw_text, issue = _parse(raw, self.decimal, {expected} if expected else None)
+        if issue == "ambiguous_number":
+            self.warn("ambiguous_number", f"{product['name']!r}: {label!r} is {raw_text!r}, which could be a "
+                      "thousands group or a decimal part; kept as text. Pass --decimal point or "
+                      "--decimal comma to say which.", source)
+        elif issue == "text_truncated":
+            self.warn("text_truncated", f"{product['name']!r}: {label!r} cut to {MAX_CELL_CHARS} characters.",
+                      source)
         if value is not None and isinstance(value, (int, float)) and not isinstance(value, bool):
             if cell_unit and expected and cell_unit != expected:
-                self.warn("unit_mismatch", f"{product['name']!r}: {self.columns[column_key]['label']!r} "
-                          f"is {raw_text!r} but the expected unit is {expected!r}; kept as written, "
-                          "not converted.", source)
+                self.warn("unit_mismatch", f"{product['name']!r}: {label!r} is {raw_text!r} but the expected "
+                          f"unit is {expected!r}; kept as written, not converted.", source)
             cell_unit = cell_unit or expected
         else:
             cell_unit = None
         cell = make_cell(value, cell_unit, raw_text, source)
-        if unit_is_code and cell_unit and cell_unit == clean_text(unit or ""):
+        if unit_is_code and cell_unit and cell_unit == expected:
             # A UN/CEFACT unitCode such as KGM, shown as written, never translated.
             cell["unit_code"] = True
         product["cells"][column_key] = cell
 
-
-def _matches(key: str, aliases: tuple[str, ...]) -> bool:
-    return key in aliases
+    def finish_warnings(self) -> None:
+        """One warning per cap that was hit, with a count."""
+        if self.products_over_cap:
+            self.warn("too_many_products", f"{self.products_over_cap} more products skipped: only the first "
+                      f"{MAX_PRODUCTS} are read.")
+        if self.dropped_attributes:
+            names = list(self.dropped_attributes)
+            sample = ", ".join(repr(n) for n in names[:5])
+            self.warn("too_many_attributes", f"{len(names)} attributes dropped: only the first {MAX_ATTRIBUTES} "
+                      f"are read (dropped: {sample}{', ...' if len(names) > 5 else ''}).")
 
 
 def _set_url(builder: _Builder, product: dict, raw: Any, source: str) -> None:
-    if isinstance(raw, str):
-        url = clean_text(raw)
-        if re.match(r"^https?://[^\s/]+", url, re.I):
-            product["url"] = url
-            return
-        if not _is_missing(url):
-            builder.warn("invalid_url", f"{product['name']!r}: url {url!r} is not http(s); not used.", source)
+    if not isinstance(raw, str) or _is_missing(_collapse(raw)):
+        return
+    url = _clean_url(raw)
+    if url:
+        product["url"] = url
+        return
+    shown = _cap(_collapse(raw))
+    if len(_collapse(raw)) > MAX_URL_CHARS:
+        builder.warn("invalid_url", f"{product['name']!r}: url longer than {MAX_URL_CHARS} characters; "
+                     "not used (a URL is never shortened).", source)
+    else:
+        builder.warn("invalid_url", f"{product['name']!r}: url {shown!r} is not http(s); not used.", source)
 
 
 def _record_fields(builder: _Builder, product: dict, fields: list[tuple[str, Any, str, Optional[str]]]) -> None:
@@ -378,24 +629,24 @@ def _record_fields(builder: _Builder, product: dict, fields: list[tuple[str, Any
     currency = None
     currency_source = None
     for header, raw, source, explicit_unit in fields:
-        label, header_unit = split_header_unit(header)
-        key = norm_key(label)
-        if _matches(key, _NAME_ALIASES):
+        kind, target, _header_unit = builder.classify(header)
+        if kind == "name":
             continue
-        if _matches(key, _URL_ALIASES):
+        if kind == "url":
             _set_url(builder, product, raw, source)
             continue
-        if _matches(key, _CURRENCY_ALIASES):
-            value, _unit, _raw = parse_value(raw)
+        if kind == "currency":
+            value = parse_value(raw)[0]
             if value is not None:
                 currency, currency_source = clean_text(value), source
             continue
-        if key in _IDENTIFIER_ALIASES:
-            value, _unit, raw_text = parse_value(raw) if not isinstance(raw, (int, float)) else (raw, None, str(raw))
-            if value is not None:
-                product["identifiers"][_IDENTIFIER_ALIASES[key]] = raw_text
+        if kind == "identifier":
+            if isinstance(raw, (int, str)) and not isinstance(raw, bool):
+                text = clean_text(raw)
+                if text and not _is_missing(text):
+                    product["identifiers"][target] = text
             continue
-        builder.set_cell(product, builder.column_for(label, header_unit), raw, source, explicit_unit)
+        builder.set_cell(product, target, raw, source, explicit_unit)
     price = product["cells"].get("price")
     if currency and price and price["status"] == "known" and isinstance(price["value"], (int, float)):
         if price["unit"] and price["unit"] != currency:
@@ -413,34 +664,62 @@ def _pointer(parts: list) -> str:
     return "#/" + "/".join(str(p).replace("~", "~0").replace("/", "~1") for p in parts) if parts else "#"
 
 
-def read_csv(builder: _Builder, text: str, label: str) -> int:
-    """Read one product per CSV row. Returns the number of products added."""
-    reader = csv.reader(io.StringIO(text))
-    rows = list(reader)
-    if not rows:
+def _has_name_column(headers: list[str]) -> Optional[int]:
+    return next((i for i, h in enumerate(headers)
+                 if norm_key(split_header_unit(h)[0]) in _NAME_ALIASES), None)
+
+
+def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[str, list[str], int]:
+    """The delimiter whose header row has a name column: given, sniffed, then , ; tab."""
+    candidates: list[str] = []
+    if delimiter:
+        candidates = [delimiter]
+    else:
+        try:
+            candidates.append(csv.Sniffer().sniff(text[:65536], delimiters=",;\t").delimiter)
+        except csv.Error:
+            pass
+        candidates += [d for d in (",", ";", "\t") if d not in candidates]
+    for candidate in candidates:
+        header_row = next(csv.reader(io.StringIO(text), delimiter=candidate), None)
+        if not header_row:
+            raise InputError(f"{label}: empty CSV")
+        headers = [clean_text(h) for h in header_row]
+        name_index = _has_name_column(headers)
+        if name_index is not None:
+            return candidate, headers, name_index
+    tried = " ".join(repr(d) for d in candidates)
+    raise InputError(f"{label}: CSV needs a 'name' or 'product' column (delimiters tried: {tried})")
+
+
+def read_csv(builder: _Builder, text: str, label: str, delimiter: Optional[str] = None) -> tuple[int, str]:
+    """Read one product per CSV row. Returns (products added, delimiter used)."""
+    if not text.strip():
         raise InputError(f"{label}: empty CSV")
-    headers = [clean_text(h) for h in rows[0]]
-    name_index = next((i for i, h in enumerate(headers)
-                       if norm_key(split_header_unit(h)[0]) in _NAME_ALIASES), None)
-    if name_index is None:
-        raise InputError(f"{label}: CSV needs a 'name' or 'product' column")
+    # A cell can be as large as the file; the cell itself is then capped.
+    if csv.field_size_limit() < MAX_INPUT_BYTES + 1:
+        csv.field_size_limit(MAX_INPUT_BYTES + 1)
+    delimiter, headers, name_index = _pick_delimiter(text, label, delimiter)
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    next(reader, None)
+    # Classify each header once; fields dropped by the attribute cap are skipped.
+    active = [(i, h) for i, h in enumerate(headers)
+              if i != name_index and h and builder.classify(h)[0:2] != ("column", None)]
     added = 0
-    for line_no, row in enumerate(rows[1:], start=2):
+    for line_no, row in enumerate(reader, start=2):
         if not any(cell.strip() for cell in row):
+            continue
+        if builder.full:
+            builder.products_over_cap += 1
             continue
         row_source = f"{label}#row={line_no}"
         product = builder.add_product(row[name_index] if name_index < len(row) else "", row_source)
         if product is None:
             continue
         added += 1
-        fields = []
-        for i, header in enumerate(headers):
-            if i == name_index or not header:
-                continue
-            raw = row[i] if i < len(row) else ""
-            fields.append((header, raw, f"{row_source};column={header}", None))
+        fields = [(h, row[i] if i < len(row) else "", f"{row_source};column={h}", None) for i, h in active]
         _record_fields(builder, product, fields)
-    return added
+    return added, delimiter
 
 
 def _json_fields(obj: dict, base: list) -> list[tuple[str, Any, list, Optional[str], Any]]:
@@ -473,6 +752,9 @@ def read_product_json(builder: _Builder, data: Any, label: str) -> int:
                          "or parse_html/render_page JSON output")
     added = 0
     for index, item in enumerate(items):
+        if builder.full:
+            builder.products_over_cap += sum(1 for rest in items[index:] if isinstance(rest, dict))
+            break
         item_source = f"{label}{_pointer(base + [index])}"
         if not isinstance(item, dict):
             builder.warn("invalid_product", "Entry is not an object; skipped.", item_source)
@@ -485,28 +767,64 @@ def read_product_json(builder: _Builder, data: Any, label: str) -> int:
         fields = []
         for key, raw, path, unit, custom in _json_fields(item, base + [index]):
             source = f"{label}{_pointer(path)}"
-            if isinstance(custom, str) and clean_text(custom):
-                source = f"{source} ({clean_text(custom)})"
+            if isinstance(custom, str) and _collapse(custom):
+                custom_url = _clean_url(custom)
+                if custom_url or len(_collapse(custom)) <= MAX_CELL_CHARS:
+                    source = f"{source} ({custom_url or _collapse(custom)})"
+                else:
+                    builder.warn("invalid_source", f"{product['name']!r}: source for {key!r} is too long or "
+                                 "not an http(s) URL; the file locator is kept instead.", source)
             fields.append((key, raw, source, unit))
         _record_fields(builder, product, fields)
     return added
 
 
-def _walk_products(node: Any, path: list, seen: set):
-    """Yield (product_node, path) for every Product-typed object."""
-    if isinstance(node, dict):
-        if id(node) in seen:
-            return
+def _is_product(node: dict) -> bool:
+    types = set(_node_types(node))
+    if not types & _PRODUCT_TYPES:
+        return False
+    # A ProductGroup co-typed as Product is a container: its variants are the rows.
+    return not ("ProductGroup" in types and node.get("hasVariant") is not None)
+
+
+def _find_products(payload: Any, base: list) -> tuple[list[tuple[dict, list]], list[tuple[dict, list, list]]]:
+    """Product nodes in document order, without recursion.
+
+    Returns ``(rows, nested)``. ``rows`` are top-level products: members of
+    the payload, an ``@graph``, an ``ItemList`` or a ``ProductGroup``'s
+    ``hasVariant``. A Product-typed object inside a product (``model``,
+    ``isSimilarTo``, ``isRelatedTo``, ``offers.itemOffered`` and the like) is
+    an attribute of that product, never a row of its own; it is listed in
+    ``nested`` as ``(node, path, parent_path)`` so the caller can warn.
+    """
+    rows: list[tuple[dict, list]] = []
+    nested: list[tuple[dict, list, list]] = []
+    seen: set[int] = set()
+    stack: list[tuple[Any, list]] = [(payload, list(base))]
+    while stack:
+        node, path = stack.pop()
+        if isinstance(node, list):
+            stack.extend((child, path + [i]) for i, child in reversed(list(enumerate(node))))
+            continue
+        if not isinstance(node, dict) or id(node) in seen:
+            continue
         seen.add(id(node))
-        if set(_node_types(node)) & _PRODUCT_TYPES:
-            yield node, path
-        for key, child in node.items():
-            if key in ("@context",):
-                continue
-            yield from _walk_products(child, path + [key], seen)
-    elif isinstance(node, list):
-        for index, child in enumerate(node):
-            yield from _walk_products(child, path + [index], seen)
+        if _is_product(node):
+            rows.append((node, path))
+            inner: list[tuple[Any, list]] = [(child, path + [k]) for k, child in node.items() if k != "@context"]
+            while inner:
+                child, cpath = inner.pop()
+                if isinstance(child, list):
+                    inner.extend((c, cpath + [i]) for i, c in enumerate(child))
+                elif isinstance(child, dict) and id(child) not in seen:
+                    seen.add(id(child))
+                    if set(_node_types(child)) & _PRODUCT_TYPES:
+                        nested.append((child, cpath, path))
+                    inner.extend((c, cpath + [k]) for k, c in child.items() if k != "@context")
+            continue
+        stack.extend((child, path + [k]) for k, child in reversed(list(node.items())) if k != "@context")
+    nested.sort(key=lambda item: [str(p) for p in item[1]])
+    return rows, nested
 
 
 def _text_of(value: Any, resolve) -> Any:
@@ -557,19 +875,30 @@ def _quantity(builder: _Builder, product: dict, key: Optional[str], value: Any, 
 def read_jsonld(builder: _Builder, payload: Any, label: str, page: Optional[str] = None,
                 base: Optional[list] = None) -> int:
     """Read Schema.org Product nodes (and subtypes) from JSON-LD."""
-    # Schema.org numbers always use a decimal point, whatever --decimal-comma says.
-    saved, builder.decimal_comma = builder.decimal_comma, False
+    # Schema.org numbers always use a decimal point, whatever --decimal says.
+    saved, builder.decimal = builder.decimal, "point"
     try:
         return _read_jsonld_products(builder, payload, label, page, base)
     finally:
-        builder.decimal_comma = saved
+        builder.decimal = saved
 
 
 def _read_jsonld_products(builder: _Builder, payload: Any, label: str, page: Optional[str],
                           base: Optional[list]) -> int:
     resolve = _reference_resolver(payload)
+    rows, nested = _find_products(payload, list(base or []))
+    for child, cpath, parent_path in nested:
+        kinds = "/".join(t for t in _node_types(child) if t in _PRODUCT_TYPES)
+        name = child.get("name")
+        shown = f" {clean_text(name)!r}" if isinstance(name, (str, int, float)) and not isinstance(name, bool) else ""
+        builder.warn("nested_product_skipped", f"{kinds}{shown} inside the product at "
+                     f"{_pointer(parent_path)} is read as that product's attribute, not as a separate "
+                     "product row.", f"{label}{_pointer(cpath)}")
     added = 0
-    for node, path in _walk_products(payload, list(base or []), set()):
+    for node, path in rows:
+        if builder.full:
+            builder.products_over_cap += 1
+            continue
         src = f"{label}{_pointer(path)}"
         product = builder.add_product(node.get("name"), src, page)
         if product is None:
@@ -648,43 +977,76 @@ def _parse_html_payload(html_text: str, base_url: Optional[str]) -> dict:
 
 
 def _web_url(value: Any) -> Optional[str]:
-    if isinstance(value, str) and re.match(r"^https?://[^\s/]+", value, re.I):
-        return clean_text(value)
-    return None
+    return _clean_url(value)
 
 
-def read_input(builder: _Builder, path: str) -> int:
-    """Read one input file. Returns the number of products added."""
+def _decode(raw: bytes, path: str, encoding: Optional[str]) -> tuple[str, str]:
+    """Decode input bytes strictly. Returns (text, encoding used).
+
+    With no ``encoding`` given: a UTF-32, UTF-16 or UTF-8 byte order mark
+    decides, else the bytes must be valid UTF-8. Bytes that do not decode
+    are an input error, never silently replaced.
+    """
+    if encoding:
+        name = encoding
+    elif raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        name = "utf-32"
+    elif raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        name = "utf-16"
+    elif raw.startswith(codecs.BOM_UTF8):
+        name = "utf-8-sig"
+    else:
+        name = "utf-8"
+    try:
+        text = raw.decode(name)
+    except LookupError as exc:
+        raise InputError(f"{path}: unknown encoding {encoding!r}") from exc
+    except UnicodeDecodeError as exc:
+        hint = "" if encoding else " Save it as UTF-8, or pass --encoding (for example --encoding cp1252)."
+        raise InputError(f"{path}: not valid {name} text (bad byte at offset {exc.start}).{hint}") from exc
+    if text.startswith("﻿"):
+        text = text[1:]
+    if "\x00" in text:
+        raise InputError(f"{path}: contains NUL characters; it may be UTF-16 without a byte order mark. "
+                         "Pass --encoding utf-16-le (or utf-16-be).")
+    return text, name
+
+
+def read_input(builder: _Builder, path: str, encoding: Optional[str] = None,
+               delimiter: Optional[str] = None) -> tuple[int, dict]:
+    """Read one input file. Returns (products added, details about the read)."""
     if not os.path.isfile(path):
         raise InputError(f"{path}: file not found")
     with open(path, "rb") as handle:
         raw = handle.read(MAX_INPUT_BYTES + 1)
     if len(raw) > MAX_INPUT_BYTES:
         raise InputError(f"{path}: larger than {MAX_INPUT_BYTES} bytes")
-    text = raw.decode("utf-8-sig", errors="replace")
+    text, used = _decode(raw, path, encoding)
+    meta: dict[str, Any] = {"encoding": used}
     ext = os.path.splitext(path)[1].lower()
     if ext == ".csv":
-        return read_csv(builder, text, path)
+        count, meta["delimiter"] = read_csv(builder, text, path, delimiter)
+        return count, meta
     if ext in (".html", ".htm"):
         parsed = _parse_html_payload(text, None)
-        return read_jsonld(builder, parsed["schema"], path, _web_url(parsed.get("canonical")), ["schema"])
+        return read_jsonld(builder, parsed["schema"], path, _web_url(parsed.get("canonical")), ["schema"]), meta
     if ext not in (".json", ".jsonld"):
         raise InputError(f"{path}: unsupported file type {ext or '(none)'}; use .csv, .json, .jsonld or .html")
     try:
         data = json.loads(text)
-    except json.JSONDecodeError as exc:
+    except ValueError as exc:  # JSONDecodeError, or a number too long to read
         raise InputError(f"{path}: invalid JSON ({exc})") from exc
     if isinstance(data, dict) and isinstance(data.get("schema"), list) and "title" in data:
         # parse_html.py --json output.
-        return read_jsonld(builder, data["schema"], path, _web_url(data.get("canonical")), ["schema"])
+        return read_jsonld(builder, data["schema"], path, _web_url(data.get("canonical")), ["schema"]), meta
     if isinstance(data, dict) and isinstance(data.get("content"), str) and "mode_used" in data:
         # render_page.py --json output: read the rendered DOM's JSON-LD.
         page = _web_url(data.get("url"))
         parsed = _parse_html_payload(data["content"], page)
-        return read_jsonld(builder, parsed["schema"], path, page, ["content", "schema"])
-    if any(set(_node_types(node)) & _PRODUCT_TYPES for node, _ in _walk_products(data, [], set())):
-        return read_jsonld(builder, data, path)
-    return read_product_json(builder, data, path)
+        return read_jsonld(builder, parsed["schema"], path, page, ["content", "schema"]), meta
+    if _find_products(data, [])[0]:
+        return read_jsonld(builder, data, path), meta
+    return read_product_json(builder, data, path), meta
 
 
 # ---------------------------------------------------------------------------
@@ -719,9 +1081,15 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
         numeric = [c for c in known if isinstance(c["value"], (int, float)) and not isinstance(c["value"], bool)]
         units = {c["unit"] for c in numeric}
         unit = None
-        if numeric and len(units) == 1:
-            unit = next(iter(units))
-        elif len(units) > 1:
+        if numeric and len(units) == 1 and None not in units:
+            # The unit moves into the header only when every numeric cell
+            # agrees on it, and either every known cell is numeric or the
+            # column definition itself (CSV header, JSON unit) states it.
+            # Otherwise each cell keeps its own unit next to its value.
+            only = next(iter(units))
+            if len(numeric) == len(known) or only == column["header_unit"]:
+                unit = only
+        if len(units) > 1:
             builder.warn("mixed_units", f"Column {column['label']!r} mixes units "
                          f"{sorted(u or 'none' for u in units)}; each cell shows its own unit, nothing converted.")
         out_columns.append({
@@ -740,15 +1108,31 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
 
 
 def build_matrix(paths: list[str], decimal_comma: bool = False,
-                 columns: Optional[list[str]] = None) -> dict:
-    """Read every input and return the comparison matrix as a dict."""
-    builder = _Builder(decimal_comma=decimal_comma)
+                 columns: Optional[list[str]] = None, decimal: Optional[str] = None,
+                 encoding: Optional[str] = None, delimiter: Optional[str] = None) -> dict:
+    """Read every input and return the comparison matrix as a dict.
+
+    ``decimal`` is ``auto`` (default), ``point`` or ``comma``;
+    ``decimal_comma=True`` is the same as ``decimal="comma"``. Raises
+    InputError for an input that cannot be read, including JSON nested too
+    deeply and CSV the csv module rejects.
+    """
+    mode = decimal or ("comma" if decimal_comma else "auto")
+    if mode not in DECIMAL_MODES:
+        raise InputError(f"decimal must be one of {', '.join(DECIMAL_MODES)}")
+    builder = _Builder(decimal=mode)
     inputs = []
     for path in paths:
-        count = read_input(builder, path)
-        inputs.append({"path": path, "products": count})
+        try:
+            count, meta = read_input(builder, path, encoding, delimiter)
+        except RecursionError:
+            raise InputError(f"{path}: nested too deeply to read") from None
+        except csv.Error as exc:
+            raise InputError(f"{path}: CSV could not be read ({exc})") from None
+        inputs.append({"path": path, "products": count, **meta})
         if count == 0:
             builder.warn("no_products", "No product could be read from this input.", path)
+    builder.finish_warnings()
     seen: dict[str, str] = {}
     for product in builder.products:
         key = product["name"].casefold()
@@ -770,6 +1154,8 @@ def build_matrix(paths: list[str], decimal_comma: bool = False,
             for p in products
         ],
         "warnings": builder.warnings,
+        "warning_counts": dict(builder.warning_counts),
+        "warnings_omitted": sum(max(0, n - MAX_WARNING_EXAMPLES) for n in builder.warning_counts.values()),
         "summary": {
             "products": len(products),
             "columns": len(out_columns),
@@ -817,8 +1203,17 @@ def _md(text: str) -> str:
     return _MD_SPECIAL.sub(r"\\\1", text.replace("\n", " "))
 
 
+_MD_URL_ESCAPES = {" ": "%20", "(": "%28", ")": "%29", "<": "%3C", ">": "%3E", "|": "%7C",
+                   "\\": "%5C", "`": "%60", "[": "%5B", "]": "%5D"}
+
+
 def _md_url(url: str) -> str:
-    return url.replace(" ", "%20").replace("(", "%28").replace(")", "%29").replace("<", "%3C").replace(">", "%3E")
+    """Link target safe inside a Markdown table cell (``|`` would split the cell)."""
+    return "".join(_MD_URL_ESCAPES.get(ch, ch) for ch in url)
+
+
+def _md_row(cells: list[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
 
 
 def _source_origins(matrix: dict) -> list[str]:
@@ -851,17 +1246,17 @@ def render_markdown(matrix: dict, orientation: str = "rows", caption: Optional[s
     if caption:
         lines += [f"**{_md(clean_text(caption))}**", ""]
     if orientation == "columns":
-        lines.append("| Attribute | " + " | ".join(name_cell(p) for p in products) + " |")
-        lines.append("| --- | " + " | ".join("---" for _ in products) + " |")
+        lines.append(_md_row(["Attribute"] + [name_cell(p) for p in products]))
+        lines.append(_md_row(["---"] * (len(products) + 1)))
         for column in columns:
-            row = [_md(cell_text(p["cells"][column["key"]], column)) for p in products]
-            lines.append(f"| {_md(column_header(column))} | " + " | ".join(row) + " |")
+            lines.append(_md_row([_md(column_header(column))]
+                                 + [_md(cell_text(p["cells"][column["key"]], column)) for p in products]))
     else:
-        lines.append("| Product | " + " | ".join(_md(column_header(c)) for c in columns) + " |")
-        lines.append("| --- | " + " | ".join("---:" if c["numeric"] else "---" for c in columns) + " |")
+        lines.append(_md_row(["Product"] + [_md(column_header(c)) for c in columns]))
+        lines.append(_md_row(["---"] + ["---:" if c["numeric"] else "---" for c in columns]))
         for product in products:
-            row = [_md(cell_text(product["cells"][c["key"]], c)) for c in columns]
-            lines.append(f"| {name_cell(product)} | " + " | ".join(row) + " |")
+            lines.append(_md_row([name_cell(product)]
+                                 + [_md(cell_text(product["cells"][c["key"]], c)) for c in columns]))
     lines.append("")
     lines += _notes(matrix, as_of)
     lines += ["", "Sources:"] + [f"- {_md(origin)}" for origin in _source_origins(matrix)]
@@ -942,7 +1337,7 @@ def build_jsonld(matrix: dict, caption: Optional[str] = None) -> tuple[dict, lis
         price = _known(product, "price")
         if price:
             currency = price["unit"] or ""
-            if _is_number(price["value"]) and re.fullmatch(r"[A-Z]{3}", currency):
+            if _is_number(price["value"]) and currency in CURRENCY_CODES:
                 offer: dict[str, Any] = {"@type": "Offer", "price": price["value"], "priceCurrency": currency}
                 availability = _schema_availability(_known(product, "availability"))
                 if availability:
@@ -961,7 +1356,7 @@ def build_jsonld(matrix: dict, caption: Optional[str] = None) -> tuple[dict, lis
             agg: dict[str, Any] = {"@type": "AggregateRating", "ratingValue": rating["value"]}
             best = re.fullmatch(r"out of (\d+(?:\.\d+)?)", rating["unit"] or "")
             if best:
-                agg["bestRating"] = _to_number(best.group(1), False)
+                agg["bestRating"] = float(best.group(1)) if "." in best.group(1) else int(best.group(1))
             agg.update(counts)
             item["aggregateRating"] = agg
         elif rating:
@@ -1015,15 +1410,38 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--caption", help="Table caption / ItemList name.")
     parser.add_argument("--as-of", dest="as_of", help="Date the data was collected, shown under the table.")
     parser.add_argument("--columns", help="Comma-separated column labels to show, in order.")
+    parser.add_argument("--decimal", choices=DECIMAL_MODES, default=None,
+                        help="Decimal separator in CSV and plain JSON: auto (default; 1,598 and 1.299 are "
+                             "ambiguous and stay text), point (1,299.50) or comma (1.299,50). JSON-LD always "
+                             "uses a decimal point.")
     parser.add_argument("--decimal-comma", action="store_true",
-                        help="Read 1.299,50 and 4,5 as decimal-comma numbers (CSV and plain JSON).")
+                        help="Same as --decimal comma.")
+    parser.add_argument("--encoding",
+                        help="Input encoding, for example cp1252 or utf-16-le (default: byte order mark, "
+                             "else strict UTF-8).")
+    parser.add_argument("--delimiter",
+                        help="CSV delimiter: ',', ';', 'tab' or another single character (default: detected).")
     parser.add_argument("--output", "-o", help="Write to this file instead of stdout.")
     args = parser.parse_args(argv)
 
+    def fail(message: str) -> int:
+        if args.format == "json":
+            print(json.dumps({"ok": False, "error": message}, indent=2))
+        print(f"Error: {message}", file=sys.stderr)
+        return 2
+
+    if args.decimal and args.decimal_comma and args.decimal != "comma":
+        return fail("--decimal-comma conflicts with --decimal " + args.decimal)
+    delimiter = args.delimiter
+    if delimiter is not None:
+        delimiter = "\t" if delimiter.lower() in ("tab", "\\t") else delimiter
+        if len(delimiter) != 1 or delimiter in "\"\r\n" or delimiter.isalnum():
+            return fail("--delimiter must be one character such as ',', ';' or 'tab'")
     wanted = [c for c in (s.strip() for s in args.columns.split(","))] if args.columns else None
     try:
-        matrix = build_matrix(args.inputs, decimal_comma=args.decimal_comma,
-                              columns=[c for c in wanted if c] if wanted else None)
+        matrix = build_matrix(args.inputs, decimal_comma=args.decimal_comma, decimal=args.decimal,
+                              columns=[c for c in wanted if c] if wanted else None,
+                              encoding=args.encoding, delimiter=delimiter)
     except InputError as exc:
         if args.format == "json":
             print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
@@ -1034,6 +1452,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         for warning in matrix["warnings"]:
             where = f" [{warning['source']}]" if warning.get("source") else ""
             print(f"Warning: {warning['message']}{where}", file=sys.stderr)
+        for code, count in matrix["warning_counts"].items():
+            if count > MAX_WARNING_EXAMPLES:
+                print(f"Warning: {count - MAX_WARNING_EXAMPLES} more {code} warnings not shown.", file=sys.stderr)
     if args.format == "markdown":
         text = render_markdown(matrix, args.orientation, args.caption, args.as_of)
     elif args.format == "html":
