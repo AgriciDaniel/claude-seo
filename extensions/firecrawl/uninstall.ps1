@@ -12,7 +12,7 @@ if (Test-Path $SkillDir) {
 }
 
 if (Test-Path $McpConfigFile) {
-    $settings = Get-Content $McpConfigFile -Raw | ConvertFrom-Json
+    $settings = [System.IO.File]::ReadAllText($McpConfigFile) | ConvertFrom-Json
     if ($settings.mcpServers.'firecrawl-mcp') {
         $settings.mcpServers.PSObject.Properties.Remove('firecrawl-mcp')
         # Write atomically: stage to a temp file in the same directory, then
@@ -24,9 +24,18 @@ if (Test-Path $McpConfigFile) {
         # round-trips intact.
         $TempConfigFile = Join-Path (Split-Path -Parent $McpConfigFile) ".claude.json.$([guid]::NewGuid().ToString('N')).tmp"
         $jsonText = $settings | ConvertTo-Json -Depth 100
-# Write without a byte-order mark: on Windows PowerShell 5.1, Set-Content -Encoding UTF8
-# emits a BOM and Node's JSON.parse rejects it, which would make ~/.claude.json unreadable.
-[System.IO.File]::WriteAllText($TempConfigFile, $jsonText, (New-Object System.Text.UTF8Encoding $false))
+        # Write without a byte-order mark: on Windows PowerShell 5.1, Set-Content -Encoding UTF8
+        # emits a BOM and Node's JSON.parse rejects it, which would make ~/.claude.json unreadable.
+        [System.IO.File]::WriteAllText($TempConfigFile, $jsonText, (New-Object System.Text.UTF8Encoding $false))
+        try {
+            $Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            & icacls $TempConfigFile /inheritance:r /grant:r "*$($Sid):F" | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
+            }
+        } catch {
+            Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
+        }
         Move-Item -Path $TempConfigFile -Destination $McpConfigFile -Force
         Write-Host "v Removed MCP server from ~/.claude.json" -ForegroundColor Green
     }

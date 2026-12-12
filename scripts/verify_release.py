@@ -10,8 +10,15 @@ After installing from a tag::
     python scripts/verify_release.py path/to/release-manifest.json
 
 The script returns exit code 0 when every file in the manifest is
-present and matches the recorded SHA-256, and exit code 1 (with a
-human-readable report) on any mismatch, missing file, or extra file.
+present and matches the recorded SHA-256, the recomputed ``tree_sha256``
+matches ``manifest["tree_sha256"]``, and no unlisted files exist inside
+executable or release directories (``scripts/``, ``hooks/``, ``skills/``,
+``agents/``, ``extensions/``). It returns exit code 1 (with a
+human-readable report) on any mismatch, missing file, manifest entry that
+points outside the checkout, tree hash mismatch, or unexpected file in a
+release directory. Untracked files outside those release directories (for
+example ``.venv``, editor folders, or scratch outputs) as well as
+``__pycache__`` / ``*.pyc`` files leave the result unchanged.
 
 This pairs with ``scripts/release_sign.py`` (used by the maintainer to
 generate the manifest at release time) and the GitHub release
@@ -32,6 +39,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path, PureWindowsPath
 
@@ -43,6 +51,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 MAX_COMPONENT_BYTES = 255
 MAX_ENTRY_BYTES = 4096
 
+# Executable and release directories checked for unlisted files on disk.
+RELEASE_DIRS = ("scripts", "hooks", "skills", "agents", "extensions")
+IGNORED_DIR_NAMES = frozenset({"__pycache__", ".venv"})
+IGNORED_FILE_NAMES = frozenset({".DS_Store", "Thumbs.db"})
+IGNORED_FILE_SUFFIXES = (".pyc", ".pyo")
+
 
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
@@ -50,6 +64,42 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _compute_tree_sha256(hashes: dict[str, str]) -> str:
+    """Compute canonical tree SHA-256 matching scripts/release_sign.py."""
+    tree_input = "".join(f"{sha}  {path}\n" for path, sha in sorted(hashes.items()))
+    return hashlib.sha256(tree_input.encode("utf-8")).hexdigest()
+
+
+def _find_extra_files(resolved_root: Path, listed_paths: set[str]) -> list[str]:
+    """Return sorted unlisted files inside executable/release directories."""
+    extras: list[str] = []
+    for dirname in RELEASE_DIRS:
+        base = resolved_root / dirname
+        if not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            current = Path(dirpath)
+            next_dirs: list[str] = []
+            for d in sorted(dirnames):
+                if d in IGNORED_DIR_NAMES:
+                    continue
+                candidate_dir = current / d
+                if candidate_dir.is_symlink():
+                    rel = candidate_dir.relative_to(resolved_root).as_posix()
+                    if rel not in listed_paths:
+                        extras.append(rel)
+                    continue
+                next_dirs.append(d)
+            dirnames[:] = next_dirs
+            for filename in sorted(filenames):
+                if filename in IGNORED_FILE_NAMES or filename.endswith(IGNORED_FILE_SUFFIXES):
+                    continue
+                rel = (current / filename).relative_to(resolved_root).as_posix()
+                if rel not in listed_paths:
+                    extras.append(rel)
+    return sorted(extras)
 
 
 def _contained_path(resolved_root: Path, rel: object) -> Path | None:
@@ -84,21 +134,30 @@ def verify(manifest_path: Path, root: Path = REPO_ROOT) -> dict:
     """Compare a manifest against the working tree at ``root``.
 
     Returns a dict with:
-        ok          : True iff every file in manifest matches.
-        manifest    : the manifest payload (for the caller to display
-                      version/tag/commit context).
-        mismatched  : paths whose SHA-256 differs.
-        missing     : paths in manifest but absent from disk.
-        outside_root: manifest entries that are absolute or resolve
-                      (through ``..`` or a symlink) to a place outside
-                      ``root``. They are never opened or hashed and
-                      always fail verification.
-        extra       : paths on disk (and git-tracked) but not in
-                      manifest. Empty unless caller passes a tracked
-                      file list; default behaviour leaves this empty.
+        ok                  : True iff every file in manifest matches,
+                              recomputed tree_sha256 matches the manifest,
+                              and no unlisted files exist in release dirs.
+        manifest            : the manifest payload (for the caller to display
+                              version/tag/commit context).
+        computed_tree_sha256: SHA-256 recomputed from the verified file hashes,
+                              or None when no files were hashed.
+        tree_sha256_ok      : True iff computed_tree_sha256 matches
+                              manifest["tree_sha256"].
+        mismatched          : paths whose SHA-256 differs.
+        missing             : paths in manifest but absent from disk.
+        outside_root        : manifest entries that are absolute or resolve
+                              (through ``..`` or a symlink) to a place outside
+                              ``root``. They are never opened or hashed and
+                              always fail verification.
+        extra_files         : unlisted files found inside release directories
+                              (scripts/, hooks/, skills/, agents/, extensions/),
+                              ignoring __pycache__, *.pyc, *.pyo, and .venv.
     """
-    with manifest_path.open(encoding="utf-8") as fh:
-        manifest = json.load(fh)
+    try:
+        with manifest_path.open(encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except (ValueError, OSError) as exc:
+        raise ValueError(str(exc)) from exc
 
     # A manifest is untrusted input: the wrong shape is an error, not a crash.
     if not isinstance(manifest, dict):
@@ -108,8 +167,9 @@ def verify(manifest_path: Path, root: Path = REPO_ROOT) -> dict:
         raise ValueError('manifest "files" must be an object of path to SHA-256')
     mismatched: list[dict] = []
     missing: list[str] = []
-
     outside_root: list[str] = []
+    actual_hashes: dict[str, str] = {}
+    verified_rel_paths: set[str] = set()
     resolved_root = root.resolve()
 
     for rel, expected_sha in sorted(expected.items()):
@@ -127,25 +187,49 @@ def verify(manifest_path: Path, root: Path = REPO_ROOT) -> dict:
             missing.append(rel)
             continue
         actual_sha = _sha256(abs_path)
+        actual_hashes[rel] = actual_sha
+        verified_rel_paths.add(abs_path.relative_to(resolved_root).as_posix())
         if actual_sha != expected_sha:
             mismatched.append(
                 {"path": rel, "expected": expected_sha, "actual": actual_sha}
             )
 
+    computed_tree_sha256 = (
+        _compute_tree_sha256(actual_hashes) if actual_hashes else None
+    )
+    manifest_tree_sha256 = manifest.get("tree_sha256")
+    tree_sha256_ok = (
+        isinstance(manifest_tree_sha256, str)
+        and computed_tree_sha256 is not None
+        and manifest_tree_sha256 == computed_tree_sha256
+    )
+
+    listed_paths = verified_rel_paths | {
+        rel for rel in expected if isinstance(rel, str)
+    }
+    extra_files = _find_extra_files(resolved_root, listed_paths)
+
     return {
         # An empty manifest checks nothing, so it cannot pass.
-        "ok": bool(expected) and not (mismatched or missing or outside_root),
+        "ok": (
+            bool(expected)
+            and not (mismatched or missing or outside_root or extra_files)
+            and tree_sha256_ok
+        ),
         "manifest": {
             "version": manifest.get("version"),
             "tag": manifest.get("tag"),
             "commit": manifest.get("commit"),
             "generated_at": manifest.get("generated_at"),
-            "tree_sha256": manifest.get("tree_sha256"),
+            "tree_sha256": manifest_tree_sha256,
         },
+        "computed_tree_sha256": computed_tree_sha256,
+        "tree_sha256_ok": tree_sha256_ok,
         "checked": len(expected),
         "mismatched": mismatched,
         "missing": missing,
         "outside_root": outside_root,
+        "extra_files": extra_files,
     }
 
 
@@ -175,8 +259,11 @@ def main() -> int:
 
     try:
         result = verify(args.manifest, args.root)
-    except (ValueError, OSError) as exc:
+    except ValueError as exc:
         print(f"Error: cannot read manifest: {str(exc)!r}", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"Error: cannot read checkout file: {str(exc)!r}", file=sys.stderr)
         return 2
 
     if args.json:
@@ -191,7 +278,13 @@ def main() -> int:
         print(f"  Manifest version: {m['version']!r}  tag: {m['tag']!r}")
         print(f"  Manifest commit:  {m['commit']!r}")
         print(f"  Generated at:     {m['generated_at']!r}")
-        print(f"  Tree SHA-256:     {m['tree_sha256']!r}")
+        if result["tree_sha256_ok"]:
+            print(f"  Tree SHA-256:     {result['computed_tree_sha256']} (verified)")
+        else:
+            print(
+                f"  Tree SHA-256:     MISMATCH "
+                f"(manifest: {m['tree_sha256']!r}, computed: {result['computed_tree_sha256']!r})"
+            )
         print(f"  Files checked:    {result['checked']}")
         if not result["checked"]:
             print("\n  The manifest lists no files, so nothing was verified.")
@@ -208,6 +301,12 @@ def main() -> int:
         if result["outside_root"]:
             print(f"\n  Outside the checkout, refused ({len(result['outside_root'])}):")
             for path in result["outside_root"]:
+                print(f"    - {path!r}")
+        if result["extra_files"]:
+            print(
+                f"\n  Unexpected files in release directories ({len(result['extra_files'])}):"
+            )
+            for path in result["extra_files"]:
                 print(f"    - {path!r}")
 
     return 0 if result["ok"] else 1

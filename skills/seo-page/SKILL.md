@@ -8,7 +8,7 @@ argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "2.6.2"
+  version: "2.7.1"
   category: seo
 ---
 
@@ -34,7 +34,9 @@ The JSON holds `facts` (lengths and counts), `findings` (each with a stable
 `not_checked`, `thresholds`, and a `summary` count per severity. An
 `X-Robots-Tag` rule addressed to a crawler other than Googlebot is not a
 finding; it is listed in `facts.x_robots_other_agents`, so mention it when the
-user cares about that crawler. It covers 47 checks:
+user cares about that crawler. It covers 47 deterministic on-page checks plus
+security checks (such as `ai-directive-text` for hidden prompt-injection /
+AI-gaming directives):
 
 | Area | Finding ids |
 |------|-------------|
