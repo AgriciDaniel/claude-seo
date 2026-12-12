@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declarations, so CSS background and video poster images receive the same hint credit as an
   image element. Unsupported priority attributes on `video`, `source`, and other elements no
   longer inflate the resource count. (#537, Afloat16)
+- **Preload checks no longer treat example text as unload listeners.** The static signal now
+  inspects inline JavaScript and Window event-handler attributes, skipping prose, HTML comments,
+  data blocks, and inert template content. Event names must match exactly; `unloading` and
+  variable names no longer cause a bfcache warning or a 25-point deduction. (#534, Afloat16)
 
 ### Documentation
 
