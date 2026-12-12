@@ -99,10 +99,13 @@ the full algorithm.
 3. Run the deterministic comparison:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run serp_overlap.py serp-results.json > serp-overlap.json`
 4. Copy the JSON output field `serp_matrix` into `cluster-plan.json` and use the pairwise evidence below.
-   A null score means incomplete data: fetch the missing results or leave the
-   relationship inconclusive. Never replace it with a guessed score.
+   Overlap uses the organic URLs present (page one often has fewer than 10):
+   the score is `10 x shared / depth` at the shorter SERP's depth, so the same
+   9 URLs score 10. A null score means a SERP with an error or fewer than 5
+   valid URLs: fetch the missing results or leave the relationship
+   inconclusive. Never replace it with a guessed score.
 
-| Shared Results | Relationship | Action |
+| Score (shared, 10-result scale) | Relationship | Action |
 |---------------|-------------|--------|
 | 7-10 | Same post | Merge into single target page |
 | 4-6 | Same cluster | Group under same spoke cluster |

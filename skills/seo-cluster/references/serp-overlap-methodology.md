@@ -15,6 +15,8 @@ For each keyword in the candidate set, retrieve the top 10 organic results:
 - Use WebSearch or DataForSEO `serp_organic_live_advanced`
 - Extract only organic result URLs (ignore ads, featured snippets, PAA, knowledge panels)
 - Keep URLs in organic ranking order and save them once per keyword.
+- Page one often shows fewer than 10 organic results because SERP features take
+  slots. Save the organic URLs that are there; do not pad to 10.
 - Do not guess URLs, fill missing results, or include ads/PAA as organic results.
 
 Save `serp-results.json` with a `serps` list. Each entry has a `keyword`, ranked
@@ -51,13 +53,21 @@ The script normalizes and deduplicates each result set once, computes every
 pairwise intersection, and reports the shared URLs. Copy its JSON output field `serp_matrix` into
 `cluster-plan.json`; retain `pairs` and `coverage` as evidence.
 
-Ten unique valid URLs and no fetch error are required for a complete SERP. If
-either side is incomplete, its pair score is `null` and the relationship is
-`inconclusive`. `observed_shared_count` is only the overlap in the available
-data, not a complete top-ten score. Collect the missing results or leave the
-relationship unresolved.
+Overlap is computed on the organic URLs actually present. A SERP is usable with
+at least 5 unique valid URLs among its first 10 and no fetch error (`usable` in
+`coverage`; `complete` still means all 10). A pair is compared at depth
+`min(A, B)`, the size of the shorter SERP, and scored on the 10-result scale:
+`score = 10 x shared / depth` (`observed_shared_count`, `compared_depth`,
+`scaled` in `pairs`). At depth 10 the score is the shared count; two SERPs with
+the same 9 URLs score 10. If either side is not usable, its pair score is
+`null` and the relationship is `inconclusive`: collect the missing results or
+leave the relationship unresolved.
 
 ### Step 3: Apply Thresholds
+
+Bands are shares of the compared depth (70%, 40%, 20%). At depth 10 they are the
+shared counts below; at depth 9, 7 shared (7.8) is same post and 6 (6.7) is same
+cluster.
 
 | Overlap Score | Relationship | Action |
 |--------------|-------------|--------|
@@ -68,7 +78,7 @@ relationship unresolved.
 
 ### Step 4: Handle Ambiguous Scores (3-4 Range)
 
-Scores in the 3-4 range require tiebreaking:
+Scores from 3 up to 5 (`needs_review`) require tiebreaking:
 1. Check domain overlap (same domains but different pages = closer relationship)
 2. Check intent alignment (same intent category = lean toward same cluster)
 3. Check volume ratio (if one keyword has 10x+ more volume, it likely deserves its own post)
@@ -111,8 +121,9 @@ Store the overlap data as a symmetric matrix in `cluster-plan.json`:
 }
 ```
 
-The diagonal is 10 for a complete SERP and `null` for an incomplete one. Every
-pair involving an incomplete SERP is also `null`, with details in `coverage`.
+The diagonal is 10 for a usable SERP and `null` for one that is not. Every pair
+involving an unusable SERP is also `null`, with details in `coverage`. A pair
+compared below depth 10 can carry one decimal (6.7).
 
 ## Anti-Patterns
 

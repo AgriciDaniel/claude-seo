@@ -10,7 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from serp_overlap import MAX_KEYWORDS, analyse, normalise_url  # noqa: E402
+from serp_overlap import MAX_KEYWORDS, MIN_RESULTS, analyse, normalise_url  # noqa: E402
 
 
 def _serp(keyword, prefix):
@@ -79,16 +79,21 @@ def test_distinct_resource_identities_are_not_merged(different):
 def test_invalid_urls_are_coverage_gaps_without_backfilling(bad):
     left, right = _serp("Left", "left"), _serp("Right", "right")
     left["urls"][0] = bad
+    # Rank 11 would match the other SERP; it must not fill the gap.
     left["urls"].append(right["urls"][0])
 
     result = analyse({"serps": [left, right]})
 
-    assert result["serp_matrix"]["scores"] == [[None, None], [None, 10]]
+    assert result["serp_matrix"]["scores"] == [[10, 0], [0, 10]]
     assert result["coverage"][0]["unique_top_ten_urls"] == 9
     assert result["coverage"][0]["invalid_results"][0]["rank"] == 1
+    assert result["coverage"][0]["complete"] is False
+    assert result["coverage"][0]["usable"] is True
     assert result["pairs"][0]["observed_shared_count"] == 0
-    assert result["pairs"][0]["relationship"] == "inconclusive"
+    assert result["pairs"][0]["compared_depth"] == 9
+    assert result["pairs"][0]["relationship"] == "separate"
     assert result["complete"] is False
+    assert result["usable"] is True
 
 
 def test_duplicate_urls_cannot_inflate_the_overlap_score():
@@ -104,16 +109,91 @@ def test_duplicate_urls_cannot_inflate_the_overlap_score():
     assert result["pairs"][0]["score"] is None
 
 
-@pytest.mark.parametrize("count", [0, 1, 7, 9])
-def test_missing_results_are_not_evidence_for_separate_pages(count):
+@pytest.mark.parametrize("count", [0, 1, MIN_RESULTS - 1])
+def test_too_few_results_are_not_evidence_for_separate_pages(count):
     row = _serp("Incomplete", "same")
     row["urls"] = row["urls"][:count]
 
     result = analyse({"serps": [row, _serp("Complete", "same")]})
 
+    assert result["coverage"][0]["usable"] is False
+    assert result["serp_matrix"]["scores"][0] == [None, None]
+    assert result["pairs"][0]["score"] is None
     assert result["pairs"][0]["relationship"] == "inconclusive"
     assert result["pairs"][0]["observed_shared_count"] == count
     assert result["pairs"][0]["needs_review"] is True
+
+
+@pytest.mark.parametrize("count", [MIN_RESULTS, 7, 9])
+def test_a_short_page_one_is_compared_on_the_urls_present(count):
+    row = _serp("Short", "same")
+    row["urls"] = row["urls"][:count]
+
+    result = analyse({"serps": [row, _serp("Complete", "same")]})
+
+    pair = result["pairs"][0]
+    assert pair["compared_depth"] == count
+    assert pair["observed_shared_count"] == count
+    assert pair["score"] == 10
+    assert pair["scaled"] is True
+    assert pair["relationship"] == "same_post"
+    assert result["serp_matrix"]["scores"] == [[10, 10], [10, 10]]
+    assert result["coverage"][0]["complete"] is False
+    assert result["coverage"][0]["usable"] is True
+
+
+def test_two_keywords_with_the_same_nine_urls_are_the_same_post():
+    """Phase 1 repro: this pair came out inconclusive with an exact-10 rule."""
+    urls = [f"https://site{rank}.example/guide" for rank in range(9)]
+    result = analyse({"serps": [
+        {"keyword": "crm for startups", "urls": list(urls)},
+        {"keyword": "startup crm", "urls": list(reversed(urls))},
+    ]})
+
+    pair = result["pairs"][0]
+    assert pair["score"] == 10
+    assert pair["observed_shared_count"] == 9
+    assert pair["compared_depth"] == 9
+    assert pair["relationship"] == "same_post"
+    assert pair["needs_review"] is False
+    assert result["serp_matrix"]["scores"] == [[10, 10], [10, 10]]
+
+
+@pytest.mark.parametrize("depth, shared, score, relationship, review", [
+    (9, 7, 7.8, "same_post", False),
+    (9, 6, 6.7, "same_cluster", False),
+    (9, 4, 4.4, "same_cluster", True),
+    (9, 3, 3.3, "interlink", True),
+    (9, 2, 2.2, "interlink", False),
+    (9, 1, 1.1, "separate", False),
+    (8, 4, 5, "same_cluster", False),
+    (6, 4, 6.7, "same_cluster", False),
+    (5, 2, 4, "same_cluster", True),
+    (5, 1, 2, "interlink", False),
+])
+def test_bands_scale_with_the_compared_depth(depth, shared, score, relationship, review):
+    left = {"keyword": "Left", "urls": [f"https://example.com/l/{i}" for i in range(depth)]}
+    right = {"keyword": "Right", "urls": [f"https://example.com/r/{i}" for i in range(depth)]}
+    right["urls"][:shared] = left["urls"][:shared]
+
+    pair = analyse({"serps": [left, right]})["pairs"][0]
+
+    assert pair["score"] == score
+    assert pair["observed_shared_count"] == shared
+    assert pair["relationship"] == relationship
+    assert pair["needs_review"] is review
+
+
+def test_unequal_depths_compare_at_the_shorter_serp():
+    full = _serp("Full", "same")
+    short = {"keyword": "Short", "urls": full["urls"][3:9]}
+
+    pair = analyse({"serps": [full, short]})["pairs"][0]
+
+    assert pair["compared_depth"] == 6
+    assert pair["observed_shared_count"] == 6
+    assert pair["score"] == 10
+    assert pair["relationship"] == "same_post"
 
 
 def test_fetch_errors_remain_inconclusive_even_with_ten_saved_urls():

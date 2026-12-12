@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
-"""Compute reproducible top-ten organic SERP overlap from saved result URLs.
+"""Compute reproducible page-one organic SERP overlap from saved result URLs.
 
 Input: {"serps": [{"keyword": "...", "urls": ["https://...", ...]}]}.
 URLs must already be organic results in ranking order; ads, PAA, and other SERP
-features are excluded by the collector. An optional "error" records an incomplete
+features are excluded by the collector. An optional "error" records a failed
 fetch. This script performs no network requests and never executes input data.
+
+Page one often shows fewer than 10 organic results because SERP features take
+slots. Overlap is therefore computed on the organic URLs actually present:
+each SERP contributes its unique valid URLs among the first 10 supplied, and a
+pair is compared at depth ``min(len(a), len(b))``. The score is the shared
+count scaled to the 10-result scale the thresholds use,
+``score = 10 * shared / depth``, so two SERPs with the same 9 URLs score 10
+and 10 against 10 is the raw shared count. A SERP with fewer than
+``MIN_RESULTS`` (5) unique valid URLs, or with an error, is not usable: its
+matrix cells are null and its pairs are "inconclusive".
 
 Usage:
     ./scripts/claude-seo run serp_overlap.py serp-results.json
     ./scripts/claude-seo run serp_overlap.py - < serp-results.json
 
 Output is JSON with the symmetric ``serp_matrix``, pairwise evidence, and coverage
-diagnostics. An incomplete SERP yields null matrix cells and an "inconclusive"
+diagnostics. An unusable SERP yields null matrix cells and an "inconclusive"
 relationship, not evidence that two keywords need separate pages.
 """
 
@@ -22,12 +32,22 @@ import ipaddress
 import json
 import re
 import sys
+from fractions import Fraction
 from pathlib import Path
 from urllib.parse import quote, unquote_plus, urlsplit, urlunsplit
 
 import idna
 
 TOP_RESULTS = 10
+# Below 5 organic URLs one shared result moves the scaled score by 2 or more
+# points, too coarse to separate the relationship bands.
+MIN_RESULTS = 5
+# Relationship bands as shares of the compared depth. At depth 10 these are the
+# documented 7-10 / 4-6 / 2-3 / 0-1 shared-result bands.
+_SAME_POST = Fraction(7, 10)
+_SAME_CLUSTER = Fraction(4, 10)
+_INTERLINK = Fraction(2, 10)
+_REVIEW_LOW = Fraction(3, 10)
 MAX_KEYWORDS = 200
 MAX_INPUT_BYTES = 4 * 1024 * 1024
 _TRACKING_KEYS = {"gclid", "dclid", "fbclid", "msclkid", "mc_cid", "mc_eid", "_ga"}
@@ -79,18 +99,26 @@ def normalise_url(url: str) -> str:
     return urlunsplit((parsed.scheme, host, path, "&".join(parameters), ""))
 
 
-def _relationship(score: int) -> str:
-    if score >= 7:
+def _relationship(share: Fraction) -> str:
+    if share >= _SAME_POST:
         return "same_post"
-    if score >= 4:
+    if share >= _SAME_CLUSTER:
         return "same_cluster"
-    if score >= 2:
+    if share >= _INTERLINK:
         return "interlink"
     return "separate"
 
 
+def _scaled_score(share: Fraction) -> int | float:
+    """Share of the compared depth on the 10-result scale, one decimal at most."""
+    value = share * TOP_RESULTS
+    if value.denominator == 1:
+        return int(value)
+    return round(float(value), 1)
+
+
 def analyse(payload: dict) -> dict:
-    """Compute every pair once from the collected top-ten organic results."""
+    """Compute every pair once from the collected page-one organic results."""
     if not isinstance(payload, dict) or not isinstance(payload.get("serps"), list):
         raise ValueError('Input must be an object with a "serps" list')
     rows = payload["serps"]
@@ -128,6 +156,7 @@ def analyse(payload: dict) -> dict:
                 duplicates += 1
             normalized.add(normalized_url)
         complete = len(normalized) == TOP_RESULTS and not error
+        usable = len(normalized) >= MIN_RESULTS and not error
         keywords.append(keyword)
         url_sets.append(normalized)
         coverage.append({
@@ -138,31 +167,38 @@ def analyse(payload: dict) -> dict:
             "invalid_results": invalid,
             "error": error or None,
             "complete": complete,
+            "usable": usable,
         })
 
     scores = [[None for _ in keywords] for _ in keywords]
     pairs = []
     for left in range(len(keywords)):
-        if coverage[left]["complete"]:
+        if coverage[left]["usable"]:
             scores[left][left] = TOP_RESULTS
         for right in range(left + 1, len(keywords)):
             shared = sorted(url_sets[left] & url_sets[right])
-            complete = coverage[left]["complete"] and coverage[right]["complete"]
-            score = len(shared) if complete else None
+            usable = coverage[left]["usable"] and coverage[right]["usable"]
+            depth = min(len(url_sets[left]), len(url_sets[right]))
+            share = Fraction(len(shared), depth) if usable else None
+            score = _scaled_score(share) if share is not None else None
             scores[left][right] = scores[right][left] = score
             pairs.append({
                 "keywords": [keywords[left], keywords[right]],
                 "score": score,
                 "observed_shared_count": len(shared),
+                "compared_depth": depth,
+                "scaled": usable and depth < TOP_RESULTS,
                 "shared_urls": shared,
-                "relationship": _relationship(score) if score is not None else "inconclusive",
-                "needs_review": score is None or score in {3, 4},
+                "relationship": _relationship(share) if share is not None else "inconclusive",
+                "needs_review": share is None or _REVIEW_LOW <= share < Fraction(5, 10),
             })
     return {
         "serp_matrix": {"keywords": keywords, "scores": scores},
         "pairs": pairs,
         "coverage": coverage,
         "complete": all(row["complete"] for row in coverage),
+        "usable": all(row["usable"] for row in coverage),
+        "min_results": MIN_RESULTS,
         "comparisons": len(pairs),
     }
 

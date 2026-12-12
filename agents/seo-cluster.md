@@ -68,13 +68,17 @@ When given a seed keyword or set of keywords outside Audit Mode:
    PAA questions, long-tail modifiers, question variants, intent modifiers)
 2. **Classify intent** for each keyword: Informational, Commercial, Transactional,
    or Navigational. Remove navigational keywords from clustering.
-3. **Collect SERPs** once per keyword, recording the ranked top 10 organic URLs
-   in `serp-results.json` as described in the methodology reference. Run
+3. **Collect SERPs** once per keyword, recording the ranked page-one organic URLs
+   (up to 10; do not pad when features take slots) in `serp-results.json` as
+   described in the methodology reference. Run
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run serp_overlap.py serp-results.json > serp-overlap.json`.
-4. **Use the computed evidence**: 7-10 shared = same post, 4-6 = same cluster,
-   2-3 = interlink, 0-1 = separate. Copy the returned matrix without recomputing
-   it. Null scores are inconclusive, not zero; collect missing results before
-   assigning those relationships. Review scores of 3 or 4 using intent and volume.
+4. **Use the computed evidence**: scores are on a 10-result scale
+   (`10 x shared / depth` at the shorter SERP's depth): 7-10 = same post,
+   4-6 = same cluster, 2-3 = interlink, 0-1 = separate. Use the returned
+   `relationship` and copy the matrix without recomputing it. Null scores are
+   inconclusive (an error or fewer than 5 valid URLs), not zero; collect missing
+   results before assigning those relationships. Review `needs_review` pairs
+   (scores from 3 up to 5) using intent and volume.
 5. **Design architecture**: Select the pillar keyword (broadest, highest demand),
    group spokes into 2-5 clusters of 2-4 posts each.
 6. **Build link matrix**: Mandatory (spoke-pillar bidirectional), recommended
