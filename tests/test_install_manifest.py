@@ -150,21 +150,6 @@ def test_uninstall_ignores_manifest_entries_outside_its_folders(sandbox):
     assert result.stdout.count("Skipped unexpected manifest entry") == 4
 
 
-def test_uninstall_without_manifest_keeps_the_old_glob_behaviour(sandbox):
-    home, env, _source = sandbox
-    claude = home / ".claude"
-    _write(claude / "skills" / "seo" / "SKILL.md", "old install\n")
-    _write(claude / "skills" / "seo-geo" / "SKILL.md", "old install\n")
-    _write(claude / "agents" / "seo-geo.md", "old install\n")
-    _write(claude / "skills" / "other" / "SKILL.md", "keep\n")
-
-    result = _run("uninstall.sh", env)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "No install manifest found" in result.stdout
-    assert sorted(p.name for p in (claude / "skills").iterdir()) == ["other"]
-    assert list((claude / "agents").iterdir()) == []
-
-
 def _shipped_keys() -> set[str]:
     """Manifest keys for every skill and agent this checkout installs."""
     keys = {f"skills/{p.name}" for p in (ROOT / "skills").iterdir() if p.is_dir()}
@@ -295,3 +280,66 @@ def test_legacy_name_lists_are_frozen_at_the_pre_manifest_releases():
     assert len(agent_names) == len(set(agent_names)) == 21
     assert all(re.fullmatch(r"seo(-[a-z0-9-]+)?", n) for n in skill_names)
     assert all(re.fullmatch(r"seo-[a-z0-9-]+", n) for n in agent_names)
+
+
+def _legacy_lists(script: str) -> tuple[list[str], list[str]]:
+    text = (ROOT / script).read_text(encoding="utf-8")
+    skills = re.search(r'^\s*LEGACY_SKILLS=" (.*) "$', text, re.M)
+    agents = re.search(r'^\s*LEGACY_AGENTS=" (.*) "$', text, re.M)
+    assert skills and agents, script
+    return skills.group(1).split(), agents.group(1).split()
+
+
+def test_uninstall_uses_the_same_frozen_lists_as_install():
+    assert _legacy_lists("uninstall.sh") == _legacy_lists("install.sh")
+
+
+def test_uninstall_without_manifest_removes_only_what_old_releases_shipped(sandbox):
+    """A v2.7.1-or-earlier install has no manifest. Uninstalling it must not
+    delete a seo-* skill or agent the user wrote, which the old glob did."""
+    home, env, _source = sandbox
+    claude = _make_pre_manifest_install(home, env)
+    shipped = _shipped_keys()
+    _write(claude / "skills" / "seo-custom" / "SKILL.md", "---\nname: seo-custom\n---\nmine\n")
+    _write(claude / "agents" / "seo-mine.md", "---\nname: seo-mine\n---\nmine\n")
+    # A shipped name whose file the user replaced with their own agent.
+    _write(claude / "agents" / "seo-geo.md", "---\nname: my-geo-helper\n---\nmine\n")
+    # A symlinked skill: the installer never creates one, so it is the user's.
+    elsewhere = home / "my-skills" / "seo-local"
+    _write(elsewhere / "SKILL.md", "---\nname: seo-local\n---\nmine\n")
+    shutil.rmtree(claude / "skills" / "seo-local")
+    (claude / "skills" / "seo-local").symlink_to(elsewhere, target_is_directory=True)
+
+    result = _run("uninstall.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "No install manifest found" in result.stdout
+    assert sorted(p.name for p in (claude / "skills").iterdir()) == ["seo-custom", "seo-local"]
+    assert sorted(p.name for p in (claude / "agents").iterdir()) == ["seo-geo.md", "seo-mine.md"]
+    assert (claude / "skills" / "seo-local").is_symlink()
+    assert (elsewhere / "SKILL.md").exists()
+    assert result.stdout.count("Left in place") == 4
+    removed = result.stdout.count("Removed:")
+    assert removed == len(shipped) - 2  # all but the replaced agent and the symlinked skill
+
+
+def test_upgrade_keeps_manifest_entries_a_newer_release_no_longer_ships(sandbox):
+    home, env, source = sandbox
+    claude = home / ".claude"
+    retired = {"skills/seo-retired", "/".join(("agents", "seo-retired.md"))}
+    _write(source / "skills" / "seo-retired" / "SKILL.md", "---\nname: seo-retired\n---\nold\n")
+    _write(source / "agents" / "seo-retired.md", "---\nname: seo-retired\n---\nold\n")
+    assert _run("install.sh", env).returncode == 0
+    assert retired <= set(_manifest(claude))
+
+    # The next release drops both; the files from the earlier install remain.
+    shutil.rmtree(source / "skills" / "seo-retired")
+    (source / "agents" / "seo-retired.md").unlink()
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = _manifest(claude)
+    assert retired <= set(manifest)
+    assert len(manifest) == len(set(manifest))
+
+    assert _run("uninstall.sh", env).returncode == 0
+    assert not (claude / "skills" / "seo-retired").exists()
+    assert not (claude / "agents" / "seo-retired.md").exists()

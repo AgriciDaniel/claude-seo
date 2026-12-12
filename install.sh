@@ -89,7 +89,7 @@ main() {
     owned_by_claude_seo() {
         local path="$1" key="$2" name
         [ -L "${path}" ] && return 1
-        if printf '%s\n' "${OLD_MANIFEST}" | grep -qxF "${key}"; then
+        if grep -qxF -- "${key}" <<< "${OLD_MANIFEST}"; then
             return 0
         fi
         [ "${LEGACY_INSTALL}" -eq 1 ] || return 1
@@ -112,7 +112,7 @@ main() {
     claim() {
         # $1: absolute target path, $2: manifest key relative to ~/.claude
         local path="$1" key="$2"
-        if grep -qxF "${key}" "${NEW_MANIFEST}"; then
+        if grep -qxF -- "${key}" "${NEW_MANIFEST}"; then
             return 0
         fi
         if { [ -e "${path}" ] || [ -L "${path}" ]; } && ! owned_by_claude_seo "${path}" "${key}"; then
@@ -233,6 +233,21 @@ main() {
                 cp -r "${ext_dir}scripts/"* "${SKILL_DIR}/extensions/${ext_name}/scripts/"
             fi
         done
+    fi
+
+    # Keep the earlier manifest's entries that are still on disk but that this
+    # release no longer ships, so uninstall.sh can still remove them.
+    if [ -n "${OLD_MANIFEST}" ]; then
+        while IFS= read -r key; do
+            if [[ "${key}" =~ ^skills/seo-[A-Za-z0-9_-]+$ ]]; then
+                [ -d "${HOME}/.claude/${key}" ] && [ ! -L "${HOME}/.claude/${key}" ] || continue
+            elif [[ "${key}" =~ ^agents/seo-[A-Za-z0-9_-]+\.md$ ]]; then
+                [ -f "${HOME}/.claude/${key}" ] && [ ! -L "${HOME}/.claude/${key}" ] || continue
+            else
+                continue
+            fi
+            grep -qxF -- "${key}" "${NEW_MANIFEST}" || echo "${key}" >> "${NEW_MANIFEST}"
+        done <<< "${OLD_MANIFEST}"
     fi
 
     # Record what this install owns, for the next install and for uninstall.sh.

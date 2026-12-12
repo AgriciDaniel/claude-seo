@@ -12,11 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Manual install no longer overwrites, and uninstall no longer deletes, your own skills and
   agents.** `install.sh` records what it installs in `~/.claude/skills/seo/.claude-seo-manifest`.
   A skill or agent with the same name that claude-seo did not install is moved to
-  `~/.claude/claude-seo-backup-<date>/` instead of being overwritten, and `uninstall.sh`
-  removes only the items the manifest lists. An install made by v2.7.1 or earlier, which has no
-  manifest, is recognised and upgraded in place, so its Python runtime in
-  `~/.claude/skills/seo/.venv` is kept. A failed download now shows git's error and changes
-  nothing. `install.ps1` and `uninstall.ps1` are unchanged. (#549, itsme-akay)
+  `~/.claude/claude-seo-backup-<date>-<time>/` (for example `claude-seo-backup-20261212-143005`)
+  instead of being overwritten, and `uninstall.sh` removes only the items the manifest lists.
+  An install made by v2.7.1 or earlier, which has no manifest, is recognised and upgraded in
+  place, so its Python runtime in `~/.claude/skills/seo/.venv` is kept. Uninstalling such an
+  install without reinstalling first removes only the skill and agent names those releases
+  shipped, each only when its frontmatter name matches, so a `seo-*` skill or agent you wrote
+  is left in place. A failed download now shows git's error and changes nothing.
+  `install.ps1` and `uninstall.ps1` are unchanged. (#549, itsme-akay)
 
 ### Documentation
 
