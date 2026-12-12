@@ -3,7 +3,7 @@
 COST_TABLE keys are the endpoint paths DataForSEO bills (and that
 dataforseo-mcp-server 3.x takes as `path`). V2_ALIASES keeps the 2.8.10 tool
 names working, so skills that still pass them hit the same budget gate.
-Prices: https://dataforseo.com/pricing, read 2026-11-15.
+Prices: https://dataforseo.com/pricing, read 2026-11-15, re-checked 2026-12-12.
 """
 
 from __future__ import annotations
@@ -38,10 +38,20 @@ def _run(config_dir: Path, *argv: str) -> dict:
 def test_every_key_is_a_v3_path_with_a_valid_price_shape() -> None:
     for path, price in costs.COST_TABLE.items():
         assert path.startswith("/v3/") and not path.endswith("/"), path
-        assert price["task"] > 0, path
         assert ("block" in price) != ("item" in price), path
+        assert price["task"] >= 0 and price.get("item", 0) >= 0, path
         if "block" in price:
             assert isinstance(price["block"], int) and price["block"] > 0, path
+            assert price["task"] > 0, path
+        # Only lookup endpoints (locations, filters, models, categories) are free.
+        if price["task"] == 0 and price.get("item", 0) == 0:
+            assert "/live" not in path or path.endswith("/categories/live"), path
+
+
+def test_every_pinned_2_8_10_tool_has_an_alias() -> None:
+    fixture = _SCRIPT.parents[1] / "tests" / "fixtures" / "dataforseo_mcp_2_8_10_tools.txt"
+    tools = set(fixture.read_text(encoding="utf-8").split())
+    assert tools <= set(costs.V2_ALIASES)
 
 
 def test_every_v2_alias_points_at_a_priced_path() -> None:
@@ -101,12 +111,42 @@ def test_unknown_names_are_returned_unchanged() -> None:
     ("/v3/backlinks/backlinks/live", 1000, 0.06),
     # On-Page Instant Pages: $0.00015 per task
     ("/v3/on_page/instant_pages", None, 0.00015),
+    # Content Analysis: summary is billed per task only; search per task + row
+    ("/v3/content_analysis/summary/live", 1000, 0.024),
+    ("/v3/content_analysis/summary/live", None, 0.024),
+    ("/v3/content_analysis/search/live", 1000, 0.06),
+    # DataForSEO Trends: per task only
+    ("/v3/keywords_data/dataforseo_trends/explore/live", None, 0.0012),
+    ("/v3/keywords_data/dataforseo_trends/demography/live", None, 0.0024),
+    # Labs exceptions: historical_rank_overview $0.12 + $0.0012 per month,
+    # historical_serps $0.00012 per SERP with no task fee
+    ("/v3/dataforseo_labs/google/historical_rank_overview/live", 12, 0.1344),
+    ("/v3/dataforseo_labs/google/historical_serps/live", 10, 0.0012),
+    # Domain technologies: flat $0.012 per task
+    ("/v3/domain_analytics/technologies/domain_technologies/live", None, 0.012),
+    # AI keyword search volume: $0.01 + $0.0001 per row
+    ("/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live", 1000, 0.11),
     # Merchant Google Shopping, standard queue: $0.001 per SERP of 40 products
     ("/v3/merchant/google/products/task_post", 120, 0.003),
 ])
 def test_call_cost(endpoint: str, items, expected: float) -> None:
     cost, _ = costs.call_cost(endpoint, items)
     assert cost == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("name, expected", [
+    # Wrong on v2.7.0: $0.05, $0.01 and a flat $0.103.
+    ("kw_data_google_ads_search_volume", 0.09),
+    ("on_page_instant_pages", 0.00015),
+    ("ai_opt_llm_ment_search", 0.1 + 0.001 * 100),
+    ("content_analysis_summary", 0.024),
+])
+def test_v2_names_get_the_pricing_page_figure(name: str, expected: float) -> None:
+    assert costs.estimate_cost(name)[1] == pytest.approx(expected)
+
+
+def test_estimate_cost_returns_none_for_unknown_endpoints() -> None:
+    assert costs.estimate_cost("unlisted_future_tool") == ("unlisted_future_tool", None)
 
 
 def test_per_item_endpoints_assume_default_items_when_not_given() -> None:
@@ -163,6 +203,20 @@ def test_log_stores_the_v3_path_for_a_v2_name(tmp_path) -> None:
     _run(tmp_path, "log", "on_page_lighthouse", "0.005")
     entries = json.loads((tmp_path / "dataforseo-ledger.json").read_text())["entries"]
     assert entries[-1]["endpoint"] == "/v3/on_page/lighthouse/live/json"
+
+
+def test_check_works_without_an_items_attribute(tmp_path, monkeypatch, capsys) -> None:
+    """hooks/pretool-guard.py used to call cmd_check with endpoint and count only."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(costs, "CONFIG_FILE", tmp_path / "dataforseo-costs.json")
+    monkeypatch.setattr(costs, "LEDGER_FILE", tmp_path / "dataforseo-ledger.json")
+    monkeypatch.setattr(costs, "LOCK_FILE", tmp_path / "dataforseo-ledger.lock")
+    monkeypatch.setattr(costs, "CONFIG_DIR", tmp_path)
+    costs.cmd_check(SimpleNamespace(endpoint="serp_organic_live_advanced", count=1))
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "approved"
+    assert out["total_cost_usd"] == pytest.approx(0.002)
 
 
 def test_negative_items_are_rejected(tmp_path) -> None:

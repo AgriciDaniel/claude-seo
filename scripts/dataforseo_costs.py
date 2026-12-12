@@ -15,14 +15,14 @@ Set CLAUDE_SEO_CONFIG_DIR to point both somewhere else (used by the tests).
 Usage:
     python dataforseo_costs.py estimate <endpoint> [--count N] [--items N]
     python dataforseo_costs.py check <endpoint> [--count N] [--items N]
-
-<endpoint> is a v3 path such as /v3/serp/google/organic/live/advanced or a
-dataforseo-mcp-server 2.8.10 tool name such as serp_organic_live_advanced.
     python dataforseo_costs.py log <endpoint> <cost> [--note TEXT]
     python dataforseo_costs.py summary [--days N]
     python dataforseo_costs.py today
     python dataforseo_costs.py config [--mode always|threshold|none] [--threshold AMOUNT] [--daily-limit AMOUNT]
     python dataforseo_costs.py reset
+
+<endpoint> is a v3 path such as /v3/serp/google/organic/live/advanced or a
+dataforseo-mcp-server 2.8.10 tool name such as serp_organic_live_advanced.
 
 Original concept: Matej Marjanovic (Pro Hub Challenge)
 Security fixes: config path corrected to ~/.config/claude-seo/
@@ -63,8 +63,11 @@ LOCK_FILE = CONFIG_DIR / "dataforseo-ledger.lock"
 # what dataforseo-mcp-server 3.x takes as `path` in `api_request`.
 #
 # Source: the per-API pages under https://dataforseo.com/pricing, read
-# 2026-11-15. Live mode unless noted; merchant entries use the standard queue,
-# because scripts/dataforseo_merchant.py posts tasks there.
+# 2026-11-15 and re-checked 2026-12-12. Live mode unless noted; merchant
+# entries use the standard queue, because scripts/dataforseo_merchant.py posts
+# tasks there. The free lookup endpoints (locations, available_filters, LLM
+# models, Google Trends categories) are not on the pricing pages; they stay at
+# 0, as in v2.7.0.
 #
 # Each entry has one of two shapes:
 #   {"task": T, "item": I}    T per task plus I per returned item/row
@@ -157,7 +160,7 @@ COST_TABLE = {
     # Content Analysis API: search and phrase_trends are $0.024 per task plus
     # $0.000036 per row; summary is billed for setting the task only
     "/v3/content_analysis/search/live": {"task": 0.024, "item": 0.000036},
-    "/v3/content_analysis/summary/live": {"task": 0.024, "item": 0.000036},
+    "/v3/content_analysis/summary/live": {"task": 0.024, "item": 0},
     "/v3/content_analysis/phrase_trends/live": {"task": 0.024, "item": 0.000036},
     # Business Data API
     "/v3/business_data/business_listings/available_filters": {"task": 0.0, "item": 0},
@@ -335,6 +338,19 @@ def call_cost(endpoint, items=None):
         n = DEFAULT_ITEMS if items is None else items
         return price["task"] + price["item"] * n, n
     return price["task"], items
+
+
+def estimate_cost(name, count=1, items=None):
+    """Return (canonical endpoint, estimated USD for `count` calls).
+
+    The cost is None when the endpoint is not in COST_TABLE. Used by
+    hooks/pretool-guard.py, which passes the MCP tool name it saw.
+    """
+    endpoint = canonical_endpoint(name)
+    if endpoint not in COST_TABLE:
+        return endpoint, None
+    unit_cost, _ = call_cost(endpoint, items)
+    return endpoint, unit_cost * count
 
 DEFAULT_CONFIG = {
     "mode": "threshold",
@@ -569,7 +585,7 @@ def cmd_estimate(args):
         json.dump(result, sys.stdout, indent=2)
         return
 
-    unit_cost, items = call_cost(endpoint, args.items)
+    unit_cost, items = call_cost(endpoint, getattr(args, "items", None))
     total = unit_cost * count
     result = {
         "status": "estimated",
@@ -625,7 +641,7 @@ def cmd_check(args):
         }
         json.dump(result, sys.stdout, indent=2)
         return
-    unit_cost, items = call_cost(endpoint, args.items)
+    unit_cost, items = call_cost(endpoint, getattr(args, "items", None))
     total = unit_cost * count
     mode = cfg.get("mode", "threshold")
     threshold = cfg.get("threshold", 0.50)

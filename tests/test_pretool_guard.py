@@ -866,7 +866,7 @@ def test_dataforseo_corrupt_config_malformed_ledger_and_posttooluse_auto_logging
     )
     assert res_next.returncode == 2
 
-    # 4. SERP depth=700 scales cost by ceil(depth / 100) = 7.
+    # 4. SERP depth=700 is billed as 70 SERPs of 10 results at $0.002 each.
     depth_dir = tmp_path / "depth-scale"
     depth_dir.mkdir()
     (depth_dir / "dataforseo-costs.json").write_text(
@@ -881,7 +881,61 @@ def test_dataforseo_corrupt_config_malformed_ledger_and_posttooluse_auto_logging
         env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(depth_dir)},
     )
     out_depth = _parse_ask_decision(res_depth)
-    assert "0.014" in out_depth["permissionDecisionReason"]
+    assert "0.1400" in out_depth["permissionDecisionReason"]
+
+
+def test_dataforseo_hook_prices_v2_tool_names_from_the_v3_table(tmp_path) -> None:
+    """The hook resolves 2.8.10 tool names to v3 paths and uses their real price.
+
+    Google Ads search volume is $0.09 per task, and PostToolUse logs it under
+    the v3 path (it used to log $0.05 under the tool name).
+    """
+    cfg_dir = tmp_path / "v3-table"
+    cfg_dir.mkdir()
+    (cfg_dir / "dataforseo-costs.json").write_text(
+        json.dumps({"mode": "threshold", "threshold": 0.05, "daily_limit": 10.00}),
+        encoding="utf-8",
+    )
+    pre = _run_guard(
+        {
+            "tool_name": "mcp__dataforseo__kw_data_google_ads_search_volume",
+            "tool_input": {"keywords": ["seo"]},
+        },
+        env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(cfg_dir)},
+    )
+    assert "0.0900" in _parse_ask_decision(pre)["permissionDecisionReason"]
+
+    post = _run_guard(
+        {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__dataforseo__kw_data_google_ads_search_volume",
+            "tool_input": {"keywords": ["seo"]},
+            "tool_response": {"is_error": False},
+        },
+        env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(cfg_dir)},
+    )
+    assert post.returncode == 0, post.stderr
+    entries = json.loads((cfg_dir / "dataforseo-ledger.json").read_text(encoding="utf-8"))["entries"]
+    assert entries[-1]["endpoint"] == "/v3/keywords_data/google_ads/search_volume/live"
+    assert entries[-1]["cost"] == pytest.approx(0.09)
+
+
+def test_dataforseo_hook_uses_the_request_limit_for_per_row_endpoints(tmp_path) -> None:
+    """Backlinks bill $0.024 per task plus $0.000036 per row: limit=1000 is $0.06."""
+    cfg_dir = tmp_path / "rows"
+    cfg_dir.mkdir()
+    (cfg_dir / "dataforseo-costs.json").write_text(
+        json.dumps({"mode": "threshold", "threshold": 0.05, "daily_limit": 10.00}),
+        encoding="utf-8",
+    )
+    res = _run_guard(
+        {
+            "tool_name": "mcp__dataforseo__backlinks_anchors",
+            "tool_input": {"target": "example.com", "limit": 1000},
+        },
+        env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(cfg_dir)},
+    )
+    assert "0.0600" in _parse_ask_decision(res)["permissionDecisionReason"]
 
 
 def test_malformed_unicode_escaped_json_and_oversized_stdin_fail_closed() -> None:
