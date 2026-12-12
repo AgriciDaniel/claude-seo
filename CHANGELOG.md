@@ -7,6 +7,190 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- `CLAUDE.md` describes a single public repository; the private mirror
+  `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
+  historical.
+- `README.md` says the free version is complete on its own and describes Home, which AI
+  Marketing Hub Pro members get, in place of the former private version and its install
+  commands.
+- README demo animations are re-recorded on v2.7.1 (the `/seo` command list and a full
+  `/seo audit` run) and shipped as animated WebP with explicit dimensions, about 1.6 MB down to
+  0.93 MB. The two video posters are resized to 640 px wide.
+
+## [2.7.1] - 2026-12-01
+
+Fixes release for 2.7.0: the hook guard, the Stage 0 crawl and validation gate, and the Profound
+and SE Ranking extensions, whose keys were stored but had no bundled way to be used. No new
+features.
+
+### After updating, check these
+
+- **`scripts/validate_audit_data.py` is stricter.** A keyword item may carry a numeric metric
+  (`search_volume`, `difficulty_score`, `current_position` and their aliases, or a bare numeric
+  `current_ranking`) only when its source label names a measured tool: `gsc`,
+  `google search console`, `search console`, `dataforseo`, `ahrefs`, `semrush`, `moz`,
+  `se ranking`, `seranking`, `majestic`, `sistrix`, `google ads`, `keyword planner`,
+  `bing webmaster`, `ga4` or `google analytics`. Any other label now fails the gate instead of
+  passing. `summary.health_score` must be a number from 0 to 100, `null`, or `"N/A"`; any other
+  string fails.
+- **`scripts/crawl_site.py` treats an unreachable robots.txt as a blocked crawl.** A network
+  error, timeout, refused or excessive redirect, or an unexpected status now means complete
+  disallow (RFC 9309), as a 5xx already did; a 4xx still means no rules. `crawl-summary.json`
+  `meta` gains `robots_status` (`ok`, `unavailable_4xx`, `unreachable_disallow_all`,
+  `server_error_disallow_all`), `robots_http_status`, `robots_error` and `crawl_blocked_reason`,
+  and the text output starts with `CRAWL BLOCKED:` when the crawl was blocked.
+- **Crawl page records are capped.** `title` is cut at 512 characters, `meta_description` at
+  1024, and `h1` at 10 entries of 512 characters. A cut record lists the fields in
+  `truncated_fields`; `title_len`, `desc_len` and the new `h1_count` keep the original sizes.
+- **Profound and SE Ranking installers** (`install.sh` and `install.ps1`) now remove the legacy
+  `env.PROFOUND_API_KEY` or `env.SERANKING_API_KEY` entry from `~/.claude/settings.json` after
+  writing the new credential file; restart Claude Code afterwards. They also no longer accept a
+  bare clone with no runtime as the claude-seo base: the installed plugin (newest cached version)
+  is used first, and the checkout only when it has its own `.venv`.
+- **New `extensions/profound/scripts/profound_api.py` and
+  `extensions/seranking/scripts/seranking_api.py`.** The skills make every API request through
+  them. Rerun the extension installer so a personal or manual skill copy gets the helper.
+- **The PostHog guard allows `replace()` and property names.** Read-only queries that call
+  `replace(...)`, alias a column as a keyword (`AS update`), or read a property such as
+  `person.properties.$set` are no longer blocked. Quote a column or alias named like a keyword
+  with backticks if a query is still refused.
+
+### Fixed
+
+- **Profound and SE Ranking keys can be used.** 2.7.0 moved both keys into
+  `~/.config/claude-seo/`, but the skills had no way to send them. The new helpers read the key
+  themselves (environment variable first, then the config file), send one HTTPS request to the
+  vendor's API host, and print the JSON response. `seo-profound` and `seo-seranking` now document
+  the calls and procedures for each command.
+- **Profound and SE Ranking installers pick the right claude-seo root.** Cached plugin versions
+  are compared numerically, so 2.10.0 is newer than 2.9.0, and an installed plugin wins over the
+  checkout the installer is run from.
+- **PostHog read-only guard false positives** on `replace()`, keyword-named aliases and
+  dotted or `$`-prefixed property names (`hooks/pretool-guard.py`). The block message now says to
+  quote such names with backticks.
+- **Credential-store search guard false positives.** A Grep or Glob pattern such as
+  `claude-seo/*.json` inside a project is no longer refused; the guard resolves where the pattern
+  points instead of matching on its text.
+- **`hooks/run-python-hook.js` skips a Python that is too old to run the hooks** (older than 3.7,
+  including Python 2) and tries the next interpreter, instead of failing later with a syntax
+  error.
+- **`crawl_site.py` no longer reports a site as empty when robots.txt could not be read**; see
+  the list above.
+- **`validate_audit_data.py` no longer skips the score check for a string `health_score`**, and
+  its CSV formula check now catches sign-led formulas that start with a number, such as
+  `-1+HYPERLINK("u","x")`.
+- **DataForSEO spend is no longer logged twice on plugin installs.** `cost-tiers.md` told the
+  model to log each call by hand although the `PostToolUse` hook already logs it; the manual log
+  step now applies only to installs without `hooks/hooks.json`.
+
+### Security
+
+- **A failing guard now blocks.** When `pretool-guard.py` exits with any code other than 0 or 2,
+  `run-python-hook.js` exits 2, because Claude Code blocks a tool call only on exit 2. Schema
+  validation stays non-blocking.
+- **Glob and Grep patterns are resolved against the search roots.** The literal prefix of a
+  pattern is joined to each search path and checked against the credential store, in both the
+  Node fast path and the Python guard.
+- **Credential-store path checks ignore letter case on macOS**, as they already did on Windows.
+- **The API helpers keep the key off the command line and off other hosts.** They take no key
+  argument, allow one HTTPS host each (`api.tryprofound.com`, `api.seranking.com`), refuse
+  redirects and secret-looking query parameters, limit `POST` to an allowlist of query paths,
+  bound the response size, and redact the key from error output.
+- **Page-controlled text is bounded before it reaches `crawl-summary.json` and stdout** (the
+  field caps above), and the robots.txt error text is capped at 200 characters.
+- **`keyword_discover.py --autocomplete` needs the user's agreement.** `seo-audit` and the
+  `seo-cluster` agent no longer add the flag on their own: it sends seed keywords derived from
+  the site to `suggestqueries.google.com` and `ac.duckduckgo.com`.
+
+### Changed
+
+- **`seo-audit` reads the crawl result before delegating.** It stops and tells the user when the
+  crawl was blocked, discloses a partial crawl, and states the measured keyword source labels.
+- `install.sh` prints the two documented plugin commands in its hook note, and `uninstall.sh`
+  and `uninstall.ps1` name the marketplace `agricidaniel-claude-seo`.
+
+### Documentation
+
+- `PRIVACY.md` lists the network requests a full audit makes with no key or extension (target
+  URLs, Common Crawl web-graph files, Claude Code's WebSearch and WebFetch), the opt-in
+  autocomplete hosts, WHOIS, and the local DataForSEO spend records.
+- `SECURITY.md` states three limits of the hook guard: only the MCP server names `posthog` and
+  `dataforseo` are gated, Node.js must be on `PATH` or no hook runs, and a hook timeout does not
+  block the tool call.
+- `SECURITY.md` notes that `v2.7.0` is an unsigned lightweight tag (the tag ruleset forbids
+  moving it); `v2.7.1` is SSH-signed again.
+- `README.md` and `docs/INSTALLATION.md`: Node.js is a requirement; `install.sh` installs the
+  pinned release tag and not the clone it is run from; uninstalling leaves
+  `~/.config/claude-seo/` and extension MCP entries in place; the marketplace is removed as
+  `agricidaniel-claude-seo`.
+- Corrected counts: up to 18 parallel audit agents (11 always-on, `seo-backlinks` among them, and
+  7 conditional), 17 `seo` reference files and 9 `seo-image-gen` reference files. The
+  `seo-image-gen` agent states that `/seo audit` does not spawn it.
+- `docs/TROUBLESHOOTING.md` runs scripts through the `claude-seo` launcher instead of `python3`.
+- `PROFOUND-SETUP.md` and `SERANKING-SETUP.md` cover upgrading from 2.6.3 or earlier, where the
+  installed skill points, a real verification request, and manual removal of the legacy
+  `settings.json` entry on Windows.
+
+### Known issues
+
+- **soupsieve on Python 3.11.0 to 3.11.4.** On these versions (Debian 12 ships 3.11.2) the
+  lockfile resolves soupsieve 2.10, which has open ReDoS advisories; the fixes are only in
+  releases that require Python 3.11.5 or newer, which the lockfile uses there (4.1.3). Exposure
+  in claude-seo is low: no bundled script calls BeautifulSoup `select()` or `select_one()` or
+  imports soupsieve, so no CSS selector, from a fetched page or from user input, reaches it. Use
+  Python 3.11.5 or newer to get the fixed release.
+
+### Previously unlisted in 2.7.0
+
+- `agents/seo-cluster.md` gained the `Bash` tool and `agents/seo-geo.md` gained `WebSearch`.
+- `--api-key` on the command line is deprecated in `scripts/pagespeed_check.py` and
+  `scripts/youtube_search.py` because it is visible in process listings; both print a warning
+  and accept `GOOGLE_API_KEY` or the new `--api-key-stdin`.
+
+## [2.7.0] - 2026-11-30
+
+### Added
+
+- **Stage 0 deterministic crawl, keyword discovery, and honesty validation scripts:**
+  - `scripts/crawl_site.py`: bounded, robots.txt-first (RFC 9309, 5xx fail-closed), SSRF-safe internal-link BFS crawler with `.xml.gz` bounded decompression and deterministic `crawl-summary.json` output.
+  - `scripts/keyword_discover.py`: offline-first Unicode on-site n-gram and question extractor from `crawl-summary.json` with opt-in `--autocomplete` (`search_volume: null` honesty stamp).
+  - `scripts/validate_audit_data.py`: fail-closed Level 1 honesty and fix-kit gate wired into `scripts/google_report.py` (weighted score math, strict `null` precision for unmeasured keywords, live assistant visibility allowlist, JSON-LD `</script>`/`<!--` breakout checks, and CSV formula checks).
+- **Upgraded executive reporting (`scripts/google_report.py`):**
+  - Editorial cover with radial SEO Health Score ring, 7-axis category radar SVG, 4 KPI tiles, executive takeaway, and optional white-label flags (`--prepared-by`, `--client-name`, `--accent-color`).
+  - Inline SVG body charts (Category Score Breakdown, 2x2 Effort-vs-Impact Quadrant, Severity Distribution, Keyword Opportunity & Intent Mix, PAA Question Coverage, AI Visibility vs. Domain Citation Gap).
+  - Self-contained offline Interactive HTML Workbench (`--format html`) with SHA-256 CSP, filters, search, copy buttons, light/dark toggle, and `localStorage` checklist export.
+  - Full-audit multi-sheet XLSX workbook (`--format xlsx` / `--format all`) with formula neutralization.
+- **Upgraded audit deliverables & references:** added `skills/seo-audit/references/audit-deliverables.md` and `skills/seo-geo/references/live-visibility-and-entity.md` covering Keyword Opportunities, PAA/Questions, Competitor Comparison, Content Gaps, Search & Entity Grounding Check (WebSearch Proxy) vs. Live Assistant Visibility Snapshot, Off-Site Entity Consistency, and numbered Ready-to-Paste Fix Kits (`fixes/`).
+- **Deterministic `PreToolUse` / `PostToolUse` security and cost guard (`hooks/pretool-guard.py`, `hooks/run-python-hook.js`, `hooks/hooks.json`):** enforces read-only PostHog `exec` queries, DataForSEO 80-tool budget/confirmation gates with automatic `PostToolUse` spend logging, and credential-store isolation across structured file and search tools.
+- **Credential status helpers:** added `extensions/profound/scripts/profound_auth.py` and `extensions/seranking/scripts/seranking_auth.py` (`--status`) and migrated Bing/IndexNow, Profound, and SE Ranking API keys out of `~/.claude/settings.json` into `~/.config/claude-seo/*.json`.
+- **Google updates ledger currency (`data/google-updates.json`):** added the completed November 2026 core update (Nov 10-24, 2026), the pre-announced December 2026 core update (Nov 24, 2026), and late-November Search Central documentation updates (`last_verified: 2026-11-30`).
+
+### Changed
+
+- **Subagent default model alignment (`opus` to `sonnet`):** moved 5 agents from `model: opus` to `model: sonnet` so all 20 specialist agents default to Sonnet for faster, lower-cost parallel `/seo audit` runs now that Stage 0 scripts carry deterministic extraction and validation (users can override `model:` per agent in `agents/`):
+  - `agents/seo-cluster.md`
+  - `agents/seo-content.md`
+  - `agents/seo-drift.md`
+  - `agents/seo-geo.md`
+  - `agents/seo-sxo.md`
+- **Audit orchestration (`skills/seo-audit/SKILL.md`):** wired Stage 0 fetch-once corpus sharing (`{domain}-audit/raw/`), compact per-agent findings persistence, and `seo-posthog` optional delegation.
+- **Packaging & dependency locking:** populated `[project].dependencies` in `pyproject.toml`, generated locked `uv.lock` (70 packages), raised Node.js minimum to 22+ in extension installers, and removed residual `curl | bash` / `irm | iex` commands.
+
+### Security
+
+- Hardened `hooks/pretool-guard.py`, `hooks/run-python-hook.js`, and `scripts/dataforseo_costs.py` to fail closed (exit 2) on missing Python, malformed/oversized stdin, corrupt configs/ledgers, negative/non-finite costs, duplicate `--query` flags, SQL comment/quote desync, ClickHouse `INTO OUTFILE` / external table functions, and `~username` / relative `CLAUDE_SEO_PROFILE_DIR` bypasses.
+- Hardened `hooks/validate-schema.py`, `scripts/schema_generate.py`, `scripts/parse_html.py`, `scripts/page_checks.py`, `scripts/render_page.py`, `scripts/url_safety.py`, `scripts/browser_proxy.py` (refusing unauthenticated upstream proxy credentials by default), `scripts/lighthouse_agentic.py` (`--local` behind `browser_proxy.py`), `scripts/google_auth.py`, `scripts/sync_flow.py`, `scripts/drift_report.py`, `scripts/agentic_fix.py`, and `scripts/verify_release.py` (`tree_sha256` and unlisted-file rejection).
+- Upgraded all credential writers and PowerShell installers to Windows SID-based pre-replace `icacls` (`*<SID>:F`) alongside POSIX `0o600`.
+- Hardened `.github/workflows/{ci,v2,windows-smoke}.yml` (`permissions: {}`, `persist-credentials: false`, SHA-pinned actions, redacted secret-scan, `hooks/**` Windows smoke trigger, and dynamic repository URL in `validate-ref`) and SHA-256-pinned `.devcontainer/devcontainer.json`.
+
+### Fixed
+
+- Fixed silent PSI/GSC/Inspection error swallowing, severity badge/card colors, cover `/100` labels, `chart_top_queries()` label placement, and `_review_pdf()` image-page checks in `scripts/google_report.py`.
+- Fixed async/chunked piped stdin `EAGAIN` handling and Windows Store / winget `WindowsApps` Python detection in `hooks/run-python-hook.js`.
+- Fixed plugin-mode skill installation for `profound` and `seranking` extensions and updated `SECURITY.md` to reflect current controls and residual hook boundaries.
+
 ## [2.6.3] - 2026-11-26
 
 Fixes release: 36 community fixes, three dependency updates and maintainer follow-ups. No new

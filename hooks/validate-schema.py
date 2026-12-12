@@ -5,8 +5,9 @@ Validates JSON-LD schema after file edits. The file is already written when
 a PostToolUse hook runs, so nothing here can undo the edit; the hook makes
 sure Claude reads what is wrong:
 
-- critical errors (placeholders, deprecated or retired types): exit 2, with
-  the errors on stderr, which Claude Code feeds back to Claude;
+- critical errors (placeholders, deprecated or retired types, invalid JSON,
+  or unsafe HTML script-tag breakout sequences): exit 2, with the errors on
+  stderr, which Claude Code feeds back to Claude;
 - warnings only: exit 0, with the warnings as hookSpecificOutput
   additionalContext JSON on stdout, which Claude reads without an error
   notice (exit 1 would show them to the user only).
@@ -56,7 +57,7 @@ BRACKET_PLACEHOLDERS = (
     "[URL]",
     "[Email]",
 )
-BARE_PLACEHOLDER_RE = re.compile(r"\bREPLACE(?:_[A-Z]+)*\b")
+BARE_PLACEHOLDER_RE = re.compile(r"\b(?:REPLACE(?:_[A-Z0-9]+)*|TO\s+CONFIRM)\b")
 
 # Match every <script ...>...</script> pair, then filter on the type attribute.
 # The previous pattern required ``type`` to be the first and only attribute, so
@@ -76,8 +77,10 @@ BARE_PLACEHOLDER_RE = re.compile(r"\bREPLACE(?:_[A-Z]+)*\b")
 # blocking hook.
 _ATTRS_RE = r'(?:"[^"]*"|\'[^\']*\'|[^"\'>])*'
 SCRIPT_TAG_RE = re.compile(
-    r"<script\b(" + _ATTRS_RE + r")>(.*?)</script\s*>", re.DOTALL | re.IGNORECASE
+    r"<script\b(" + _ATTRS_RE + r")>(.*?)</script(?:[\s/][^>]*)?>",
+    re.DOTALL | re.IGNORECASE,
 )
+UNSAFE_CLOSE_SCRIPT_RE = re.compile(r"</script", re.IGNORECASE)
 LD_JSON_TYPE_RE = re.compile(
     r"""(?:^|\s)type\s*=\s*"""
     r"""(?:"application/ld\+json"|'application/ld\+json'|application/ld\+json(?=\s|$))""",
@@ -112,8 +115,8 @@ SCHEMA_ORG_CONTEXTS = frozenset(
 
 
 def _configure_utf8() -> None:
-    """Keep hook diagnostics printable on legacy Windows console encodings."""
-    for stream in (sys.stdout, sys.stderr):
+    """Keep hook stdin/diagnostics UTF-8 safe on legacy Windows console encodings."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure:
             reconfigure(encoding="utf-8", errors="replace")
@@ -125,11 +128,30 @@ def _extract_ld_json_blocks(content: str) -> List[str]:
     Attribute order, extra attributes (``nonce``, ``id``, ``data-*``), tag case
     and unquoted type values are all accepted; only the type value is decisive.
     """
+    if "</script" not in content.lower():
+        return []
     blocks = []
     for attributes, body in SCRIPT_TAG_RE.findall(content):
         if LD_JSON_TYPE_RE.search(attributes):
             blocks.append(body)
     return blocks
+
+
+def _reject_json_constant(token: str) -> Any:
+    """Reject non-standard JSON constants (NaN, Infinity, -Infinity)."""
+    raise ValueError(f"Invalid JSON constant: {token}")
+
+
+def _scan_placeholders(text: str, prefix: str) -> List[str]:
+    """Return placeholder diagnostics for serialized JSON or raw block text."""
+    found: List[str] = []
+    lowered = text.lower()
+    for p in BRACKET_PLACEHOLDERS:
+        if p.lower() in lowered:
+            found.append(f"{prefix}: Contains placeholder text: {p}")
+    for placeholder in dict.fromkeys(BARE_PLACEHOLDER_RE.findall(text)):
+        found.append(f"{prefix}: Contains placeholder text: {placeholder}")
+    return found
 
 
 def _is_template_expression(block: str, filepath: str = "") -> bool:
@@ -147,36 +169,61 @@ def _is_template_expression(block: str, filepath: str = "") -> bool:
     return False
 
 
-def _is_schema_org_context(value: Any) -> bool:
+def _is_schema_org_context(value: Any, *, _depth: int = 0, max_depth: int = 64) -> bool:
     """Accept the schema.org context in its string, list and object forms."""
+    if _depth > max_depth:
+        return False
     if isinstance(value, str):
         return value in SCHEMA_ORG_CONTEXTS
     if isinstance(value, list):
-        return any(_is_schema_org_context(item) for item in value)
+        return any(
+            _is_schema_org_context(item, _depth=_depth + 1, max_depth=max_depth)
+            for item in value
+        )
     if isinstance(value, dict):
-        return _is_schema_org_context(value.get("@vocab"))
+        return _is_schema_org_context(
+            value.get("@vocab"), _depth=_depth + 1, max_depth=max_depth
+        )
     return False
 
 
 def validate_jsonld(content: str, filepath: str = "") -> List[str]:
-    """Validate JSON-LD blocks in HTML content."""
+    """Validate JSON-LD blocks in HTML content or standalone .jsonld files."""
     errors = []
-    blocks = _extract_ld_json_blocks(content)
+    is_jsonld_file = filepath.lower().endswith(".jsonld")
+    if is_jsonld_file:
+        stripped = content.lstrip("\ufeff").strip()
+        if not stripped:
+            return ["Block 1: Empty .jsonld file"]
+        blocks = [stripped]
+    else:
+        blocks = _extract_ld_json_blocks(content)
 
     if not blocks:
         return []  # No schema found; not an error
 
     for i, block in enumerate(blocks, 1):
-        block = block.strip()
+        block = block.lstrip("\ufeff").strip()
         if _is_template_expression(block, filepath):
             continue  # Rendered at runtime; nothing to validate statically
+        if UNSAFE_CLOSE_SCRIPT_RE.search(block):
+            errors.append(
+                f"Block {i}: Unsafe HTML sequence '</script' in JSON-LD (script-tag breakout risk; escape as '<\\/script' or '\\u003c/script')"
+            )
+        if "<!--" in block:
+            errors.append(
+                f"Block {i}: Unsafe HTML sequence '<!--' in JSON-LD (script-tag breakout risk; escape as '\\u003c!--')"
+            )
         try:
-            data = json.loads(block)
-        except json.JSONDecodeError as e:
+            data = json.loads(block, parse_constant=_reject_json_constant)
+        except (json.JSONDecodeError, ValueError, RecursionError) as e:
             errors.append(f"Block {i}: Invalid JSON; {e}")
+            errors.extend(_scan_placeholders(block, f"Block {i}"))
             continue
 
         if isinstance(data, list):
+            if not data:
+                errors.append(f"Block {i}: Empty JSON-LD array")
             for item in data:
                 if isinstance(item, dict):
                     errors.extend(_validate_schema_object(item, i))
@@ -191,7 +238,12 @@ def validate_jsonld(content: str, filepath: str = "") -> List[str]:
 
 
 def _validate_schema_object(
-    obj: dict[str, Any], block_num: int, *, inherited_context: bool = False
+    obj: dict[str, Any],
+    block_num: int,
+    *,
+    inherited_context: bool = False,
+    _depth: int = 0,
+    max_depth: int = 64,
 ) -> List[str]:
     """Validate one schema node, including members of a top-level ``@graph``.
 
@@ -202,6 +254,8 @@ def _validate_schema_object(
     """
     errors = []
     prefix = f"Block {block_num}"
+    if _depth > max_depth:
+        return [f"{prefix}: @graph nesting exceeds max depth ({max_depth})"]
 
     # Check @context
     if "@context" not in obj and not inherited_context:
@@ -219,11 +273,7 @@ def _validate_schema_object(
     # Check for placeholder text
     placeholder_scope = {key: value for key, value in obj.items() if key != "@graph"}
     text = json.dumps(placeholder_scope, ensure_ascii=False)
-    for p in BRACKET_PLACEHOLDERS:
-        if p.lower() in text.lower():
-            errors.append(f"{prefix}: Contains placeholder text: {p}")
-    for placeholder in BARE_PLACEHOLDER_RE.findall(text):
-        errors.append(f"{prefix}: Contains placeholder text: {placeholder}")
+    errors.extend(_scan_placeholders(text, prefix))
 
     # Schema.org permits multiple string values, but malformed values must not
     # disappear silently before type-specific checks run.
@@ -275,6 +325,8 @@ def _validate_schema_object(
         else:
             context_is_inherited = inherited_context or "@context" in obj
             members = [graph] if isinstance(graph, dict) else graph
+            if isinstance(graph, list) and not members:
+                errors.append(f"{prefix}: @graph is empty")
             for index, item in enumerate(members, 1):
                 if not isinstance(item, dict):
                     errors.append(
@@ -286,6 +338,8 @@ def _validate_schema_object(
                         item,
                         block_num,
                         inherited_context=context_is_inherited,
+                        _depth=_depth + 1,
+                        max_depth=max_depth,
                     )
                 )
 
@@ -303,13 +357,18 @@ def _resolve_filepath():
         return sys.argv[1]
     try:
         if not sys.stdin.isatty():
-            raw = sys.stdin.read()
+            raw = sys.stdin.read(1_048_576)
             if raw.strip():
                 event = json.loads(raw)
-                fp = (event.get("tool_input") or {}).get("file_path")
-                if fp and os.path.isfile(fp):
+                if not isinstance(event, dict):
+                    return None
+                tool_input = event.get("tool_input")
+                if not isinstance(tool_input, dict):
+                    return None
+                fp = tool_input.get("file_path")
+                if isinstance(fp, str) and fp and os.path.isfile(fp):
                     return fp
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     return None
 
@@ -320,8 +379,8 @@ def main():
     if not filepath:
         sys.exit(0)
 
-    # Only validate HTML-like files
-    valid_extensions = (".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".php", ".ejs")
+    # Only validate HTML-like and standalone JSON-LD files
+    valid_extensions = (".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".php", ".ejs", ".jsonld")
     if not filepath.lower().endswith(valid_extensions):
         sys.exit(0)
 
@@ -336,7 +395,7 @@ def main():
         sys.exit(0)
 
     try:
-        with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+        with open(filepath, "r", encoding="utf-8-sig", errors="replace") as f:
             content = f.read()
     except (OSError, IOError):
         sys.exit(0)
@@ -347,7 +406,14 @@ def main():
         sys.exit(0)
 
     # Categorize errors
-    critical_keywords = ["placeholder", "deprecated", "retired"]
+    critical_keywords = [
+        "placeholder",
+        "deprecated",
+        "retired",
+        "invalid json",
+        "script-tag breakout",
+        "unsafe html sequence",
+    ]
     critical = [e for e in errors if any(kw in e.lower() for kw in critical_keywords)]
     warnings = [e for e in errors if e not in critical]
 

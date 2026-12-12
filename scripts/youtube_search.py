@@ -316,17 +316,29 @@ def main():
         default="relevance",
         help="Sort order for search (default: relevance)",
     )
-    parser.add_argument("--api-key", help="API key override")
+    parser.add_argument("--api-key", help="API key override (deprecated on argv; use GOOGLE_API_KEY or --api-key-stdin)")
+    parser.add_argument("--api-key-stdin", action="store_true", help="Read API key from stdin")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
 
     args = parser.parse_args()
 
+    cli_key = None
+    if args.api_key:
+        print(
+            "Warning: --api-key on the command line is deprecated (visible in process listings); "
+            "use GOOGLE_API_KEY or --api-key-stdin instead.",
+            file=sys.stderr,
+        )
+        cli_key = args.api_key
+    elif args.api_key_stdin:
+        cli_key = sys.stdin.read().strip() or None
+
     if args.command == "search":
-        result = search_videos(args.query, max_results=args.limit, order=args.order, api_key=args.api_key)
+        result = search_videos(args.query, max_results=args.limit, order=args.order, api_key=cli_key)
     elif args.command == "video":
-        result = get_video_details(args.query, api_key=args.api_key)
+        result = get_video_details(args.query, api_key=cli_key)
     elif args.command == "channel":
-        result = get_channel_info(args.query, api_key=args.api_key)
+        result = get_channel_info(args.query, api_key=cli_key)
 
     if result.get("error"):
         print(f"Error: {result['error']}", file=sys.stderr)

@@ -19,14 +19,14 @@ It will prompt for your API key and configure the MCP server.
 
 ## 3. Manual MCP Configuration
 
-If the installer fails, add this to `~/.claude.json` manually:
+If the installer fails, add this to `~/.claude.json` manually (keep the exact version pin matching `extensions/firecrawl/install.sh`):
 
 ```json
 {
   "mcpServers": {
     "firecrawl-mcp": {
       "command": "npx",
-      "args": ["-y", "firecrawl-mcp"],
+      "args": ["-y", "firecrawl-mcp@3.11.0"],
       "env": {
         "FIRECRAWL_API_KEY": "fc-your-api-key-here"
       }

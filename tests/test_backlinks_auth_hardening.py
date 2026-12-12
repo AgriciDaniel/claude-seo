@@ -96,32 +96,64 @@ def test_restrict_to_current_user_windows_is_a_noop_on_posix(monkeypatch):
     assert calls == []
 
 
-def test_windows_branch_invokes_icacls_with_current_user(monkeypatch):
+def test_windows_branch_invokes_icacls_with_current_user_sid(monkeypatch):
     calls = []
+    fake_sid = "S-1-5-21-1234567890-1234567890-1234567890-1001"
 
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
 
         class _Result:
             returncode = 0
+            stdout = f'"HOST\\test-user","{fake_sid}"\n' if cmd[0] == "whoami" else ""
+            stderr = ""
 
         return _Result()
 
     monkeypatch.setattr(backlinks_auth.os, "name", "nt")
+    monkeypatch.delenv("CLAUDE_SEO_WIN_SID", raising=False)
     monkeypatch.setenv("USERNAME", "test-user")
     monkeypatch.setattr(backlinks_auth.subprocess, "run", fake_run)
 
     backlinks_auth._restrict_to_current_user_windows(r"C:\Users\test-user\.config\backlinks-api.json")
 
-    assert len(calls) == 1
-    cmd = calls[0]
+    assert len(calls) == 2
+    assert calls[0][:2] == ["whoami", "/user"]
+    cmd = calls[1]
     assert cmd[0] == "icacls"
     assert r"C:\Users\test-user\.config\backlinks-api.json" in cmd
-    assert any("test-user:F" in part for part in cmd)
+    assert f"*{fake_sid}:F" in cmd
+
+
+def test_windows_branch_falls_back_to_username_when_whoami_fails(monkeypatch):
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+
+        class _Result:
+            returncode = 1 if cmd[0] == "whoami" else 0
+            stdout = ""
+            stderr = ""
+
+        return _Result()
+
+    monkeypatch.setattr(backlinks_auth.os, "name", "nt")
+    monkeypatch.delenv("CLAUDE_SEO_WIN_SID", raising=False)
+    monkeypatch.delenv("USERDOMAIN", raising=False)
+    monkeypatch.setenv("USERNAME", "test-user")
+    monkeypatch.setattr(backlinks_auth.subprocess, "run", fake_run)
+
+    backlinks_auth._restrict_to_current_user_windows(r"C:\Users\test-user\.config\backlinks-api.json")
+
+    assert calls[-1][0] == "icacls"
+    assert any("test-user:F" in part for part in calls[-1])
 
 
 def test_windows_branch_swallows_subprocess_failure_with_warning(monkeypatch, capsys):
     monkeypatch.setenv("USERNAME", "test-user")
+    monkeypatch.delenv("CLAUDE_SEO_WIN_SID", raising=False)
+
     def raising_run(*args, **kwargs):
         raise FileNotFoundError("icacls not found")
 
@@ -137,29 +169,51 @@ def test_windows_branch_swallows_subprocess_failure_with_warning(monkeypatch, ca
     assert "icacls" in captured.err
 
 
-def test_save_config_calls_windows_restriction_when_os_name_is_nt(tmp_path, monkeypatch):
-    """save_config() must reach the Windows hardening step (stubbed) on 'nt'."""
+def test_save_config_calls_windows_restriction_before_replace_on_nt(tmp_path, monkeypatch):
+    """save_config() must restrict the staged temp file BEFORE os.replace on 'nt'."""
     config_path = tmp_path / "backlinks-api.json"
     monkeypatch.setattr(backlinks_auth, "CONFIG_PATH", str(config_path))
     monkeypatch.setattr(backlinks_auth.os, "name", "nt")
 
-    calls = []
-    monkeypatch.setattr(
-        backlinks_auth,
-        "_restrict_to_current_user_windows",
-        lambda path: calls.append(path),
-    )
+    events = []
+    real_replace = backlinks_auth.os.replace
+
+    def spy_restrict(path):
+        events.append(("restrict", path))
+
+    def spy_replace(src, dst):
+        events.append(("replace", src, dst))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(backlinks_auth, "_restrict_to_current_user_windows", spy_restrict)
+    monkeypatch.setattr(backlinks_auth.os, "replace", spy_replace)
 
     backlinks_auth.save_config({"moz_api_key": "x"})
 
-    assert calls == [str(config_path)]
+    assert len(events) == 2
+    assert events[0][0] == "restrict"
+    assert events[1][0] == "replace"
+    assert events[0][1] == events[1][1]  # restricted the staged temp file
+    assert events[1][2] == str(config_path)
 
 
-def test_windows_branch_skips_icacls_when_username_is_empty(monkeypatch, capsys):
+def test_windows_branch_skips_icacls_when_sid_and_username_unavailable(monkeypatch, capsys):
     monkeypatch.setattr(backlinks_auth.os, "name", "nt")
+    monkeypatch.delenv("CLAUDE_SEO_WIN_SID", raising=False)
     monkeypatch.delenv("USERNAME", raising=False)
     called = []
-    monkeypatch.setattr(backlinks_auth.subprocess, "run", lambda *a, **k: called.append(a))
+
+    def fake_run(cmd, **kwargs):
+        called.append(cmd)
+        if cmd[0] == "whoami":
+            class _Fail:
+                returncode = 1
+                stdout = ""
+                stderr = ""
+            return _Fail()
+        raise AssertionError("icacls must not run without SID or USERNAME")
+
+    monkeypatch.setattr(backlinks_auth.subprocess, "run", fake_run)
     backlinks_auth._restrict_to_current_user_windows(r"C:\Users\x\.claude-seo.json")
-    assert not called, "icacls must not run with an empty grantee"
+    assert all(c[0] != "icacls" for c in called), "icacls must not run with an empty grantee"
     assert "USERNAME is not set" in capsys.readouterr().err
