@@ -1287,6 +1287,9 @@ def validate_ai_catalog(raw: str) -> dict:
         if not _js_truthy(media):
             errors.append(f"{label}: missing required 'type' (media type)")
         else:
+            if not isinstance(media, str):
+                # Stands in for the ArdEntry JSON Schema error Lighthouse also reports.
+                errors.append(f"{label}: 'type' must be a string")
             diagnostic = _classify_media_type(media)
             if diagnostic is not None:
                 severity, message = diagnostic
