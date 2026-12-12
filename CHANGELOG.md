@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   include a full-URL digest, keeping query variants, punctuation, long paths, and case-sensitive
   paths separate. Each saved page's `html_file` field identifies its filename inside the crawl's
   `html/` directory. (#541, Afloat16)
+- **Drift rejects incomplete page fetches before saving or comparing them.** Snapshot capture
+  now reads the fetcher's JSON completion and output receipt instead of parsing human-readable
+  stderr. A body cut off by the size cap can no longer become a known-good baseline or a false
+  content-removal alert. Complete pages retain their actual status code and final document URL.
+  (#544, Afloat16)
 
 ### Documentation
 
