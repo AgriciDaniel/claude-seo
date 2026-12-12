@@ -599,6 +599,32 @@ def test_deeply_nested_json_is_an_input_error(tmp_path):
     assert "Traceback" not in result.stderr
 
 
+
+def test_json_depth_limit_does_not_depend_on_the_python_version(tmp_path):
+    # Python 3.14 parses 100000 levels without a RecursionError, so the limit
+    # is checked on the parsed data, not left to the recursion limit.
+    limit = pm.MAX_JSON_DEPTH
+    too_deep = _write(tmp_path, "too_deep.json", "[" * (limit + 1) + "]" * (limit + 1))
+    with pytest.raises(pm.InputError, match="nested too deeply"):
+        pm.build_matrix([too_deep])
+    result = _run(too_deep)
+    assert result.returncode == 2 and json.loads(result.stdout)["ok"] is False
+    at_limit = "[" * limit + "]" * limit
+    assert pm._json_depth(json.loads(at_limit)) == limit
+    ok = '{"products": [{"name": "A", "note": "' + "[" * 500 + '"}]}'
+    assert pm._json_depth(json.loads(ok)) == 3
+    assert pm.build_matrix([_write(tmp_path, "ok.json", ok)])["products"][0]["name"] == "A"
+
+
+def test_json_depth_helper_handles_very_deep_data_without_recursion():
+    deep: list = []
+    node = deep
+    for _ in range(100000):
+        child: list = []
+        node.append(child)
+        node = child
+    assert pm._json_depth(deep) == 100001
+
 def test_huge_csv_cell_is_read_and_cut_with_a_warning(tmp_path):
     path = _write(tmp_path, "big.csv", "name,Note\nA," + "x" * 200000 + "\n")
     result = _run(path)

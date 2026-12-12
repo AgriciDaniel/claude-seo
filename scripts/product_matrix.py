@@ -154,6 +154,7 @@ MAX_CELL_CHARS = 300
 MAX_URL_CHARS = 2048
 MAX_DIGITS = 30
 MAX_WARNING_EXAMPLES = 20
+MAX_JSON_DEPTH = 200
 
 UNKNOWN_LABEL = "Unknown"
 DECIMAL_MODES = ("auto", "point", "comma")
@@ -1510,6 +1511,29 @@ def _decode(raw: bytes, path: str, encoding: Optional[str]) -> tuple[str, str]:
     return text, name
 
 
+
+
+def _json_depth(data: Any) -> int:
+    """Return the deepest list/dict nesting of parsed JSON, without recursion.
+
+    Some Python versions parse very deep JSON without a RecursionError, so the
+    depth limit is checked here instead of relying on one.
+    """
+    deepest = 0
+    stack = [(data, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if isinstance(node, dict):
+            children = node.values()
+        elif isinstance(node, list):
+            children = node
+        else:
+            continue
+        deepest = max(deepest, depth)
+        stack.extend((child, depth + 1) for child in children if isinstance(child, (dict, list)))
+    return deepest
+
+
 def read_input(builder: _Builder, path: str, encoding: Optional[str] = None,
                delimiter: Optional[str] = None, json_path: Optional[list[str]] = None) -> tuple[int, dict]:
     """Read one input file. Returns (products added, details about the read).
@@ -1538,6 +1562,8 @@ def read_input(builder: _Builder, path: str, encoding: Optional[str] = None,
         data = json.loads(text)
     except ValueError as exc:  # JSONDecodeError, or a number too long to read
         raise InputError(f"{path}: invalid JSON ({exc})") from exc
+    if _json_depth(data) > MAX_JSON_DEPTH:
+        raise InputError(f"{path}: nested too deeply to read (more than {MAX_JSON_DEPTH} levels)")
     if json_path:
         return read_json_at(builder, data, path, json_path), meta
     if isinstance(data, dict) and isinstance(data.get("schema"), list) and "title" in data:
