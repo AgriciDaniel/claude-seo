@@ -16,8 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   load the Claude Code guard hooks (credential isolation, DataForSEO spend gate, PostHog
   read-only gate). The listing uses `assets/plugin-logo.png` as its icon. The Claude Code
   marketplace entry gains `displayName: "Claude SEO"`. New tests keep the Codex manifest's
-  version, author, links, keywords and counts equal to `.claude-plugin/plugin.json`, so a
-  release bump that misses it fails CI. (#567 by @GamerDubz)
+  version, author, links and counts equal to `.claude-plugin/plugin.json`, so a release bump
+  that misses it fails CI. Its keywords are the 25 most relevant of the Claude list, the most
+  OpenAI accepts for a public submission, and a test keeps them a subset within that limit.
+  (#567 by @GamerDubz)
 
 ### Documentation
 

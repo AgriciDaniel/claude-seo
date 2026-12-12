@@ -523,13 +523,27 @@ def test_seo_cockpit_installs_from_a_pinned_branch():
 def test_codex_manifest_identity_matches_plugin_json():
     """The Codex listing shows the same public identity as the Claude manifest.
 
-    name, author (no email), homepage, repository, license and keywords are
-    published under the owner's name in a second ecosystem, so they must not
-    drift from .claude-plugin/plugin.json.
+    name, author (no email), homepage, repository and license are published
+    under the owner's name in a second ecosystem, so they must not drift from
+    .claude-plugin/plugin.json. Keywords may be a shorter list: OpenAI's
+    submission page (developers.openai.com/plugins/deploy/submission) allows
+    at most 25 keywords for public distribution, so the Codex list must be a
+    subset of the Claude list, without duplicates, and within that limit.
     """
     plugin = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
     codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
-    for field in ("name", "homepage", "repository", "license", "keywords"):
+    keywords = codex.get("keywords")
+    assert isinstance(keywords, list) and keywords, "Codex keywords are missing"
+    assert len(keywords) <= 25, (
+        f".codex-plugin/plugin.json has {len(keywords)} keywords; "
+        "OpenAI allows at most 25 for public submissions"
+    )
+    assert len(set(keywords)) == len(keywords), "duplicate Codex keywords"
+    extra = sorted(set(keywords) - set(plugin["keywords"]))
+    assert not extra, (
+        f".codex-plugin/plugin.json keywords not in .claude-plugin/plugin.json: {extra}"
+    )
+    for field in ("name", "homepage", "repository", "license"):
         assert codex.get(field) == plugin.get(field), (
             f".codex-plugin/plugin.json {field} {codex.get(field)!r} != "
             f".claude-plugin/plugin.json {field} {plugin.get(field)!r}"
@@ -543,7 +557,11 @@ def test_codex_manifest_identity_matches_plugin_json():
 
 
 def test_codex_manifest_counts_match_plugin_json():
-    """Every 'N sub-skills' / 'N sub-agents' claim in the Codex text matches plugin.json."""
+    """Every skill or agent count in the Codex text matches plugin.json.
+
+    Catches "29 sub-skills", "29 skills", "20 sub-agents", "20 subagents" and
+    "20 specialist agents" style wording alike.
+    """
     plugin = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
     codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
     want = {
@@ -556,8 +574,11 @@ def test_codex_manifest_counts_match_plugin_json():
     }
     found = 0
     for where, text in texts.items():
-        for n, unit in re.findall(r"(\d+)\s+(?:specialist\s+)?(sub-skills|sub-agents)", text):
+        for n, kind in re.findall(
+            r"(\d+)\s+(?:specialist\s+)?(?:sub-?)?(skills|agents)\b", text, re.IGNORECASE
+        ):
             found += 1
+            unit = "sub-" + kind.lower()
             assert int(n) == want[unit], (
                 f".codex-plugin/plugin.json {where} claims {n} {unit}, "
                 f"plugin.json says {want[unit]}"

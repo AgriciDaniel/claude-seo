@@ -28,7 +28,7 @@ claude-seo/
     plugin.json                    # Codex manifest (version kept equal by tests; hooks off)
   .agents/plugins/
     marketplace.json               # Codex repo marketplace (same name as the Claude one)
-  assets/plugin-logo.png             # Codex listing icon (180x180 PNG)
+  assets/plugin-logo.png           # Codex listing icon (180x180 PNG)
   skills/                            # 29 sub-skills (auto-discovered)
     seo/                           # Main orchestrator skill
       SKILL.md                     # Entry point, routing table, core rules
