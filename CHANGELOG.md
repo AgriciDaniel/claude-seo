@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   caching a false "not found" result. Exact records, zero PageRank values, final rows, and
   concatenated gzip members remain usable; streamed responses are closed on every path. Legacy
   caches without lookup completion evidence are refreshed. (#484, Afloat16)
+- **Product energy labels use supported markup.** The opt-in `--eu` schema check recognizes
+  EPREL `hasCertification` objects and legacy `hasEnergyConsumptionDetails`, including local
+  node references and repeated properties. It no longer rejects those representations or accepts
+  the nonstandard `energyEfficiencyClass` property as evidence of an energy label.
+  (#538, Afloat16)
 
 ### Documentation
 
