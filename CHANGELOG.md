@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- `docs/MCP-INTEGRATION.md` lists Searlo's remote MCP server
+  (`https://api.searlo.tech/api/v1/mcp`, Streamable HTTP, `X-API-Key` header) under Official SEO
+  MCP Servers. Contributed by the maker of Searlo.
 - `CLAUDE.md` describes a single public repository; the private mirror
   `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
   historical.
