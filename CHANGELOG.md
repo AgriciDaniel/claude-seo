@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#544, Afloat16)
 - Markdown delivery validates exact response media types and nonempty bodies while retaining
   textual .md files served as application/octet-stream. (#510, Afloat16)
+- Transport CSP grading suppresses ignored compatibility sources only when strict-dynamic has a
+  nonce or hash trust root; weak fallback sources remain findings without one. (#498, Afloat16)
 
 ### Documentation
 
