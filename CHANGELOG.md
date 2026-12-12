@@ -18,8 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field differently, both names are written: `reservationNumber` beside
   `reservationId`, and for hotels `checkinDate`/`checkoutDate` beside
   `checkinTime`/`checkoutTime`. The CLI notes on stderr which fields Gmail also
-  requires that it has no input for, such as the venue address (#539 by
-  @Afloat16).
+  requires that it has no input for, such as the venue address or a rental
+  car's brand, model and rental company, and says when Gmail's requirements for
+  a kind (flight, event, taxi) were not checked. Behaviour change for library
+  callers: `reservation()` now raises `ValueError` for an unknown kind, a taxi
+  end time or an unsupported party size (#539 by @Afloat16).
 
 ### Documentation
 

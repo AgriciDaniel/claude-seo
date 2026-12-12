@@ -188,3 +188,61 @@ def test_cli_notes_gmail_required_fields_on_stderr_only():
     assert result["checkinDate"] == START
     assert "Gmail's reservation markup also requires" in completed.stderr
     assert "reservationFor.address" in completed.stderr
+
+
+def test_rental_car_gmail_fields_include_the_car_and_booking_number():
+    """Gmail's rental-car table marks the car's brand, model and rental
+    company, the booking number and potentialAction (Required)."""
+    car = schema_generate.reservation(
+        "Hertz", START, end=END, kind="RentalCarReservation", customer_name="Alex",
+    )
+    missing = schema_generate.gmail_missing_fields(car)
+    for field in (
+        "pickupLocation.name", "pickupLocation.address",
+        "dropoffLocation.name", "dropoffLocation.address",
+        "reservationFor.brand.name", "reservationFor.model",
+        "reservationFor.rentalCompany.name", "reservationNumber", "potentialAction",
+    ):
+        assert field in missing
+    assert "dropoffTime" not in missing
+    note = schema_generate.gmail_note(car)
+    assert "RentalCar" in note
+    assert "checked only in part" in note
+
+
+def test_train_gmail_note_does_not_require_the_passenger_name():
+    """Gmail marks underName.name only recommended for trains."""
+    train = schema_generate.reservation("Rail", START, kind="TrainReservation")
+    assert schema_generate.gmail_missing_fields(train) == ["reservationNumber"]
+    booked = schema_generate.reservation(
+        "Rail", START, kind="TrainReservation", reservation_id="T-1",
+    )
+    assert schema_generate.gmail_missing_fields(booked) == []
+
+
+@pytest.mark.parametrize("kind", ["FlightReservation", "EventReservation", "TaxiReservation"])
+def test_gmail_note_says_unchecked_kinds_were_not_checked(kind):
+    payload = schema_generate.reservation("Provider", START, kind=kind)
+    note = schema_generate.gmail_note(payload)
+    assert note is not None
+    assert f"Gmail's required fields for {kind} were not checked" in note
+
+
+def test_gmail_note_is_silent_when_a_fully_read_kind_is_complete():
+    payload = schema_generate.reservation(
+        "Diner", START, party_size=2, reservation_id="R-1", customer_name="Alex",
+    )
+    payload["reservationFor"]["address"] = {"@type": "PostalAddress"}
+    assert schema_generate.gmail_note(payload) is None
+
+
+def test_cli_notes_unchecked_flight_requirements_on_stderr():
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPTS / "schema_generate.py"), "reservation",
+         "--provider", "Air", "--start", START, "--end", END,
+         "--reservation-kind", "FlightReservation"],
+        capture_output=True, text=True, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    json.loads(completed.stdout)
+    assert "FlightReservation were not checked" in completed.stderr

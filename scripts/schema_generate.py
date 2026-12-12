@@ -69,14 +69,22 @@ _RESERVATION_SHAPES = {
 # are emitted: the schema.org one for schema.org consumers, Gmail's for
 # Gmail (developers.google.com/workspace/gmail/markup/reference/...).
 # Gmail marks checkinDate/checkoutDate required for hotels and
-# reservationNumber required for restaurants, hotels and trains.
+# reservationNumber required for restaurants, hotels, rental cars and trains.
 _GMAIL_TIME_ALIASES = {
     "LodgingReservation": {"checkinTime": "checkinDate", "checkoutTime": "checkoutDate"},
 }
 
 # Fields Gmail's reference marks "(Required)" that this generator has no
-# input for. Listed only where the reference table was read in full or in
-# part; the CLI prints them as a note so they can be added by hand.
+# input for, or that are optional on its CLI. Listed only where a row was
+# read on the reference page itself (examples alone do not count); the CLI
+# prints them as a note so they can be added by hand.
+# - restaurant-reservation and hotel-reservation: full table read.
+# - rental-car: table read from reservationFor on; the underName rows were
+#   not visible, so whether Gmail requires underName.name there is unknown.
+# - train-reservation: reservationNumber and reservationStatus are required;
+#   underName.name is only "recommended for confirmation cards".
+# - flight-reservation, event-reservation: the required rows could not be
+#   read (event: only reservationFor itself), so no list is kept.
 _GMAIL_REQUIRED_EXTRA = {
     "FoodEstablishmentReservation": (
         "reservationFor.address", "partySize", "reservationNumber", "underName.name",
@@ -85,8 +93,25 @@ _GMAIL_REQUIRED_EXTRA = {
         "reservationFor.address", "reservationFor.telephone", "checkoutDate",
         "reservationNumber", "underName.name",
     ),
-    "RentalCarReservation": ("pickupLocation", "dropoffLocation", "dropoffTime"),
-    "TrainReservation": ("reservationNumber", "underName.name"),
+    "RentalCarReservation": (
+        "pickupLocation.name", "pickupLocation.address",
+        "dropoffLocation.name", "dropoffLocation.address", "dropoffTime",
+        "reservationFor.brand.name", "reservationFor.model",
+        "reservationFor.rentalCompany.name", "reservationNumber", "potentialAction",
+    ),
+    "TrainReservation": ("reservationNumber",),
+}
+
+# Kinds whose Gmail table was read in full. For the others the note says
+# the list may be incomplete.
+_GMAIL_TABLE_READ_IN_FULL = frozenset({"FoodEstablishmentReservation", "LodgingReservation"})
+
+# Other differences from Gmail's reference worth saying on the CLI.
+_GMAIL_EXTRA_NOTES = {
+    "RentalCarReservation": (
+        "Gmail's rental-car examples type reservationFor as RentalCar, not "
+        "schema.org's Car"
+    ),
 }
 
 
@@ -115,7 +140,12 @@ def reservation(
     ``reservationNumber``, and for lodging ``checkinTime``/``checkoutTime``
     and ``checkinDate``/``checkoutDate``. The schema.org names stay, so
     schema.org consumers keep working; a schema.org validator may list the
-    Gmail names as unrecognised properties.
+    Gmail names as unrecognised properties. A rental car stays schema.org's
+    ``Car``; Gmail's rental-car markup types it ``RentalCar`` and also needs
+    its brand, model and rental company, which :func:`gmail_note` lists.
+
+    Raises ``ValueError`` for an unknown kind, an end time on a taxi, or a
+    party size on a kind other than food or taxi.
     """
     if kind not in _RESERVATION_SHAPES:
         raise ValueError(f"Unsupported reservation kind: {kind!r}")
@@ -164,6 +194,7 @@ def gmail_missing_fields(payload: dict) -> list[str]:
 
     Covers only the subtypes and fields in ``_GMAIL_REQUIRED_EXTRA``; an
     empty list is not proof that Gmail will accept the markup.
+    :func:`gmail_note` says so for kinds that list is partial or silent on.
     """
     missing = []
     for path in _GMAIL_REQUIRED_EXTRA.get(payload.get("@type", ""), ()):
@@ -173,6 +204,35 @@ def gmail_missing_fields(payload: dict) -> list[str]:
         if node in (None, ""):
             missing.append(path)
     return missing
+
+
+def gmail_note(payload: dict) -> Optional[str]:
+    """One stderr line on what Gmail's markup reference still needs, or None.
+
+    Names the missing required fields for kinds in ``_GMAIL_REQUIRED_EXTRA``
+    and says when that list is partial. For a kind with no list (flight,
+    event, taxi) it says Gmail's requirements were not checked, so silence
+    is never read as "complete".
+    """
+    kind = payload.get("@type", "")
+    sentences = []
+    if kind in _GMAIL_REQUIRED_EXTRA:
+        missing = gmail_missing_fields(payload)
+        if missing:
+            line = "Gmail's reservation markup also requires " + ", ".join(missing)
+            if kind not in _GMAIL_TABLE_READ_IN_FULL:
+                line += ", and may require more (its table was checked only in part)"
+            sentences.append(line + "; add them by hand if the markup is for Gmail.")
+    else:
+        sentences.append(
+            f"Gmail's required fields for {kind} were not checked; see Gmail's "
+            "email markup reference if the markup is for Gmail."
+        )
+    if kind in _GMAIL_EXTRA_NOTES:
+        sentences.append(_GMAIL_EXTRA_NOTES[kind] + ".")
+    if not sentences:
+        return None
+    return "note: " + " ".join(sentences)
 
 
 def order_action(
@@ -409,14 +469,9 @@ def main() -> int:
             )
         except ValueError as exc:
             res.error(str(exc))
-        missing = gmail_missing_fields(payload)
-        if missing:
-            print(
-                "note: Gmail's reservation markup also requires "
-                + ", ".join(missing)
-                + "; add them by hand if the markup is for Gmail.",
-                file=sys.stderr,
-            )
+        note = gmail_note(payload)
+        if note:
+            print(note, file=sys.stderr)
     elif args.kind == "order":
         payload = order_action(
             args.merchant, order_url=args.order_url, name=args.name,
