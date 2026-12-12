@@ -12,7 +12,7 @@ source when the Lighthouse version moves.
 | Path | Notes |
 |---|---|
 | PSI API v5 | `category=AGENTIC_BROWSING` (enum in the v5 discovery doc; `agentic-browsing` also works). PSI reported Lighthouse 13.6.0 on HeadlessChrome 157 on 2026-11-22 and 2026-11-28 (issue #550). |
-| Lighthouse CLI | `npx lighthouse@latest <url> --only-categories=agentic-browsing --output=json` (Node 22.19+). |
+| Lighthouse CLI | `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run lighthouse_agentic.py <url> --local` (pins `lighthouse@13.6.0` and routes Chromium through `url_safety.py` and `browser_proxy.py`; Node 22.19+). |
 | DevTools | Lighthouse panel, Chrome 150+. WebMCP audits need a browser with WebMCP enabled (origin trial or flag). |
 
 CrUX never provides these audits: they are lab-only.

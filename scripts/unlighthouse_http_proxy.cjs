@@ -9,6 +9,7 @@ if (process.argv.some(arg => /[\\/]unlighthouse-ci(?:\.cjs)?$/i.test(arg))) {
   const tls = require('node:tls');
   const proxy = new URL(process.env.CLAUDE_SEO_GUARD_PROXY);
   const proxyPort = Number(proxy.port);
+  const proxyAuth = process.env.CLAUDE_SEO_GUARD_PROXY_AUTH || '';
   const directHttpRequest = http.request;
   const directHttpsRequest = https.request;
 
@@ -43,6 +44,8 @@ if (process.argv.some(arg => /[\\/]unlighthouse-ci(?:\.cjs)?$/i.test(arg))) {
         path: `${target.pathname}${target.search}`,
       }, callback);
     delete opts.host;
+    const headers = { ...opts.headers, Host: target.host };
+    if (proxyAuth) headers['Proxy-Authorization'] = proxyAuth;
     return directHttpRequest.call(http, {
       ...opts,
       protocol: 'http:',
@@ -50,7 +53,7 @@ if (process.argv.some(arg => /[\\/]unlighthouse-ci(?:\.cjs)?$/i.test(arg))) {
       port: proxyPort,
       path: target.href,
       agent: false,
-      headers: { ...opts.headers, Host: target.host },
+      headers,
     }, callback);
   }
 
@@ -59,9 +62,12 @@ if (process.argv.some(arg => /[\\/]unlighthouse-ci(?:\.cjs)?$/i.test(arg))) {
       const upstream = net.connect(proxyPort, proxy.hostname);
       const authority = `${options.host}:${options.port || 443}`;
       let pending = Buffer.alloc(0);
-      upstream.once('connect', () => upstream.write(
-        `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`
-      ));
+      upstream.once('connect', () => {
+        const authLine = proxyAuth ? `Proxy-Authorization: ${proxyAuth}\r\n` : '';
+        upstream.write(
+          `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n${authLine}\r\n`
+        );
+      });
       upstream.on('data', function onData(chunk) {
         pending = Buffer.concat([pending, chunk]);
         const end = pending.indexOf('\r\n\r\n');

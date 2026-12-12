@@ -519,7 +519,12 @@ def main():
     )
     parser.add_argument(
         "--api-key",
-        help="Google API key (overrides config/env)",
+        help="Google API key (deprecated on argv; use GOOGLE_API_KEY or --api-key-stdin)",
+    )
+    parser.add_argument(
+        "--api-key-stdin",
+        action="store_true",
+        help="Read Google API key from stdin",
     )
     parser.add_argument(
         "--crux-only",
@@ -544,7 +549,18 @@ def main():
 
     args = parser.parse_args()
 
-    api_key = args.api_key or get_api_key()
+    cli_key = None
+    if args.api_key:
+        print(
+            "Warning: --api-key on the command line is deprecated (visible in process listings); "
+            "use GOOGLE_API_KEY or --api-key-stdin instead.",
+            file=sys.stderr,
+        )
+        cli_key = args.api_key
+    elif args.api_key_stdin:
+        cli_key = sys.stdin.read().strip() or None
+
+    api_key = cli_key or get_api_key()
 
     if args.crux_only:
         if not api_key:

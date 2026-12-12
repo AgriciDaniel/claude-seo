@@ -134,7 +134,9 @@ def test_malformed_object_literal_in_html_is_still_reported(tmp_path: Path) -> N
     result = _run(
         tmp_path, "page.html", '<script type="application/ld+json">{name: "unquoted"}</script>'
     )
-    assert "Invalid JSON" in _warnings(result)
+    assert result.returncode == 2
+    assert "Invalid JSON" in result.stderr
+    assert result.stdout == ""
 
 
 # --- @context forms ---------------------------------------------------------
