@@ -30,12 +30,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is JSON-LD, so a plain product list never loses rows. The product list must be at the top
   level (a list, or under `products`, `items` or `itemListElement`); any other wrapper exits 2
   and lists the candidate paths, and `--path data.products` reads exactly that list, so a
-  breadcrumb or filter list never becomes product rows. `1,598` and `1.299` stay text with an
+  breadcrumb or filter list never becomes product rows. A JSON-LD top level with no Product node
+  falls back only to a plain `products` list, so an untyped `BreadcrumbList` or `ItemList` exits
+  2 with its path as a candidate instead of becoming rows. A CSV row whose cell count differs
+  from the header (an unquoted `Price (MSRP, EUR)` header or `1,299` cell) is skipped with a
+  `row_length` warning, never shifted, and a CSV with no matching row exits 2; a header or cell
+  that holds the delimiter must be quoted. A CSV with no `name` or `product` column may use
+  `Model`. `1,598` and `1.299` stay text with an
   `ambiguous_number` warning unless `--decimal point` or `--decimal comma` says which. A Product
   nested inside a product (`model`, `isSimilarTo`, `offers.itemOffered`) is an attribute, not an
   extra row. Input is decoded strictly (BOM or UTF-8, or `--encoding`), the CSV delimiter is
-  detected, warnings are capped per kind with counts, and unreadable input returns
-  `{"ok": false}` with exit code 2. Documented in
+  detected, warnings are capped per kind with counts, and unreadable input (or no product read)
+  returns `{"ok": false, "error": ...}` with exit code 2. Documented in
   `skills/seo-ecommerce/references/product-comparison-matrix.md`. Part of #363.
 
 ### Documentation

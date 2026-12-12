@@ -14,7 +14,7 @@ The script reads files only. It never searches, scrapes or calls an API.
 
 | Input | What it is | Typical origin |
 |-------|-----------|----------------|
-| `.csv` | One product per row; `name` (or `product`) column required | The merchant's own spec sheet or PIM export |
+| `.csv` | One product per row; `name` (or `product`, else `Model`) column required | The merchant's own spec sheet or PIM export |
 | `.json` | List of product objects, `{"products": [...]}` or `{"items": [...]}`; else `--path data.products` | Same, an API export, or a hand-made list |
 | `.json` / `.jsonld` | Schema.org `Product` (or subtype such as `Car`) JSON-LD | The store's own markup |
 | `parse_html.py --json` output | The page's parsed JSON-LD (`schema` key) | A product page you fetched |
@@ -59,7 +59,8 @@ model's guess.
   `Weight [kg]`, `Price (EUR)`, `Speed (km/h)` and `Rating (out of 5)` state a
   unit. A bracket that is not a listed unit or a currency is a qualifier and
   stays in the header: `Range (WLTP)`, `Consumption (combined)`. A qualifier
-  and a unit share one bracket in the output (`Range (WLTP, km)`). For an
+  and a unit share one bracket in the output (`Range (WLTP, km)`); in a CSV,
+  quote a header or cell that holds the delimiter (`"Price (MSRP, EUR)"`). For an
   unlisted unit, use a JSON value object (`"unit": "furlongs"`) instead. When
   a header states a unit and some cells are text (`39.990` under `Preis
   (EUR)`), the header keeps the unit.
@@ -102,19 +103,24 @@ model's guess.
   JSON-LD. A plain product list stays plain even when a value inside a
   product has an `@type`. A list that mixes both is read entry by entry
   (`mixed_input`); no row is dropped. A JSON-LD top level with no Product
-  node but a plain `products` list reads that list (`wrapped_input`).
+  node but a plain `products` list reads that list (`wrapped_input`); its
+  untyped `itemListElement` or `items` (a BreadcrumbList looks the same)
+  is never read: it exits 2 with that path in `candidates`.
 - **A wrapped list is named, never guessed.** The product list is a
   top-level list or the list under `products`, `items` or
   `itemListElement`. Any other shape (`{"data": {"products": [...],
   "breadcrumbs": [...]}}`) exits 2 with `{"ok": false}`, and `candidates`
   lists the paths found (`data.products`, `data.breadcrumbs`); rerun with
   `--path data.products` to read exactly that list (a dot path, no
-  wildcards; it may also name a JSON-LD Product object).
+  wildcards; it may also name a JSON-LD Product or `@graph` object).
 - **A product inside a product is an attribute.** A `model` (ProductModel),
   `isSimilarTo`, `isRelatedTo` or `offers.itemOffered` object inside a
   product is read as that product's value, never as an extra row
   (`nested_product_skipped`). Members of `@graph`, an `ItemList` or a
   `ProductGroup`'s `hasVariant` are rows.
+- **A CSV row is read only when it has the header's cell count.** Any other
+  row is skipped with a `row_length` warning (row number and both counts),
+  never shifted, and a file with no such row exits 2.
 - **Duplicates are flagged, not merged.** Two rows with the same name stay
   two rows (`duplicate_product`); decide which source wins yourself.
 - **Input is read strictly.** A UTF-8, UTF-16 or UTF-32 byte order mark
@@ -137,8 +143,8 @@ for long spec lists), `--caption`, `--as-of <date>` (prints "Data as of"),
 `--columns "Price,Range,Battery"` (pick and order; a label that fits
 several columns, such as `Price` beside `Price (MSRP)` and `Price (sale)`,
 names them), `--decimal auto|point|comma`, `--encoding`, `--delimiter`,
-`--path` (JSON inputs), `--output <file>`. An input that cannot be read
-prints `{"ok": false, "error": ...}` and exits 2.
+`--path` (JSON inputs), `--output <file>`. An input that cannot be read,
+or no product read at all, prints `{"ok": false, "error": ...}` and exits 2.
 
 ## Using the table for GEO
 

@@ -309,12 +309,14 @@ It never invents a value: a value the source does not state is shown as
 "Unknown", every cell keeps its source, units are never converted, and the
 optional `ItemList` JSON-LD carries known values only. Report its warnings
 (`unit_mismatch`, `mixed_units`, `ambiguous_number`, `glued_unit`,
-`nested_product_skipped`, `mixed_input`, `wrapped_input`, `list_price_skipped`, `duplicate_product`)
+`nested_product_skipped`, `mixed_input`, `wrapped_input`, `list_price_skipped`, `row_length`,
+`name_column`, `duplicate_product`)
 and its `jsonld_notes` (`list_price_not_emitted`, `price_qualifier_not_selling`, `price_unreadable`,
 `price_ambiguous`) to the user; for `ambiguous_number`, ask which decimal separator the sheet uses and
 rerun with `--decimal point` or `--decimal comma`. When a JSON file's product list is not at the top
 level, the script exits 2 and lists `candidates`; ask which one holds the products and rerun with
-`--path <candidate>`, never pick one yourself. Inputs,
+`--path <candidate>`, never pick one yourself. A CSV header or cell that holds the delimiter must be
+quoted (`"Price (MSRP, EUR)"`); a row with the wrong cell count is skipped (`row_length`). Inputs,
 rules, output formats and the JSON-LD caveat: `references/product-comparison-matrix.md`.
 Page layout and copy for "X vs Y" pages stay with `seo-competitor-pages`.
 

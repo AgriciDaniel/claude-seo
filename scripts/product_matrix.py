@@ -11,13 +11,18 @@ real data only. It never looks anything up and never invents a value.
 Inputs (one or more files, mixed freely):
 
   .csv            one product per row. A ``name`` (or ``product``) column is
-                  required. Reserved columns: url, brand, sku, mpn, gtin
+                  required; with neither, a ``Model`` column is the name
+                  (``name_column`` warning). Reserved columns: url, brand, sku, mpn, gtin
                   (gtin8/12/13/14, ean, upc), price, currency, availability,
                   rating, review count. Every other column is an attribute.
                   A unit goes in the header: ``Range (km)`` or
                   ``Weight [kg]``. A bracket that is not a known unit or
                   currency (``Range (WLTP)``, ``Price (MSRP)``) is a
-                  qualifier and stays part of the header.
+                  qualifier and stays part of the header. A header or cell
+                  that holds the delimiter must be quoted
+                  (``"Price (MSRP, EUR)"``). A row whose cell count differs
+                  from the header is skipped (``row_length`` warning), never
+                  shifted; with no row that matches, the file exits 2.
   .json           a list of product objects, or the list under a top-level
                   ``products``, ``items`` or ``itemListElement`` key. Any
                   other wrapper exits 2 and lists the candidate paths; pass
@@ -78,7 +83,11 @@ Rules:
     whose members carry ``@type``. Otherwise it is plain product JSON, and a
     ``@type`` nested inside a plain product never turns the file into
     JSON-LD. A list that mixes both is read member by member
-    (``mixed_input`` warning); no row is dropped. A wrapper the top-level
+    (``mixed_input`` warning); no row is dropped. A JSON-LD top level with
+    no Product node falls back only to a plain ``products`` list
+    (``wrapped_input`` warning); an untyped ``itemListElement`` or
+    ``items`` there (a BreadcrumbList looks the same) exits 2 with that
+    path as a candidate. A wrapper the top-level
     rule does not cover (``{"data": {"items": [...]}}``) is never searched
     for a list that looks like products: the error lists the candidate
     paths and ``--path`` names the one to read.
@@ -111,6 +120,7 @@ markdown``, ``html`` and ``jsonld`` print the rendered table or markup.
 Exit code 0 on success, 2 when no product could be read or an input is
 invalid (then ``{"ok": false, "error": ...}`` in JSON mode, plus
 ``candidates`` when a JSON file's product list is not at the top level).
+Path candidates include a nested JSON-LD Product or ``@graph`` wrapper.
 """
 
 from __future__ import annotations
@@ -177,6 +187,8 @@ _CORE_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
     "review_count": ("Reviews", ("review count", "reviewcount", "reviews")),
 }
 _NAME_ALIASES = ("name", "product", "product name")
+# A CSV with no name column may head it "Model" instead (common in vehicle sheets).
+_CSV_NAME_FALLBACK = "model"
 _URL_ALIASES = ("url", "link", "product url")
 _CURRENCY_ALIASES = ("currency", "pricecurrency", "price currency")
 _IDENTIFIER_ALIASES = {
@@ -213,6 +225,7 @@ _JSONLD_ATTRIBUTES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("speed",), "Top speed"),
     (("cargoVolume",), "Cargo volume"),
     (("seatingCapacity",), "Seats"),
+    (("vehicleSeatingCapacity",), "Seats"),
     (("numberOfDoors",), "Doors"),
     (("mileageFromOdometer",), "Mileage"),
     (("vehicleModelDate",), "Model year"),
@@ -286,6 +299,9 @@ _VALUE_RE = re.compile(
     r"(?P<num>[-+]?[0-9](?:[0-9., ]*[0-9])?)"
     r"(?:(?P<space>\s)?(?P<unit>[^\s0-9].{0,23}))?$"
 )
+
+
+NO_PRODUCT_ERROR = "no product could be read from the inputs"
 
 
 class InputError(ValueError):
@@ -855,8 +871,12 @@ def _pointer(parts: list) -> str:
 
 
 def _has_name_column(headers: list[str]) -> Optional[int]:
-    return next((i for i, h in enumerate(headers)
-                 if norm_key(_header_base(h)) in _NAME_ALIASES), None)
+    """The name column: ``name``, ``product`` or ``product name``, else a ``Model`` column."""
+    keys = [norm_key(_header_base(h)) for h in headers]
+    found = next((i for i, key in enumerate(keys) if key in _NAME_ALIASES), None)
+    if found is None:
+        found = next((i for i, key in enumerate(keys) if key == _CSV_NAME_FALLBACK), None)
+    return found
 
 
 def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[str, list[str], int]:
@@ -879,7 +899,7 @@ def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[st
         if name_index is not None:
             return candidate, headers, name_index
     tried = " ".join(repr(d) for d in candidates)
-    raise InputError(f"{label}: CSV needs a 'name' or 'product' column (delimiters tried: {tried})")
+    raise InputError(f"{label}: CSV needs a 'name', 'product' or 'model' column (delimiters tried: {tried})")
 
 
 def read_csv(builder: _Builder, text: str, label: str, delimiter: Optional[str] = None) -> tuple[int, str]:
@@ -904,10 +924,24 @@ def _read_csv_rows(builder: _Builder, text: str, label: str, delimiter: Optional
     # Classify each header once; fields dropped by the attribute cap are skipped.
     active = [(i, h) for i, h in enumerate(headers)
               if i != name_index and h and builder.classify(h)[0:2] != ("column", None)]
+    if norm_key(_header_base(headers[name_index])) == _CSV_NAME_FALLBACK:
+        builder.warn("name_column", f"No name or product column; the {headers[name_index]!r} column is read "
+                     "as the product name.", label)
     added = 0
+    data_rows = matching = 0
     for line_no, row in enumerate(reader, start=2):
         if not any(cell.strip() for cell in row):
             continue
+        data_rows += 1
+        if len(row) != len(headers):
+            # Reading such a row would put values under the wrong headers (an
+            # unquoted "1,299" or "Price (MSRP, EUR)" shifts every later cell),
+            # and a short row may be the shifted one, so it is not read at all.
+            builder.warn("row_length", f"Row {line_no} has {len(row)} cells but the header has {len(headers)}; "
+                         "the row is not read. Quote any header or cell that contains the delimiter "
+                         f"({delimiter!r}).", f"{label}#row={line_no}")
+            continue
+        matching += 1
         if builder.full:
             builder.products_over_cap += 1
             continue
@@ -916,9 +950,21 @@ def _read_csv_rows(builder: _Builder, text: str, label: str, delimiter: Optional
         if product is None:
             continue
         added += 1
-        fields = [(h, row[i] if i < len(row) else "", f"{row_source};column={h}", None) for i, h in active]
+        fields = [(h, row[i], f"{row_source};column={h}", None) for i, h in active]
         _record_fields(builder, product, fields)
+    if data_rows and not matching:
+        raise InputError(_row_length_error(label, headers, delimiter))
     return added, delimiter
+
+
+def _row_length_error(label: str, headers: list[str], delimiter: str) -> str:
+    """The error for a CSV where no row has as many cells as the header."""
+    message = (f"{label}: no row has the header's {len(headers)} cells, so no row is read (cells would land "
+               f"under the wrong headers). Quote any header or cell that contains the delimiter ({delimiter!r})")
+    split = [h for h in headers if h.count("(") > h.count(")") or h.count("[") > h.count("]")]
+    if split:
+        message += f"; the header {split[0]!r} looks cut at a delimiter, for example write \"Price (MSRP, EUR)\""
+    return message
 
 
 def _json_fields(obj: dict, base: list) -> list[tuple[str, Any, list, Optional[str], Any]]:
@@ -946,6 +992,7 @@ _LIST_KEYS = ("products", "items", "itemListElement")
 MAX_PATH_CHARS = 256
 MAX_CANDIDATES = 10
 _PATH_FORBIDDEN = re.compile(r"[*?\[\]]")
+_INDEX = re.compile(r"[0-9]+")  # ASCII digits only: str.isdigit() also accepts "²", which int() rejects
 
 
 def _product_list(data: Any) -> tuple[Optional[list], list]:
@@ -992,7 +1039,7 @@ def _resolve_path(data: Any, parts: list[str], label: str) -> tuple[Any, list]:
         if isinstance(node, dict) and part in node:
             node = node[part]
             pointer.append(part)
-        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+        elif isinstance(node, list) and _INDEX.fullmatch(part) and int(part) < len(node):
             node = node[int(part)]
             pointer.append(int(part))
         else:
@@ -1005,8 +1052,10 @@ def _candidate_paths(data: Any) -> list[str]:
 
     Only object keys are followed. A list is not searched inside (a list
     nested in a product, such as its variants, is never offered), and
-    neither is a JSON-LD object. Keys that a dot path cannot spell (empty,
-    or with a dot, wildcard or bracket) are skipped. No recursion.
+    neither is a JSON-LD object: it is offered when it is a Product or holds
+    one (an ``@graph`` or ItemList wrapper). Keys that a dot path cannot
+    spell (empty, or with a dot, wildcard, bracket or control character)
+    are skipped. No recursion.
     """
     found: list[str] = []
     stack: list[tuple[Any, list[str]]] = [(data, [])]
@@ -1019,13 +1068,20 @@ def _candidate_paths(data: Any) -> list[str]:
         if not isinstance(node, dict):
             continue
         if path and _is_jsonld_node(node):
-            if _is_product(node):
+            # A Product, or a wrapper (@graph, ItemList) that holds one.
+            if _find_products(node, [])[0]:
                 found.append(".".join(path))
             continue
         stack.extend((child, path + [str(key)]) for key, child in reversed(list(node.items()))
-                     if str(key) and "." not in str(key) and not _PATH_FORBIDDEN.search(str(key))
-                     and not str(key).startswith("@"))
+                     if _spellable_key(str(key)))
     return found
+
+
+def _spellable_key(key: str) -> bool:
+    """A key a dot path can name and a terminal can show: not empty, no dot, wildcard, bracket,
+    leading @, or control character."""
+    return (bool(key) and "." not in key and not _PATH_FORBIDDEN.search(key) and not key.startswith("@")
+            and not any(unicodedata.category(ch) in ("Cc", "Cf") for ch in key))
 
 
 def _shape_error(data: Any, label: str) -> InputError:
@@ -1139,8 +1195,8 @@ def read_json(builder: _Builder, data: Any, label: str, path: Optional[list[str]
     value of that product and never makes the file JSON-LD. A list that
     mixes the two is read member by member, each as what it is, with a
     ``mixed_input`` warning, so no row is dropped. A top-level JSON-LD
-    object with no Product node but a plain list under a known key reads
-    that list (``wrapped_input`` warning).
+    object with no Product node reads only a plain ``products`` list
+    (``wrapped_input`` warning); see ``_read_jsonld_top``.
 
     Any other shape (``{"data": {"products": [...]}}``) is not guessed at:
     InputError names the lists found, and ``path`` (``--path
@@ -1148,16 +1204,42 @@ def read_json(builder: _Builder, data: Any, label: str, path: Optional[list[str]
     """
     if path:
         return read_json_at(builder, data, label, path)
-    items, base = _product_list(data)
     if _is_jsonld_node(data):
-        plain = items is not None and any(isinstance(i, dict) and not _is_jsonld_node(i) for i in items)
-        if _find_products(data, [])[0] or not plain:
-            return read_jsonld(builder, data, label)
-        builder.warn("wrapped_input", "The top level has @type, @graph or @context but holds no Product "
-                     f"node; its plain product list ({_pointer(base)}) is read instead.", label)
+        return _read_jsonld_top(builder, data, label)
+    items, base = _product_list(data)
     if items is not None:
         return _read_list(builder, items, label, base)
     raise _shape_error(data, label)
+
+
+def _has_plain_member(items: Any) -> bool:
+    return isinstance(items, list) and any(isinstance(i, dict) and not _is_jsonld_node(i) for i in items)
+
+
+def _read_jsonld_top(builder: _Builder, data: dict, label: str) -> int:
+    """Read a JSON-LD top-level object.
+
+    Its Product nodes when it has any. With none, the only fallback is a
+    plain ``products`` list (a ``@context`` wrapped around plain products,
+    ``wrapped_input`` warning). A plain ``items`` or ``itemListElement``
+    list under a JSON-LD node is a BreadcrumbList or ItemList of links as
+    often as a product list, so it is never read as rows: InputError names
+    it as a candidate and ``--path itemListElement`` reads it on purpose.
+    """
+    if _find_products(data, [])[0]:
+        return read_jsonld(builder, data, label)
+    if _has_plain_member(data.get("products")):
+        builder.warn("wrapped_input", "The top level has @type, @graph or @context but holds no Product "
+                     "node; its plain product list (#/products) is read instead.", label)
+        return _read_list(builder, data["products"], label, ["products"])
+    lists = [key for key in ("items", "itemListElement") if _has_plain_member(data.get(key))]
+    if lists:
+        kind = ", ".join(_collapse(t)[:60] for t in _node_types(data)[:3]) or "JSON-LD"
+        raise InputError(f"{label}: the top level is {kind} with no Product node, and the members of its "
+                         f"{' and '.join(lists)} list have no Product @type (a breadcrumb or a list of links "
+                         "looks the same), so they are not read as products. If that list does hold the "
+                         f"products, pass --path {lists[0]}", lists)
+    return read_jsonld(builder, data, label)
 
 
 def _is_product(node: dict) -> bool:
@@ -1620,8 +1702,10 @@ def build_matrix(paths: list[str], decimal_comma: bool = False,
     out_columns, products = _finalise(builder, columns)
     known = sum(c["known"] for c in out_columns)
     unknown = sum(c["unknown"] for c in out_columns)
+    failure = {} if products else {"error": NO_PRODUCT_ERROR}
     return {
         "ok": bool(products),
+        **failure,
         "inputs": inputs,
         "columns": out_columns,
         "products": [
@@ -2023,7 +2107,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     else:
         sys.stdout.write(text)
     if not matrix["ok"]:
-        print("Error: no product could be read from the inputs.", file=sys.stderr)
+        print(f"Error: {NO_PRODUCT_ERROR}", file=sys.stderr)
         return 2
     return 0
 

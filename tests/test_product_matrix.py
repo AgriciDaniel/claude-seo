@@ -1217,3 +1217,150 @@ def test_requested_price_names_the_qualified_candidates(tmp_path):
     matrix = pm.build_matrix([path], columns=["Price"])
     message = next(w["message"] for w in matrix["warnings"] if w["code"] == "unknown_column")
     assert "'Price (MSRP)'" in message and "'Price (sale)'" in message and "not in the data" not in message
+
+
+# ---------------------------------------------------------------------------
+# Fifth fix-up: ragged CSV rows, untyped JSON-LD lists, path and seat nits
+# ---------------------------------------------------------------------------
+
+RAGGED_HEADER_CSV = "name,Price (MSRP, EUR),Price (EUR),Range (km)\nGolf,39000,35000,410\n"
+RAGGED_ROW_CSV = "name,Price (EUR),Range (km),Seats\nGolf,35,490,410,5\nBorn,37990,424,5\n"
+
+
+def test_csv_with_an_unquoted_comma_header_is_not_shifted(tmp_path):
+    path = _write(tmp_path, "ragged2.csv", RAGGED_HEADER_CSV)
+    with pytest.raises(pm.InputError, match=r"no row has the header's 5 cells.*'Price \(MSRP'"):
+        pm.build_matrix([path])
+    result = _run(path, "--format", "jsonld")
+    assert result.returncode == 2 and "410" not in result.stdout
+    data = json.loads(_run(path).stdout)
+    assert data["ok"] is False and "Quote any header" in data["error"]
+
+
+def test_csv_row_with_extra_cells_is_skipped_with_a_warning(tmp_path):
+    path = _write(tmp_path, "ragged.csv", RAGGED_ROW_CSV)
+    matrix = pm.build_matrix([path])
+    assert [p["name"] for p in matrix["products"]] == ["Born"]
+    assert matrix["warning_counts"]["row_length"] == 1
+    warning = next(w for w in matrix["warnings"] if w["code"] == "row_length")
+    assert "Row 2 has 5 cells but the header has 4" in warning["message"]
+    assert warning["source"].endswith("ragged.csv#row=2")
+    assert _product(matrix, "Born")["cells"]["seats"]["value"] == 5
+    names = [e["item"]["name"] for e in pm.build_jsonld(matrix)[0]["itemListElement"]]
+    assert names == ["Born"]
+
+
+def test_csv_short_row_is_skipped_not_padded(tmp_path):
+    path = _write(tmp_path, "short.csv", "name,Price (EUR),Range (km)\nGolf,410\nBorn,37990,424\n")
+    matrix = pm.build_matrix([path])
+    assert [p["name"] for p in matrix["products"]] == ["Born"]
+    assert "Row 2 has 2 cells but the header has 3" in matrix["warnings"][0]["message"]
+
+
+def test_quoted_comma_header_reads_back_as_the_script_prints_it(tmp_path):
+    import csv
+    import io
+    first = pm.build_matrix([_write(tmp_path, "q.csv", "name,Price (MSRP) (EUR),Range (km)\nGolf,39000,410\n")])
+    headers = [pm.column_header(c) for c in first["columns"]]
+    assert headers == ["Price (MSRP, EUR)", "Range (km)"]
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(["name", *headers])
+    writer.writerow(["Golf", 39000, 410])
+    assert '"Price (MSRP, EUR)"' in buffer.getvalue()
+    again = pm.build_matrix([_write(tmp_path, "q2.csv", buffer.getvalue())])
+    assert "row_length" not in again["warning_counts"]
+    assert [pm.column_header(c) for c in again["columns"]] == headers
+    assert [c["value"] for c in again["products"][0]["cells"].values()] == [39000, 410]
+
+
+def test_csv_model_column_is_the_name_only_without_a_name_column(tmp_path):
+    matrix = pm.build_matrix([_write(tmp_path, "m.csv", "Model,Range (km)\nID.3,426\n")])
+    assert [p["name"] for p in matrix["products"]] == ["ID.3"]
+    assert matrix["warning_counts"]["name_column"] == 1
+    both = pm.build_matrix([_write(tmp_path, "b.csv", "Name,Model,Range (km)\nGolf,GTI,410\n")])
+    assert [p["name"] for p in both["products"]] == ["Golf"]
+    assert both["products"][0]["cells"]["model"]["value"] == "GTI"
+    assert "name_column" not in both["warning_counts"]
+
+
+BREADCRUMB_LD = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+    {"position": 1, "name": "Home", "item": "https://e.com/"},
+    {"position": 2, "name": "Cars", "item": "https://e.com/cars"}]}
+
+
+@pytest.mark.parametrize("data", [
+    BREADCRUMB_LD,
+    {"@context": "https://schema.org", "@type": "ItemList",
+     "itemListElement": [{"position": 1, "name": "A", "url": "https://e.com/a"}]},
+    {"@context": "https://schema.org", "items": [{"name": "A"}]},
+])
+def test_untyped_jsonld_list_never_becomes_rows(tmp_path, data):
+    path = _write(tmp_path, "bc.json", data)
+    key = "items" if "items" in data else "itemListElement"
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([path])
+    assert caught.value.candidates == [key]
+    result = _run(path)
+    assert result.returncode == 2
+    out = json.loads(result.stdout)
+    assert out["ok"] is False and out["candidates"] == [key] and f"--path {key}" in out["error"]
+    assert "products" not in out
+    # The user can still read it on purpose.
+    named = pm.build_matrix([path], json_path=key)
+    assert named["ok"] and "wrapped_input" not in named["warning_counts"]
+
+
+def test_breadcrumb_list_gives_no_home_or_cars_rows(tmp_path):
+    result = _run(_write(tmp_path, "bc.json", BREADCRUMB_LD), "--format", "jsonld")
+    assert result.returncode == 2 and "Home" not in result.stdout and "Cars" not in result.stdout
+
+
+def test_jsonld_typed_list_items_are_still_read(tmp_path):
+    data = {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "item": {"@type": "Product", "name": "Golf"}}]}
+    matrix = pm.build_matrix([_write(tmp_path, "il.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["Golf"]
+
+
+def test_nested_graph_wrapper_is_a_candidate(tmp_path):
+    path = _write(tmp_path, "g.json", {"data": {"@graph": [{"@type": "Product", "name": "G"}]},
+                                       "meta": {"@graph": [{"@type": "Organization", "name": "O"}]}})
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([path])
+    assert caught.value.candidates == ["data"]
+    assert [p["name"] for p in pm.build_matrix([path], json_path="data")["products"]] == ["G"]
+
+
+@pytest.mark.parametrize("index", ["²", "０", "٠"])
+def test_path_index_is_ascii_digits_only(tmp_path, index):
+    path = _write(tmp_path, "p.json", {"data": {"pages": [[{"name": "A"}]]}})
+    with pytest.raises(pm.InputError, match="has no"):
+        pm.build_matrix([path], json_path=f"data.pages.{index}")
+    result = _run(path, "--path", f"data.pages.{index}")
+    assert result.returncode == 2 and "Traceback" not in result.stderr
+    assert [p["name"] for p in pm.build_matrix([path], json_path="data.pages.0")["products"]] == ["A"]
+
+
+def test_candidate_keys_with_control_characters_are_not_offered(tmp_path):
+    path = _write(tmp_path, "c.json", {"data": {"x\u001bq\u200by": [{"name": "A"}], "ok": [{"name": "B"}]}})
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([path])
+    assert caught.value.candidates == ["data.ok"]
+
+
+def test_vehicle_seating_capacity_is_read_as_seats(tmp_path):
+    data = {"@context": "https://schema.org", "@type": "Car", "name": "ID.3", "vehicleSeatingCapacity": 5}
+    matrix = pm.build_matrix([_write(tmp_path, "car.json", data)])
+    assert matrix["products"][0]["cells"]["seats"]["value"] == 5
+
+
+def test_no_product_output_has_an_error_key(tmp_path):
+    path = _write(tmp_path, "o.json", {"@context": "https://schema.org",
+                                       "@graph": [{"@type": "Organization", "name": "Org"}]})
+    matrix = pm.build_matrix([path])
+    assert matrix["ok"] is False and matrix["error"] == pm.NO_PRODUCT_ERROR
+    result = _run(path)
+    assert result.returncode == 2 and json.loads(result.stdout)["error"] == pm.NO_PRODUCT_ERROR
+    ok = pm.build_matrix([_write(tmp_path, "a.json", [{"name": "A"}])])
+    assert "error" not in ok
