@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Structured data served only to verified search crawlers is no longer reported as missing**
+  (#520 by @flipcyde101, issue #518 by @alexeyoh). When there is evidence of crawler gating (a
+  vendor statement, HTTP 403/429 challenges or bot-filtered shells), `seo-schema`,
+  `seo-ecommerce` and `seo-audit` report the markup as "not visible to non-crawler fetches;
+  unverified for crawlers" until `gsc_inspect.py` or the Rich Results Test confirms it. A normal
+  200 page without schema is still reported as missing. In a full audit, a fully unverified
+  `Schema / Structured Data` category is left out of `audit-data.json` `categories` and its 10%
+  weight is spread over the other six, so `validate_audit_data.py` accepts the envelope.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
