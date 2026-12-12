@@ -1,5 +1,49 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
@@ -13,6 +57,20 @@
               "${tool_input.file_path}"
             ],
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "timeout": 15
           }
         ]
       }

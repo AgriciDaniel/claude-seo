@@ -17,8 +17,10 @@ Usage:
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 from typing import Optional
 
 # Import SSRF protection from the canonical url_safety module.
@@ -73,38 +75,74 @@ SERVICE_NAMES = {
 }
 
 
+_WINDOWS_SID_RE = re.compile(r"S-\d-\d+(?:-\d+)+")
+
+
+def _get_windows_current_user_sid() -> Optional[str]:
+    """Resolve the current Windows user SID via `whoami /user /fo csv /nh`."""
+    if os.name != "nt":
+        return None
+    env_sid = os.environ.get("CLAUDE_SEO_WIN_SID", "").strip()
+    if env_sid and _WINDOWS_SID_RE.fullmatch(env_sid):
+        return env_sid
+    try:
+        result = subprocess.run(
+            ["whoami", "/user", "/fo", "csv", "/nh"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode == 0 and getattr(result, "stdout", None):
+            match = _WINDOWS_SID_RE.search(result.stdout)
+            if match:
+                return match.group(0)
+    except Exception:
+        pass
+    return None
+
+
 def _restrict_to_current_user_windows(path: str) -> None:
-    """Best-effort Windows ACL restriction to the current user (issue #290).
+    """Best-effort Windows ACL restriction to the current user by SID (issue #290).
 
     POSIX mode bits (``chmod``/``fchmod``) are meaningless on Windows: NTFS
     access control is ACL-based, so forcing ``0o600`` there does not actually
-    stop other local accounts from reading the file. ``icacls`` is the
-    closest equivalent. Failures (missing binary, non-NTFS volume, a
-    restricted shell) are swallowed with a logged warning rather than
-    aborting the credential write or load; POSIX users never reach this
-    function at all, since it is a no-op there.
+    stop other local accounts from reading the file. ``icacls`` with the
+    current user's SID (``*<SID>:F``) is the closest equivalent and works
+    across renamed, domain, or localized accounts. Falls back to USERNAME
+    only when SID lookup fails.
     """
     if os.name != "nt":
         return
-    user = os.environ.get("USERNAME", "").strip()
-    if not user:
-        print(
-            f"Warning: USERNAME is not set; could not restrict {path} to the current user",
-            file=sys.stderr,
-        )
-        return
+    sid = _get_windows_current_user_sid()
+    if sid:
+        grantee = f"*{sid}:F"
+        label = sid
+    else:
+        user = os.environ.get("USERNAME", "").strip()
+        if not user:
+            print(
+                f"Warning: could not resolve current user SID and USERNAME is not set; "
+                f"could not restrict {path} to the current user",
+                file=sys.stderr,
+            )
+            return
+        domain = os.environ.get("USERDOMAIN", "").strip()
+        principal = f"{domain}\\{user}" if domain else user
+        grantee = f"{principal}:F"
+        label = principal
     try:
         result = subprocess.run(
-            ["icacls", path, "/inheritance:r", "/grant:r", f"{user}:F"],
+            ["icacls", path, "/inheritance:r", "/grant:r", grantee],
             check=False,
             capture_output=True,
             text=True,
             timeout=10,
         )
         if result.returncode != 0:
-            detail = (result.stderr or result.stdout or "").strip()
+            detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "") or "").strip()
             print(
-                f"Warning: icacls could not restrict {path} to {user} "
+                f"Warning: icacls could not restrict {path} to {label} "
                 f"(exit {result.returncode}): {detail}",
                 file=sys.stderr,
             )
@@ -116,35 +154,41 @@ def _restrict_to_current_user_windows(path: str) -> None:
 
 
 def _write_secure_json(path: str, data: dict) -> None:
-    """Write ``data`` to ``path`` as JSON with hardened, non-world-readable permissions.
+    """Write ``data`` to ``path`` as 0600 JSON atomically.
 
-    Mirrors ``google_auth.py``'s ``_save_oauth_token`` write pattern:
-        1. Pre-chmod any existing file (closes a legacy umask=022 window).
-        2. ``os.open`` with explicit mode 0o600 (applies only to newly
-           created files; ignored by the OS when the file already exists).
-        3. ``os.fchmod`` on the open fd to *force* 0o600 even if the file
-           pre-existed at step 2; defeats the os.path.exists()/os.open()
-           TOCTOU race where an external writer could install a 0o644 file
-           between the two calls.
-        4. On Windows, a best-effort ``icacls`` restriction, since steps 2-3
-           are a no-op there (issue #290).
-
-    The file is never world-readable, even briefly.
+    Stages to a same-directory temp file, applies 0o600 on POSIX and a
+    SID-based NTFS ACL on Windows BEFORE ``os.replace`` so the credential
+    file is never world-readable or half-written even briefly.
     """
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
     if os.path.exists(path):
         _chmod_quiet(path, 0o600)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    fd = os.open(path, flags, 0o600)
+
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".backlinks-api.", suffix=".json")
     try:
         fchmod = getattr(os, "fchmod", None)
         if fchmod is not None:
-            fchmod(fd, 0o600)
-    except OSError:
-        pass  # FS may not support fchmod (e.g. some Windows filesystems)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2)
-    _restrict_to_current_user_windows(path)
+            try:
+                fchmod(fd, 0o600)
+            except OSError:
+                pass  # FS may not support fchmod (e.g. some Windows filesystems)
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        _chmod_quiet(tmp_path, 0o600)
+        _restrict_to_current_user_windows(tmp_path)
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def save_config(config: dict) -> None:
