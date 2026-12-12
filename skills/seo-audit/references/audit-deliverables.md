@@ -176,7 +176,7 @@ Never invent unconfirmed prices, credentials, job titles, review ratings, custom
 ### `FULL-AUDIT-REPORT.md`
 1. **Executive Verdict (Answer-First):** 3-sentence diagnosis, SEO Health Score (0-100), business type, single biggest lever, and top 3 blockers.
 2. **Coverage & Data Limitations (Upfront Table):** Pages crawled, HTML pages, sitemap count, live tools used vs unavailable (`GSC`, `GA4`, `CrUX`, `DataForSEO`, `Playwright`).
-3. **Weighted Score Breakdown:** Table showing all 7 categories, weights, raw scores, weighted points, and top takeaway.
+3. **Weighted Score Breakdown:** Table showing every scored category (normally all 7), weights, raw scores, weighted points, and top takeaway. A Schema category left unverified by crawler gating (see below) is a row reading "Unverified (weight re-spread)" here; the HTML/PDF from `google_report.py` lists only scored categories and shows that status under limitations.
 4. **Keyword Opportunities & PAA / Questions:** 15-25 row keyword opportunity table + question table with answered-on-site status.
 5. **Competitor Snapshot & Content Gap Matrix:** 2-3 SERP competitors compared across dimensions + prioritized gap matrix.
 6. **AI/Agentic Readiness, Search & Entity Grounding Check (WebSearch Proxy) / Live Assistant Visibility Snapshot & Off-Site Entity Consistency:** Crawler matrix, agentic findings, verbatim 5-6 query test table, and cross-surface entity consistency matrix.

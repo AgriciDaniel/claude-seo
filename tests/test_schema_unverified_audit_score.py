@@ -107,3 +107,12 @@ def test_unverified_or_null_schema_score_is_rejected_by_the_validator() -> None:
         result = vad.validate_audit_data(data)
         assert result["status"] == "FAIL"
         assert any(SCHEMA_CATEGORY in e and "score" in e for e in result["errors"])
+
+
+def test_weighted_breakdown_template_allows_an_unscored_schema_row() -> None:
+    """The breakdown template must not promise "all 7 categories" when the rule
+    above can leave Schema unscored."""
+    raw = AUDIT_DELIVERABLES.read_text(encoding="utf-8")
+    line = next(ln for ln in raw.splitlines() if "**Weighted Score Breakdown:**" in ln)
+    assert "all 7 categories" not in line
+    assert "Unverified (weight re-spread)" in line
