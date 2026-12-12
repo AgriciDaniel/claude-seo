@@ -70,9 +70,10 @@ def test_fetch_parse_handoff_uses_the_final_page_url(monkeypatch):
                 '<html><head><link rel="canonical" href="guide"></head></html>',
                 encoding="utf-8",
             )
-            return SimpleNamespace(returncode=0, stdout="", stderr=(
-                "Status: 200\nURL: https://example.com/published/article\n"
-            ))
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "status_code": 200, "url": "https://example.com/published/article",
+                "too_large": False, "output_written": True, "error": None,
+            }), stderr="")
         return real_run(command, **kwargs)
 
     monkeypatch.setattr(drift_baseline.subprocess, "run", fetch_fixture_or_run_parser)
