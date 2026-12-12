@@ -367,6 +367,19 @@ def test_counted_findings_carry_a_count():
     assert finding(result, "generic-anchor-text")["count"] == 2
 
 
+def test_large_images_with_tracker_like_names_and_small_product_thumbnails_still_report_missing_alt():
+    body = main_content(
+        '<img src="https://example.com/uploads/track.png" width="800" height="600">'
+        '<img src="/img/blank.png" width="800" height="600">'
+        '<img src="https://www.facebook.com/trending/x.jpg" width="600" height="400">'
+        '<img src="/products/shoe.jpg" width="40" height="40">'
+    )
+    result = run(body=body)
+    item = finding(result, "images-missing-alt")
+    assert item["count"] == 4
+    assert "decorative-images-missing-alt" not in ids(result)
+
+
 def test_tracking_pixels_stay_quiet_while_control_and_decorative_gaps_report_separately():
     catalog = main_content(
         '<img src="/products/mug.webp" alt="Ceramic coffee mug" width="600" height="600">'

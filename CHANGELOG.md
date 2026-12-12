@@ -15,10 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   graphics). `images-missing-alt` now reads "N of M content images", so a catalog page with
   unmarked badge icons and a tracking pixel no longer reports half its images as lacking alt
   text. Two new checks, so `page_checks.py` runs 49 instead of 47:
-  `control-images-missing-alt` for an image with no alt text or label that is the only name a
-  link, button or other control could have (or is itself interactive), and `decorative-images-missing-alt` (Low) for a decorative
-  image that omits `alt` instead of setting `alt=""`. `parse_html.py` image records gain
-  `image_class` and `classification_reason`.
+  `control-images-missing-alt` for an interactive image, or an image inside a link, button or
+  other control, that has no alt text or label (an image in a control that already has its own
+  label is exempt only when it sets `alt=""`), and `decorative-images-missing-alt` (Low) for a
+  decorative image that omits `alt` instead of setting `alt=""`. `parse_html.py` image records
+  gain `image_class` and `classification_reason`. A tracker-like file name never overrides an
+  explicit size above 48px, and content or product paths stay content at any size.
+  `crawl_site.py` page records count `images_missing_alt` the same way, over a new
+  `images_content_total`, and add `images_control_missing_alt`.
 
 ### Changed
 

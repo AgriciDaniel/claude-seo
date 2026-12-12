@@ -961,7 +961,9 @@ def _is_tracking_pixel_url(effective_src: str) -> bool:
             if host == tracker_host or host.endswith("." + tracker_host):
                 return True
         for tracker_host, prefix in _TRACKING_PIXEL_HOST_PATHS:
-            if (host == tracker_host or host.endswith("." + tracker_host)) and path.startswith(prefix):
+            if (host == tracker_host or host.endswith("." + tracker_host)) and (
+                path == prefix or path.startswith(prefix + "/")
+            ):
                 return True
     basename = path.rsplit("/", 1)[-1]
     if basename and _TRACKING_PIXEL_BASENAME_RE.match(basename):
@@ -1129,7 +1131,8 @@ def classify_image(
     (<= 48px), icon/badge/sprite assets outside content paths/filenames, and
     local tooltip/badge wrappers. Large images (> 48px) and images from
     content/product paths stay ``"content"`` unless explicitly marked
-    decorative, matching a tracking pixel, or acting as an unlabeled control.
+    decorative, matching a tracking pixel (0 or 1px dimensions, or a tracker
+    URL when no explicit side exceeds 48px), or acting as an unlabeled control.
     """
     alt_raw = img.get("alt")
     has_alt = bool(_attr_text(img, "alt").strip())
@@ -1161,14 +1164,19 @@ def classify_image(
         return "decorative", explicit_reason
 
     width, height = _parse_img_dimensions(img)
+    is_large = (width is not None and width > DECORATIVE_MAX_DIMENSION) or (
+        height is not None and height > DECORATIVE_MAX_DIMENSION
+    )
 
-    # 1. Tracking pixels (1x1 / 0x0 dimensions or known tracker/spacer URLs outside controls)
+    # 1. Tracking pixels (1x1 / 0x0 dimensions, or known tracker/spacer URLs outside
+    # controls). A URL pattern never overrides an explicit large dimension: a file
+    # named track.png or blank.png at 800x600 is a real image, not a pixel.
     if not in_or_is_control:
         if (width is not None and width == 0) or (height is not None and height == 0):
             return "decorative", "tracking-pixel"
         if width is not None and height is not None and width <= 1 and height <= 1:
             return "decorative", "tracking-pixel"
-        if _is_tracking_pixel_url(effective_src):
+        if not is_large and _is_tracking_pixel_url(effective_src):
             return "decorative", "tracking-pixel"
 
     # Extract URL path signals once.
@@ -1187,9 +1195,6 @@ def classify_image(
 
     has_content_path = bool(_CONTENT_PATH_SEGMENTS & path_segments)
     has_content_filename = bool(_CONTENT_FILENAME_TOKENS & filename_tokens)
-    is_large = (width is not None and width > DECORATIVE_MAX_DIMENSION) or (
-        height is not None and height > DECORATIVE_MAX_DIMENSION
-    )
 
     # 2. Interactive images and images inside buttons, links, or other controls are functional,
     # not decorative, unless an enclosing control already has its own accessible label and alt="".
@@ -1218,14 +1223,15 @@ def classify_image(
             return "content", None
         return "control", "interactive-control"
 
-    # 3. Small dimensions (<= 48px): icons, badges, UI glyphs
-    if width is not None and height is not None:
-        if width <= DECORATIVE_MAX_DIMENSION and height <= DECORATIVE_MAX_DIMENSION:
-            return "decorative", "small-dimensions"
-    elif (width is not None and width <= DECORATIVE_MAX_DIMENSION) or (
-        height is not None and height <= DECORATIVE_MAX_DIMENSION
-    ):
-        if not has_content_path:
+    # 3. Small dimensions (<= 48px): icons, badges, UI glyphs. Images from content or
+    # product paths stay content (cart thumbnails and swatches are often 40x40).
+    if not has_content_path:
+        if width is not None and height is not None:
+            if width <= DECORATIVE_MAX_DIMENSION and height <= DECORATIVE_MAX_DIMENSION:
+                return "decorative", "small-dimensions"
+        elif (width is not None and width <= DECORATIVE_MAX_DIMENSION) or (
+            height is not None and height <= DECORATIVE_MAX_DIMENSION
+        ):
             return "decorative", "small-dimensions"
 
     # 4. UI / decorative URL path, filename, or class/id tokens (never overrides large or content-path/filename images)

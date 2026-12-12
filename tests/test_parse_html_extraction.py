@@ -192,6 +192,10 @@ def test_decorative_follows_aria_hidden_and_presentation_roles(html, expected):
         # Tracking pixels
         ('<img src="https://www.facebook.com/tr?id=123&ev=PageView" width="1" height="1">', "decorative", "tracking-pixel"),
         ('<img src="https://www.facebook.com/tr?id=123&ev=PageView">', "decorative", "tracking-pixel"),
+        ('<img src="https://www.facebook.com/tr/?id=123&ev=PageView">', "decorative", "tracking-pixel"),
+        ('<img src="https://www.googleadservices.com/pagead/conversion/123/?label=x">', "decorative", "tracking-pixel"),
+        ('<img src="/img/track.png" width="1" height="1">', "decorative", "tracking-pixel"),
+        ('<img src="/img/blank.png" width="20" height="20">', "decorative", "tracking-pixel"),
         ('<img src="https://bat.bing.com/action/0?ti=123">', "decorative", "tracking-pixel"),
         ('<img src="/analytics/1x1.gif">', "decorative", "tracking-pixel"),
         ('<img src="/img/spacer.gif">', "decorative", "tracking-pixel"),
@@ -296,6 +300,16 @@ def test_decorative_follows_aria_hidden_and_presentation_roles(html, expected):
         ('<img src="/banner.jpg" width="1200" height="40">', "content", None),
         ('<img src="/photo.jpg" style="border-width: 1px;">', "content", None),
         ('<img src="/photo.jpg" width="100%" height="auto">', "content", None),
+        # A tracker-style URL never overrides an explicit large size, and the
+        # facebook.com /tr rule matches that path exactly, not /trending or /travel.
+        ('<img src="https://example.com/uploads/track.png" width="800" height="600">', "content", None),
+        ('<img src="/img/blank.png" width="800" height="600">', "content", None),
+        ('<img src="https://www.facebook.com/trending/x.jpg" width="600" height="400">', "content", None),
+        ('<img src="https://www.facebook.com/trending/x.jpg">', "content", None),
+        ('<img src="https://www.facebook.com/travel/photo.jpg">', "content", None),
+        # Content and product paths stay content even when both sides are <= 48px.
+        ('<img src="/products/shoe.jpg" width="40" height="40">', "content", None),
+        ('<img src="/uploads/2026/01/swatch-red.jpg" width="32" height="32">', "content", None),
     ],
 )
 def test_image_classification_separates_content_from_unmarked_ui_and_pixels(
