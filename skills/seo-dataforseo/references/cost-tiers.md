@@ -2,9 +2,10 @@
 
 ## Pricing (USD, live mode unless noted)
 
-Source: the per-API pages under https://dataforseo.com/pricing, read 2026-11-15.
+Source: the per-API pages under https://dataforseo.com/pricing, read 2026-11-15 and re-checked 2026-12-12.
 The cost script `dataforseo_costs.py` holds the same figures, keyed on the v3 path. The
-2.8.10 tool names in the third column are accepted as aliases.
+2.8.10 tool names in the third column are accepted as aliases. Lookup endpoints
+(`*_locations`, `*_available_filters`, LLM models, Google Trends categories) are priced at $0.
 
 | Category | v3 path | 2.8.10 tool name | Price | Notes |
 |----------|---------|------------------|-------|-------|
@@ -13,14 +14,20 @@ The cost script `dataforseo_costs.py` holds the same figures, keyed on the v3 pa
 | **YouTube** | `/v3/serp/youtube/organic/live/advanced`, `.../video_comments/...` | `serp_youtube_*` | $0.002 per 20 results | `video_info`, `video_subtitles`: $0.006 per task |
 | **Keywords** | `/v3/keywords_data/google_ads/search_volume/live` | `kw_data_google_ads_search_volume` | $0.09 per task | Up to 1,000 keywords per task |
 | **Keywords** | `/v3/keywords_data/google_trends/explore/live` | `kw_data_google_trends_explore` | $0.011 per task | Up to 5 keywords |
+| **Keywords** | `/v3/keywords_data/dataforseo_trends/*/live` | `kw_data_dfs_trends_*` | $0.0012 per task (explore), $0.0024 (subregion_interests, demography) | Up to 5 keywords |
 | **Labs** | `/v3/dataforseo_labs/google/*/live` | `dataforseo_labs_*` | $0.012 + $0.00012 per item | Grows with `limit`: 1,000 items = $0.132 |
+| **Labs** | `/v3/dataforseo_labs/google/historical_rank_overview/live` | `dataforseo_labs_google_historical_rank_overview` | $0.12 + $0.0012 per item | One item per month |
+| **Labs** | `/v3/dataforseo_labs/google/historical_serps/live` | `dataforseo_labs_google_historical_serp` | $0.00012 per SERP | No task fee |
 | **On-Page** | `/v3/on_page/instant_pages`, `/v3/on_page/content_parsing/live` | `on_page_instant_pages`, `on_page_content_parsing` | $0.00015 per page | JavaScript/browser rendering cost extra |
 | **On-Page** | `/v3/on_page/lighthouse/live/json` | `on_page_lighthouse` | $0.005 per task | |
 | **Backlinks** | `/v3/backlinks/*/live` | `backlinks_*` | $0.024 + $0.000036 per row | |
-| **Content** | `/v3/content_analysis/*/live` | `content_analysis_*` | $0.024 + $0.000036 per row | |
+| **Content** | `/v3/content_analysis/search/live`, `.../phrase_trends/live` | `content_analysis_search`, `content_analysis_phrase_trends` | $0.024 + $0.000036 per row | Up to 1,000 rows |
+| **Content** | `/v3/content_analysis/summary/live` | `content_analysis_summary` | $0.024 per task | No per-row fee |
 | **Business** | `/v3/business_data/business_listings/search/live` | `business_data_business_listings_search` | $0.012 + $0.00036 per item | |
 | **AI/GEO** | `/v3/ai_optimization/llm_mentions/*/live` | `ai_opt_llm_ment_*` | $0.1 + $0.001 per row | 100 rows = $0.20 |
 | **AI/GEO** | `/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced` | `ai_optimization_chat_gpt_scraper` | $0.004 per result page | |
+| **AI/GEO** | `/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live` | `ai_optimization_keyword_data_search_volume` | $0.01 + $0.0001 per row | $0.02 + $0.0002 from 2027-01-13 (announced) |
+| **AI/GEO** | `/v3/ai_optimization/{llm}/llm_responses/live` | `ai_optimization_llm_response` | $0.0006 + the LLM's own charge | Script estimates $0.05 per task |
 | **Merchant** | `/v3/merchant/google/products/task_post` | `merchant_google_products_search` | $0.001 per 40 products | Standard queue |
 | **Merchant** | `/v3/merchant/google/sellers/task_post` | `merchant_google_sellers_search` | $0.001 per 10 sellers | Standard queue |
 | **Merchant** | `/v3/merchant/amazon/products/task_post` | `merchant_amazon_products_search` | $0.0015 per 100 results | Standard queue |
