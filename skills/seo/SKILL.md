@@ -232,7 +232,7 @@ Weighted aggregate of all categories:
 | AI Search Readiness | 10% |
 | Images | 5% |
 
-`audit_score.py` applies this table. Do not recompute it. A category left null is dropped and the score is rescaled over the weight that was measured; the report must say that share. The command and the `complete` / `partial` / `insufficient` rules are in seo-audit's "Scoring the health score" section.
+`audit_score.py` applies this table. Do not recompute it. A category that was not measured keeps its row and weight with `score: null`; it is dropped and the score is rescaled over the weight that was measured, marked `partial`, and the report must say that share. `validate_audit_data.py` checks the same rule. The command and the `complete` / `partial` / `insufficient` rules are in seo-audit's "Scoring the health score" section.
 
 ### Priority Levels
 - **Critical**: Blocks indexing or causes penalties (immediate fix required)

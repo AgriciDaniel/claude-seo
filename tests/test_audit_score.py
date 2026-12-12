@@ -96,11 +96,10 @@ def test_audit_skill_delegates_the_score_to_the_script() -> None:
         if line.split(". ", 1)[0].isdigit()
     ]
     score_steps = [line for line in steps if "audit_score.py" in line]
-    assert score_steps == [
-        "14. Collect results, write `{domain}-audit/audit-data.json`, then "
-        "score it with `audit_score.py` (see seo-audit's \"Scoring the health "
-        "score\"). Do not compute the weighted score yourself."
-    ]
+    assert len(score_steps) == 1
+    assert "`{domain}-audit/audit-data.json`, score it with `audit_score.py`" in score_steps[0]
+    assert "do not compute the weighted score yourself" in score_steps[0]
+    assert score_steps[0].index("audit_score.py") < score_steps[0].index("validate_audit_data.py")
     assert not any("SEO Health Score (0-100)" in line for line in steps)
 
 
@@ -162,7 +161,7 @@ def test_absent_category_is_named_separately_from_a_null_score() -> None:
     result = audit_score.score_audit({
         "categories": [
             {"name": "Images", "score": "n/a"},
-            {"name": "technical", "score": "80"},
+            {"name": "technical", "score": 80},
         ]
     })
     reasons = {item["name"]: item["reason"] for item in result["omitted"]}
@@ -235,15 +234,15 @@ def test_hostile_score_strings_stay_short_errors(raw: str) -> None:
 
 
 def test_boundaries_round_half_up_and_stay_inside_0_to_100() -> None:
-    half = audit_score.score_audit({"categories": [{"name": "Images", "score": "0.5"}]})
+    half = audit_score.score_audit({"categories": [{"name": "Images", "score": 0.5}]})
     assert half["health_score"] == 1
     assert half["health_score_exact"] == "0.5000"
-    just_under = audit_score.score_audit({"categories": [{"name": "Images", "score": "0.49"}]})
+    just_under = audit_score.score_audit({"categories": [{"name": "Images", "score": 0.49}]})
     assert just_under["health_score"] == 0
     assert just_under["health_score_exact"] == "0.4900"
-    assert audit_score.score_audit(_full("100"))["health_score"] == 100
-    assert audit_score.score_audit(_full("0"))["health_score"] == 0
-    over = audit_score.score_audit({"categories": [{"name": "Images", "score": "100.0001"}]})
+    assert audit_score.score_audit(_full(100.0))["health_score"] == 100
+    assert audit_score.score_audit(_full(0.0))["health_score"] == 0
+    over = audit_score.score_audit({"categories": [{"name": "Images", "score": 100.0001}]})
     assert over["status"] == "error"
     negative = audit_score.score_audit({"categories": [{"name": "Images", "score": -0.01}]})
     assert negative["status"] == "error"
@@ -276,7 +275,7 @@ def test_formula_holds_for_an_independent_mix() -> None:
         "Images": Decimal("12.5"),
     }
     result = audit_score.score_audit({
-        "categories": _categories({name: str(score) for name, score in raw.items()})
+        "categories": _categories({name: float(score) for name, score in raw.items()})
     })
     display, exact, weight = _expected(raw)
     assert weight == 100
@@ -460,3 +459,195 @@ def test_report_labels_a_partial_score_and_leaves_old_reports_alone(tmp_path: Pa
 def test_partial_label_survives_a_bad_coverage_value(coverage, label) -> None:
     summary = {"health_score_status": "partial", "health_score_coverage": coverage}
     assert google_report._health_score_label(summary) == label
+
+
+# ---------------------------------------------------------------------------
+# One rule for unmeasured categories: audit_score.py and validate_audit_data.py
+# ---------------------------------------------------------------------------
+
+import validate_audit_data as vad  # noqa: E402
+
+
+def _weighted(scores: dict[str, object], scale: str = "points") -> list[dict]:
+    rows = []
+    for name, weight in audit_score.WEIGHTS:
+        if name not in scores:
+            continue
+        if scale == "fraction":
+            shown: object = weight / 100
+        elif scale == "percent":
+            shown = f"{weight}%"
+        else:
+            shown = weight
+        rows.append({"name": name, "score": scores[name], "weight": shown})
+    return rows
+
+
+_PERFORMANCE_MISSING = {
+    "Technical SEO": 80,
+    "Content Quality": 90,
+    "On-Page SEO": 70,
+    "Schema / Structured Data": 60,
+    "Performance (CWV)": None,
+    "AI Search Readiness": 100,
+    "Images": 40,
+}
+
+
+def _score_errors(document: dict) -> list[str]:
+    """Errors from the validator's score checks only (not v2 completeness)."""
+    errors: list[str] = []
+    vad._check_weighted_scores(document, errors)
+    return errors
+
+
+def test_validator_accepts_a_partial_score_that_main_rejected() -> None:
+    """The case that made every partial audit fail the gate before this fix."""
+    document = {
+        "summary": {
+            "health_score": 78,
+            "health_score_status": "partial",
+            "health_score_coverage": 90,
+            "health_score_omitted": ["Performance (CWV)"],
+        },
+        "categories": _weighted(_PERFORMANCE_MISSING),
+    }
+    assert _score_errors(document) == []
+    assert vad.validate_audit_data(document)["errors"] == []
+
+
+@pytest.mark.parametrize("scale", ["points", "fraction", "percent"])
+@pytest.mark.parametrize(
+    "scores",
+    [
+        {name: 100 for name, _weight in audit_score.WEIGHTS},
+        {name: 0 for name, _weight in audit_score.WEIGHTS},
+        _PERFORMANCE_MISSING,
+        {**_PERFORMANCE_MISSING, "Images": "N/A", "Technical SEO": 12.5},
+        {**{name: None for name, _weight in audit_score.WEIGHTS}, "Images": 33.3},
+        {name: None for name, _weight in audit_score.WEIGHTS},
+        {
+            "Technical SEO": 81.25,
+            "Content Quality": 64,
+            "On-Page SEO": 70.5,
+            "Schema / Structured Data": 100,
+            "Performance (CWV)": 33.33,
+            "AI Search Readiness": 0,
+            "Images": 12.5,
+        },
+    ],
+)
+def test_written_score_always_passes_the_validator(scores, scale, tmp_path: Path) -> None:
+    path = tmp_path / "audit-data.json"
+    document = {"summary": {"health_score": 12}, "categories": _weighted(scores, scale)}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert audit_score.main(["--data", str(path), "--write"]) == 0
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert _score_errors(written) == []
+    assert written["categories"] == document["categories"]
+
+
+def test_validator_rejects_a_rescaled_score_that_is_not_labelled_partial() -> None:
+    document = {"summary": {"health_score": 78}, "categories": _weighted(_PERFORMANCE_MISSING)}
+    errors = _score_errors(document)
+    assert any("health_score_status" in err and "partial" in err for err in errors), errors
+
+    document["summary"]["health_score_status"] = "complete"
+    assert any("'partial'" in err for err in _score_errors(document))
+
+
+def test_validator_rejects_zero_filled_or_full_weight_math_for_a_partial_audit() -> None:
+    # 70 is what treating the null as 0 gives (7030 / 100).
+    document = {
+        "summary": {"health_score": 70, "health_score_status": "partial"},
+        "categories": _weighted(_PERFORMANCE_MISSING),
+    }
+    errors = _score_errors(document)
+    assert any("compute to 78" in err and "measured 90%" in err for err in errors), errors
+
+
+def test_validator_rejects_a_number_when_nothing_was_measured() -> None:
+    nothing = {name: None for name, _weight in audit_score.WEIGHTS}
+    for categories in (_weighted(nothing), _categories(nothing)):
+        document = {"summary": {"health_score": 82}, "categories": categories}
+        assert any("No category was measured" in err for err in _score_errors(document))
+        document["summary"]["health_score"] = None
+        assert _score_errors(document) == []
+
+
+def test_validator_checks_status_values_and_coverage() -> None:
+    document = {
+        "summary": {"health_score": 78, "health_score_status": "rescaled"},
+        "categories": _weighted(_PERFORMANCE_MISSING),
+    }
+    assert any("health_score_status='rescaled'" in err for err in _score_errors(document))
+
+    document["summary"].update({"health_score_status": "partial", "health_score_coverage": 100})
+    assert any("health_score_coverage=100" in err for err in _score_errors(document))
+
+    insufficient = {
+        "summary": {"health_score": 50, "health_score_status": "insufficient"},
+        "categories": _weighted({name: 50 for name, _weight in audit_score.WEIGHTS}),
+    }
+    assert any("'insufficient'" in err for err in _score_errors(insufficient))
+
+
+def test_script_and_validator_reject_the_same_score_shapes() -> None:
+    for bad in ("80", "not measured", "", True, [80]):
+        scores = {**_PERFORMANCE_MISSING, "Images": bad}
+        result = audit_score.score_audit({"categories": _weighted(scores)})
+        assert result["status"] == "error", bad
+        assert result["problems"][0]["code"] == "invalid_score"
+        document = {"summary": {"health_score": None}, "categories": _weighted(scores)}
+        assert _score_errors(document), bad
+
+
+def test_unmeasured_marker_is_shared() -> None:
+    assert audit_score._UNMEASURED_TEXT == vad._UNMEASURED_CATEGORY_SCORES
+    assert audit_score._UNMEASURED_TEXT == vad._HEALTH_SCORE_PLACEHOLDERS
+
+
+def test_weights_must_match_the_published_table_when_present() -> None:
+    rows = _weighted({name: 80 for name, _weight in audit_score.WEIGHTS})
+    rows[-1]["weight"] = 7
+    rows[0]["weight"] = 20
+    result = audit_score.score_audit({"categories": rows})
+    assert result["status"] == "error"
+    assert {item["code"] for item in result["problems"]} == {"weight_mismatch"}
+
+    missing = _weighted({name: 80 for name, _weight in audit_score.WEIGHTS[:-1]})
+    result = audit_score.score_audit({"categories": missing})
+    assert [item["code"] for item in result["problems"]] == ["missing_category"]
+    assert result["problems"][0]["name"] == "Images"
+    # The validator rejects the same envelope: the weights no longer sum to 100.
+    assert any("weights sum" in err for err in _score_errors({"categories": missing}))
+
+    unweighted = audit_score.score_audit({"categories": _categories({"Images": 80})})
+    assert unweighted["status"] == "partial"
+
+    bad_weight = _weighted({name: 80 for name, _weight in audit_score.WEIGHTS})
+    bad_weight[2]["weight"] = "heavy"
+    result = audit_score.score_audit({"categories": bad_weight})
+    assert result["problems"][0]["code"] == "invalid_weight"
+
+
+def test_report_gate_renders_a_scored_partial_audit(tmp_path: Path) -> None:
+    """End to end: audit_score.py --write, then google_report.py's validation gate."""
+    path = tmp_path / "audit-data.json"
+    path.write_text(
+        json.dumps({
+            "meta": {"domain": "example.com", "audit_date": "2026-01-01"},
+            "summary": {"health_score": 0, "business_type": "SaaS"},
+            "categories": _weighted(_PERFORMANCE_MISSING),
+        }),
+        encoding="utf-8",
+    )
+    assert audit_score.main(["--data", str(path), "--write"]) == 0
+    data = json.loads(path.read_text(encoding="utf-8"))
+    result = google_report.generate_report(
+        "full", data, "example.com", tmp_path / "out", output_format="html"
+    )
+    html = Path(result["files"][0]).read_text(encoding="utf-8")
+    assert "SEO Health Score (partial, 90% of weight)" in html
+    assert "Not measured: Performance (CWV)" in html
+    assert "78/100" in html

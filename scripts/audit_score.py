@@ -9,10 +9,18 @@ Formula, for the categories that were actually measured::
 
     health_score = sum(score * weight) / sum(weight)
 
-A null score is left out. The remaining weights are rescaled by that
-division, which is the same as redistributing the missing weight in
+A category that was not measured keeps its row with ``score: null`` (or
+``"N/A"``). It is left out of the sum. The remaining weights are rescaled by
+that division, which is the same as redistributing the missing weight in
 proportion to the weights that remain. A missing category is never treated
 as 0: a zero would punish the site for a check that did not run.
+
+``scripts/validate_audit_data.py`` applies the same rule, so an envelope this
+script has scored with ``--write`` passes its weighted-score check: a score
+is a JSON number from 0 to 100 (numeric strings such as ``"80"`` are
+rejected by both), an unmeasured score is null or ``"N/A"``, and when the
+categories carry a ``weight`` every published category must be present with
+its published weight (0.22, 22 or ``"22%"``).
 
 The numeric score is returned whenever at least one category was measured.
 ``coverage_percent`` is always reported, and ``status`` is ``partial`` when
@@ -26,8 +34,11 @@ Usage:
     python audit_score.py --data {domain}-audit/audit-data.json --write --json
 
 ``--data`` is an audit envelope with a ``categories`` list of
-``{"name", "score"}`` objects. ``--write`` stores the result on ``summary``
-for ``google_report.py`` and leaves every other field alone. ``--json`` is
+``{"name", "score", "weight"}`` objects (``weight`` optional). ``--write``
+stores the result on ``summary`` (``health_score``, ``health_score_status``,
+``health_score_coverage``, ``health_score_omitted``) for
+``google_report.py`` and ``validate_audit_data.py``, and leaves every other
+field alone. ``--json`` is
 accepted for compatibility; the script always prints one JSON object.
 
 Output (JSON on stdout)::
@@ -46,8 +57,8 @@ Output (JSON on stdout)::
     }
 
 ``health_score`` is the display integer (half up). ``health_score_exact``
-is the unrounded quotient to 4 decimal places. Category ``score`` values in
-the breakdown are decimal strings, not binary floats.
+is the quotient rounded half up to 4 decimal places. Category ``score``
+values in the breakdown are decimal strings, not binary floats.
 
 Exit codes:
     0  the score was computed, including partial and insufficient results
@@ -103,23 +114,14 @@ _ALIASES = {
     "image optimization": "Images",
 }
 
-_UNMEASURED_TEXT = {
-    "",
-    "null",
-    "none",
-    "n/a",
-    "na",
-    "not assessed",
-    "not measured",
-    "insufficient",
-    "insufficient data",
-}
+# The only non-numeric score accepted for an unmeasured category, besides
+# null. validate_audit_data.py accepts the same marker (a test checks it).
+_UNMEASURED_TEXT = frozenset({"n/a"})
 
 _EXACT = Decimal("0.0001")
 _NAME_LIMIT = 80
-# Plain decimals only. Scientific notation is rejected so a token like
-# "1e999999" cannot expand into a million-character message.
-_PLAIN_SCORE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
+_WEIGHT_TOLERANCE = 0.01
+_PERCENT_WEIGHT = re.compile(r"^\s*[-+]?(?:\d+(?:\.\d+)?|\.\d+)\s*%\s*$")
 
 
 def _normalize(name: str) -> str:
@@ -177,24 +179,19 @@ def _parse_score(value: object) -> tuple[str, Decimal | None, str | None]:
     """Return ('omit'|'ok'|'bad', score, message)."""
     if value is None:
         return "omit", None, None
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        return "bad", None, f"score must be a number from 0 to 100 or null, got {_shown(value)}"
     if isinstance(value, str):
-        text = value.strip()
-        if text.lower() in _UNMEASURED_TEXT:
+        if value.strip().lower() in _UNMEASURED_TEXT:
             return "omit", None, None
-        if len(text) > 32 or _PLAIN_SCORE.fullmatch(text) is None:
-            return "bad", None, f"score {_shown(text)} is not a number from 0 to 100"
-        try:
-            score = Decimal(text)
-        except DecimalException:
-            return "bad", None, f"score {_shown(text)} is not a number from 0 to 100"
-        shown = text
-    else:
-        if value != value or value in (float("inf"), float("-inf")):
-            return "bad", None, "score must be a finite number from 0 to 100"
-        score = Decimal(str(value))
-        shown = _shown(value)
+        return "bad", None, (
+            f"score {_shown(value)} must be a JSON number from 0 to 100, "
+            "or null when the category was not measured"
+        )
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "bad", None, f"score must be a number from 0 to 100 or null, got {_shown(value)}"
+    if value != value or value in (float("inf"), float("-inf")):
+        return "bad", None, "score must be a finite number from 0 to 100"
+    score = Decimal(str(value))
+    shown = _shown(value)
     try:
         in_range = score.is_finite() and Decimal(0) <= score <= Decimal(100)
         if in_range and score == 0:
@@ -204,6 +201,59 @@ def _parse_score(value: object) -> tuple[str, Decimal | None, str | None]:
     if not in_range:
         return "bad", None, f"score {_shown(shown)} is outside 0 to 100"
     return "ok", score, None
+
+
+def _parse_weight(value: object) -> tuple[float | None, bool]:
+    """Parse 22, 0.22 or '22%'. Returns (number or None, is_percent_string)."""
+    if isinstance(value, bool):
+        return None, False
+    if isinstance(value, (int, float)):
+        number = float(value)
+        return (number, False) if number == number and abs(number) != float("inf") else (None, False)
+    if isinstance(value, str) and _PERCENT_WEIGHT.fullmatch(value):
+        number = float(value.strip().rstrip("%").strip())
+        return (number, True) if number == number and abs(number) != float("inf") else (None, False)
+    return None, False
+
+
+def _check_weights(entries: list[tuple[int, str, object]]) -> list[dict]:
+    """Every published category must carry its published weight.
+
+    Applies only when the envelope uses weights. validate_audit_data.py
+    computes the expected score from these weights, so a different weight
+    here would make the two disagree. Same scale rule as the validator: a
+    percent string or a sum above 2 means percentage points, otherwise
+    fractions of 1.
+    """
+    problems: list[dict] = []
+    parsed: list[tuple[int, str, float]] = []
+    any_percent = False
+    for index, name, raw in entries:
+        number, is_percent = _parse_weight(raw)
+        if number is None or number < 0:
+            problems.append(_problem(
+                "invalid_weight",
+                f"{name}: weight {_shown(raw)} must be a non-negative number or a percent string",
+                index=index,
+                name=name,
+            ))
+            continue
+        any_percent = any_percent or is_percent
+        parsed.append((index, name, number))
+    if problems:
+        return problems
+    divisor = 100.0 if any_percent or sum(number for _i, _n, number in parsed) > 2.0 else 1.0
+    for index, name, number in parsed:
+        points = number / divisor * 100.0
+        if abs(points - _CANONICAL[name]) > _WEIGHT_TOLERANCE:
+            problems.append(_problem(
+                "weight_mismatch",
+                f"{name}: weight {number:g} does not match the published weight "
+                f"{_CANONICAL[name]} ({_CANONICAL[name] / 100:g} as a fraction)",
+                index=index,
+                name=name,
+            ))
+    return problems
 
 
 def _canonical_names() -> str:
@@ -231,6 +281,10 @@ def score_audit(document: object) -> dict:
     measured: dict[str, tuple[Decimal, str]] = {}
     present_unmeasured: dict[str, str] = {}
     seen: set[str] = set()
+    weights: list[tuple[int, str, object]] = []
+    uses_weights = any(
+        isinstance(item, dict) and item.get("weight") is not None for item in categories
+    )
 
     for index, item in enumerate(categories):
         where = f"categories[{index}]"
@@ -270,6 +324,8 @@ def score_audit(document: object) -> dict:
             ))
             continue
         seen.add(canonical)
+        if uses_weights:
+            weights.append((index, canonical, item.get("weight")))
         state, score, message = _parse_score(item.get("score"))
         if state == "bad":
             problems.append(_problem(
@@ -283,6 +339,19 @@ def score_audit(document: object) -> dict:
             present_unmeasured[canonical] = raw_name.strip()
         else:
             measured[canonical] = (score, raw_name.strip())
+
+    if uses_weights and not problems:
+        problems.extend(_check_weights(weights))
+        for name, _weight in WEIGHTS:
+            if name not in seen:
+                problems.append(_problem(
+                    "missing_category",
+                    (
+                        f"{name} is missing. When categories carry a weight, list all "
+                        "seven; give a category that was not measured score null"
+                    ),
+                    name=name,
+                ))
 
     if problems:
         return _error(problems)

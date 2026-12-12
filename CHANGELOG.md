@@ -12,11 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`audit_score.py`: SEO Health Score from category scores.** Applies the
   published weights (Technical 22, Content 23, On-Page 20, Schema 10,
   Performance 10, AI Search 10, Images 5) and rescales over the categories
-  that were actually measured. A missing category, such as PageSpeed when it
-  is rate-limited, is left out instead of counted as 0. The JSON reports
-  coverage and the omitted categories. `--write` stores the score on
+  that were actually measured. A category that was not measured, such as
+  PageSpeed when it is rate-limited, keeps its row and weight with
+  `score: null` and is left out instead of counted as 0. The JSON reports
+  coverage and the omitted categories. `--write` stores the score, its
+  `health_score_status` (`complete`, `partial`, `insufficient`) and coverage on
   `summary` for `google_report.py`, which labels a partial score as partial.
   `/seo audit` runs the script instead of asking the model to weight the total.
+  `validate_audit_data.py` now applies the same rule, so a partial audit no
+  longer fails the gate: a `null` or `"N/A"` category counts toward the weight
+  sum but not the score, the score must match the mean over the measured
+  weight, and a numeric score with an unmeasured category must be marked
+  `partial`. Category scores must be JSON numbers in both. (#526,
+  Vivek-Chaudhari30; part of #321)
 
 ### Documentation
 
