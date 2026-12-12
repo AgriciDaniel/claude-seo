@@ -1694,8 +1694,11 @@ def is_same_origin(url1: str, url2: str) -> bool:
     h2 = (p2.hostname or "").lower()
     if not h1 or not h2 or h1 != h2:
         return False
-    port1 = p1.port or (443 if s1 == "https" else (80 if s1 == "http" else None))
-    port2 = p2.port or (443 if s2 == "https" else (80 if s2 == "http" else None))
+    try:
+        port1 = p1.port or (443 if s1 == "https" else (80 if s1 == "http" else None))
+        port2 = p2.port or (443 if s2 == "https" else (80 if s2 == "http" else None))
+    except ValueError:  # malformed port: not the same origin (fail closed)
+        return False
     return port1 == port2
 
 

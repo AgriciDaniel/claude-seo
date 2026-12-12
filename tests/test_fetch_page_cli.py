@@ -486,3 +486,12 @@ def test_route_handler_never_fetches_from_the_driver():
     params = inspect.signature(url_safety.make_safe_playwright_route_handler).parameters
     assert "extra_headers" not in params
     assert "route.fetch" not in inspect.getsource(url_safety.make_safe_playwright_route_handler)
+
+
+def test_is_same_origin_treats_a_malformed_port_as_another_origin():
+    import url_safety
+
+    assert url_safety.is_same_origin("https://example.com/", "https://example.com:443/x")
+    assert not url_safety.is_same_origin("https://example.com/", "https://example.com:99999/")
+    assert not url_safety.is_same_origin("https://example.com/", "https://example.com:abc/")
+    assert not url_safety.is_same_origin("https://example.com/", "http://example.com/")
