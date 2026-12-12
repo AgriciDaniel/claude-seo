@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### After updating, check these
+
+- **Drift baselines with a relative canonical raise one `canonical_changed` alert.**
+  `parse_html.py` now stores `canonical` as an absolute URL resolved against the document base.
+  A baseline captured before this release that recorded a relative `href` reports a change on the
+  first compare after updating, even when the page did not change. Capture a new baseline with
+  `/seo drift baseline <url>` to clear it. (#533)
+- **Saved Shopify HTML has new filenames.** With `--save-html`, each page is written as
+  `<path slug, up to 48 characters>-<SHA-256 of the full URL>.html` instead of
+  `<path slug>.html`, and each page record gains an `html_file` field naming its file inside
+  `html/`. Scripts that looked files up by the old slug should read `html_file` instead. (#541)
+- **`scripts/commoncrawl_graph.py` exits 1 when a scan is incomplete.** An interrupted,
+  size-capped (500 MiB) or corrupt download now returns `status: "error"` and exit code 1 instead
+  of an empty "not found" result, so a domain that the capped scan did not reach is reported as
+  an error, not as absent. Cached results from earlier versions without a completed lookup are
+  fetched again. (#484)
+
 ### Fixed
 
 - **HTML charset detection respects comments and tag boundaries.** The shared decoder skips
