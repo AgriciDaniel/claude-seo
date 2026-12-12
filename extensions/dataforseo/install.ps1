@@ -13,7 +13,9 @@ Write-Host ""
 $SeoSkillDir = "$env:USERPROFILE\.claude\skills\seo"
 if (-not (Test-Path $SeoSkillDir)) {
     Write-Host "[X] Claude SEO is not installed." -ForegroundColor Red
-    Write-Host "  Install it first: irm https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.ps1 | iex"
+    Write-Host "  Install it first:"
+    Write-Host "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
+    Write-Host "    powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1"
     exit 1
 }
 Write-Host "[OK] Claude SEO detected" -ForegroundColor Green
@@ -21,13 +23,13 @@ Write-Host "[OK] Claude SEO detected" -ForegroundColor Green
 $nodeCmd = Get-Command -Name node -ErrorAction SilentlyContinue
 if ($null -eq $nodeCmd) {
     Write-Host "[X] Node.js is required but not installed." -ForegroundColor Red
-    Write-Host "  Install Node.js 20+: https://nodejs.org/"
+    Write-Host "  Install Node.js 22+: https://nodejs.org/"
     exit 1
 }
 
 $nodeVersion = (node -v) -replace 'v','' -split '\.' | Select-Object -First 1
-if ([int]$nodeVersion -lt 20) {
-    Write-Host "[X] Node.js 20+ required (found v$nodeVersion)." -ForegroundColor Red
+if ([int]$nodeVersion -lt 22) {
+    Write-Host "[X] Node.js 22+ required (found v$nodeVersion)." -ForegroundColor Red
     exit 1
 }
 Write-Host "[OK] Node.js $(node -v) detected" -ForegroundColor Green
@@ -85,12 +87,16 @@ $FieldConfigPath = "$SeoSkillDir\dataforseo-field-config.json"
 Write-Host ""
 Write-Host "-> Installing DataForSEO skill..." -ForegroundColor Yellow
 New-Item -ItemType Directory -Force -Path $SkillDir | Out-Null
-Copy-Item -Force "$SourceDir\skills\seo-dataforseo\SKILL.md" "$SkillDir\SKILL.md"
+$skillRaw = [System.IO.File]::ReadAllText("$SourceDir\skills\seo-dataforseo\SKILL.md")
+$skillRewritten = $skillRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+[System.IO.File]::WriteAllText("$SkillDir\SKILL.md", $skillRewritten, (New-Object System.Text.UTF8Encoding $false))
 
 # Install agent
 Write-Host "-> Installing DataForSEO agent..." -ForegroundColor Yellow
 New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
-Copy-Item -Force "$SourceDir\agents\seo-dataforseo.md" "$AgentDir\seo-dataforseo.md"
+$agentRaw = [System.IO.File]::ReadAllText("$SourceDir\agents\seo-dataforseo.md")
+$agentRewritten = $agentRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+[System.IO.File]::WriteAllText("$AgentDir\seo-dataforseo.md", $agentRewritten, (New-Object System.Text.UTF8Encoding $false))
 
 # Install field config
 Write-Host "-> Installing field config..." -ForegroundColor Yellow
@@ -99,7 +105,7 @@ Copy-Item -Force "$SourceDir\field-config.json" $FieldConfigPath
 # Merge MCP config into ~/.claude.json
 Write-Host "-> Configuring MCP server..." -ForegroundColor Yellow
 
-$settingsContent = if (Test-Path $McpConfigFile) { Get-Content $McpConfigFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+$settingsContent = if (Test-Path $McpConfigFile) { [System.IO.File]::ReadAllText($McpConfigFile) | ConvertFrom-Json } else { [pscustomobject]@{} }
 if (-not $settingsContent.mcpServers) { $settingsContent | Add-Member -NotePropertyName mcpServers -NotePropertyValue ([pscustomobject]@{}) -Force }
 $settingsContent.mcpServers | Add-Member -NotePropertyName 'dataforseo' -NotePropertyValue @{
     command = 'npx'
@@ -121,13 +127,18 @@ $jsonText = $settingsContent | ConvertTo-Json -Depth 100
 # Write without a byte-order mark: on Windows PowerShell 5.1, Set-Content -Encoding UTF8
 # emits a BOM and Node's JSON.parse rejects it, which would make ~/.claude.json unreadable.
 [System.IO.File]::WriteAllText($TempConfigFile, $jsonText, (New-Object System.Text.UTF8Encoding $false))
-Move-Item -Path $TempConfigFile -Destination $McpConfigFile -Force
-# Restrict the credential-bearing settings file to the current user only.
+# Restrict the staged temp file to the current user by SID before swapping it
+# into place, eliminating any window where credentials inherit parent ACLs.
 try {
-    icacls $McpConfigFile /inheritance:r /grant:r "${env:USERNAME}:F" | Out-Null
+    $Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    & icacls $TempConfigFile /inheritance:r /grant:r "*$($Sid):F" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
+    }
 } catch {
     Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
 }
+Move-Item -Path $TempConfigFile -Destination $McpConfigFile -Force
 Write-Host "  [OK] MCP server configured in ~/.claude.json" -ForegroundColor Green
 
 # Pre-warm npx package

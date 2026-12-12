@@ -603,7 +603,7 @@ def test_plain_http_is_chained_in_absolute_form(monkeypatch):
             f"GET http://{PUBLIC_HOST}:8080/p?q=1 HTTP/1.1\r\n"
             "Host: x\r\nProxy-Authorization: Basic from-the-page\r\n\r\n"
         ).encode()
-        with browser_proxy.guarded_proxy() as proxy:
+        with browser_proxy.guarded_proxy(allow_unauth_upstream_creds=True) as proxy:
             assert _exchange(proxy, request).startswith(b"HTTP/1.0 200 ")
     finally:
         upstream.close()
@@ -638,7 +638,7 @@ def test_connect_is_chained_through_the_upstream_proxy(monkeypatch):
             "upstream_http_proxy",
             lambda url: ("127.0.0.1", listener.getsockname()[1], "Basic dTpw"),
         )
-        with browser_proxy.guarded_proxy() as proxy:
+        with browser_proxy.guarded_proxy(allow_unauth_upstream_creds=True) as proxy:
             client, head = _open_tunnel(proxy, f"{PUBLIC_HOST}:443")
             with client:
                 assert head.startswith(b"HTTP/1.0 200 ")
@@ -1592,6 +1592,7 @@ def test_a_response_with_many_headers_is_forwarded(monkeypatch):
         b"".join(b"X-%d: 1\r\n" % n for n in range(1500)),
         b"X-Big: " + b"a" * (300 * 1024) + b"\r\n",
     ],
+    ids=["many-headers", "single-oversized-header"],
 )
 def test_an_oversized_response_head_is_a_clear_error(monkeypatch, extra):
     def script(conn):

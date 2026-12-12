@@ -33,12 +33,12 @@ Should start with `---` followed by YAML.
 claude
 ```
 
-4. Re-run installer:
-
-Caution: Prefer downloading, inspecting, then running remote scripts; the pipe-to-shell form below is the less-safe convenience option.
+4. Re-run the installer from a pinned release tag after inspecting `install.sh`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh | bash
+git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git
+cat claude-seo/install.sh
+bash claude-seo/install.sh
 ```
 
 ---
@@ -82,7 +82,7 @@ ls ~/.claude/skills/seo/requirements.txt
 
 If missing, download it directly:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/requirements.txt \
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.1/requirements.txt \
   -o ~/.claude/skills/seo/requirements.txt
 ```
 
@@ -282,15 +282,15 @@ cp /path/to/claude-seo/agents/*.md ~/.claude/agents/
 
 ## Debug Mode
 
-To see detailed output, check Claude Code's internal logs or run scripts directly:
+To see detailed output, check Claude Code's internal logs or run scripts directly through the launcher, which uses the managed runtime (manual-install paths shown):
 
 ```bash
 # Test fetch
-python3 ~/.claude/skills/seo/scripts/fetch_page.py https://example.com
+~/.claude/skills/seo/scripts/claude-seo run fetch_page.py https://example.com
 
 # Test parse
-python3 ~/.claude/skills/seo/scripts/parse_html.py page.html --json
+~/.claude/skills/seo/scripts/claude-seo run parse_html.py page.html --json
 
 # Test screenshot
-python3 ~/.claude/skills/seo/scripts/capture_screenshot.py https://example.com
+~/.claude/skills/seo/scripts/claude-seo run capture_screenshot.py https://example.com
 ```

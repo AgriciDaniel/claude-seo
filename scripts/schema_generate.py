@@ -231,12 +231,22 @@ def _strip_nones(payload: dict) -> dict:
     return payload
 
 
+def _script_safe_json(output: str) -> str:
+    """Escape characters that can break out of an HTML <script> block."""
+    return (
+        output.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def _print(payload: dict, args) -> int:
     cleaned = _strip_nones(payload)
     output = json.dumps(cleaned, indent=args.indent, ensure_ascii=False)
     if args.script_tag:
         print('<script type="application/ld+json">')
-        print(output)
+        print(_script_safe_json(output))
         print("</script>")
     else:
         print(output)

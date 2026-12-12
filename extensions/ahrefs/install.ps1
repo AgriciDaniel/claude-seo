@@ -10,7 +10,10 @@ function Test-Cmd($name) {
     return $?
 }
 
-if (-not (Test-Cmd npx)) { throw "Node 18+ / npx is required." }
+if (-not (Test-Cmd node)) { throw "Node.js 22+ is required." }
+$nodeMajor = [int](((node -v) -replace 'v', '') -split '\.')[0]
+if ($nodeMajor -lt 22) { throw "Node.js 22+ is required (found v$nodeMajor)." }
+if (-not (Test-Cmd npx)) { throw "Node 22+ / npx is required." }
 
 $SkillDir = Join-Path $HOME ".claude/skills"
 # MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
@@ -19,6 +22,9 @@ $SkillDir = Join-Path $HOME ".claude/skills"
 $McpConfigJson = Join-Path $HOME ".claude.json"
 
 if (-not (Test-Path (Join-Path $SkillDir "seo"))) {
+    Write-Host "Install claude-seo first:"
+    Write-Host "  git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
+    Write-Host "  powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1"
     throw "claude-seo base plugin not installed."
 }
 
@@ -29,15 +35,21 @@ if (-not $Plain) { throw "No token provided." }
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SkillTarget = Join-Path $SkillDir "seo-ahrefs"
 New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
-Copy-Item -Path (Join-Path $SourceDir "skills/seo-ahrefs/SKILL.md") `
-          -Destination (Join-Path $SkillTarget "SKILL.md") -Force
+$skillRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-ahrefs/SKILL.md"))
+$skillRewritten = $skillRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+[System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $skillRewritten, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "[OK] Installed skill: $SkillTarget"
 
-# Pre-warm.
-& npx --yes --package=@ahrefs/mcp@0.0.11 mcp --help *> $null
+# Pre-warm (ignore non-fatal npm stderr notices under Stop).
+try {
+    $ErrorActionPreference = "Continue"
+    & npx --yes --package=@ahrefs/mcp@0.0.11 mcp --help *> $null
+} finally {
+    $ErrorActionPreference = "Stop"
+}
 
 # Merge ~/.claude.json.
-$settingsContent = if (Test-Path $McpConfigJson) { Get-Content $McpConfigJson -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+$settingsContent = if (Test-Path $McpConfigJson) { [System.IO.File]::ReadAllText($McpConfigJson) | ConvertFrom-Json } else { [pscustomobject]@{} }
 if (-not $settingsContent.mcpServers) { $settingsContent | Add-Member -NotePropertyName mcpServers -NotePropertyValue ([pscustomobject]@{}) -Force }
 $settingsContent.mcpServers | Add-Member -NotePropertyName 'ahrefs' -NotePropertyValue @{
     command = 'npx'
@@ -54,6 +66,17 @@ $jsonText = $settingsContent | ConvertTo-Json -Depth 100
 # Write without a byte-order mark: on Windows PowerShell 5.1, Set-Content -Encoding UTF8
 # emits a BOM and Node's JSON.parse rejects it, which would make ~/.claude.json unreadable.
 [System.IO.File]::WriteAllText($TempConfigJson, $jsonText, (New-Object System.Text.UTF8Encoding $false))
+# Restrict the staged temp file to the current user by SID before swapping it
+# into place, eliminating any window where credentials inherit parent ACLs.
+try {
+    $Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    & icacls $TempConfigJson /inheritance:r /grant:r "*$($Sid):F" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
+    }
+} catch {
+    Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
+}
 Move-Item -Path $TempConfigJson -Destination $McpConfigJson -Force
 Write-Host "Wrote mcpServers.ahrefs to $McpConfigJson"
 
