@@ -13,17 +13,17 @@ on:
       - "scripts/seo_updates.py"
       - "data/google-updates.json"
       - "skills/**"
+      - "hooks/**"
       - "extensions/**/*.ps1"
   workflow_dispatch:
     inputs:
       target_ref:
         description: "Released tag or main branch to install"
         required: true
-        default: "v2.6.3"
+        default: "v2.7.1"
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   validate-ref:
@@ -41,18 +41,27 @@ jobs:
           # Manual runs install a released tag or main. Pull requests from this
           # repository install their own head branch, so the installer under
           # test is the one in the PR rather than the previous release.
-          TARGET_REF: ${{ inputs.target_ref || github.head_ref || 'v2.6.3' }}
+          TARGET_REF: ${{ inputs.target_ref || github.head_ref || 'v2.7.1' }}
           EVENT_NAME: ${{ github.event_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$TARGET_REF" == *$'\n'* || "$TARGET_REF" == *$'\r'* ]]; then
+            echo "::error::target_ref must not contain newlines."
+            exit 1
+          fi
+          if [[ ! "$TARGET_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ || "$TARGET_REF" == *".."* ]]; then
+            echo "::error::target_ref contains unsafe characters or starts with a hyphen."
+            exit 1
+          fi
           if [[ "$EVENT_NAME" == "workflow_dispatch" && ! "$TARGET_REF" =~ ^(main|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             echo "::error::target_ref must be main or a stable vX.Y.Z tag."
             exit 1
           fi
           git ls-remote --exit-code --refs \
-            https://github.com/AgriciDaniel/claude-seo.git \
-            "refs/heads/$TARGET_REF" "refs/tags/$TARGET_REF" >/dev/null
+            "$REPO_URL" \
+            -- "refs/heads/$TARGET_REF" "refs/tags/$TARGET_REF" >/dev/null
           printf 'ref=%s\n' "$TARGET_REF" >> "$GITHUB_OUTPUT"
 
   smoke:
@@ -62,10 +71,13 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && needs.validate-ref.outputs.ref || github.sha }}
+          persist-credentials: false
 
       - name: Parse every extension PowerShell script
         shell: pwsh
@@ -158,6 +170,12 @@ jobs:
           $parsedUpdates = $updates | ConvertFrom-Json
           if ($parsedUpdates.count -ne 1) { throw "Expected one Google update" }
 
+      - name: Verify scripts/claude-seo launcher in Git Bash
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${USERPROFILE}/.claude/skills/seo/scripts/claude-seo" doctor --json >/dev/null
+
       - name: Uninstall manual package
         shell: pwsh
         run: |
@@ -213,10 +231,13 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && needs.validate-ref.outputs.ref || github.sha }}
+          persist-credentials: false
 
       - name: Parse every extension PowerShell script
         shell: powershell
@@ -315,6 +336,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "seo_updates failed" }
           $parsedUpdates = $updates | ConvertFrom-Json
           if ($parsedUpdates.count -ne 1) { throw "Expected one Google update" }
+
+      - name: Verify scripts/claude-seo launcher in Git Bash
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${USERPROFILE}/.claude/skills/seo/scripts/claude-seo" doctor --json >/dev/null
 
       - name: Uninstall manual package
         shell: powershell

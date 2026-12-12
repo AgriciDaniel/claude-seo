@@ -5,6 +5,7 @@
 - **Python 3.11 to 3.14** with pip. Python 3.10 reached end of life in October 2026, and 3.15 waits on the Google Ads client library
 - **Git** for cloning the repository
 - **Claude Code CLI** installed and configured
+- **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json`, including the PreToolUse security and DataForSEO budget guard, is started through `node`; without it the hooks do not run and tool calls go through unguarded. Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
 
 Optional:
 - **Playwright Chromium** - install.sh attempts this automatically; failure is non-fatal; needed only for SPA rendering and screenshots
@@ -32,10 +33,12 @@ git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/install.sh
 ```
 
+The clone lets you read `install.sh` first. The script does not install from that clone: it downloads the release tag pinned inside it and installs those files. Set `CLAUDE_SEO_TAG` to install another tag or branch.
+
 Review-then-run alternative:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.1/install.sh > install.sh
 cat install.sh        # review
 bash install.sh       # run when satisfied
 rm install.sh
@@ -118,7 +121,7 @@ If installed as a plugin:
 
 ```
 /plugin uninstall claude-seo@agricidaniel-claude-seo
-/plugin marketplace remove AgriciDaniel/claude-seo
+/plugin marketplace remove agricidaniel-claude-seo
 ```
 
 If installed manually, run the uninstaller from a fresh clone:
@@ -128,20 +131,19 @@ git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/uninstall.sh
 ```
 
-`uninstall.sh` removes all installed sub-skills, sub-agents, and the plugin's MCP entries from `~/.claude/settings.json`. Do not maintain a hand-coded `rm` list. The shipped uninstaller is the canonical source.
+`uninstall.sh` (and `uninstall.ps1` on Windows) removes `~/.claude/skills/seo/`, every `~/.claude/skills/seo-*/` directory and every `~/.claude/agents/seo-*.md` file, and nothing else. Do not maintain a hand-coded `rm` list. The shipped uninstaller is the canonical source.
+
+Credentials and DataForSEO spend records in `~/.config/claude-seo/` (or your `CLAUDE_SEO_PROFILE_DIR` directory) and extension MCP server entries in `~/.claude.json` are left in place. Delete that directory yourself, and remove each MCP entry with that extension's own `uninstall.sh` (for example `bash claude-seo/extensions/dataforseo/uninstall.sh`) or with `claude mcp remove <name>`.
 
 ## Upgrading
 
-To upgrade to the latest version:
-
-Caution: Prefer downloading, inspecting, then running remote scripts; the pipe-to-shell form below is the less-safe convenience option.
+To upgrade to the latest released version, clone the release tag, inspect the scripts, then run the uninstaller and installer locally:
 
 ```bash
-# Uninstall current version
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/uninstall.sh | bash
-
-# Install new version
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh | bash
+git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git
+# Inspect claude-seo/uninstall.sh and claude-seo/install.sh before running
+bash claude-seo/uninstall.sh
+bash claude-seo/install.sh
 ```
 
 ## Troubleshooting

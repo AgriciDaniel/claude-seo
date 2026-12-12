@@ -13,7 +13,7 @@ live Ahrefs data.
 
 The installer:
 
-1. Verifies Node 18+ is on `$PATH` (the `.sh` installer also verifies Python 3,
+1. Verifies Node.js 22+ is on `$PATH` (the `.sh` installer also verifies Python 3,
    used only for its `~/.claude.json` merge script; the `.ps1` installer
    merges natively with `ConvertTo-Json` and needs no Python).
 2. Prompts for your Ahrefs API token (input is hidden).

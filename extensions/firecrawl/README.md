@@ -5,7 +5,7 @@ Full-site crawling, scraping, and site mapping powered by [Firecrawl](https://ww
 ## Prerequisites
 
 - [Claude SEO](https://github.com/AgriciDaniel/claude-seo) installed
-- Node.js 20+
+- Node.js 22+
 - Firecrawl API key ([sign up](https://www.firecrawl.dev/signup) -- free tier: 500 credits/month)
 
 ## Installation

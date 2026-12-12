@@ -1,7 +1,12 @@
 # Public + private repo workflow
 
-claude-seo is mirrored across two GitHub remotes. This document is the
-canonical reference for how work flows between them.
+> **Historical.** The private mirror `AI-Marketing-Hub/claude-seo` (`aimh`) is archived
+> and read-only. Since v2.7.1 all development, tags and releases happen on the public
+> repository only; see "Repository Topology" in `CLAUDE.md`. The rest of this document
+> describes the retired two-remote flow and is kept as a record.
+
+claude-seo was mirrored across two GitHub remotes. This document was the
+canonical reference for how work flowed between them.
 
 Release evidence: [v2.2.5 final verification](FINAL-VERIFICATION-v2.2.5-2026-08-26.md).
 

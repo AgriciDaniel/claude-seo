@@ -21,18 +21,28 @@ main() {
     command -v python3 >/dev/null 2>&1 || {
         echo "✗ Python 3 required."; exit 1;
     }
+    command -v node >/dev/null 2>&1 || {
+        echo "✗ Node.js 22+ required."; exit 1;
+    }
+    NODE_VERSION=$(node -v | sed 's/v//' | cut -d. -f1)
+    if [ "${NODE_VERSION}" -lt 22 ]; then
+        echo "✗ Node.js 22+ required (found v${NODE_VERSION})."
+        echo "  Update: https://nodejs.org/"
+        exit 1
+    fi
     command -v npx >/dev/null 2>&1 || {
-        echo "✗ Node 18+ / npx required."; exit 1;
+        echo "✗ Node 22+ / npx required."; exit 1;
     }
 
     if [ ! -d "${SKILL_DIR}/seo" ]; then
         echo "✗ claude-seo base plugin not installed."
-        echo "  Install it first: curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh | bash"
+        echo "  Install it first:"
+        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
+        echo "    bash claude-seo/install.sh"
         exit 1
     fi
 
-    # Locate this script's directory so the call works for both
-    # `./install.sh` and `curl | bash` invocations.
+    # Locate this script's directory so the call works from any working directory.
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
 
     read -rsp "Ahrefs API token: " AHREFS_TOKEN
@@ -46,7 +56,8 @@ main() {
     npx --yes --package=@ahrefs/mcp@0.0.11 mcp --help >/dev/null 2>&1 || true
 
     mkdir -p "${SKILL_DIR}/seo-ahrefs"
-    cp "${SOURCE_DIR}/skills/seo-ahrefs/SKILL.md" "${SKILL_DIR}/seo-ahrefs/SKILL.md"
+    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+        "${SOURCE_DIR}/skills/seo-ahrefs/SKILL.md" > "${SKILL_DIR}/seo-ahrefs/SKILL.md"
     echo "✓ Installed skill: ${SKILL_DIR}/seo-ahrefs/SKILL.md"
 
     # Merge MCP config into ~/.claude.json atomically.
@@ -79,9 +90,11 @@ try:
         json.dump(data, fh, indent=2)
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
-except Exception:
-    if os.path.exists(tmp):
+except BaseException:
+    try:
         os.unlink(tmp)
+    except OSError:
+        pass
     raise
 print(f"✓ Wrote mcpServers.ahrefs to {path}")
 PY

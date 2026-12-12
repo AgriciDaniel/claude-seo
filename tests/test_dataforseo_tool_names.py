@@ -20,9 +20,12 @@ TOOL_RE = re.compile(
     r"`((?:serp|kw_data|keywords_data|dataforseo_labs|dataforseo_backlinks|backlinks|on_page|"
     r"domain_analytics|business_data|content_analysis|ai_optimization|ai_opt)_[a-z0-9_]*[a-z0-9])`"
 )
-# Cost-ledger keys, REST endpoints, and local JSON fields that are not MCP tools.
+# Cost-ledger keys, REST endpoints, audit-data JSON fields, and local JSON fields
+# that are not MCP tools.
 NOT_MCP = {
     "backlinks_auth",
+    "serp_features",
+    "serp_format",
     "serp_matrix",  # JSON output field from the local serp_overlap.py script.
 }
 

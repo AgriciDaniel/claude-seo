@@ -28,8 +28,13 @@ You'll be prompted for:
 - IndexNow host key (any random 32+ char string)
 - IndexNow keyLocation URL (must serve the key file at that URL)
 
-Both groups can be left blank if you only want one. The installer
-writes only the env vars you provide.
+Both groups can be left blank if you only want one. The installer writes
+only the credentials you provide atomically to
+`~/.config/claude-seo/bing-webmaster.json` (mode `0600` on Unix; restricted
+to your Windows user SID via `icacls` on Windows), never into
+`~/.claude/settings.json`. Set `CLAUDE_SEO_PROFILE_DIR` to use a different
+config directory. Environment variables (`BING_WEBMASTER_API_KEY`,
+`INDEXNOW_KEY`, and `INDEXNOW_KEY_LOCATION`) still override the file when set.
 
 ## IndexNow setup checklist
 
@@ -56,14 +61,17 @@ guarantee indexing speed.
 ./extensions/bing-webmaster/uninstall.sh
 ```
 
-`uninstall.sh` removes the stored keys and, on a manual install, the copied
-skill. On a plugin install the skill stays, because the plugin provides it.
+`uninstall.sh` removes `~/.config/claude-seo/bing-webmaster.json`, clears any
+legacy keys from `~/.claude/settings.json`, and, on a manual install, removes
+the copied skill. On a plugin install the skill stays, because the plugin
+provides it.
 
 PowerShell manual removal (skip the first line on a plugin install):
 ```powershell
-Remove-Item -Recurse -Force "$HOME\.claude\skills\seo-bing"
-notepad "$HOME\.claude\settings.json"
+Remove-Item -Recurse -Force "$HOME\.claude\skills\seo-bing" -ErrorAction SilentlyContinue
+Remove-Item -Force "$HOME\.config\claude-seo\bing-webmaster.json" -ErrorAction SilentlyContinue
 ```
 
-In `settings.json`, remove `BING_WEBMASTER_API_KEY`, `INDEXNOW_KEY`, and
-`INDEXNOW_KEY_LOCATION` from the top-level `env` object.
+If you previously installed an older version that stored keys in
+`~/.claude/settings.json`, also remove `BING_WEBMASTER_API_KEY`,
+`INDEXNOW_KEY`, and `INDEXNOW_KEY_LOCATION` from its top-level `env` object.
