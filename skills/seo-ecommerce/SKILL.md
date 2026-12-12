@@ -309,7 +309,8 @@ It never invents a value: a value the source does not state is shown as
 "Unknown", every cell keeps its source, units are never converted, and the
 optional `ItemList` JSON-LD carries known values only. Report its warnings
 (`unit_mismatch`, `mixed_units`, `ambiguous_number`, `glued_unit`,
-`nested_product_skipped`, `mixed_input`, `duplicate_product`) to the user; for `ambiguous_number`, ask which decimal
+`nested_product_skipped`, `mixed_input`, `wrapped_input`, `duplicate_product`) and its
+`jsonld_notes` (`list_price_not_emitted`, `price_ambiguous`) to the user; for `ambiguous_number`, ask which decimal
 separator the sheet uses and rerun with `--decimal point` or `--decimal comma`. Inputs,
 rules, output formats and the JSON-LD caveat: `references/product-comparison-matrix.md`.
 Page layout and copy for "X vs Y" pages stay with `seo-competitor-pages`.

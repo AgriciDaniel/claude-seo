@@ -44,8 +44,9 @@ Rules:
     Otherwise the whole value stays text: "4WD", "4x4", "4K", "1e3" and
     "2nd row" are text, never 4 plus a made-up unit. A short unit glued to
     the number ("5g", "3d", "5A") is read only when the header or the value
-    states it, or every other value in the column has it ("5 g", "10g");
-    otherwise it stays text (``glued_unit`` warning). Ordinals ("1st",
+    states it, or the column agrees on it and at least one value writes it
+    with a space ("5g" next to "10 g"); otherwise it stays text
+    (``glued_unit`` warning), so "5A"/"7A" or "5s"/"6s" stay codes. Ordinals ("1st",
     "21st") and numbers with a leading zero ("0420", "00123") are always
     text.
   - Units are never converted. A cell whose unit differs from its column's
@@ -57,7 +58,11 @@ Rules:
     warning unless ``--decimal point`` or ``--decimal comma`` says which.
   - Prices keep the currency the source gives. A bare symbol such as "$" is
     kept as written and is not mapped to a currency code; "$1,299.00 USD"
-    keeps USD.
+    keeps USD. Differently qualified price headers ("Price", "Price
+    (MSRP)", "Price (sale)") stay separate columns. Only the plain price or
+    one whose qualifier means the current selling price becomes the JSON-LD
+    Offer.price; an MSRP or list price is left out with a
+    ``list_price_not_emitted`` note.
   - A Product-typed value inside a product (``model``, ``isSimilarTo``,
     ``offers.itemOffered`` and the like) is that product's attribute, never
     a row of its own (``nested_product_skipped`` warning).
@@ -66,7 +71,9 @@ Rules:
     whose members carry ``@type``. Otherwise it is plain product JSON, and a
     ``@type`` nested inside a plain product never turns the file into
     JSON-LD. A list that mixes both is read member by member
-    (``mixed_input`` warning); no row is dropped.
+    (``mixed_input`` warning); no row is dropped. In an unknown wrapper
+    (``{"data": {"items": [...]}}``) the product lists are found by the same
+    rule (``wrapped_input`` warning).
   - Input is decoded strictly (byte order mark, else UTF-8, or
     ``--encoding``); undecodable bytes are an error, never replaced. The CSV
     delimiter (comma, semicolon or tab) is detected, or set with
@@ -241,8 +248,8 @@ bar mbar psi Pa kPa hPa MPa atm mpg MPG
 # Listed units that also read as a letter, a grade or a suffix when glued to
 # a number: "5g" (5G), "3d" (3D), "5A" and "4B" (grades), "5s" (a model),
 # "1st". Glued to a number they are read only when the header or the value
-# states the unit, or every other value in the column has it; "5 g" (with a
-# space) is always read.
+# states the unit, or every value in the column has it and at least one
+# writes it with a space ("10 g"); "5 g" (with a space) is always read.
 _AMBIGUOUS_GLUED_UNITS = frozenset("m l L g t W V A N J B s h d st ct pt".split())
 _RATING_SCALE = re.compile(r"out of [0-9]+(?:\.[0-9]+)?")
 _ORDINAL = re.compile(r"[0-9]+(?:st|nd|rd|th)", re.I)
@@ -350,6 +357,43 @@ def _header_base(header: str) -> str:
     return _header_bracket(clean_text(header))[0]
 
 
+# Price qualifiers that mean the current selling price. A qualified price
+# header ("Price (sale)") is read into a column of its own; only an
+# unqualified price or one of these may become the JSON-LD Offer.price. An
+# MSRP, list, regular or "was" price is not the price the product sells at.
+_SELLING_PRICE_QUALIFIERS = frozenset({
+    "sale", "on sale", "sale price", "selling", "selling price", "current", "current price",
+    "now", "price now", "offer", "offer price", "our price", "today", "actual", "actual price",
+})
+_TAX_INCLUSIVE = re.compile(r"(?:incl\.?|inc\.?|including|inkl\.?)\s*(?:vat|tax|taxes|gst|mwst\.?|iva|tva|btw)")
+_CURRENCY_WORD = re.compile(r"[A-Z]{0,2}[$€£¥]")
+
+
+def _price_role(qualifier: Optional[str]) -> str:
+    """``selling`` when a price header qualifier means the current selling price, else ``other``.
+
+    Each comma-separated part must be a currency (``EUR``, ``US$``), a
+    tax-inclusive note (``incl. VAT``) or a selling word (``sale``,
+    ``current``); ``MSRP``, ``list``, ``RRP``, ``excl. VAT`` or ``2024`` make
+    it ``other``.
+    """
+    if not qualifier:
+        return "selling"
+    for part in re.split(r"[,;]", qualifier):
+        words = [w for w in part.split() if w not in CURRENCY_CODES and not _CURRENCY_WORD.fullmatch(w)]
+        rest = " ".join(words).casefold()
+        if rest and rest not in _SELLING_PRICE_QUALIFIERS and not _TAX_INCLUSIVE.fullmatch(rest):
+            return "other"
+    return "selling"
+
+
+def _with_unit(label: str, unit: str) -> str:
+    """``"Price (MSRP)"`` and ``"EUR"`` -> ``"Price (MSRP, EUR)"``; ``"Range"`` -> ``"Range (km)"``."""
+    if _header_bracket(label)[1] is not None:
+        return f"{label[:-1]}, {unit}{label[-1]}"
+    return f"{label} ({unit})"
+
+
 def _is_unit(unit: str, stated: Optional[set] = None) -> bool:
     """True when ``unit`` is a real unit: listed, a currency code, or stated by the source."""
     if stated and unit in stated:
@@ -426,7 +470,7 @@ def _number(token: str, decimal: str) -> tuple[Optional[int | float], bool]:
     if frac:
         if len((whole + frac).lstrip("0")) > MAX_FLOAT_DIGITS:
             return None, False  # a float would show digits the source does not have
-        return float(f"{sign}{whole}.{frac}"), False
+        return float(f"{sign}{whole}.{frac}") + 0, False  # "+ 0": -0.0 is shown as 0
     return int(f"{sign}{whole}"), False
 
 
@@ -444,7 +488,7 @@ def _parse(raw: Any, decimal: str = "auto", stated: Optional[set] = None
     if isinstance(raw, (int, float)):
         if raw != raw or raw in (float("inf"), float("-inf")):
             return None, None, str(raw), None
-        return raw, None, str(raw), None
+        return raw + 0, None, str(raw), None  # "+ 0" turns -0.0 into 0.0
     full = _collapse(raw)
     text = _cap(full)
     issue = "text_truncated" if len(full) > MAX_CELL_CHARS else None
@@ -462,7 +506,7 @@ def _parse(raw: Any, decimal: str = "auto", stated: Optional[set] = None
         return text, None, text, issue
     if glued and unit in _AMBIGUOUS_GLUED_UNITS and not (stated and unit in stated):
         # "5g", "3d", "5A": text for now; _settle_glued reads it as a number
-        # and unit only if the rest of the column shows the unit is meant.
+        # and unit only if another cell in the column writes the unit spaced.
         if match.group("sym") or match.group("code"):
             return text, None, text, issue
         number, ambiguous = _number(match.group("num"), decimal)
@@ -553,11 +597,15 @@ class _Builder:
     def full(self) -> bool:
         return len(self.products) >= MAX_PRODUCTS
 
-    def column_for(self, label: str, header_unit: Optional[str] = None) -> Optional[str]:
-        """Column key for an attribute label, creating the column if needed."""
+    def column_for(self, label: str, header_unit: Optional[str] = None, plain: bool = False) -> Optional[str]:
+        """Column key for an attribute label, creating the column if needed.
+
+        ``plain`` skips the core-column aliases (a qualified header such as
+        "Price (MSRP)" gets a column of its own).
+        """
         key = norm_key(label)
         for core_key, (_label, aliases) in _CORE_COLUMNS.items():
-            if key in aliases:
+            if not plain and key in aliases:
                 if header_unit and not self.columns[core_key]["header_unit"]:
                     self.columns[core_key]["header_unit"] = header_unit
                 return core_key
@@ -582,9 +630,10 @@ class _Builder:
         if cached is not None:
             return cached
         label, header_unit = split_header_unit(header)
-        # Reserved names match without the final bracket: "Price (MSRP)" is
-        # still the price, "Name (model)" still the name.
-        base_label, qualifier = _header_bracket(clean_text(header))
+        # Reserved names match without a qualifier bracket: "Name (model)" is
+        # still the name, and "Price (MSRP)" is a price, in a column of its
+        # own (see below).
+        base_label, qualifier = _header_bracket(label)
         key = norm_key(base_label)
         core = next((k for k, (_lbl, aliases) in _CORE_COLUMNS.items() if key in aliases), None)
         if key in _NAME_ALIASES:
@@ -595,12 +644,19 @@ class _Builder:
             result = ("currency", None, None)
         elif key in _IDENTIFIER_ALIASES:
             result = ("identifier", _IDENTIFIER_ALIASES[key], None)
-        elif core and qualifier and header_unit is None:
-            # A qualifier on a core column stays visible: "Price (MSRP)".
-            column = self.columns[core]
-            if column["label"] == _CORE_COLUMNS[core][0]:
-                column["label"] = f"{column['label']} ({qualifier})"
-            result = ("column", core, None)
+        elif core and qualifier:
+            # A qualified core header keeps its own column, so one input's
+            # "Price (MSRP)" never relabels another input's plain "Price".
+            # A qualified price is a price column (kind "price") with a role:
+            # "selling" when the qualifier means the current selling price
+            # ("sale", "incl. VAT", "US$"), else "other" (MSRP, list price).
+            # Other qualified core headers are plain attributes.
+            target = self.column_for(label, header_unit, plain=True)
+            if target is not None and core == "price":
+                column = self.columns[target]
+                column["kind"] = "price"
+                column["price_role"] = _price_role(qualifier)
+            result = ("column", target, header_unit)
         else:
             result = ("column", self.column_for(label, header_unit), header_unit)
         self._headers[header] = result
@@ -733,13 +789,18 @@ def _record_fields(builder: _Builder, product: dict, fields: list[tuple[str, Any
                     product["identifiers"][target] = text
             continue
         builder.set_cell(product, target, raw, source, explicit_unit)
-    price = product["cells"].get("price")
-    if currency and price and price["status"] == "known" and isinstance(price["value"], (int, float)):
-        if price["unit"] and price["unit"] != currency:
-            builder.warn("unit_mismatch", f"{product['name']!r}: price unit {price['unit']!r} differs from "
-                         f"currency {currency!r}; kept as written.", currency_source)
-        elif not price["unit"]:
-            price["unit"] = currency
+    if not currency:
+        return
+    for key, price in product["cells"].items():
+        if key != "price" and builder.columns[key]["kind"] != "price":
+            continue
+        if price["status"] == "known" and _is_number(price["value"]):
+            if price["unit"] and price["unit"] != currency:
+                builder.warn("unit_mismatch", f"{product['name']!r}: {builder.columns[key]['label']!r} unit "
+                             f"{price['unit']!r} differs from currency {currency!r}; kept as written.",
+                             currency_source)
+            elif not price["unit"]:
+                price["unit"] = currency
 
 
 # ---------------------------------------------------------------------------
@@ -878,6 +939,10 @@ def read_product_json(builder: _Builder, data: Any, label: str) -> int:
     if items is None:
         raise InputError(f"{label}: expected a list of products, {{\"products\": [...]}}, JSON-LD, "
                          "or parse_html/render_page JSON output")
+    return _read_plain_list(builder, items, label, base)
+
+
+def _read_plain_list(builder: _Builder, items: list, label: str, base: list) -> int:
     added = 0
     for index, item in enumerate(items):
         if builder.full:
@@ -892,29 +957,41 @@ def _is_jsonld_node(value: Any) -> bool:
     return isinstance(value, dict) and any(k in value for k in ("@type", "@graph", "@context"))
 
 
-def read_json(builder: _Builder, data: Any, label: str) -> int:
-    """Read JSON as JSON-LD or plain products, decided by the top level only.
+def _is_product_list(value: Any) -> bool:
+    """A list of product entries: at least one object, and every object a JSON-LD node or named."""
+    members = [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+    return bool(members) and all(
+        _is_jsonld_node(item) or any(norm_key(k) in _NAME_ALIASES for k in item) for item in members)
 
-    JSON-LD: an object with @type, @graph or @context, or a list (or
-    ``products`` list) whose object members all carry one. Plain products:
-    a list or ``products`` list whose members carry none; a ``@type`` nested
-    inside a plain product is a value of that product and never makes the
-    file JSON-LD. A list that mixes the two is read member by member, each
-    as what it is, with a ``mixed_input`` warning, so no row is dropped.
+
+def _find_product_lists(data: Any) -> list[tuple[list, list]]:
+    """Product lists inside an unknown wrapper (``{"data": {"items": [...]}}``), in document order.
+
+    The same rule as at the top level: a list whose object members are all
+    named products or JSON-LD nodes. A found list is not searched further, so
+    a value nested inside a product never becomes a row. No recursion.
     """
-    if _is_jsonld_node(data):
-        return read_jsonld(builder, data, label)
-    items, base = _product_list(data)
-    if items is None:
-        # No plain product list to lose: look for JSON-LD products anywhere
-        # (for example {"data": {"items": [...]}}), else report the shape.
-        if _find_products(data, [])[0]:
-            return read_jsonld(builder, data, label)
-        return read_product_json(builder, data, label)
+    found: list[tuple[list, list]] = []
+    stack: list[tuple[Any, list]] = [(data, [])]
+    while stack:
+        node, path = stack.pop()
+        if isinstance(node, list):
+            if path and _is_product_list(node):
+                found.append((node, path))
+                continue
+            stack.extend((child, path + [i]) for i, child in reversed(list(enumerate(node))))
+        elif isinstance(node, dict) and (not path or not _is_jsonld_node(node)):
+            stack.extend((child, path + [k]) for k, child in reversed(list(node.items()))
+                         if not str(k).startswith("@"))
+    return found
+
+
+def _read_list(builder: _Builder, items: list, label: str, base: list) -> int:
+    """Read a product list: JSON-LD, plain, or mixed entry by entry (``mixed_input``)."""
     members = [item for item in items if isinstance(item, dict)]
     linked = [item for item in members if _is_jsonld_node(item)]
     if not linked:
-        return read_product_json(builder, data, label)
+        return _read_plain_list(builder, items, label, base)
     if len(linked) == len(members):
         return read_jsonld(builder, items, label, base=base)
     builder.warn("mixed_input", f"{len(linked)} of {len(members)} entries are JSON-LD nodes and the rest are "
@@ -927,6 +1004,45 @@ def read_json(builder: _Builder, data: Any, label: str) -> int:
         else:
             added += _read_plain_item(builder, item, label, base + [index])
     return added
+
+
+def read_json(builder: _Builder, data: Any, label: str) -> int:
+    """Read JSON as JSON-LD or plain products, decided by the top level only.
+
+    JSON-LD: an object with @type, @graph or @context, or a list (or
+    ``products`` list) whose object members all carry one. Plain products:
+    a list or ``products`` list whose members carry none; a ``@type`` nested
+    inside a plain product is a value of that product and never makes the
+    file JSON-LD. A list that mixes the two is read member by member, each
+    as what it is, with a ``mixed_input`` warning, so no row is dropped.
+
+    Fallbacks, each with a ``wrapped_input`` warning: a top-level JSON-LD
+    object with no Product node but a ``products`` list reads that list; an
+    unknown wrapper (``{"data": {"items": [...]}}``) reads the product lists
+    found by the same rule; only when there is none are Product nodes
+    searched for anywhere in the file.
+    """
+    items, base = _product_list(data)
+    lists = _find_product_lists(data) if items is None and isinstance(data, dict) else []
+    if _is_jsonld_node(data):
+        if _find_products(data, [])[0] or (items is None and not lists):
+            return read_jsonld(builder, data, label)
+        builder.warn("wrapped_input", "The top level has @type, @graph or @context but holds no Product "
+                     "node; its plain product list is read instead.", label)
+    if items is not None:
+        return _read_list(builder, items, label, base)
+    if not isinstance(data, dict):
+        return read_product_json(builder, data, label)  # reports the shape
+    if lists:
+        where = ", ".join(_pointer(path) for _items, path in lists[:5])
+        builder.warn("wrapped_input", f"No top-level product list; read the product list(s) at {where}. Check "
+                     "that these are the products to compare.", label)
+        return sum(_read_list(builder, found, label, path) for found, path in lists)
+    if _find_products(data, [])[0]:
+        builder.warn("wrapped_input", "No product list found; read the Schema.org Product nodes found inside "
+                     "the file. Check that these are the products to compare.", label)
+        return read_jsonld(builder, data, label)
+    return read_product_json(builder, data, label)
 
 
 def _is_product(node: dict) -> bool:
@@ -1207,10 +1323,13 @@ def read_input(builder: _Builder, path: str, encoding: Optional[str] = None,
 def _settle_glued(builder: _Builder) -> None:
     """Read "5g"-style cells as number and unit only where the column shows the unit is meant.
 
-    A glued short unit (see ``_AMBIGUOUS_GLUED_UNITS``) is read when every
-    known cell in the column is that unit (glued, or with a space) and there
-    are at least two of them: "5g" next to "10 g" or "12g". "1st" never gets
-    here. Otherwise the cell stays text with a ``glued_unit`` warning.
+    A glued short unit (see ``_AMBIGUOUS_GLUED_UNITS``) is read only when
+    every known cell in the column is that unit and at least one of them
+    writes it with a space: "5g" next to "10 g" and "12g". Glued cells are
+    never each other's evidence, because product codes come in sets ("5A"
+    and "7A" drumsticks, "3d" and "5d" bodies, "5s" and "6s" phones). "1st"
+    never gets here. Otherwise the cell stays text with a ``glued_unit``
+    warning.
     """
     for column in builder.columns.values():
         key = column["key"]
@@ -1218,7 +1337,8 @@ def _settle_glued(builder: _Builder) -> None:
                  if key in p["cells"] and p["cells"][key]["status"] == "known"]
         units = {c["_glued"][1] if "_glued" in c else (c["unit"] if _is_number(c["value"]) else None)
                  for _p, c in cells}
-        agreed = len(cells) >= 2 and len(units) == 1 and None not in units
+        spaced = any("_glued" not in c and _is_number(c["value"]) and c["unit"] for _p, c in cells)
+        agreed = spaced and len(units) == 1 and None not in units
         for product, cell in cells:
             glued = cell.pop("_glued", None)
             if glued is None:
@@ -1238,13 +1358,14 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
     columns = [c for c in builder.columns.values()
                if any(p["cells"].get(c["key"], {}).get("status") == "known" for p in builder.products)]
     if wanted:
-        by_key = {c["key"]: c for c in builder.columns.values()}
+        by_key = {c["key"]: c for c in columns}
         picked = []
         for label in wanted:
             key = norm_key(split_header_unit(label)[0])
             base = norm_key(_header_base(label))
-            key = next((k for k, (lbl, aliases) in _CORE_COLUMNS.items()
-                        if key in aliases or key == norm_key(lbl) or base in aliases or base == norm_key(lbl)), key)
+            if key not in by_key:
+                key = next((k for k, (lbl, aliases) in _CORE_COLUMNS.items()
+                            if key in aliases or key == norm_key(lbl)), key)
             if key not in by_key:
                 # "Range" picks the column "Range (WLTP)" when it is the only one with that base.
                 matches = [k for k, c in by_key.items() if norm_key(_header_base(c["label"])) == base]
@@ -1282,8 +1403,8 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
         if unit is None and column["header_unit"] and any(not _is_number(c["value"]) for c in known):
             # The header states a unit but the cells are not all numbers in
             # it ("39.990" under "Preis (EUR)"): keep the stated unit visible.
-            label = f"{label} ({column['header_unit']})"
-        out_columns.append({
+            label = _with_unit(label, column["header_unit"])
+        out_column = {
             "key": column["key"],
             "label": label,
             "unit": unit,
@@ -1291,7 +1412,10 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
             "numeric": bool(known) and len(numeric) == len(known),
             "known": len(known),
             "unknown": len(cells) - len(known),
-        })
+        }
+        if column["kind"] == "price":
+            out_column["price_role"] = column["price_role"]
+        out_columns.append(out_column)
     for product in builder.products:
         keep = {c["key"] for c in out_columns}
         product["cells"] = {k: v for k, v in product["cells"].items() if k in keep}
@@ -1384,12 +1508,13 @@ def cell_text(cell: dict, column: dict) -> str:
 
 
 def column_header(column: dict) -> str:
-    return f"{column['label']} ({column['unit']})" if column["unit"] else column["label"]
+    return _with_unit(column["label"], column["unit"]) if column["unit"] else column["label"]
 
 
-_MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|#&~])")
-# GFM turns a bare "https://..." or "www." into a link; an escaped ":" or
-# "." stops that, so source text never becomes a link on the page.
+_MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|#&~@])")
+# GFM turns a bare "https://...", "www." or an email address into a link; an
+# escaped ":", "." or "@" stops that, so source text never becomes a link on
+# the page.
 _MD_AUTOLINK = re.compile(r"(?i)\b(https?|ftp)://|\b(www)\.")
 
 
@@ -1516,10 +1641,56 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _offer(product: dict, price_columns: list[dict], notes: list[dict]) -> Optional[dict]:
+    """The Offer for a product, from its current selling price only, or None (with a note).
+
+    The selling price is the unqualified Price column or a price column whose
+    qualifier means the current selling price (``price_role`` ``selling``).
+    Two different selling prices are not guessed between. A price with
+    another qualifier (MSRP, list price) is never Offer.price: Google marks a
+    strikethrough price with ``priceSpecification`` and ``priceType``
+    ``https://schema.org/StrikethroughPrice``, which is only right for the
+    price the shop itself normally charges, so it is left out with a note.
+    """
+    name = product["name"]
+    selling, usable = [], {}
+    for column in price_columns:
+        cell = _known(product, column["key"])
+        if not cell:
+            continue
+        if column["kind"] == "price" and column.get("price_role") != "selling":
+            notes.append({"code": "list_price_not_emitted", "message": f"{name!r}: {column['label']!r} "
+                          f"({cell['raw']!r}) is not the current selling price, so it is not emitted as "
+                          "Offer.price. Google marks a strikethrough (regular) price with priceSpecification "
+                          "priceType https://schema.org/StrikethroughPrice, which is only right for the price "
+                          "the shop itself normally charges; add it by hand if that is the case."})
+            continue
+        selling.append((column, cell))
+        if _is_number(cell["value"]) and (cell["unit"] or "") in CURRENCY_CODES:
+            usable.setdefault((cell["value"], cell["unit"]), column["label"])
+    if len(usable) > 1:
+        shown = ", ".join(f"{label!r}" for label in usable.values())
+        notes.append({"code": "price_ambiguous", "message": f"{name!r}: {shown} give different selling "
+                      "prices; no Offer emitted, since it is not clear which one is current."})
+        return None
+    if usable:
+        (value, currency), _label = next(iter(usable.items()))
+        offer: dict[str, Any] = {"@type": "Offer", "price": value, "priceCurrency": currency}
+        availability = _schema_availability(_known(product, "availability"))
+        if availability:
+            offer["availability"] = f"https://schema.org/{availability}"
+        return offer
+    for column, cell in selling:
+        notes.append({"code": "price_not_emitted", "message": f"{name!r}: {column['label']!r} "
+                      f"{cell['raw']!r} has no numeric value with an ISO 4217 currency code; no Offer emitted."})
+    return None
+
+
 def build_jsonld(matrix: dict, caption: Optional[str] = None) -> tuple[dict, list[dict]]:
     """ItemList of Product with known values only. Returns (jsonld, notes)."""
     notes: list[dict] = []
     elements = []
+    price_columns = [c for c in matrix["columns"] if c["key"] == "price" or c["kind"] == "price"]
     for position, product in enumerate(matrix["products"], start=1):
         item: dict[str, Any] = {"@type": "Product", "name": product["name"]}
         if product["url"]:
@@ -1529,19 +1700,9 @@ def build_jsonld(matrix: dict, caption: Optional[str] = None) -> tuple[dict, lis
         brand = _known(product, "brand")
         if brand:
             item["brand"] = {"@type": "Brand", "name": str(brand["value"])}
-        price = _known(product, "price")
-        if price:
-            currency = price["unit"] or ""
-            if _is_number(price["value"]) and currency in CURRENCY_CODES:
-                offer: dict[str, Any] = {"@type": "Offer", "price": price["value"], "priceCurrency": currency}
-                availability = _schema_availability(_known(product, "availability"))
-                if availability:
-                    offer["availability"] = f"https://schema.org/{availability}"
-                item["offers"] = offer
-            else:
-                notes.append({"code": "price_not_emitted", "message": f"{product['name']!r}: price "
-                              f"{price['raw']!r} has no numeric value with an ISO 4217 currency code; "
-                              "no Offer emitted."})
+        offer = _offer(product, price_columns, notes)
+        if offer:
+            item["offers"] = offer
         rating = _known(product, "rating")
         reviews = _known(product, "review_count")
         ratings = _known(product, "rating count")

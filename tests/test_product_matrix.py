@@ -802,20 +802,24 @@ def test_header_qualifiers_stay_in_the_header(tmp_path):
                                      "Golf,410 km,39000,EUR,5.6\nBorn,420,41000,EUR,15.1 kWh/100km\n")
     matrix = pm.build_matrix([path])
     labels = {c["key"]: c["label"] for c in matrix["columns"]}
-    assert labels["range (wltp)"] == "Range (WLTP)" and labels["price"] == "Price (MSRP)"
+    assert labels["range (wltp)"] == "Range (WLTP)" and labels["price (msrp)"] == "Price (MSRP)"
+    assert "price" not in labels
     golf, born = _product(matrix, "Golf")["cells"], _product(matrix, "Born")["cells"]
     assert (born["range (wltp)"]["value"], born["range (wltp)"]["unit"]) == (420, None)
     assert (golf["consumption (combined)"]["value"], golf["consumption (combined)"]["unit"]) == (5.6, None)
     assert not any(w["code"] == "unit_mismatch" for w in matrix["warnings"])
     payload, notes = pm.build_jsonld(matrix)
     items = [e["item"] for e in payload["itemListElement"]]
-    assert [i["offers"] for i in items] == [{"@type": "Offer", "price": 39000, "priceCurrency": "EUR"},
-                                            {"@type": "Offer", "price": 41000, "priceCurrency": "EUR"}]
-    assert not notes
+    # An MSRP is not the selling price: no Offer, a note instead, and not an attribute either.
+    assert not any("offers" in i for i in items)
+    assert [n["code"] for n in notes] == ["list_price_not_emitted"] * 2
+    assert "StrikethroughPrice" in notes[0]["message"]
+    names = [p["name"] for i in items for p in i["additionalProperty"]]
+    assert "Price (MSRP)" not in names
     units = [p.get("unitText") for i in items for p in i["additionalProperty"]]
     assert "WLTP" not in units and "combined" not in units
     md = pm.render_markdown(matrix)
-    assert "| Product | Price (MSRP) (EUR) | Range (WLTP) | Consumption (combined) |" in md
+    assert "| Product | Range (WLTP) | Price (MSRP, EUR) | Consumption (combined) |" in md
 
 
 def test_stated_header_unit_stays_visible_when_cells_are_text(tmp_path):
@@ -904,3 +908,155 @@ def test_utf16_without_bom_with_non_ascii_text_gets_the_nul_hint(tmp_path):
 
 def test_module_docstring_lists_jsonld_notes():
     assert "jsonld_notes" in pm.__doc__
+
+
+# ---------------------------------------------------------------------------
+# Third fix-up after the second recheck: glued codes in sets, qualified
+# prices, unknown JSON wrappers, and smaller points
+# ---------------------------------------------------------------------------
+
+def test_glued_codes_in_a_set_stay_text(tmp_path):
+    # Drumstick sizes, 3/5-door bodies, iPhone models and pencil grades.
+    path = _write(tmp_path, "s.csv", "name,Size,Body,Model,Grade\nOne,5A,3d,5s,2B\nTwo,7A,5d,6s,4B\n")
+    matrix = pm.build_matrix([path])
+    cells = {p["name"]: p["cells"] for p in matrix["products"]}
+    assert [cells[n]["size"]["value"] for n in ("One", "Two")] == ["5A", "7A"]
+    assert [cells[n]["body"]["value"] for n in ("One", "Two")] == ["3d", "5d"]
+    assert [cells[n]["model"]["value"] for n in ("One", "Two")] == ["5s", "6s"]
+    assert [cells[n]["grade"]["value"] for n in ("One", "Two")] == ["2B", "4B"]
+    assert all(c["unit"] is None for c in matrix["columns"])
+    assert matrix["warning_counts"]["glued_unit"] == 8
+    md = pm.render_markdown(matrix)
+    assert "| Product | Size | Body | Model | Grade |" in md and "| One | 5A | 3d | 5s | 2B |" in md
+    payload, _notes = pm.build_jsonld(matrix)
+    assert "unitText" not in json.dumps(payload)
+
+
+def test_glued_unit_needs_a_spaced_or_stated_unit_in_the_column(tmp_path):
+    path = _write(tmp_path, "g.csv", "name,Weight,Cable,Charge,Pack\nA,5g,2m,3h,5g\nB,10 g,1.8m,4h,7g\n"
+                                     "C,12g,2 m,,\n")
+    matrix = pm.build_matrix([path])
+    cells = {p["name"]: p["cells"] for p in matrix["products"]}
+    assert [(cells[n]["weight"]["value"], cells[n]["weight"]["unit"]) for n in "ABC"] == [
+        (5, "g"), (10, "g"), (12, "g")]
+    assert [cells[n]["cable"]["value"] for n in "ABC"] == [2, 1.8, 2]
+    assert [cells[n]["charge"]["value"] for n in "AB"] == ["3h", "4h"]
+    assert [cells[n]["pack"]["value"] for n in "AB"] == ["5g", "7g"]  # two glued cells are no evidence
+    data = [{"name": "X", "Weight": {"value": "5g", "unit": "g"}}, {"name": "Y", "Weight": "7g"}]
+    matrix = pm.build_matrix([_write(tmp_path, "w.json", data)])
+    assert [_product(matrix, n)["cells"]["weight"]["value"] for n in "XY"] == [5, 7]  # X states g
+
+
+def test_differently_qualified_prices_keep_their_own_columns(tmp_path):
+    p3 = _write(tmp_path, "p3.csv", "name,Price,Currency\nPolo,25000,EUR\n")
+    p1 = _write(tmp_path, "p1.csv", "name,Price (MSRP),Currency\nGolf,39000,EUR\n")
+    p2 = _write(tmp_path, "p2.csv", "name,Price (sale),Currency\nBorn,35000,EUR\n")
+    matrix = pm.build_matrix([p3, p1, p2])
+    columns = {c["key"]: c for c in matrix["columns"]}
+    assert [c["label"] for c in matrix["columns"]] == ["Price", "Price (MSRP)", "Price (sale)"]
+    assert columns["price (msrp)"]["price_role"] == "other"
+    assert columns["price (sale)"]["price_role"] == "selling"
+    assert _product(matrix, "Polo")["cells"]["price"]["value"] == 25000
+    assert _product(matrix, "Polo")["cells"]["price (msrp)"]["status"] == "unknown"
+    md = pm.render_markdown(matrix)
+    assert "| Product | Price (EUR) | Price (MSRP, EUR) | Price (sale, EUR) |" in md
+    assert "| Polo | 25000 | Unknown | Unknown |" in md
+    payload, notes = pm.build_jsonld(matrix)
+    offers = {e["item"]["name"]: e["item"].get("offers") for e in payload["itemListElement"]}
+    assert offers == {"Polo": {"@type": "Offer", "price": 25000, "priceCurrency": "EUR"},
+                      "Golf": None,
+                      "Born": {"@type": "Offer", "price": 35000, "priceCurrency": "EUR"}}
+    assert [n["code"] for n in notes] == ["list_price_not_emitted"]
+
+
+def test_msrp_and_sale_in_one_row_emit_the_sale_price_only(tmp_path):
+    path = _write(tmp_path, "p4.csv", "name,Price (MSRP),Price (sale),Currency\nGolf,39000,35000,EUR\n")
+    matrix = pm.build_matrix([path])
+    assert "duplicate_value" not in matrix["warning_counts"]
+    payload, notes = pm.build_jsonld(matrix)
+    item = payload["itemListElement"][0]["item"]
+    assert item["offers"] == {"@type": "Offer", "price": 35000, "priceCurrency": "EUR"}
+    assert "39000" not in json.dumps(item)
+    assert [n["code"] for n in notes] == ["list_price_not_emitted"]
+
+
+def test_two_different_selling_prices_are_not_guessed_between(tmp_path):
+    path = _write(tmp_path, "p.csv", "name,Price,Price (sale),Currency\nGolf,39000,35000,EUR\n"
+                                     "Born,30000,30000,EUR\n")
+    payload, notes = pm.build_jsonld(pm.build_matrix([path]))
+    offers = {e["item"]["name"]: e["item"].get("offers") for e in payload["itemListElement"]}
+    assert offers["Golf"] is None
+    assert offers["Born"] == {"@type": "Offer", "price": 30000, "priceCurrency": "EUR"}
+    assert [n["code"] for n in notes] == ["price_ambiguous"]
+
+
+@pytest.mark.parametrize("qualifier, role", [
+    ("sale", "selling"), ("current", "selling"), ("US$", "selling"), ("EUR incl. VAT", "selling"),
+    ("EUR, incl. VAT", "selling"), ("inkl. MwSt.", "selling"),
+    ("MSRP", "other"), ("RRP", "other"), ("list", "other"), ("was", "other"), ("excl. VAT", "other"),
+    ("2024", "other"), ("MSRP, EUR", "other"),
+])
+def test_price_qualifier_role(qualifier, role):
+    assert pm._price_role(qualifier) == role
+
+
+def test_qualifier_and_unit_share_one_bracket(tmp_path):
+    path = _write(tmp_path, "r.csv", "name,Range (WLTP) (km),Price (MSRP) (EUR)\nA,410,39000\nB,420,41000\n")
+    matrix = pm.build_matrix([path])
+    assert [pm.column_header(c) for c in matrix["columns"]] == ["Range (WLTP, km)", "Price (MSRP, EUR)"]
+    assert "(MSRP) (EUR)" not in pm.render_html(matrix)
+
+
+def test_requested_qualified_price_column_is_not_the_plain_price(tmp_path):
+    path = _write(tmp_path, "p.csv", "name,Price,Price (MSRP),Currency\nGolf,35000,39000,EUR\n")
+    matrix = pm.build_matrix([path], columns=["Price (MSRP)"])
+    assert [c["key"] for c in matrix["columns"]] == ["price (msrp)"]
+
+
+def test_unknown_wrapper_keeps_plain_rows_over_a_nested_product(tmp_path):
+    data = {"data": {"items": [{"name": "Golf", "Range (km)": 410,
+                                "similar": {"@type": "Product", "name": "Injected Row"}},
+                               {"name": "Born", "Range (km)": 420}]}}
+    matrix = pm.build_matrix([_write(tmp_path, "wrap.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["Golf", "Born"]
+    assert [p["cells"]["range"]["value"] for p in matrix["products"]] == [410, 420]
+    assert "Injected Row" not in json.dumps(matrix["products"])
+    assert matrix["warning_counts"]["wrapped_input"] == 1
+    assert _product(matrix, "Born")["source"].endswith("wrap.json#/data/items/1")
+
+
+def test_unknown_wrapper_with_only_nested_products_warns(tmp_path):
+    data = {"data": {"page": {"@type": "Product", "name": "W"}}}
+    matrix = pm.build_matrix([_write(tmp_path, "w.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["W"]
+    assert matrix["warning_counts"]["wrapped_input"] == 1
+
+
+@pytest.mark.parametrize("top", [{"@context": "https://schema.org"}, {"@type": "ItemList"}])
+def test_plain_products_under_a_jsonld_top_level_are_read(tmp_path, top):
+    data = dict(top, products=[{"name": "Golf", "Range (km)": 410}, {"name": "Born", "Range (km)": 420}])
+    matrix = pm.build_matrix([_write(tmp_path, "c.json", data)])
+    assert [p["name"] for p in matrix["products"]] == ["Golf", "Born"]
+    assert matrix["warning_counts"]["wrapped_input"] == 1
+    assert _product(matrix, "Golf")["source"].endswith("c.json#/products/0")
+
+
+def test_jsonld_top_level_with_no_product_still_reports_nothing_read(tmp_path):
+    data = {"@context": "https://schema.org", "@graph": [{"@type": "Organization", "name": "Org"}]}
+    matrix = pm.build_matrix([_write(tmp_path, "o.json", data)])
+    assert not matrix["ok"] and "wrapped_input" not in matrix["warning_counts"]
+
+
+def test_markdown_stops_email_autolinks(tmp_path):
+    data = [{"name": "A", "Note": "mail me@evil.example now"}]
+    md = pm.render_markdown(pm.build_matrix([_write(tmp_path, "e.json", data)]))
+    assert "me\\@evil" in md and "me@evil" not in md
+
+
+@pytest.mark.parametrize("raw", ["-0", "-0.0", "-0 kg", -0.0])
+def test_negative_zero_is_plain_zero(tmp_path, raw):
+    value = pm.parse_value(raw)[0]
+    assert value == 0 and str(value) in ("0", "0.0")
+    matrix = pm.build_matrix([_write(tmp_path, "z.json", [{"name": "A", "Z": raw}])])
+    assert "-0" not in json.dumps(matrix["products"][0]["cells"]["z"]["value"])
+    assert "-0" not in json.dumps(pm.build_jsonld(matrix)[0])

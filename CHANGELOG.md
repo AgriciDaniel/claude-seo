@@ -18,15 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps its source (file plus CSV row and column, or a JSON pointer), units and currencies are
   never converted, and the JSON-LD carries known values only. A value is split into a number and
   a unit only for a known unit or currency (or the unit the column states), so `4WD`, `4x4` and
-  `4K` stay text, a short unit glued to a number (`5g`, `3d`, `5A`) is read only when the
-  header, the value or the rest of the column shows it is meant, and ordinals (`1st`) and
-  leading-zero codes (`0420`) stay text; a header bracket that is not a unit (`Range (WLTP)`,
-  `Price (MSRP)`) stays part of the header; a JSON file is read as JSON-LD only when its top
-  level is JSON-LD, so a plain product list never loses rows; `1,598` and `1.299` stay text with an `ambiguous_number` warning unless
-  `--decimal point` or `--decimal comma` says which; a Product nested inside a product (`model`,
-  `isSimilarTo`, `offers.itemOffered`) is an attribute, not an extra row. Input is decoded
-  strictly (BOM or UTF-8, or `--encoding`), the CSV delimiter is detected, warnings are capped
-  per kind with counts, and unreadable input returns `{"ok": false}` with exit code 2. Documented in
+  `4K` stay text. A short unit glued to a number (`5g`) is read only when the header or the
+  value states it, or a value in the same column writes it with a space (`10 g`), so codes such
+  as `5A`/`7A` or `5s`/`6s` stay text; ordinals (`1st`) and leading-zero codes (`0420`) stay text
+  too. A header bracket that is not a unit (`Range (WLTP)`) stays part of the header. `Price`,
+  `Price (MSRP)` and `Price (sale)` stay separate columns, and only the plain or current selling
+  price becomes `Offer.price` (an MSRP or list price is left out with a note). A JSON file is
+  read as JSON-LD only when its top level is JSON-LD, so a plain product list never loses rows,
+  also inside an unknown wrapper (`wrapped_input` warning). `1,598` and `1.299` stay text with an
+  `ambiguous_number` warning unless `--decimal point` or `--decimal comma` says which. A Product
+  nested inside a product (`model`, `isSimilarTo`, `offers.itemOffered`) is an attribute, not an
+  extra row. Input is decoded strictly (BOM or UTF-8, or `--encoding`), the CSV delimiter is
+  detected, warnings are capped per kind with counts, and unreadable input returns
+  `{"ok": false}` with exit code 2. Documented in
   `skills/seo-ecommerce/references/product-comparison-matrix.md`. Part of #363.
 
 ### Documentation
