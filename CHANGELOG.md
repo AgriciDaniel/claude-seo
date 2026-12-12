@@ -9,19 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Hooks work under GitHub Copilot CLI (#564).** Every entry in `hooks/hooks.json` is now one
-  `command` string, `node "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js" "<hook script>"`, in
-  place of `"command": "node"` plus `args`. Copilot CLI ignored `args`, ran bare `node` on the
-  event JSON, and treated the crash as a deny, so the `PreToolUse` file-tool guard blocked every
-  `view`, `create`, `edit`, `grep` and `glob` call. Each entry also has a `powershell` variant,
-  which Copilot CLI runs on Windows in place of `command`: it takes the plugin root from
-  `COPILOT_PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` or `PLUGIN_ROOT` in the environment (or from a
-  host-substituted `${CLAUDE_PLUGIN_ROOT}`), exits 1 (a deny) when it finds none, and passes the
-  guard's exit code on. Claude Code ignores that key and runs `command` on every platform, as its
-  docs describe for a double-quoted `${CLAUDE_PLUGIN_ROOT}`. The schema hook no longer passes the
-  `${tool_input.file_path}` placeholder, which Claude Code left unsubstituted; it reads the path
-  from the stdin event as before. Hook scripts, matchers and timeouts are unchanged. (#570 by
-  @SanderYaz; issue #564, reported by chrisballam)
+- **Hooks work under GitHub Copilot CLI (#564).** Copilot CLI ignores `args` beside `command`,
+  so it ran bare `node` on the event JSON and treated the crash as a deny: the `PreToolUse`
+  file-tool guard blocked every `view`, `create`, `edit`, `grep` and `glob` call. Each entry in
+  `hooks/hooks.json` now also has a `bash` field (macOS and Linux) and a `powershell` field
+  (Windows), which Copilot CLI runs in place of `command`. Both take the plugin root only from
+  `COPILOT_PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` or `PLUGIN_ROOT` in the environment, so the path is
+  never parsed again, exit 1 (a deny) when no root or no `node` is found, and pass the guard's
+  exit code on. Claude Code keeps the exec form (`"command": "node"` plus `args`, no shell),
+  which its hooks reference recommends for any hook that names a path placeholder, so an install
+  path with `$`, a backtick or `"` can neither stop the guard nor run code. Hook scripts,
+  matchers, timeouts and the Claude Code arguments are unchanged. (#570 by @SanderYaz; issue
+  #564, reported by chrisballam)
 
 ### Documentation
 

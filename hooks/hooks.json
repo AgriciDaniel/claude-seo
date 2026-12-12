@@ -6,8 +6,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
-            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "bash": "r=\"$COPILOT_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$CLAUDE_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$PLUGIN_ROOT\"; [ -n \"$r\" ] || exit 1; command -v node >/dev/null 2>&1 || exit 1; exec node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT) | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; $global:LASTEXITCODE = $null; try { & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\" } catch { exit 1 }; if ($LASTEXITCODE -isnot [int]) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -17,8 +22,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
-            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "bash": "r=\"$COPILOT_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$CLAUDE_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$PLUGIN_ROOT\"; [ -n \"$r\" ] || exit 1; command -v node >/dev/null 2>&1 || exit 1; exec node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT) | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; $global:LASTEXITCODE = $null; try { & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\" } catch { exit 1 }; if ($LASTEXITCODE -isnot [int]) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -28,8 +38,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
-            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "bash": "r=\"$COPILOT_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$CLAUDE_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$PLUGIN_ROOT\"; [ -n \"$r\" ] || exit 1; command -v node >/dev/null 2>&1 || exit 1; exec node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT) | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; $global:LASTEXITCODE = $null; try { & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\" } catch { exit 1 }; if ($LASTEXITCODE -isnot [int]) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -41,8 +56,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py\"",
-            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/validate-schema.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py",
+              "${tool_input.file_path}"
+            ],
+            "bash": "r=\"$COPILOT_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$CLAUDE_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$PLUGIN_ROOT\"; [ -n \"$r\" ] || exit 1; command -v node >/dev/null 2>&1 || exit 1; exec node \"$r/hooks/run-python-hook.js\" \"$r/hooks/validate-schema.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT) | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; $global:LASTEXITCODE = $null; try { & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/validate-schema.py\" } catch { exit 1 }; if ($LASTEXITCODE -isnot [int]) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 30
           }
         ]
@@ -52,8 +73,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
-            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+            ],
+            "bash": "r=\"$COPILOT_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$CLAUDE_PLUGIN_ROOT\"; [ -n \"$r\" ] || r=\"$PLUGIN_ROOT\"; [ -n \"$r\" ] || exit 1; command -v node >/dev/null 2>&1 || exit 1; exec node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT) | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; $global:LASTEXITCODE = $null; try { & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\" } catch { exit 1 }; if ($LASTEXITCODE -isnot [int]) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]

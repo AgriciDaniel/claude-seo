@@ -108,11 +108,15 @@ def test_hooks_json_registers_pretool_guard_for_all_three_gates() -> None:
         assert matcher in matchers, f"Missing PreToolUse matcher {matcher}"
         handler = matchers[matcher]
         assert handler["type"] == "command"
-        assert handler["command"] == (
-            'node "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js" '
-            '"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"'
-        )
-        assert "args" not in handler
+        assert handler["command"] == "node"
+        assert handler["args"] == [
+            "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
+            "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py",
+        ]
+        # GitHub Copilot CLI ignores `args` beside `command` (#564) and runs
+        # these shell variants instead; they start the same guard script.
+        assert handler["bash"].endswith('"$r/hooks/pretool-guard.py"')
+        assert '"$r/hooks/pretool-guard.py" }' in handler["powershell"]
         assert handler["timeout"] == 15
 
     post = config["hooks"]["PostToolUse"]
