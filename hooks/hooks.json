@@ -7,6 +7,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -17,6 +18,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -27,6 +29,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -39,6 +42,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/validate-schema.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 30
           }
         ]
@@ -49,6 +53,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js\" \"${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py\"",
+            "powershell": "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, \"${CLAUDE_PLUGIN_ROOT}\") | Where-Object { $_ } | Select-Object -First 1; if (-not $r) { exit 1 }; & node \"$r/hooks/run-python-hook.js\" \"$r/hooks/pretool-guard.py\"; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]

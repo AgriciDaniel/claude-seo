@@ -34,19 +34,51 @@ def _all_handlers() -> list[tuple[str, str, dict]]:
     ]
 
 
-def test_every_hook_is_a_single_command_string() -> None:
+# What main shipped before #564: every hook runs one of these two scripts with
+# these matchers and timeouts. A change of launch form must not narrow a matcher,
+# swap a script or change a timeout. A later change may add matcher alternatives
+# (for example Copilot CLI tool names), so a matcher is compared by the set of
+# its `|` alternatives, which must still contain all of these.
+GUARDS_ON_MAIN = [
+    ("PreToolUse", "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec", "pretool-guard.py", 15),
+    ("PreToolUse", "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*", "pretool-guard.py", 15),
+    ("PreToolUse", "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob", "pretool-guard.py", 15),
+    ("PostToolUse", "Edit|Write", "validate-schema.py", 30),
+    ("PostToolUse", "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*", "pretool-guard.py", 15),
+]
+
+# GitHub Copilot CLI runs `command` through PowerShell on Windows unless a
+# `powershell` field is present. There `"${CLAUDE_PLUGIN_ROOT}"` is an unset
+# PowerShell variable unless the host has replaced the text first, so each hook
+# also carries a `powershell` variant that reads the plugin root from the
+# environment. Claude Code ignores the extra key and runs `command`.
+POWERSHELL_TEMPLATE = (
+    "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT, "
+    '"${{CLAUDE_PLUGIN_ROOT}}") | Where-Object {{ $_ }} | Select-Object -First 1; '
+    "if (-not $r) {{ exit 1 }}; "
+    '& node "$r/hooks/run-python-hook.js" "$r/hooks/{script}"; '
+    "if ($null -eq $LASTEXITCODE) {{ exit 1 }}; exit $LASTEXITCODE"
+)
+
+
+def _hook_script(handler: dict) -> str:
+    return Path(shlex.split(handler["command"])[2]).name
+
+
+def test_every_hook_has_a_shell_command_and_a_powershell_variant() -> None:
     # Copilot CLI ignores `args` next to `command` and runs bare `node`, which
     # then evaluates the stdin event as JavaScript and fails; a failing
     # PreToolUse hook denies every file tool there (#564). Claude Code and
-    # Copilot CLI both run a lone `command` string through a shell.
+    # Copilot CLI both run a lone `command` string through a shell. Copilot's
+    # `exec` cannot be combined with `command`, which Claude Code requires, and
+    # a `bash` field would replace `command` for Copilot on macOS and Linux.
     handlers = _all_handlers()
     assert handlers
     for event, matcher, handler in handlers:
         where = f"{event} {matcher}"
+        assert set(handler) == {"type", "command", "powershell", "timeout"}, where
         assert handler["type"] == "command", where
         assert isinstance(handler["command"], str), where
-        for key in ("args", "exec", "bash", "powershell"):
-            assert key not in handler, f"{where}: unexpected {key!r}"
 
         command = handler["command"]
         argv = shlex.split(command)
@@ -64,6 +96,36 @@ def test_every_hook_is_a_single_command_string() -> None:
         # No other placeholder: `${tool_input.file_path}` is a "bad
         # substitution" in sh, and the scripts read the event from stdin.
         assert re.findall(r"\$\{([^}]*)\}", command) == ["CLAUDE_PLUGIN_ROOT"] * 2, where
+
+
+def test_powershell_variant_runs_the_same_script_and_fails_closed() -> None:
+    for event, matcher, handler in _all_handlers():
+        where = f"{event} {matcher}"
+        powershell = handler["powershell"]
+        # Pinned in full: it runs the launcher and the same hook script as
+        # `command`, takes the plugin root from Copilot's variables first (a
+        # variable's value is never parsed again, so the path cannot inject
+        # code), falls back to a host that replaces the placeholder text, exits
+        # 1 (a deny for a PreToolUse hook) when no root or no node is found,
+        # and passes node's exit code on, so exit 2 still blocks.
+        assert powershell == POWERSHELL_TEMPLATE.format(script=_hook_script(handler)), where
+        assert re.findall(r"\$\{([^}]*)\}", powershell) == ["CLAUDE_PLUGIN_ROOT"], where
+        assert "'" not in powershell, where
+
+
+def test_hook_scripts_matchers_and_timeouts_match_main() -> None:
+    handlers = _all_handlers()
+    assert len(handlers) == len(GUARDS_ON_MAIN)
+    for event, matcher, script, timeout in GUARDS_ON_MAIN:
+        wanted = set(matcher.split("|"))
+        found = [
+            handler
+            for ev, m, handler in handlers
+            if ev == event and wanted <= set(m.split("|"))
+        ]
+        assert len(found) == 1, (event, matcher)
+        assert _hook_script(found[0]) == script, (event, matcher)
+        assert found[0]["timeout"] == timeout, (event, matcher)
 
 
 def test_schema_hook_reads_the_file_path_from_stdin() -> None:
@@ -131,7 +193,12 @@ def test_hook_commands_run_through_a_shell(tmp_path: Path, host_substitutes: boo
     assert blocked.returncode == 2, blocked.stderr
     assert "Blocked by claude-seo PreToolUse guard" in blocked.stderr
 
-    posthog_gate = handlers[("PreToolUse", "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec")]
+    # Found by its Claude Code alternative, so added Copilot names still match.
+    (posthog_gate,) = [
+        command
+        for (event, matcher), command in handlers.items()
+        if event == "PreToolUse" and "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec" in matcher.split("|")
+    ]
     assert run(posthog_gate, json.loads(POSTHOG_EVENT)).returncode == 2
 
     # The schema hook gets the edited file from the stdin event; a page with
