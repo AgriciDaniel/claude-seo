@@ -1251,20 +1251,6 @@ def classify_image(
     return "content", None
 
 
-def _is_decorative_image(img, effective_src: str = "") -> bool:
-    """True when the image has no alt text and is classified as decorative/UI.
-
-    Covers explicit markup (``aria-hidden="true"``, ``role="presentation"`` /
-    ``role="none"`` on the image or an ancestor) as well as unmarked tracking
-    pixels, small UI icons (<= 48px), icon/badge/sprite assets, and tooltip
-    graphics outside interactive controls.
-    """
-    if _attr_text(img, "alt").strip():
-        return False
-    image_class, _reason = classify_image(img, effective_src)
-    return image_class == "decorative"
-
-
 def _site_host(netloc: str) -> str:
     """Return a netloc lower-cased and without one leading ``www.``.
 

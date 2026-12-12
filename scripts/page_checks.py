@@ -44,7 +44,7 @@ Output (JSON on stdout)::
       "not_checked": [{"id": "noindex-header", "reason": "..."}],
       "thresholds": {"title_max_chars": 60, ...},
       "summary": {"Critical": 0, "High": 0, "Medium": 1, "Low": 0,
-                  "total": 1, "checks_run": 46}
+                  "total": 1, "checks_run": 48}
     }
 
 ``evidence`` and the text values in ``facts`` quote the page. They are
@@ -237,7 +237,7 @@ CHECKS: dict[str, tuple[str, str]] = {
 }
 
 # Security / integrity checks emitted when triggered, kept separate from the
-# 47 baseline SEO checks in CHECKS so summary["checks_run"] stays aligned with
+# 49 baseline SEO checks in CHECKS so summary["checks_run"] stays aligned with
 # the SEO check catalogue.
 SECURITY_CHECKS: dict[str, tuple[str, str]] = {
     "ai-directive-text": (
