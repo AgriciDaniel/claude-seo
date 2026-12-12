@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/product_matrix.py` and `/seo ecommerce matrix`: a product comparison matrix for GEO
+  (issue #363 by @principisimone-sys). It reads a CSV or JSON spec list and the Product JSON-LD
+  of pages already fetched with `parse_html.py` or `render_page.py` (or a saved HTML file), with
+  no network call and no new API. It prints the matrix as JSON, a Markdown or HTML table (one
+  header row, units in the headers, one product per row or per column) and optional `ItemList`
+  JSON-LD. A value the source does not state stays `null` and shows as "Unknown", every cell
+  keeps its source (file plus CSV row and column, or a JSON pointer), units and currencies are
+  never converted, and the JSON-LD carries known values only. Documented in
+  `skills/seo-ecommerce/references/product-comparison-matrix.md`. Part of #363.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
