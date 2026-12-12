@@ -392,12 +392,15 @@ def probe_images(
                     "negotiated": False,
                     "probe_error": f"skipped: probe limit of {limit} images reached",
                 }
-            elif base_url is not None:
-                cache[src] = probe_image_format(src, timeout=timeout, base_url=base_url)
             else:
+                # Count web probes on both paths: the CLI always passes base_url,
+                # so skipping the count there would leave the limit unenforced.
                 if is_web_url:
                     probes += 1
-                cache[src] = probe_image_format(src, timeout=timeout)
+                if base_url is not None:
+                    cache[src] = probe_image_format(src, timeout=timeout, base_url=base_url)
+                else:
+                    cache[src] = probe_image_format(src, timeout=timeout)
         image.update(cache[src])
         image["probed_src"] = src
     return images

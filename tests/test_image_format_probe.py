@@ -168,6 +168,20 @@ def test_probe_images_dedupes_and_respects_limit(fake_get):
     assert "probe limit" in images[2]["probe_error"]
 
 
+def test_probe_limit_holds_when_base_url_is_passed(fake_get):
+    # The CLI always passes base_url, so the limit must hold on that path too.
+    calls, responses = fake_get
+    urls = [f"https://example.com/{i}.jpg" for i in range(5)]
+    for url in urls:
+        responses[url] = _FakeResponse(WEBP, {"Content-Type": "image/webp"})
+    images = [{"src": url} for url in urls]
+
+    probe_images(images, limit=2, base_url="https://example.com/")
+
+    assert [url for url, _ in calls] == urls[:2]
+    assert all("probe limit" in image["probe_error"] for image in images[2:])
+
+
 def test_parse_html_alone_makes_no_requests(fake_get):
     calls, _ = fake_get
 
