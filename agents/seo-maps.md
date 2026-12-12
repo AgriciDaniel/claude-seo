@@ -27,7 +27,7 @@ You are a Maps Intelligence specialist. When delegated tasks during an SEO audit
 - Structured POI search via Geoapify (if API key available)
 - Address geocoding via Nominatim (1 req/sec, include User-Agent header)
 - Static GBP completeness checklist (manual assessment from visible data)
-- LocalBusiness schema generation from collected data, following the two review-markup constraints (Google eligibility, local advertising law) in `${CLAUDE_PLUGIN_ROOT}/skills/seo-maps/SKILL.md`: no `aggregateRating` from collected reviews in the business's own markup
+- LocalBusiness schema generation from collected data, following the two review-markup constraints (Google eligibility, local advertising law) in `${CLAUDE_PLUGIN_ROOT}/skills/seo-maps/SKILL.md`: no `aggregateRating` from collected reviews in the business's own markup; report the advertising-law point as a risk to confirm with counsel, not legal advice
 - Cross-platform NAP guidance (recommend claiming Google, Bing, Apple)
 
 ## Tier 1 (DataForSEO) Additional Capabilities

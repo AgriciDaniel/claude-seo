@@ -228,11 +228,11 @@ Generate LocalBusiness JSON-LD markup from collected data.
    pages are "ineligible for star review feature". Report review data in the findings instead.
 2. **Local advertising law.** Some healthcare advertising regimes restrict a provider reproducing or
    displaying reviews or ratings about itself, so passing (1) does not clear it. Singapore is one:
-   under the Healthcare Services (Advertisement) Regulations 2021 (reg 14, with reg 2 as amended by
-   S 404/2023 counting a numerical rating as a review), a licensee may show only organic, unpaid
-   patient reviews given directly to it, not reproduced ones. Where that applies, omit
-   `aggregateRating` and flag any already on the page for the client's legal review (likely
-   removal). This is a risk flag, not legal advice: tell the user to confirm with counsel. See
+   under the Healthcare Services (Advertisement) Regulations 2021 (reg 14, with reg 2 counting a
+   numerical rating as a review), a licensee may show on its own premises, site or social media
+   only unpaid reviews that a patient (or their next of kin or carer) gave directly to it, not
+   reproduced ones. Where that applies, omit `aggregateRating` and flag any already on the page for
+   the client's legal review (likely removal). This is a risk flag, not legal advice: tell the user to confirm with counsel. See
    `seo-schema` "RESTRICTED BY JURISDICTION".
 
 ---

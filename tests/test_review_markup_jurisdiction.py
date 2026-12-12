@@ -73,3 +73,45 @@ def test_no_outright_ban_wording() -> None:
         flat = " ".join(_read(rel).split())
         assert "about itself at all" not in flat, rel
         assert "prohibit them outright" not in flat, rel
+
+
+# The rating wording in the reg 2 definition of "review" dates from the
+# Regulations as made in 2021. S 404/2023 para 2(b) only replaced the full stop
+# at the end of that definition with a semicolon, so crediting the rating
+# clause to S 404/2023 is a wrong citation. Citing S 404/2023 for the
+# Regulations as a whole (it did amend reg 14) is fine.
+_REG2_AMENDED_BY_404 = re.compile(
+    r"reg(?:ulation)?\s*2\b[^.;:]{0,20}?as amended by\s*S\s*404/2023", re.IGNORECASE
+)
+
+
+def test_reg2_rating_clause_not_credited_to_s404_2023() -> None:
+    for rel in CITING_FILES:
+        flat = " ".join(_read(rel).split())
+        match = _REG2_AMENDED_BY_404.search(flat)
+        assert match is None, f"{rel} credits the reg 2 rating clause to S 404/2023: {match.group(0)!r}"
+
+
+def test_moh_faq_wording_matches_the_faq() -> None:
+    # MOH's FAQ (updated Nov 2024) says unsolicited unpaid third-party reviews
+    # are "not an act of advertising"; it does not say all organic reviews are fine.
+    schema = " ".join(SCHEMA_SKILL.read_text(encoding="utf-8").split())
+    assert "FAQ (updated Nov 2024)" in schema
+    assert "FAQ (Oct 2023)" not in schema
+    for rel in CITING_FILES:
+        flat = " ".join(_read(rel).split())
+        assert "remain fine" not in flat, rel
+        assert "unmodified" not in flat, f"{rel}: reg 14(5)(b) says not substantively modified"
+    assert "not an act of advertising" in " ".join(_read("skills/seo-local/SKILL.md").split())
+
+
+def test_maps_agent_carries_not_legal_advice_line() -> None:
+    assert "not legal advice" in _read("agents/seo-maps.md")
+
+
+def test_local_service_plan_does_not_recommend_self_serving_rating() -> None:
+    text = _read("skills/seo-plan/assets/local-service.md")
+    assert "LocalBusiness (with AggregateRating)" not in text
+    row = re.search(r"^\| Reviews \|(.*)$", text, flags=re.MULTILINE)
+    assert row, "Reviews row missing from the local-service schema table"
+    assert "without `aggregateRating`" in row.group(1)

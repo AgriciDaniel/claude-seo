@@ -128,7 +128,7 @@ MedicalClinic (or Hospital, Dentist)
 ```
 **HIPAA constraint**: Cannot confirm/deny reviewer is a patient in review responses. Fine precedent: $30,000 (Manasa Health Center, 2023).
 
-**Jurisdiction check before `aggregateRating` or `review`**: some healthcare advertising regimes restrict a provider displaying or reproducing reviews or ratings about itself, separately from Google's eligibility rules. Singapore is one: Healthcare Services (Advertisement) Regulations 2021 reg 14(1) says a licensee "must not display, publish or disseminate a review or testimonial, or an endorsement" except as reg 14 allows (organic patient reviews given directly to it, not reproduced), and reg 2 (as amended by S 404/2023) counts "an opinion, expressed using a numerical or other system of rating" as a review. Confirm the market's rules (with counsel; this is not legal advice) before recommending either property. Details: `seo-schema` "RESTRICTED BY JURISDICTION".
+**Jurisdiction check before `aggregateRating` or `review`**: some healthcare advertising regimes restrict a provider displaying or reproducing reviews or ratings about itself, separately from Google's eligibility rules. Singapore is one: Healthcare Services (Advertisement) Regulations 2021 reg 14(1) says a licensee "must not display, publish or disseminate a review or testimonial, or an endorsement" except as reg 14 allows (organic patient reviews given directly to it, not reproduced), and reg 2 counts "an opinion, expressed using a numerical or other system of rating" as a review. Confirm the market's rules (with counsel; this is not legal advice) before recommending either property. Details: `seo-schema` "RESTRICTED BY JURISDICTION".
 
 ### Legal
 ```

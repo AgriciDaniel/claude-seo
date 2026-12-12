@@ -71,10 +71,14 @@ S 404/2023; check the current text on Singapore Statutes Online):
   the quality of the licensable healthcare service".
 - Reg 14(1): except as reg 14 provides, a licensee and an authorised person "must not display,
   publish or disseminate a review or testimonial, or an endorsement".
-- Reg 14(2) allows an unpaid, unmodified patient review on the licensee's premises, website or
-  social media only if it "was given by P directly to the licensee and is not reproduced by the
-  licensee or an authorised person". MOH's FAQ (Oct 2023) treats unpaid reviews on third-party
-  sites that the provider did not solicit as "not an act of advertising".
+- Reg 14(2) allows a review given unpaid by a patient (or their next of kin or carer) and "not
+  substantively modified" by the licensee, on its premises, website or social media, only if it
+  "was given by P directly to the licensee and is not reproduced by the licensee or an authorised
+  person". Reg 14(3) and (4) also allow corporate publications sent only to employees (for a
+  charity, to donors and volunteers). Reg 14(2A), added by S 404/2023, switches the 14(2) carve-out
+  off for assisted reproduction services. MOH's FAQ (updated Nov 2024) says unpaid reviews on
+  third-party sites "which are uninitiated/unsolicited by the healthcare service providers" are
+  "not an act of advertising".
 - Reg 18(4): an authorised person (for example an agency advertising for the licensee) who breaches
   reg 14(1) commits an offence. MOH's FAQ adds that if an SEO platform "utilises patient reviews and
   ratings, then such information listed is considered as an advertisement".
@@ -93,8 +97,10 @@ confirm with counsel before acting on it.
 
 **Check the parent type, not just the obvious case.** A rating can be attached to a type that is
 neither `LocalBusiness` nor `Organization`, which places it outside the types Google's self-serving
-review rule names but not outside a prohibition on publishing ratings. This pattern appears in the
-wild:
+review rule names but not outside a restriction on publishing ratings. This pattern appears in the
+wild. It is not a loophole: a rating on a series named after the business misrepresents the page,
+and Google's general guidelines say structured data "must be a true representation of the page
+content":
 
 ```json
 { "@type": "CreativeWorkSeries", "name": "[Business Name]",
@@ -109,7 +115,8 @@ that's being reviewed controls the reviews about itself, their pages that use Lo
 other type of Organization structured data are ineligible for star review feature", which Google
 says covers reviews placed on the entity's own site directly in structured data or "through an
 embedded third-party widget". Also: "Ratings must be sourced directly from users."
-Source: https://developers.google.com/search/docs/appearance/structured-data/review-snippet
+Source: https://developers.google.com/search/docs/appearance/structured-data/review-snippet and,
+for the general guideline above, https://developers.google.com/search/docs/appearance/structured-data/sd-policies
 
 ### NO RICH RESULTS, KEEP IF USEFUL:
 - **FAQPage**: Google retired FAQ rich results for ALL sites on May 7, 2026 (supersedes the Aug 2023 gov/health restriction). No Google SERP rich-result benefit; flag existing FAQPage at Info (not Critical) rather than removal. For genuine user Q&A pages, use **QAPage**.

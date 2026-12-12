@@ -22,12 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   healthcare advertising regimes restrict a provider displaying or reproducing reviews or ratings
   about itself, separately from Google's self-serving review rule, with Singapore's Healthcare
   Services (Advertisement) Regulations 2021 as the worked example (quoted from the regulations and
-  MOH's FAQ, with the structured-data reading marked as a risk reading and a not-legal-advice line).
+  MOH's FAQ updated Nov 2024, with the structured-data reading marked as a risk reading and a
+  not-legal-advice line).
   The `seo-maps` LocalBusiness generation step is reconciled with the guard below it, which
   previously contradicted it, and the guard now follows Google's rule that reviews shown on the
   business's own site, including through an embedded widget, are self-controlled. The
-  `seo-local`, `seo-schema` and `seo-maps` audit agents point at the guidance (#566 by
-  @zhenholim-ai).
+  `seo-local`, `seo-schema` and `seo-maps` audit agents point at the guidance, and the
+  `seo-plan` local-service template no longer recommends `AggregateRating` on the business's own
+  reviews page (#566 by @zhenholim-ai).
 
 ## [2.7.1] - 2026-12-01
 
