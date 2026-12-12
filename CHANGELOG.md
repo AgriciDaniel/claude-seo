@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   detects a changed `<base>` target when the canonical `href` stays the same, and equivalent
   relative and absolute declarations compare alike. Existing drift baselines that recorded a
   relative canonical should be refreshed to store the resolved target. (#533, Afloat16)
+- Shopify crawls recover from interrupted streamed responses: page bodies use the existing retry
+  limit, failed reads stay resumable without counting as successful pages, and a broken sitemap
+  does not abort sibling discovery. (#548, Afloat16)
 
 ### Documentation
 
