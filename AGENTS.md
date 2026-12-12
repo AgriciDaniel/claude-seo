@@ -67,6 +67,7 @@ integration + 3 extension mirrors), and 70 Python execution scripts.
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
 | `/seo content <url>` | E-E-A-T and content quality analysis |
 | `/seo content-brief <topic>` | Generate a content brief for a topic |
+| `/seo publish <file> [repo]` | Pre-publish checks, then a Git branch and PR in your site repo |
 | `/seo schema <url>` | Schema.org detection, validation, generation |
 | `/seo sitemap <url>` | XML sitemap analysis or generation |
 | `/seo images <url>` | Image SEO: on-page audit, SERP analysis, file optimization |
@@ -142,7 +143,7 @@ bash install.sh
 ## Architecture
 
 ```
-skills/                    # 29 sub-skills (auto-discovered)
+skills/                    # 30 sub-skills (auto-discovered)
   seo/SKILL.md            # Main orchestrator + routing
   seo-cluster/            # Semantic clustering (v1.9.0)
   seo-sxo/                # Search Experience Optimization (v1.9.0)
@@ -153,6 +154,7 @@ skills/                    # 29 sub-skills (auto-discovered)
   seo-technical/          # Technical SEO
   seo-content/            # E-E-A-T quality
   seo-content-brief/      # Content brief generation
+  seo-publish/            # Existing article file to Git branch and PR
   seo-schema/             # Schema.org markup
   seo-sitemap/            # XML sitemaps
   seo-images/             # Image optimization

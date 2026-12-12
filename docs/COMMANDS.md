@@ -146,6 +146,24 @@ Generate a detailed SEO content brief: target keywords, search intent, heading o
 
 ---
 
+### `/seo publish <article-file> [site-repo-dir]`
+
+The last step for an article that already exists as a Markdown or MDX file. It runs the pre-publish SEO and MDX checks this plugin owns, places the file in your Git-backed site (Next.js, Astro, Hugo, Jekyll, Docusaurus) using your repo's own frontmatter fields, and commits it on a new `seo/<slug>` branch cut from the default branch. It does not write or rewrite articles: use [Claude Blog](https://github.com/AgriciDaniel/claude-blog) (`/blog write`, `/blog rewrite`) for that, or write the file yourself.
+
+**Example:**
+```
+/seo publish drafts/flat-feet-running-shoes.md ~/sites/my-blog
+```
+
+**What it does:**
+- Refuses to run on a working tree with uncommitted changes
+- Checks the slug, YAML quoting, duplicate H1, MDX escaping, title and meta description length, links, `TODO` markers and missing images
+- Writes the post and any local images, stages exactly those files, and commits with a message file
+- Asks before pushing the branch or opening a Pull Request; never pushes to the default branch
+- Publishes to a CMS only when you ask and have a CMS tool connected (off by default, draft first)
+
+---
+
 ### `/seo schema <url>`
 
 Schema markup detection, validation, and generation.
@@ -799,6 +817,7 @@ Uncapped, sitemap-complete crawl of a Shopify store you administer, signed with 
 | `/seo technical <url>` | Technical SEO across 9 categories |
 | `/seo content <url>` | E-E-A-T and content quality |
 | `/seo content-brief <topic>` | Detailed content brief: keywords, outline, internal links |
+| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (asks before push) |
 | `/seo schema <url>` | Schema markup detection, validation, generation |
 | `/seo sitemap <url>` | Sitemap validation |
 | `/seo sitemap generate` | Create new sitemap with industry templates |
