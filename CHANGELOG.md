@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stderr. A body cut off by the size cap can no longer become a known-good baseline or a false
   content-removal alert. Complete pages retain their actual status code and final document URL.
   (#544, Afloat16)
+- Markdown delivery validates exact response media types and nonempty bodies while retaining
+  textual .md files served as application/octet-stream. (#510, Afloat16)
 
 ### Documentation
 
