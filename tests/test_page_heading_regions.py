@@ -72,11 +72,28 @@ def test_header_inside_a_sidebar_stays_in_the_template_sequence():
     assert out["facts"]["template_heading_level_skips"] == 1
 
 
-def test_site_header_does_not_reset_a_document_without_an_explicit_main():
+def test_header_title_skip_is_reported_in_a_document_without_an_explicit_main():
+    # With no <main>, <article> or role=main the header cannot be told apart
+    # from the content, and it often holds the page title, so H1 -> H3 is kept.
+    out = check('<header><h1>Page title</h1></header><h3>Section</h3>')
+
+    assert out["facts"]["heading_level_skips"] == 1
+    assert out["facts"]["template_heading_level_skips"] == 0
+    finding = next(item for item in out["findings"] if item["id"] == "heading-level-skip")
+    assert finding["count"] == 1
+
+
+def test_header_headings_stay_in_the_content_sequence_without_an_explicit_main():
     out = check('<h1>Title</h1><h2>Section</h2><header><h1>Site title</h1></header><h3>Subsection</h3>')
 
-    assert out["facts"]["heading_level_skips"] == 0
+    assert out["facts"]["heading_level_skips"] == 1
     assert out["facts"]["template_heading_level_skips"] == 0
+
+
+def test_nav_in_a_header_stays_template_without_an_explicit_main():
+    out = check('<header><h1>Page title</h1><nav><h4>Menu</h4></nav></header><h2>Section</h2>')
+
+    assert out["facts"]["heading_level_skips"] == 0
 
 
 def test_headings_outside_an_explicit_main_remain_template_headings():

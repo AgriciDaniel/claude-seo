@@ -862,8 +862,9 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
     """H1 texts, level skips inside the main content, and skips in template regions.
 
     Skips are judged inside the main content when the page has one. Headings in
-    site-wide regions (header, nav, footer, aside) are counted apart, so a
-    footer widget cannot flag every page.
+    nav, footer and aside, and outside the main content (such as the site
+    header), are counted apart, so a footer widget cannot flag every page.
+    Without a main content root, header headings stay in the content sequence.
     """
     h1: list[str] = []
     content_skips = template_skips = 0
@@ -882,10 +883,12 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
         # Their levels belong to the template sequence, so they must not
         # bridge a skip in the content or reset its previous level. A header
         # inside the content root introduces that content, not the site.
+        # Without a content root a <header> may hold the page title, so its
+        # headings stay in the content sequence and an H1 -> H3 jump after
+        # it is still reported.
         in_template = (
             h.find_parent(["nav", "footer", "aside"]) is not None
             or (main_root is not None and not in_main)
-            or (main_root is None and h.find_parent("header") is not None)
         )
         if in_template:
             if prev_template_level is not None and level > prev_template_level + 1:

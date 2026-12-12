@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   @Afloat16). Headings in navigation, sidebars or footers nested inside the main content no
   longer hide a real heading-level skip or create a false one by resetting the content's
   previous level. Their skips are counted in the template facts. Headers inside the content
-  root keep their headings in the content sequence.
+  root keep their headings in the content sequence, and so do headers on a page with no
+  `<main>`, `<article>` or `role="main"`, where they cannot be told apart from the content: a
+  page title in `<header>` followed by an H3 is still reported as a skip.
 
 ### Documentation
 
