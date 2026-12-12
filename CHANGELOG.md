@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inspects inline JavaScript and Window event-handler attributes, skipping prose, HTML comments,
   data blocks, and inert template content. Event names must match exactly; `unloading` and
   variable names no longer cause a bfcache warning or a 25-point deduction. (#534, Afloat16)
+- **Inline images no longer exhaust the served-format probe limit.** Data URLs, blob URLs, and
+  malformed or unresolved sources retain their diagnostics without consuming the HTTP(S) probe
+  budget, so later web images can still be checked. Duplicate web URLs still share one probe,
+  and failed web probes still count. (#535, Afloat16)
 
 ### Documentation
 
