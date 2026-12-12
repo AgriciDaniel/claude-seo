@@ -419,7 +419,7 @@ if (mc?.registerTool && form) {{
             checkbox.checked = selected ? selected.has(checkbox.value) : Boolean(value);
           }}
         }} else if (field.type === "select-multiple") {{
-          const selected = new Set(value.map(String));
+          const selected = new Set((Array.isArray(value) ? value : [value]).map(String));
           for (const option of field.options) option.selected = selected.has(option.value);
         }} else if ("value" in field) field.value = String(value);
       }}
