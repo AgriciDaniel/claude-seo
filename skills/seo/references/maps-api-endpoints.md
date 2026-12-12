@@ -1,4 +1,4 @@
-<!-- Updated: 2026-09-23 -->
+<!-- Updated: 2026-12-12 -->
 # DataForSEO Maps & Business Data API Endpoints
 
 ## Source Key

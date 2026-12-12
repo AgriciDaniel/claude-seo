@@ -9,15 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Geo-grid zoom** (#527 by @puneetindersingh). `maps-geo-grid.md` now sets the Maps
-  `location_coordinate` zoom from the spacing between grid points instead of a fixed `15z`, so a
-  business one grid step away is no longer read as "not ranked" because it fell outside the map
-  view. The 7x7, 5 km example now uses `13z`. The zoom is reported with the grid and kept the
-  same across repeat runs for one business.
-- **Reading each geo-grid point** (#527). The same reference now says to match the business by
+- **Maps:** `maps-geo-grid.md` now sets the geo-grid `location_coordinate` zoom from the
+  spacing between grid points instead of a fixed `15z`, so a business one grid step away is no
+  longer read as "not ranked" because it fell outside the map view. The 7x7, 5 km example now
+  uses `13z`. The zoom is reported with the grid and kept the same across repeat runs for one
+  business. (#527, puneetindersingh)
+- **Maps:** to read each geo-grid point, the same reference now says to match the business by
   `cid` or `place_id`, to tell an outranked point (all 20 results returned) from a sparse one
   (fewer returned), and to count a not-found point as `depth + 1` (21 at `depth: 20`) in the
-  average rank.
+  average rank. (#527, puneetindersingh)
 
 ### Documentation
 
