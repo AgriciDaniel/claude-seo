@@ -3,12 +3,14 @@
 
 Enforces three deterministic security gates before protected tool calls run:
 
-1. PostHog Read-Only Gate (mcp__PostHog__exec / mcp__posthog__exec):
+1. PostHog Read-Only Gate (mcp__PostHog__exec / mcp__posthog__exec, or
+   posthog-exec under GitHub Copilot CLI):
    Allows only read-only metadata commands (learn, info, switch-project,
    call switch-project, call project-get, call read-data-schema) and
    read-only HogQL/SQL queries (call execute-sql starting with SELECT or WITH,
    with no stacked statements or mutating keywords).
-2. DataForSEO Cost & Budget Gate (mcp__dataforseo__*):
+2. DataForSEO Cost & Budget Gate (mcp__dataforseo__*, or dataforseo-* under
+   GitHub Copilot CLI):
    Checks scripts/dataforseo_costs.py before live calls. Hard-blocks (exit 2)
    when the daily budget limit is exceeded or the spend ledger is corrupt.
    Emits Claude Code's native PreToolUse permissionDecision "ask" JSON (exit 0)
@@ -45,8 +47,30 @@ MAX_STDIN_BYTES = 16 * 1024 * 1024
 
 POSTHOG_TOOL_LOWER = "mcp__posthog__exec"
 DATAFORSEO_PREFIX_LOWER = "mcp__dataforseo__"
+# GitHub Copilot CLI names an MCP tool "<server>-<tool>" in hook payloads, not
+# "mcp__<server>__<tool>", so the same servers also arrive as these names.
+COPILOT_POSTHOG_TOOL_LOWER = "posthog-exec"
+COPILOT_DATAFORSEO_PREFIX_LOWER = "dataforseo-"
 FILE_TOOLS = frozenset({"Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Grep", "Glob"})
 SEARCH_TOOLS = frozenset({"Grep", "Glob"})
+
+
+def _is_posthog_tool(tool_name: str) -> bool:
+    """True for the PostHog exec tool under Claude Code or Copilot CLI naming."""
+    return tool_name.lower() in (POSTHOG_TOOL_LOWER, COPILOT_POSTHOG_TOOL_LOWER)
+
+
+def _dataforseo_endpoint(tool_name: str) -> str | None:
+    """Endpoint of a DataForSEO MCP tool name, or None for any other tool.
+
+    Accepts mcp__dataforseo__<endpoint> (Claude Code) and dataforseo-<endpoint>
+    (GitHub Copilot CLI), in any case. An empty endpoint is returned as "".
+    """
+    lower = tool_name.lower()
+    for prefix in (DATAFORSEO_PREFIX_LOWER, COPILOT_DATAFORSEO_PREFIX_LOWER):
+        if lower.startswith(prefix):
+            return lower[len(prefix):].strip()
+    return None
 
 _MUTATING_KEYWORDS = (
     r"(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|ATTACH|DETACH"
@@ -512,7 +536,7 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
     if isinstance(tool_response, dict):
         if tool_response.get("is_error") or tool_response.get("isError") or tool_response.get("error"):
             return 0
-    endpoint = tool_name[len(DATAFORSEO_PREFIX_LOWER):].strip().lower()
+    endpoint = _dataforseo_endpoint(tool_name)
     if not endpoint:
         return 0
     try:
@@ -548,7 +572,7 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
     if not isinstance(tool_input, dict):
         return "block", "DataForSEO tool payload is malformed (tool_input must be an object)."
 
-    endpoint = tool_name[len(DATAFORSEO_PREFIX_LOWER):].strip().lower()
+    endpoint = _dataforseo_endpoint(tool_name)
     if not endpoint:
         return "block", "DataForSEO tool name is missing an endpoint identifier."
 
@@ -844,11 +868,10 @@ def evaluate_event(event: Any) -> tuple[str, str]:
         return "block", "Malformed PreToolUse event: tool_name must be a non-empty string."
 
     tool_input = event.get("tool_input")
-    tool_lower = tool_name.lower()
 
-    if tool_lower == POSTHOG_TOOL_LOWER:
+    if _is_posthog_tool(tool_name):
         return check_posthog(tool_input)
-    if tool_lower.startswith(DATAFORSEO_PREFIX_LOWER):
+    if _dataforseo_endpoint(tool_name) is not None:
         return check_dataforseo(tool_name, tool_input)
     if tool_name in FILE_TOOLS:
         return check_credential_store(tool_name, tool_input)
@@ -878,7 +901,7 @@ def main() -> int:
 
     if isinstance(event, dict) and event.get("hook_event_name") == "PostToolUse":
         tool_name = event.get("tool_name")
-        if isinstance(tool_name, str) and tool_name.lower().startswith(DATAFORSEO_PREFIX_LOWER):
+        if isinstance(tool_name, str) and _dataforseo_endpoint(tool_name) is not None:
             return _log_dataforseo_post_tool(
                 tool_name, event.get("tool_input"), event.get("tool_response")
             )

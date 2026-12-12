@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **GitHub Copilot CLI: the `seo-dataforseo` and `seo-posthog` agents get their MCP tools, and
+  the DataForSEO spend guard and the PostHog read-only guard cover them.** Copilot CLI names an
+  MCP tool `<server>-<tool>` (for example `dataforseo-api_request`, `posthog-exec`) and grants
+  it to a custom agent as `<server>/<tool>`, so the agents' `mcp__dataforseo__*` and
+  `mcp__posthog__exec` grants gave them no MCP tools. The agents now also list `dataforseo/*`
+  and `posthog/exec`. Copilot ignores tool names it does not recognise, and on Claude Code the
+  new names match no tool, so each product keeps only its own grant.
+  The `hooks/hooks.json` matchers and `hooks/pretool-guard.py` also accept the Copilot names,
+  so those calls are budget-checked, spend-logged and write-blocked exactly as under Claude
+  Code. Claude Code behaviour is unchanged. Until Copilot can start the plugin's hooks (#564),
+  Copilot denies these calls, as it already denies file tools, because the guard fails closed.
+  (#565)
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror

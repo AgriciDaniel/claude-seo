@@ -100,8 +100,8 @@ def test_hooks_json_registers_pretool_guard_for_all_three_gates() -> None:
     pre = config["hooks"]["PreToolUse"]
     matchers = {entry["matcher"]: entry["hooks"][0] for entry in pre}
     expected_matchers = (
-        "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec",
-        "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*",
+        "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec|[Pp][Oo][Ss][Tt][Hh][Oo][Gg]-exec",
+        "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*|[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]-.*",
         "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob",
     )
     for matcher in expected_matchers:
@@ -117,7 +117,7 @@ def test_hooks_json_registers_pretool_guard_for_all_three_gates() -> None:
 
     post = config["hooks"]["PostToolUse"]
     post_matchers = {entry["matcher"]: entry["hooks"][0] for entry in post}
-    assert "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*" in post_matchers
+    assert "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*|[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]-.*" in post_matchers
 
 
 def test_run_python_hook_js_forwards_stdin_and_exit_code_for_pretool_guard(tmp_path: Path) -> None:
