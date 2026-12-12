@@ -1,7 +1,6 @@
 """Exact and near-duplicate image groups. Issue #255.
 
-Called by pytest. Synthetic PNGs only: no production images, no dates.
-The user asked to solve the issue locally and not to commit or push.
+Called by pytest. Synthetic images only: no production images, no dates.
 """
 
 from __future__ import annotations
@@ -301,3 +300,107 @@ def test_difference_hash_uses_no_deprecated_pillow_call() -> None:
     assert result["reason"] is None
     assert result["flat"] is False
     assert isinstance(result["hash"], int)
+
+
+def _bomb_png(side: int) -> bytes:
+    """A few KB of PNG that declares side x side pixels (a decompression bomb)."""
+    buf = io.BytesIO()
+    Image.new("1", (side, side)).save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def test_a_high_pixel_image_is_not_decoded_but_keeps_its_sha256(monkeypatch) -> None:
+    side = 6000  # 36M pixels, over the 25M cap, below Pillow's own 89M warning
+    body = _bomb_png(side)
+    assert len(body) < 200_000
+    assert side * side > image_duplicates.MAX_DECODE_PIXELS
+
+    def refuse_decode(*_args, **_kwargs):
+        raise AssertionError("a capped image must not be decoded")
+
+    from PIL import ImageFile
+
+    monkeypatch.setattr(Image.Image, "convert", refuse_decode)
+    monkeypatch.setattr(ImageFile.ImageFile, "load", refuse_decode)
+    described = image_duplicates.describe_body(body)
+    assert described["dhash"] is None
+    assert "pixels" in described["dhash_reason"]
+    assert len(described["sha256"]) == 64
+
+    result = image_duplicates.report([
+        _fetched("https://cdn.example/a.png", body),
+        _fetched("https://cdn.example/b.png", body),
+    ])
+    assert len(result["exact_duplicates"]) == 1
+    assert result["near_duplicates"] == []
+    # Nothing could be hashed, so the near check did not really run.
+    assert result["near_status"] == "not_checked"
+
+
+def test_the_pixel_cap_also_covers_pillows_own_bomb_error(monkeypatch) -> None:
+    monkeypatch.setattr(image_duplicates, "MAX_DECODE_PIXELS", 10**12)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    described = image_duplicates.describe_body(_bomb_png(100))
+    assert described["dhash"] is None
+    assert "pixels" in described["dhash_reason"]
+
+
+def test_jpeg_is_decoded_at_reduced_scale(monkeypatch) -> None:
+    img = Image.new("RGB", (512, 512))
+    pixels = img.load()
+    for y in range(512):
+        for x in range(512):
+            pixels[x, y] = (x % 256, y % 256, 80)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    from PIL import JpegImagePlugin
+
+    calls = []
+    original = JpegImagePlugin.JpegImageFile.draft
+
+    def spy(self, mode, size):
+        calls.append((self.format, mode, size))
+        return original(self, mode, size)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", spy)
+    described = image_duplicates.describe_body(buf.getvalue())
+    assert described["dhash"] is not None
+    assert calls and calls[0][0] == "JPEG" and calls[0][1] == "L"
+
+
+def test_a_chained_near_group_reports_its_widest_pair(monkeypatch) -> None:
+    hashes = {b"a" * 64: 0, b"b" * 64: 0b111111, b"c" * 64: 0b111111111111}
+
+    def fake_describe(body: bytes) -> dict:
+        return {
+            "sha256": body[:1].hex() * 32,
+            "bytes": len(body),
+            "format": "png",
+            "dhash": f"{hashes[body]:016x}",
+            "flat": False,
+        }
+
+    monkeypatch.setattr(image_duplicates, "describe_body", fake_describe)
+    result = image_duplicates.report([
+        _fetched(f"https://cdn.example/{key[:1].decode()}.png", key) for key in hashes
+    ])
+    assert len(result["near_duplicates"]) == 1
+    group = result["near_duplicates"][0]
+    assert group["distance"] == 6
+    assert group["max_distance"] == 12
+
+
+def test_an_unexpected_error_on_one_image_keeps_the_json_report(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    def broken_fetch(url, timeout, base_url=None):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(image_duplicates, "fetch_image", broken_fetch)
+    path = tmp_path / "images.json"
+    path.write_text(json.dumps([{"resolved_src": "https://cdn.example/a.png"}]), encoding="utf-8")
+    assert image_duplicates.main(["--images", str(path), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["failed"] == [
+        {"url": "https://cdn.example/a.png", "error": "unexpected error: RuntimeError"}
+    ]

@@ -22,9 +22,13 @@ shape ``parse_html.py`` writes (``resolved_src``, ``src``, ``decorative``,
 
 Every image fetch goes through ``url_safety.safe_requests_get``. A body
 over 8 MiB is not hashed. A partial body is never treated as the file. An
-image URL comes from page markup, so it is fetched with ``public_only=True``
-unless it has the same origin as the page that was given with ``--url``
-(the rule ``parse_html.probe_image_format`` follows). Each image fetch,
+image that declares more than ``MAX_DECODE_PIXELS`` (25 million) pixels is
+not decoded: it keeps its SHA-256 for the exact-duplicate check but gets no
+difference hash. JPEGs are decoded at reduced scale.
+
+An image URL comes from page markup, so it is fetched with
+``public_only=True`` unless it has the same origin as the page that was
+given with ``--url`` (the rule ``parse_html.probe_image_format`` follows). Each image fetch,
 body included, stops at the ``--timeout`` wall-clock deadline.
 
 Exit codes:
@@ -41,11 +45,16 @@ import io
 import json
 import sys
 import time
+import warnings
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlparse
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
+# A small file can declare a huge canvas (a decompression bomb). A 9x8
+# difference hash needs nothing near this, so an image that declares more
+# pixels keeps its SHA-256 (exact duplicates still count) but is not decoded.
+MAX_DECODE_PIXELS = 25_000_000
 DEFAULT_LIMIT = 50
 MIN_CONTENT_BYTES = 64
 TINY_DIMENSION = 2
@@ -147,12 +156,34 @@ def _perceptual(body: bytes) -> dict:
     except ImportError:
         return {"hash": None, "flat": None, "reason": "pillow is not installed"}
     try:
-        with Image.open(io.BytesIO(body)) as img:
-            gray = img.convert("L").resize(
-                (_DHASH_WIDTH, _DHASH_HEIGHT),
-                Image.Resampling.LANCZOS,
-            )
-            pixels = list(gray.tobytes())
+        with warnings.catch_warnings():
+            # The pixel cap below refuses these before any decode, so
+            # Pillow's own bomb warning adds nothing.
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(body)) as img:
+                # Image.open only reads the header, so the declared size is
+                # known before a single pixel is decoded.
+                width, height = img.size
+                if width * height > MAX_DECODE_PIXELS:
+                    return {
+                        "hash": None,
+                        "flat": None,
+                        "reason": f"more than {MAX_DECODE_PIXELS} pixels, not decoded",
+                    }
+                if img.format == "JPEG":
+                    # Let the JPEG decoder scale down while it reads.
+                    img.draft("L", (_DHASH_WIDTH * 8, _DHASH_HEIGHT * 8))
+                gray = img.convert("L").resize(
+                    (_DHASH_WIDTH, _DHASH_HEIGHT),
+                    Image.Resampling.LANCZOS,
+                )
+                pixels = list(gray.tobytes())
+    except Image.DecompressionBombError:
+        return {
+            "hash": None,
+            "flat": None,
+            "reason": f"more than {MAX_DECODE_PIXELS} pixels, not decoded",
+        }
     except Exception:
         return {"hash": None, "flat": None, "reason": "image could not be decoded"}
     if len(pixels) != _DHASH_WIDTH * _DHASH_HEIGHT:
@@ -311,9 +342,9 @@ def report(fetched: list[dict], skipped: list[dict] | None = None) -> dict:
                 int(representatives[left]["dhash"], 16),
                 int(representatives[right]["dhash"], 16),
             )
+            distances[(left, right)] = distance
             if distance <= NEAR_DISTANCE:
                 union(left, right)
-                distances[(left, right)] = distance
     clusters: dict[int, list[int]] = defaultdict(list)
     for index in range(len(representatives)):
         clusters[find(index)].append(index)
@@ -333,6 +364,8 @@ def report(fetched: list[dict], skipped: list[dict] | None = None) -> dict:
         ]
         near.append({
             "distance": min(pair_distances) if pair_distances else 0,
+            # Groups chain (A~B and B~C), so two members can be further apart.
+            "max_distance": max(pair_distances) if pair_distances else 0,
             "urls": urls,
         })
     near.sort(key=lambda group: (group["distance"], group["urls"]))
@@ -343,6 +376,12 @@ def report(fetched: list[dict], skipped: list[dict] | None = None) -> dict:
     if pillow_missing:
         near_status = "not_checked"
         near_reason = "Pillow is not installed, so only exact duplicates were compared."
+    elif measured and all(item.get("dhash") is None for item in measured):
+        near_status = "not_checked"
+        near_reason = (
+            "No image could be given a difference hash (see dhash_reason), "
+            "so only exact duplicates were compared."
+        )
     else:
         near_status = "checked"
         near_reason = None
@@ -446,7 +485,10 @@ def main(argv: list[str] | None = None) -> int:
 
     fetched = []
     for item in chosen:
-        downloaded = fetch_image(item["url"], timeout=args.timeout, base_url=base_url)
+        try:
+            downloaded = fetch_image(item["url"], timeout=args.timeout, base_url=base_url)
+        except Exception as exc:  # one bad image must not end the JSON report
+            downloaded = {"error": f"unexpected error: {type(exc).__name__}"}
         fetched.append({**item, **downloaded})
     _emit(report(fetched, skipped))
     return 0
