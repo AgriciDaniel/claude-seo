@@ -172,7 +172,13 @@ def test_oversized_body_is_not_hashed(monkeypatch) -> None:
 
 def test_cli_reports_exact_duplicates_without_a_network(tmp_path: Path, monkeypatch, capsys) -> None:
     body = _gradient()
-    monkeypatch.setattr(image_duplicates, "fetch_image", lambda url, timeout: {"body": body})
+    calls = []
+
+    def _fake_fetch(url, timeout, base_url=None):
+        calls.append(base_url)
+        return {"body": body}
+
+    monkeypatch.setattr(image_duplicates, "fetch_image", _fake_fetch)
     path = tmp_path / "images.json"
     path.write_bytes(b"\xef\xbb\xbf" + json.dumps({
         "images": [
@@ -186,6 +192,8 @@ def test_cli_reports_exact_duplicates_without_a_network(tmp_path: Path, monkeypa
         "https://cdn.example/a.png",
         "https://cdn.example/b.png",
     ]
+    # An --images file names no page, so no image counts as same-origin.
+    assert calls == [None, None]
 
 
 def test_cli_errors_are_json_and_do_not_fetch(tmp_path: Path, capsys) -> None:
@@ -214,3 +222,82 @@ def test_skill_delegates_duplicates_to_the_script() -> None:
 
 def test_hamming_counts_bits() -> None:
     assert image_duplicates.hamming(0b1011, 0b1001) == 1
+
+
+class _ImageResponse:
+    status_code = 200
+    headers: dict = {}
+
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    def iter_content(self, chunk_size):
+        yield self._body
+
+    def close(self):
+        return None
+
+
+def test_only_same_origin_images_may_use_local_targets(monkeypatch) -> None:
+    """Page markup must not steer fetches to CLAUDE_SEO_LOCAL_TARGETS hosts."""
+    seen = []
+
+    def _fake_get(url, **kwargs):
+        seen.append((url, kwargs.get("public_only")))
+        return _ImageResponse(_gradient())
+
+    monkeypatch.setattr("url_safety.safe_requests_get", _fake_get)
+    page = "https://shop.example/products/1"
+    assert "body" in image_duplicates.fetch_image("https://shop.example/a.png", base_url=page)
+    assert "body" in image_duplicates.fetch_image("https://cdn.example/a.png", base_url=page)
+    assert "body" in image_duplicates.fetch_image("http://shop.example/a.png", base_url=page)
+    assert "body" in image_duplicates.fetch_image("https://shop.example/a.png")
+    assert seen == [
+        ("https://shop.example/a.png", False),
+        ("https://cdn.example/a.png", True),
+        ("http://shop.example/a.png", True),
+        ("https://shop.example/a.png", True),
+    ]
+
+
+def test_cli_url_mode_passes_the_final_page_url(monkeypatch, capsys) -> None:
+    calls = []
+    monkeypatch.setattr(
+        image_duplicates,
+        "images_from_url",
+        lambda url, timeout: ([{"resolved_src": "https://www.example/a.png"}], "https://www.example/"),
+    )
+
+    def _fake_fetch(url, timeout, base_url=None):
+        calls.append(base_url)
+        return {"body": _gradient()}
+
+    monkeypatch.setattr(image_duplicates, "fetch_image", _fake_fetch)
+    assert image_duplicates.main(["--url", "https://example/", "--json"]) == 0
+    assert calls == ["https://www.example/"]
+    assert json.loads(capsys.readouterr().out)["checked"] == 1
+
+
+def test_a_body_that_outlasts_the_deadline_is_not_hashed(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "url_safety.safe_requests_get",
+        lambda url, **kwargs: _ImageResponse(_gradient()),
+    )
+    monkeypatch.setattr(
+        "url_safety.read_bounded_until",
+        lambda response, max_bytes, deadline: (b"partial", False, True),
+    )
+    result = image_duplicates.fetch_image("https://cdn.example/slow.png", timeout=3)
+    assert "body" not in result
+    assert result["error"] == "took longer than 3 seconds"
+
+
+def test_difference_hash_uses_no_deprecated_pillow_call() -> None:
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        result = image_duplicates._perceptual(_checker())
+    assert result["reason"] is None
+    assert result["flat"] is False
+    assert isinstance(result["hash"], int)

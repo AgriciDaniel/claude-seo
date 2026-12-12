@@ -15,9 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are not byte-identical, within distance 6. Decorative images, tracking
   pixels, and non-images are left out. Flat images are not called look-alikes,
   because a difference hash cannot tell two solid colors apart. Fetches go
-  through `url_safety`, and a body over 8 MiB is not hashed. This does not
-  search Google's image index. `/seo images` runs the script instead of
-  judging duplicates by eye.
+  through `url_safety` with `public_only` for any image not on the page's own
+  origin, stop at the `--timeout` wall-clock deadline, and a body over 8 MiB is
+  not hashed. This does not search Google's image index. `/seo images` runs the
+  script instead of judging duplicates by eye. (#525, Vivek-Chaudhari30; part
+  of #255)
 
 ### Documentation
 

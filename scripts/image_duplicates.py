@@ -21,7 +21,11 @@ shape ``parse_html.py`` writes (``resolved_src``, ``src``, ``decorative``,
 ``width``, ``height``).
 
 Every image fetch goes through ``url_safety.safe_requests_get``. A body
-over 8 MiB is not hashed. A partial body is never treated as the file.
+over 8 MiB is not hashed. A partial body is never treated as the file. An
+image URL comes from page markup, so it is fetched with ``public_only=True``
+unless it has the same origin as the page that was given with ``--url``
+(the rule ``parse_html.probe_image_format`` follows). Each image fetch,
+body included, stops at the ``--timeout`` wall-clock deadline.
 
 Exit codes:
     0  the check ran, including when nothing was duplicated
@@ -36,6 +40,7 @@ import hashlib
 import io
 import json
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlparse
@@ -147,7 +152,7 @@ def _perceptual(body: bytes) -> dict:
                 (_DHASH_WIDTH, _DHASH_HEIGHT),
                 Image.Resampling.LANCZOS,
             )
-            pixels = list(gray.getdata())
+            pixels = list(gray.tobytes())
     except Exception:
         return {"hash": None, "flat": None, "reason": "image could not be decoded"}
     if len(pixels) != _DHASH_WIDTH * _DHASH_HEIGHT:
@@ -188,12 +193,24 @@ def describe_body(body: bytes) -> dict:
     return described
 
 
-def fetch_image(url: str, timeout: int = 15) -> dict:
-    """Download one image through the SSRF-safe client. Never returns a partial body."""
-    import requests
-    from parse_html import IMAGE_ACCEPT
-    from url_safety import URLSafetyError, read_bounded, safe_requests_get
+def fetch_image(url: str, timeout: int = 15, base_url: str | None = None) -> dict:
+    """Download one image through the SSRF-safe client. Never returns a partial body.
 
+    ``base_url`` is the page the image was found on. Only an image with the
+    same origin as that page may use a ``CLAUDE_SEO_LOCAL_TARGETS`` host;
+    every other image URL must resolve to a public address.
+    """
+    import requests
+    from parse_html import IMAGE_ACCEPT, _origin_key
+    from url_safety import URLSafetyError, read_bounded_until, safe_requests_get
+
+    origin = _origin_key(url)
+    same_origin = (
+        bool(base_url)
+        and origin[0] in ("http", "https")
+        and origin == _origin_key(base_url)
+    )
+    deadline = time.monotonic() + timeout
     try:
         response = safe_requests_get(
             url,
@@ -201,6 +218,7 @@ def fetch_image(url: str, timeout: int = 15) -> dict:
             allow_redirects=True,
             stream=True,
             headers={"Accept": IMAGE_ACCEPT, "Accept-Encoding": "identity"},
+            public_only=not same_origin,
         )
     except URLSafetyError as exc:
         return {"error": f"url_safety: {exc}"}
@@ -212,9 +230,13 @@ def fetch_image(url: str, timeout: int = 15) -> dict:
         length = response.headers.get("Content-Length")
         if length and length.isdigit() and int(length) > MAX_IMAGE_BYTES:
             return {"error": f"larger than {MAX_IMAGE_BYTES} bytes"}
-        body, too_large = read_bounded(response, MAX_IMAGE_BYTES)
+        body, too_large, timed_out = read_bounded_until(response, MAX_IMAGE_BYTES, deadline)
         if too_large:
             return {"error": f"larger than {MAX_IMAGE_BYTES} bytes"}
+        if timed_out:
+            return {"error": f"took longer than {timeout} seconds"}
+    except requests.exceptions.RequestException as exc:
+        return {"error": f"request failed: {exc}"}
     finally:
         response.close()
     return {"body": body}
@@ -373,7 +395,8 @@ def load_images_document(path: Path) -> list:
     raise ValueError("images JSON must be a list or an object with an images list")
 
 
-def images_from_url(url: str, timeout: int) -> list:
+def images_from_url(url: str, timeout: int) -> tuple[list, str]:
+    """Return the page's image records and the final page URL after redirects."""
     from fetch_page import fetch_page
     from parse_html import parse_html
 
@@ -382,7 +405,7 @@ def images_from_url(url: str, timeout: int) -> list:
         raise OSError(str(page["error"]))
     html = page.get("content") or ""
     final_url = page.get("url") or url
-    return parse_html(html, base_url=final_url).get("images") or []
+    return parse_html(html, base_url=final_url).get("images") or [], final_url
 
 
 def _emit(payload: dict) -> None:
@@ -407,9 +430,10 @@ def main(argv: list[str] | None = None) -> int:
         _emit({"status": "error", "error": "limit and timeout must be at least 1"})
         return 2
 
+    base_url = None
     try:
         if args.url:
-            images = images_from_url(args.url, args.timeout)
+            images, base_url = images_from_url(args.url, args.timeout)
         else:
             images = load_images_document(Path(args.images))
         chosen, skipped = collect_candidates(images, args.limit)
@@ -422,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
 
     fetched = []
     for item in chosen:
-        downloaded = fetch_image(item["url"], timeout=args.timeout)
+        downloaded = fetch_image(item["url"], timeout=args.timeout, base_url=base_url)
         fetched.append({**item, **downloaded})
     _emit(report(fetched, skipped))
     return 0
