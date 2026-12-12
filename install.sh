@@ -42,19 +42,80 @@ main() {
     # also lets uninstall.sh remove only what was installed here.
     MANIFEST_NAME=".claude-seo-manifest"
     OLD_MANIFEST=""
-    if [ -f "${SKILL_DIR}/${MANIFEST_NAME}" ]; then
-        OLD_MANIFEST=$(cat "${SKILL_DIR}/${MANIFEST_NAME}")
-    fi
     NEW_MANIFEST="${TEMP_DIR}/manifest"
     : > "${NEW_MANIFEST}"
     BACKUP_DIR="${HOME}/.claude/claude-seo-backup-$(date +%Y%m%d-%H%M%S)"
+
+    # Every skill and agent name that a claude-seo release shipped before this
+    # manifest existed (v1.2.0 through v2.7.1). An install made by one of those
+    # releases has no manifest, so these names are how it is recognised. This
+    # list is frozen: names added by later releases are tracked by the manifest
+    # and must not be added here.
+    LEGACY_SKILLS=" seo seo-agentic seo-ahrefs seo-audit seo-backlinks seo-bing seo-cluster seo-competitor-pages seo-content seo-content-brief seo-dataforseo seo-drift seo-ecommerce seo-firecrawl seo-flow seo-geo seo-google seo-hreflang seo-image-gen seo-images seo-local seo-maps seo-matomo seo-page seo-plan seo-posthog seo-profound seo-programmatic seo-schema seo-seranking seo-shopify seo-sitemap seo-sxo seo-technical seo-unlighthouse "
+    LEGACY_AGENTS=" seo-agentic seo-backlinks seo-cluster seo-content seo-dataforseo seo-drift seo-ecommerce seo-flow seo-geo seo-google seo-image-gen seo-local seo-maps seo-matomo seo-performance seo-posthog seo-schema seo-sitemap seo-sxo seo-technical seo-visual "
+
+    # Print the name: field of a Markdown file's YAML frontmatter.
+    frontmatter_name() {
+        [ -f "$1" ] || return 0
+        awk '
+            NR == 1 { sub(/\r$/, ""); if ($0 != "---") exit; next }
+            { sub(/\r$/, "") }
+            $0 == "---" { exit }
+            /^name:/ {
+                sub(/^name:[ \t]*/, ""); sub(/[ \t]+$/, "")
+                gsub(/^["\047]|["\047]$/, "")
+                print; exit
+            }
+        ' "$1"
+    }
+
+    # True when ~/.claude/skills/seo holds a claude-seo install made before
+    # the manifest existed. Every release since v1.2.0 put the orchestrator
+    # SKILL.md (name: seo) and scripts/fetch_page.py and scripts/parse_html.py
+    # there. A symlink is never ours: this installer only creates real folders.
+    LEGACY_INSTALL=0
+    if [ -f "${SKILL_DIR}/${MANIFEST_NAME}" ] && [ ! -L "${SKILL_DIR}" ]; then
+        OLD_MANIFEST=$(cat "${SKILL_DIR}/${MANIFEST_NAME}")
+    elif [ -d "${SKILL_DIR}" ] && [ ! -L "${SKILL_DIR}" ] \
+        && [ "$(frontmatter_name "${SKILL_DIR}/SKILL.md")" = "seo" ] \
+        && [ -f "${SKILL_DIR}/scripts/fetch_page.py" ] \
+        && [ -f "${SKILL_DIR}/scripts/parse_html.py" ]; then
+        LEGACY_INSTALL=1
+        echo "  Found an earlier Claude SEO install; upgrading it in place."
+    fi
+
+    # True when the existing item at $1 (manifest key $2) was put there by an
+    # earlier claude-seo install, so it is upgraded in place.
+    owned_by_claude_seo() {
+        local path="$1" key="$2" name
+        [ -L "${path}" ] && return 1
+        if printf '%s\n' "${OLD_MANIFEST}" | grep -qxF "${key}"; then
+            return 0
+        fi
+        [ "${LEGACY_INSTALL}" -eq 1 ] || return 1
+        case "${key}" in
+            skills/*)
+                name=${key#skills/}
+                case "${LEGACY_SKILLS}" in *" ${name} "*) ;; *) return 1 ;; esac
+                [ -d "${path}" ] && [ "$(frontmatter_name "${path}/SKILL.md")" = "${name}" ]
+                ;;
+            agents/*.md)
+                name=${key#agents/}
+                name=${name%.md}
+                case "${LEGACY_AGENTS}" in *" ${name} "*) ;; *) return 1 ;; esac
+                [ -f "${path}" ] && [ "$(frontmatter_name "${path}")" = "${name}" ]
+                ;;
+            *) return 1 ;;
+        esac
+    }
+
     claim() {
         # $1: absolute target path, $2: manifest key relative to ~/.claude
         local path="$1" key="$2"
         if grep -qxF "${key}" "${NEW_MANIFEST}"; then
             return 0
         fi
-        if [ -e "${path}" ] && ! printf '%s\n' "${OLD_MANIFEST}" | grep -qxF "${key}"; then
+        if { [ -e "${path}" ] || [ -L "${path}" ]; } && ! owned_by_claude_seo "${path}" "${key}"; then
             mkdir -p "$(dirname "${BACKUP_DIR}/${key}")"
             mv "${path}" "${BACKUP_DIR}/${key}"
             echo "  Backed up existing ${path} to ${BACKUP_DIR}/${key}"

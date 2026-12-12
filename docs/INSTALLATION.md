@@ -99,6 +99,12 @@ The installer copies files to:
 | Runtime launcher | `~/.claude/skills/seo/scripts/claude-seo` |
 | Isolated Python | `~/.claude/skills/seo/.venv/` |
 
+On macOS and Linux, `install.sh` lists what it installed in
+`~/.claude/skills/seo/.claude-seo-manifest`, and `uninstall.sh` removes only
+those items. If a skill or agent of your own already uses one of these names,
+the installer moves it to `~/.claude/claude-seo-backup-<date>/` before copying.
+An earlier Claude SEO install is upgraded in place and keeps its runtime.
+
 ## Verify Installation
 
 1. Start Claude Code:

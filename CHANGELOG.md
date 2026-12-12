@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Manual install no longer overwrites, and uninstall no longer deletes, your own skills and
+  agents.** `install.sh` records what it installs in `~/.claude/skills/seo/.claude-seo-manifest`.
+  A skill or agent with the same name that claude-seo did not install is moved to
+  `~/.claude/claude-seo-backup-<date>/` instead of being overwritten, and `uninstall.sh`
+  removes only the items the manifest lists. An install made by v2.7.1 or earlier, which has no
+  manifest, is recognised and upgraded in place, so its Python runtime in
+  `~/.claude/skills/seo/.venv` is kept. A failed download now shows git's error and changes
+  nothing. `install.ps1` and `uninstall.ps1` are unchanged. (#549, itsme-akay)
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror

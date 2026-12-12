@@ -9,6 +9,7 @@ a no-op so no Python environment or browser is downloaded.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -62,7 +63,7 @@ def sandbox(tmp_path: Path):
         "FAKE_GIT_SOURCE": str(source),
     }
     env.pop("CLAUDE_SEO_TAG", None)
-    return home, env
+    return home, env, source
 
 
 def _run(script: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -77,7 +78,7 @@ def _write(path: Path, text: str) -> None:
 
 
 def test_failed_download_shows_the_error_and_changes_nothing(sandbox):
-    home, env = sandbox
+    home, env, _source = sandbox
     result = _run("install.sh", {**env, "FAKE_GIT_FAIL": "1"})
     assert result.returncode != 0
     assert "Remote branch v0.0.0 not found" in result.stderr
@@ -87,7 +88,7 @@ def test_failed_download_shows_the_error_and_changes_nothing(sandbox):
 
 
 def test_install_backs_up_same_named_user_files_and_writes_a_manifest(sandbox):
-    home, env = sandbox
+    home, env, _source = sandbox
     claude = home / ".claude"
     _write(claude / "skills" / "seo-geo" / "SKILL.md", "my own seo-geo\n")
     _write(claude / "agents" / "seo-technical.md", "my own agent\n")
@@ -112,7 +113,7 @@ def test_install_backs_up_same_named_user_files_and_writes_a_manifest(sandbox):
 
 
 def test_reinstall_does_not_back_up_its_own_files(sandbox):
-    home, env = sandbox
+    home, env, _source = sandbox
     assert _run("install.sh", env).returncode == 0
     second = _run("install.sh", env)
     assert second.returncode == 0, second.stdout + second.stderr
@@ -121,7 +122,7 @@ def test_reinstall_does_not_back_up_its_own_files(sandbox):
 
 
 def test_uninstall_removes_only_manifest_entries(sandbox):
-    home, env = sandbox
+    home, env, _source = sandbox
     claude = home / ".claude"
     _write(claude / "skills" / "seo-custom" / "SKILL.md", "unrelated user skill\n")
     _write(claude / "agents" / "seo-mine.md", "unrelated user agent\n")
@@ -134,7 +135,7 @@ def test_uninstall_removes_only_manifest_entries(sandbox):
 
 
 def test_uninstall_ignores_manifest_entries_outside_its_folders(sandbox):
-    home, env = sandbox
+    home, env, _source = sandbox
     claude = home / ".claude"
     _write(claude / "keep.txt", "keep\n")
     _write(claude / "skills" / "other" / "SKILL.md", "keep\n")
@@ -150,7 +151,7 @@ def test_uninstall_ignores_manifest_entries_outside_its_folders(sandbox):
 
 
 def test_uninstall_without_manifest_keeps_the_old_glob_behaviour(sandbox):
-    home, env = sandbox
+    home, env, _source = sandbox
     claude = home / ".claude"
     _write(claude / "skills" / "seo" / "SKILL.md", "old install\n")
     _write(claude / "skills" / "seo-geo" / "SKILL.md", "old install\n")
@@ -162,3 +163,135 @@ def test_uninstall_without_manifest_keeps_the_old_glob_behaviour(sandbox):
     assert "No install manifest found" in result.stdout
     assert sorted(p.name for p in (claude / "skills").iterdir()) == ["other"]
     assert list((claude / "agents").iterdir()) == []
+
+
+def _shipped_keys() -> set[str]:
+    """Manifest keys for every skill and agent this checkout installs."""
+    keys = {f"skills/{p.name}" for p in (ROOT / "skills").iterdir() if p.is_dir()}
+    keys |= {f"skills/{p.name}" for p in ROOT.glob("extensions/*/skills/*") if p.is_dir()}
+    keys |= {f"agents/{p.name}" for p in (ROOT / "agents").glob("*.md")}
+    keys |= {f"agents/{p.name}" for p in ROOT.glob("extensions/*/agents/*.md")}
+    return keys
+
+
+def _manifest(claude: Path) -> list[str]:
+    return (claude / "skills" / "seo" / ".claude-seo-manifest").read_text(encoding="utf-8").split()
+
+
+def _make_pre_manifest_install(home: Path, env: dict[str, str]) -> Path:
+    """Leave the layout an install from v2.7.1 or earlier leaves: every file in
+    place, a runtime in skills/seo/.venv, and no manifest."""
+    claude = home / ".claude"
+    first = _run("install.sh", env)
+    assert first.returncode == 0, first.stdout + first.stderr
+    (claude / "skills" / "seo" / ".claude-seo-manifest").unlink()
+    _write(claude / "skills" / "seo" / ".venv" / "bin" / "marker", "existing runtime\n")
+    _write(claude / "skills" / "seo" / "runtime-state.json", "{}\n")
+    return claude
+
+
+def test_fresh_install_records_every_shipped_item_and_backs_up_nothing(sandbox):
+    home, env, _source = sandbox
+    claude = home / ".claude"
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Backed up" not in result.stdout
+    assert "earlier Claude SEO install" not in result.stdout
+    assert list(claude.glob("claude-seo-backup-*")) == []
+    manifest = _manifest(claude)
+    assert set(manifest) == _shipped_keys()
+    assert len(manifest) == len(set(manifest))
+
+
+def test_upgrade_from_pre_manifest_install_keeps_everything_in_place(sandbox):
+    home, env, _source = sandbox
+    claude = _make_pre_manifest_install(home, env)
+    _write(claude / "agents" / "seo-mine.md", "---\nname: seo-mine\n---\nmy agent\n")
+
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "upgrading it in place" in result.stdout
+    assert "Backed up" not in result.stdout
+    assert list(claude.glob("claude-seo-backup-*")) == []
+    # The runtime survives, so setup does not rebuild it from scratch.
+    assert (claude / "skills" / "seo" / ".venv" / "bin" / "marker").read_text(encoding="utf-8") == (
+        "existing runtime\n"
+    )
+    assert (claude / "skills" / "seo" / "runtime-state.json").exists()
+    assert set(_manifest(claude)) == _shipped_keys()
+    # A user agent that claude-seo never shipped is neither moved nor claimed.
+    assert (claude / "agents" / "seo-mine.md").exists()
+    assert not any(key.endswith("seo-mine.md") for key in _manifest(claude))
+
+
+def test_upgrade_from_pre_manifest_install_backs_up_items_that_are_not_ours(sandbox):
+    home, env, source = sandbox
+    claude = _make_pre_manifest_install(home, env)
+    # A name this release ships for the first time: no earlier install wrote it.
+    _write(source / "skills" / "seo-brand-new" / "SKILL.md", "---\nname: seo-brand-new\n---\nnew\n")
+    _write(claude / "skills" / "seo-brand-new" / "SKILL.md", "---\nname: seo-brand-new\n---\nmine\n")
+    # A shipped name whose file the user replaced with their own agent.
+    _write(claude / "agents" / "seo-geo.md", "---\nname: my-geo-helper\n---\nmine\n")
+    # A symlink: the installer never creates one, so it is the user's.
+    elsewhere = home / "my-skills" / "seo-local"
+    _write(elsewhere / "SKILL.md", "---\nname: seo-local\n---\nmine\n")
+    shutil.rmtree(claude / "skills" / "seo-local")
+    (claude / "skills" / "seo-local").symlink_to(elsewhere, target_is_directory=True)
+
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("Backed up") == 3
+    backups = list(claude.glob("claude-seo-backup-*"))
+    assert len(backups) == 1
+    backup = backups[0]
+    assert (backup / "skills" / "seo-brand-new" / "SKILL.md").read_text(encoding="utf-8").endswith("mine\n")
+    assert (backup / "agents" / "seo-geo.md").read_text(encoding="utf-8").endswith("mine\n")
+    assert (backup / "skills" / "seo-local").is_symlink()
+    # The symlink target is never written to.
+    assert (elsewhere / "SKILL.md").read_text(encoding="utf-8").endswith("mine\n")
+    assert sorted(p.name for p in elsewhere.iterdir()) == ["SKILL.md"]
+    # Everything else, the runtime included, was upgraded in place.
+    assert (claude / "skills" / "seo" / ".venv" / "bin" / "marker").exists()
+    assert not (backup / "skills" / "seo").exists()
+    assert not (claude / "skills" / "seo-local").is_symlink()
+
+
+def test_foreign_seo_folder_is_not_taken_for_an_earlier_install(sandbox):
+    home, env, _source = sandbox
+    claude = home / ".claude"
+    _write(claude / "skills" / "seo" / "SKILL.md", "---\nname: seo\n---\nmy own seo skill\n")
+    _write(claude / "skills" / "seo-geo" / "SKILL.md", "---\nname: seo-geo\n---\nmine\n")
+
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "earlier Claude SEO install" not in result.stdout
+    backup = next(claude.glob("claude-seo-backup-*"))
+    assert (backup / "skills" / "seo" / "SKILL.md").read_text(encoding="utf-8").endswith("my own seo skill\n")
+    assert (backup / "skills" / "seo-geo" / "SKILL.md").read_text(encoding="utf-8").endswith("mine\n")
+
+
+def test_uninstall_after_upgrade_removes_only_what_was_installed(sandbox):
+    home, env, _source = sandbox
+    claude = _make_pre_manifest_install(home, env)
+    _write(claude / "skills" / "seo-custom" / "SKILL.md", "---\nname: seo-custom\n---\n")
+    _write(claude / "agents" / "seo-mine.md", "---\nname: seo-mine\n---\n")
+    assert _run("install.sh", env).returncode == 0
+
+    result = _run("uninstall.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sorted(p.name for p in (claude / "skills").iterdir()) == ["seo-custom"]
+    assert sorted(p.name for p in (claude / "agents").iterdir()) == ["seo-mine.md"]
+
+
+def test_legacy_name_lists_are_frozen_at_the_pre_manifest_releases():
+    text = (ROOT / "install.sh").read_text(encoding="utf-8")
+    skills = re.search(r'^\s*LEGACY_SKILLS=" (.*) "$', text, re.M)
+    agents = re.search(r'^\s*LEGACY_AGENTS=" (.*) "$', text, re.M)
+    assert skills and agents
+    skill_names = skills.group(1).split()
+    agent_names = agents.group(1).split()
+    # Every name v1.2.0 through v2.7.1 shipped: 35 skills, 21 agents.
+    assert len(skill_names) == len(set(skill_names)) == 35
+    assert len(agent_names) == len(set(agent_names)) == 21
+    assert all(re.fullmatch(r"seo(-[a-z0-9-]+)?", n) for n in skill_names)
+    assert all(re.fullmatch(r"seo-[a-z0-9-]+", n) for n in agent_names)
