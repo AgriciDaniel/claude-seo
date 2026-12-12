@@ -156,14 +156,15 @@ The last step for an article that already exists as a Markdown or MDX file. It r
 /seo publish C:/Users/me/drafts/flat-feet-running-shoes.md C:/Users/me/sites/my-blog
 ```
 
-**Paths:** the skill expands a leading `~` to your home directory and turns every path into an absolute one before it checks it, because the shell does not expand `~` inside quotes. Paths may contain letters, digits, spaces, `.`, `_`, `-` and `/`; rename a file that uses other characters. On Windows, run Claude Code with Git Bash and write paths with forward slashes (`C:/Users/me/...`, not `C:\Users\me\...`).
+**Paths:** the skill expands a leading `~` to your home directory and turns every path into an absolute one before it checks it, because the shell does not expand `~` inside quotes. Paths may contain letters, digits, spaces, `.`, `_`, `-` and `/` (ASCII only, so a folder such as `C:/Users/José` must be renamed); rename a file that uses other characters. On Windows, run Claude Code with Git Bash and write paths with forward slashes (`C:/Users/me/...`, not `C:\Users\me\...`).
 
 **What it does:**
 - Refuses to run on a working tree with uncommitted changes
 - Checks the slug, YAML quoting, duplicate H1, MDX escaping, title and meta description length, links, `TODO` markers and missing images
 - Reads the default branch from `origin`, checks its name, and checks for an existing post with the same slug there
 - Writes the post and copies only image files that sit inside the article's folder or the site repo (no `..`, no symlinks out), each with its own name, stages exactly those files, and commits with a message file
-- Asks before pushing the branch or opening a Pull Request; never pushes to the default branch
+- Never writes outside the site repo or over an existing file, ignored files included: target folders that are symlinks and targets that already exist are refused before anything is written
+- Needs a remote named `origin`; asks before pushing the branch or opening a Pull Request, names the GitHub repository (`owner/name`, read from `origin`) in that question and opens the PR there; never pushes to the default branch
 - Leaves your repository on the new `seo/<slug>` branch and tells you how to switch back
 - Publishes to a CMS only when you ask and have a CMS tool connected (off by default, draft first)
 

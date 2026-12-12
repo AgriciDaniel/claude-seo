@@ -22,7 +22,14 @@ review asked for:
   repository are copied (review finding: ``../../.config/...`` copied a
   credential file into the commit);
 - the collision check and the sampling of existing posts read
-  ``origin/<default>``, not the working tree, and images get unique names.
+  ``origin/<default>``, not the working tree, and images get unique names;
+- after the switch, every target folder must resolve to itself inside the
+  repository and every target must not exist yet, before any write (recheck
+  finding: a tracked symlinked image folder let ``cp`` write outside the repo,
+  and an ignored file was overwritten), and ``cp -n`` never clobbers;
+- the yes question names the GitHub repository and ``gh pr create`` gets the
+  same ``--repo`` (recheck finding: ``gh repo set-default`` could point the PR
+  at another repository).
 """
 
 from __future__ import annotations
@@ -148,7 +155,7 @@ def test_remote_writes_wait_for_the_user():
     assert re.search(r"Only after the yes", text)
     ask = text.index("Ask Before Any Remote Write")
     push = text.index("push -u origin")
-    pr = text.index("gh pr create --base")
+    pr = text.index("gh pr create --")
     assert ask < push < pr
     assert "--no-verify" not in re.sub(r"Do not pass `--no-verify`", "", text)
 
@@ -205,7 +212,9 @@ def test_old_fetch_template_without_double_dash_is_gone():
     assert "git -C '<repo>' fetch origin -- '<default>'" in text
 
 
-_OPTION_VALUE = re.compile(r"(?:-C|-F|-c|--base|--head|--title|--body-file) '[^']*'")
+_OPTION_VALUE = re.compile(
+    r"(?:-C|-F|-c|--repo|--base|--head|--title|--body-file) '[^']*'"
+)
 
 
 def test_double_dash_comes_before_every_ref_and_path_argument():
@@ -243,7 +252,7 @@ def test_image_copy_is_limited_to_checked_image_files():
     cp_lines = [c for c in _fenced_commands() if c.startswith("cp ")]
     assert cp_lines
     for line in cp_lines:
-        assert line.startswith("cp -- '<real-path>' "), line
+        assert line.startswith("cp -n -- '<real-path>' "), line
     assert "<source-image>" not in text
 
 
@@ -342,3 +351,152 @@ def test_fetch_template_does_not_run_an_injected_upload_pack(tmp_path):
     old = command.replace(" fetch origin -- ", " fetch origin ")
     subprocess.run(["bash", "-c", old], env=env, capture_output=True, text=True)
     assert marker.exists(), "control: the template without -- should be injectable"
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", " ", text)
+
+
+def test_targets_are_checked_before_any_write():
+    text = _text()
+    section = _section("**Target checks:", "1. Write the formatted post")
+    flat = _flat(section)
+    assert "after the switch, before any write, `mkdir` or `cp`" in flat
+    assert "no `..` component" in flat and "no `.git` component in any letter case" in flat
+    assert "relative (no leading `/` or drive letter)" in flat
+    assert "`realpath -m -- '<repo>/<dir>'` prints exactly `<repo-real>/<dir>`" in flat
+    assert "`test -e '<repo>/<target>'` and `test -L '<repo>/<target>'` both fail" in flat
+    assert "ignored files" in flat
+    # The checks come after the switch and before every write.
+    switch = text.index("switch --no-track -c")
+    checks = text.index("**Target checks:")
+    assert switch < checks
+    for write in ("Write the formatted post", "mkdir -p --", "cp -n --"):
+        assert checks < text.index(write), write
+    # Jekyll and Docusaurus dates are held to a strict pattern.
+    match = re.search(r"date in `<filename>` is a full match of\s+`\^([^`]+)\$`", section)
+    assert match
+    date = re.compile(match.group(1))
+    assert date.fullmatch("2026-05-01")
+    for bad in ("../../tmp", "2026-05-01/../..", "2026-5-1", "2026-05-01\n", "x"):
+        assert not date.fullmatch(bad), bad
+
+
+def test_copy_never_overwrites():
+    cp_lines = [c for c in _fenced_commands() if c.startswith("cp ")]
+    assert cp_lines and all(c.startswith("cp -n -- ") for c in cp_lines)
+    assert "Never write outside the repository or over an existing file" in _flat(_text())
+
+
+def _template(pattern: str) -> str:
+    match = re.search(pattern, _text())
+    assert match, pattern
+    return match.group(1)
+
+
+@pytest.mark.skipif(
+    os.name == "nt"
+    or not shutil.which("git")
+    or not shutil.which("bash")
+    or subprocess.run(["realpath", "-m", "--", "/x/y"], capture_output=True).returncode,
+    reason="needs POSIX bash, git and GNU realpath",
+)
+def test_target_checks_refuse_symlinked_folder_and_existing_files(tmp_path):
+    """Run the skill's own target-check and copy templates against the
+    recheck's cases: a tracked symlinked image folder that points outside the
+    repository, an existing ignored file, and a dangling symlink."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    repo = tmp_path / "site"
+    (repo / "public" / "images").mkdir(parents=True)
+    (repo / "public" / "images" / "blog").symlink_to(outside)
+    (repo / "public" / "media").mkdir()
+    (repo / "public" / "media" / "new-hero.png").write_text("USER-LOCAL-FILE")
+    (repo / "public" / "media" / "gone.png").symlink_to(tmp_path / "missing.png")
+    (repo / ".gitignore").write_text("public/media/new-hero.png\n")
+    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
+    repo_real = os.path.realpath(repo)
+
+    realpath_t = _template(r"`(realpath -m -- '<repo>/<dir>')`")
+    exists_t = [
+        _template(r"`(test -e '<repo>/<target>')`"),
+        _template(r"`(test -L '<repo>/<target>')`"),
+    ]
+
+    def folder_ok(folder: str) -> bool:
+        cmd = realpath_t.replace("<repo>", str(repo)).replace("<dir>", folder)
+        out = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True)
+        return out.returncode == 0 and out.stdout.strip() == f"{repo_real}/{folder}"
+
+    def target_free(target: str) -> bool:
+        return all(
+            subprocess.run(
+                ["bash", "-c", t.replace("<repo>", str(repo)).replace("<target>", target)]
+            ).returncode
+            != 0
+            for t in exists_t
+        )
+
+    assert not folder_ok("public/images/blog")  # symlink out: refused
+    assert folder_ok("public/media")  # real folder: allowed
+    assert folder_ok("public/images/new-folder")  # not created yet: allowed
+    assert not target_free("public/media/new-hero.png")  # ignored file exists
+    assert not target_free("public/media/gone.png")  # dangling symlink
+    assert target_free("public/media/other-hero.png")
+
+    # cp -n keeps an existing file even if the checks were skipped.
+    src = tmp_path / "hero.png"
+    src.write_text("NEW")
+    cp_t = next(c for c in _fenced_commands() if c.startswith("cp -n "))
+    cmd = (
+        cp_t.replace("<real-path>", str(src))
+        .replace("<repo>", str(repo))
+        .replace("<image-dir>", "public/media")
+        .replace("<new-name>", "new-hero.png")
+    )
+    subprocess.run(["bash", "-c", cmd], capture_output=True)
+    assert (repo / "public" / "media" / "new-hero.png").read_text() == "USER-LOCAL-FILE"
+    assert list(outside.iterdir()) == []
+
+
+def _repo_name_pattern() -> re.Pattern[str]:
+    section = _section("**Remote and default branch:**", "Read the default branch")
+    match = re.search(r"full match of\s+`\^([^`]+)\$`", section)
+    assert match, "owner/name pattern missing from Step 0.5"
+    return re.compile(match.group(1))
+
+
+def test_pr_names_the_repository_and_gh_targets_it():
+    text = _text()
+    flat = _flat(text)
+    assert "git -C '<repo>' remote get-url origin" in text
+    for form in (
+        "`https://github.com/<owner>/<name>`",
+        "`git@github.com:<owner>/<name>`",
+        "`ssh://git@github.com/<owner>/<name>`",
+    ):
+        assert form in flat
+    assert "Never show the URL itself" in flat
+    pattern = _repo_name_pattern()
+    for good in ("AgriciDaniel/claude-seo", "octo-org/site.github.io", "a/b_c"):
+        assert pattern.fullmatch(good), good
+    for bad in ("-x/y", "a/b;id", "a/b c", "../x", "a/b/c", "a'/b", "a/b\n", "/b"):
+        assert not pattern.fullmatch(bad), bad
+    assert "with no `..`" in flat
+    # The yes question names the repository, and gh gets the same --repo.
+    assert "open a Pull Request on `<owner>/<name>` against `<default>`" in flat
+    gh = [c for c in _fenced_commands() if "gh pr create --" in c]
+    assert gh and all("--repo '<owner>/<name>'" in c for c in gh)
+    assert text.index("open a Pull Request on") < text.index("gh pr create --repo")
+
+
+def test_inputs_and_reruns_are_spelled_out():
+    flat = _flat(_text())
+    assert "take the slug from the frontmatter `slug` field" in flat
+    assert "`<filename>` is the post's file name with its extension" in flat
+    assert "If the fetch fails, stop" in flat
+    assert "this skill works only with a remote named `origin`" in flat
+    # A re-run after a "no" offers to reuse or delete the local branch.
+    assert "offer to reuse it" in flat
+    assert "git -C '<repo>' branch -D -- 'seo/<slug>'" in flat
