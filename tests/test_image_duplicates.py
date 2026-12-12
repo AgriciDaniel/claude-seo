@@ -404,3 +404,25 @@ def test_an_unexpected_error_on_one_image_keeps_the_json_report(
     assert payload["failed"] == [
         {"url": "https://cdn.example/a.png", "error": "unexpected error: RuntimeError"}
     ]
+
+
+def test_a_mixed_batch_lists_unhashed_images_and_reports_partial() -> None:
+    big = _bomb_png(6000)
+    result = image_duplicates.report([
+        _fetched("https://cdn.example/big.png", big),
+        _fetched("https://cdn.example/a.png", _gradient()),
+        _fetched("https://cdn.example/b.png", _checker()),
+    ])
+    assert result["near_status"] == "partial"
+    assert [item["url"] for item in result["not_hashed"]] == ["https://cdn.example/big.png"]
+    assert "pixels" in result["not_hashed"][0]["reason"]
+    assert "not_hashed" in result["near_reason"]
+
+
+def test_a_fully_hashed_batch_has_no_not_hashed_list() -> None:
+    result = image_duplicates.report([
+        _fetched("https://cdn.example/a.png", _gradient()),
+        _fetched("https://cdn.example/b.png", _checker()),
+    ])
+    assert result["near_status"] == "checked"
+    assert "not_hashed" not in result

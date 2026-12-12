@@ -373,14 +373,26 @@ def report(fetched: list[dict], skipped: list[dict] | None = None) -> dict:
     pillow_missing = any(
         item.get("dhash_reason") == "pillow is not installed" for item in measured
     )
+    not_hashed = [
+        {"url": item["url"], "reason": item.get("dhash_reason") or "no difference hash"}
+        for item in measured
+        if item.get("dhash") is None
+    ]
     if pillow_missing:
         near_status = "not_checked"
         near_reason = "Pillow is not installed, so only exact duplicates were compared."
-    elif measured and all(item.get("dhash") is None for item in measured):
+    elif measured and len(not_hashed) == len(measured):
         near_status = "not_checked"
         near_reason = (
-            "No image could be given a difference hash (see dhash_reason), "
+            "No image could be given a difference hash (see not_hashed), "
             "so only exact duplicates were compared."
+        )
+    elif not_hashed:
+        near_status = "partial"
+        near_reason = (
+            f"{len(not_hashed)} image(s) could not be given a difference hash "
+            "(see not_hashed) and were left out of the near-duplicate check; "
+            "they were still compared for exact duplicates."
         )
     else:
         near_status = "checked"
@@ -415,6 +427,8 @@ def report(fetched: list[dict], skipped: list[dict] | None = None) -> dict:
     }
     if near_reason:
         result["near_reason"] = near_reason
+    if not_hashed and not pillow_missing:
+        result["not_hashed"] = not_hashed
     return result
 
 

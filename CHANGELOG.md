@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   origin, stop at the `--timeout` wall-clock deadline, and a body over 8 MiB is
   not hashed. An image that declares more than 25 million pixels keeps its
   SHA-256 but is not decoded, so a small decompression bomb cannot tie up the
-  run. This does not search Google's image index. `/seo images` runs the
+  run; such images are listed in `not_hashed` and `near_status` reads
+  `partial`. This does not search Google's image index. `/seo images` runs the
   script instead of judging duplicates by eye. (#525, Vivek-Chaudhari30; part
   of #255)
 
