@@ -1,4 +1,4 @@
-<!-- Updated: 2026-03-23 -->
+<!-- Updated: 2026-09-23 -->
 # GBP Profile Completeness Checklist (Via API)
 
 This checklist scores a Google Business Profile using data retrieved from
@@ -67,7 +67,7 @@ Total possible: 50 points. Normalize to 0-100 scale: `(score / 50) * 100`
 | 22 | **Cover photo** | 2 | On-brand, high-resolution cover image |
 | 23 | **Videos** | 2 | At least 1 video uploaded |
 | 24 | **Owner responses** | 2 | Responding to reviews (target: 80%+ response rate) |
-| 25 | **Q&A engagement** | 2 | FAQ content on website (GBP Q&A deprecated Dec 2025) |
+| 25 | **Q&A engagement** | 2 | Score only when public Q&A still shows for the listing; otherwise mark N/A and check website FAQ coverage instead. Google's Q&A API was discontinued 2025-11-03 |
 
 **Subtotal: 18 points (9 fields)**
 
@@ -147,4 +147,16 @@ This ensures consistent scoring regardless of which industry multipliers are act
 | Attributes | `attributes` (grouped by type) |
 | Popular times | `popular_times` |
 | Posts | My Business Updates API |
-| Verified status | Not directly exposed — infer from profile completeness + Maps SERP presence, or flag as "Unknown (manual check required)" |
+| Verified status | `is_claimed` |
+
+`is_claimed` is the boolean on DataForSEO
+`business_data/google/my_business_info/live` (and on maps search directory
+items). It shows whether the owner verified the listing on Google Maps:
+https://docs.dataforseo.com/v3/business_data/google/my_business_info/live/
+
+Score the existing Verified status row from that value. `true` means the
+Google Verified badge is active (2 points). `false` means the listing is
+unclaimed (0 points). If `is_claimed` is absent, record Unknown (manual check required)
+and do not award the points. Do not infer verification from
+profile completeness or from the listing appearing in Maps. The 50-point
+scale and `(score / 50) * 100` normalization stay as they are.

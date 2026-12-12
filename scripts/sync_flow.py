@@ -7,17 +7,49 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
-
 
 API_ROOT = "https://api.github.com/repos/AgriciDaniel/flow/contents"
 _ALLOWED_HOST = "api.github.com"
 _SIZE_LIMIT = 5 * 1024 * 1024  # 5 MB
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_DEFAULT_URLOPEN = urllib.request.urlopen
+
+
+class _StrictGitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse cross-host or non-HTTPS redirects and strip Authorization headers."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_github_url(newurl)
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is not None:
+            new_req.remove_header("Authorization")
+        return new_req
+
+
+def _open_github_request(request, timeout=15):
+    """Open a GitHub API request with strict redirect validation.
+
+    Preserves compatibility when tests monkeypatch ``urllib.request.urlopen``.
+    """
+    if urllib.request.urlopen is not _DEFAULT_URLOPEN:
+        return urllib.request.urlopen(request, timeout=timeout)
+    opener = urllib.request.build_opener(_StrictGitHubRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
+# Exit code and stderr prefixes for failures that are GitHub's or the
+# network's, not a defect in the sync. Callers (and the tests) tell them
+# apart from a real failure by these.
+EXIT_RATE_LIMITED = 75  # EX_TEMPFAIL: try again later
+RATE_LIMIT_MESSAGE = "GitHub API rate limit exceeded"
+NETWORK_ERROR_MESSAGE = "Network error reaching GitHub"
 
 
 def _validate_github_url(url):
@@ -33,6 +65,41 @@ STATIC_FILES = [
     ("docs/10-references/bibliography.md", "bibliography.md"),
 ]
 LOCK_REL = pathlib.Path("skills") / "seo-flow" / "references" / "flow-prompts.lock"
+
+# Map upstream FLOW doc paths (a numbered-folder layout) onto this plugin's
+# flattened skills/seo-flow/references/ layout. A None value means the target is
+# not shipped in this plugin, so the link is removed while its label text stays.
+_FLOW_LINK_MAP = {
+    "01-framework/flow-framework.md": "flow-framework.md",
+    "10-references/bibliography.md": "bibliography.md",
+    "00-START-HERE.md": "../SKILL.md",
+    "06-win/dual-surface-scorecard.md": None,
+    "06-win/bofu-and-conversion-content.md": None,
+}
+_FLOW_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+\.md)\)")
+
+
+def rewrite_flow_links(text, target_path, refs_dir):
+    """Repoint upstream FLOW relative links onto this plugin's flattened layout.
+
+    Synced bodies link to the upstream numbered-folder layout (01-framework/,
+    10-references/, 06-win/) that does not exist here. Links whose target ships
+    under references/ are repointed; links to non-shipped targets are unlinked
+    (the human-readable label is kept) so no dead link survives the sync.
+    """
+    def _sub(match):
+        label, href = match.group(1), match.group(2)
+        for tail, local in _FLOW_LINK_MAP.items():
+            if href.endswith(tail):
+                if local is None:
+                    return label
+                rel = os.path.relpath(
+                    (refs_dir / local).resolve(), target_path.parent.resolve()
+                )
+                return f"[{label}]({rel})"
+        return match.group(0)
+
+    return _FLOW_LINK_RE.sub(_sub, text)
 
 
 def script_root():
@@ -64,7 +131,13 @@ def _base_headers():
 def _authed_headers():
     """Returns authenticated headers, or base headers if gh CLI is absent or unauthed."""
     try:
-        result = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True)
+        result = subprocess.run(
+            ["gh", "auth", "token"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
     except FileNotFoundError:
         return _base_headers()
     if result.returncode != 0 or not result.stdout.strip():
@@ -77,22 +150,54 @@ def content_url(path, ref):
     return f"{API_ROOT}/{path}" + (f"?ref={ref}" if ref else "")
 
 
+def _is_rate_limited(exc):
+    """True when an HTTPError is GitHub rate limiting, not a plain refusal.
+
+    GitHub answers 429, or 403 with ``x-ratelimit-remaining: 0``, a
+    ``retry-after`` header or a "rate limit" reason. Any other 403 (a private
+    or blocked repository, a bad token) is a real error.
+    """
+    if exc.code == 429:
+        return True
+    if exc.code != 403:
+        return False
+    headers = exc.headers or {}
+    if str(headers.get("x-ratelimit-remaining", "")).strip() == "0":
+        return True
+    if headers.get("retry-after"):
+        return True
+    return "rate limit" in str(getattr(exc, "reason", "")).lower()
+
+
 def api_get(path, ref, headers):
     url = content_url(path, ref)
     _validate_github_url(url)
     request = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with _open_github_request(request, timeout=15) as response:
             data = response.read(_SIZE_LIMIT + 1)
             if len(data) > _SIZE_LIMIT:
                 raise ValueError(f"Response for {path!r} exceeds {_SIZE_LIMIT} bytes")
             return json.loads(data)
     except urllib.error.HTTPError as exc:
-        if exc.code == 403 and "Authorization" not in headers:
+        if exc.code in (403, 429) and "Authorization" not in headers:
             authed = _authed_headers()
             if "Authorization" in authed:
                 return api_get(path, ref, authed)
+        if _is_rate_limited(exc):
+            print(
+                f"{RATE_LIMIT_MESSAGE} (HTTP {exc.code}: {exc.reason}). "
+                "Wait for the limit to reset, or sign in with `gh auth login`.",
+                file=sys.stderr,
+            )
+            raise SystemExit(EXIT_RATE_LIMITED) from None
         raise
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        raise SystemExit(f"{NETWORK_ERROR_MESSAGE}: {reason}") from None
+    except (TimeoutError, ConnectionError) as exc:
+        # A timeout or reset while reading the body is not a URLError.
+        raise SystemExit(f"{NETWORK_ERROR_MESSAGE}: {exc}") from None
 
 
 def fetch_file(path, ref, headers):
@@ -103,11 +208,16 @@ def fetch_file(path, ref, headers):
 
 def list_markdown_files(path, ref, headers):
     data = api_get(path, ref, headers)
-    files = [
-        (item["path"], item["name"])
-        for item in data
-        if item.get("type") == "file" and item.get("name", "").endswith(".md")
-    ]
+    files = []
+    for item in data:
+        if item.get("type") != "file":
+            continue
+        name = item.get("name", "")
+        if not name.endswith(".md"):
+            continue
+        if pathlib.Path(name).name != name or ".." in name or "/" in name or "\\" in name:
+            raise ValueError(f"Unsafe filename returned by GitHub API: {name!r}")
+        files.append((item["path"], name))
     return sorted(files, key=lambda item: item[1].lower())
 
 
@@ -207,9 +317,9 @@ def _atomic_write(path, content):
 
 def record_write(root, path, content, dry_run, changes):
     resolved = path.resolve()
-    root_resolved = root.resolve()
-    if not str(resolved).startswith(str(root_resolved) + os.sep):
-        raise ValueError(f"Path traversal blocked: {resolved} is outside {root_resolved}")
+    refs_resolved = (root.resolve() / "skills" / "seo-flow" / "references").resolve()
+    if not resolved.is_relative_to(refs_resolved):
+        raise ValueError(f"Path traversal blocked: {resolved} is outside {refs_resolved}")
 
     rel = path.relative_to(root).as_posix()
     changes.setdefault("hashes", {})[rel] = _sha256(content)
@@ -228,6 +338,12 @@ def record_write(root, path, content, dry_run, changes):
 def sync(args):
     root = script_root()
     refs = root / "skills" / "seo-flow" / "references"
+    if not args.ref or not _COMMIT_SHA_RE.match(args.ref):
+        print(
+            f"Warning: --ref {args.ref!r} is not a 40-character hex commit SHA; "
+            "sync is not pinned to an immutable commit.",
+            file=sys.stderr,
+        )
     today = datetime.date.today().isoformat()
     headers = _base_headers()
     changes = {"added": [], "updated": [], "unchanged": [], "hashes": {}}
@@ -237,7 +353,9 @@ def sync(args):
         print(f"fetch: {source}", file=sys.stderr)
         raw = fetch_file(source, args.ref, headers)
         content = f"{attribution_header(today)}\n{raw}"
-        record_write(root, refs / target, content, args.dry_run, changes)
+        tpath = refs / target
+        content = rewrite_flow_links(content, tpath, refs)
+        record_write(root, tpath, content, args.dry_run, changes)
 
     for stage in PROMPT_STAGES:
         source_dir = f"docs/09-prompts/{stage}"
@@ -248,6 +366,7 @@ def sync(args):
             prompt_rows.append(prompt_meta(stage, filename, raw))
             target = refs / "prompts" / stage / filename
             content = f"{attribution_header(today)}\n{raw}"
+            content = rewrite_flow_links(content, target, refs)
             record_write(root, target, content, args.dry_run, changes)
 
     record_write(root, refs / "prompts" / "README.md", prompt_readme(prompt_rows), args.dry_run, changes)

@@ -24,11 +24,11 @@ _SCRIPTS = _REPO_ROOT / "scripts"
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
+pytest.importorskip("requests")
 import agent_ux_check  # noqa: E402
 import iptc_ai_label  # noqa: E402
 import render_page  # noqa: E402
 import ucp_check  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # ucp_check
@@ -58,50 +58,96 @@ def test_parse_profile_rejects_malformed_json():
     assert any("invalid-json" in issue for issue in report["issues"])
 
 
-def test_parse_profile_valid_minimal_profile():
-    payload = json.dumps({
-        "version": "1.0",
-        "merchant": {"name": "Example Co.", "id": "MC-42"},
-        "capabilities": [
-            {
-                "id": "dev.ucp.shopping.checkout",
-                "version": "1.0",
-                "endpoint": "https://api.example.com/ucp/checkout",
-            }
-        ],
-    })
+def test_parse_profile_valid_spec_profile():
+    """Shape from ucp.dev (2026-08-25) and a live Shopify profile."""
+    payload = json.dumps({"ucp": {
+        "version": "2026-08-25",
+        "payment_handlers": {},
+        "supported_versions": {"2026-04-08": "https://s.example/.well-known/ucp/2026-04-08"},
+        "services": {"dev.ucp.shopping": [
+            {"version": "2026-08-25", "spec": "https://ucp.dev/x", "transport": "mcp",
+             "endpoint": "https://s.example/api/ucp/mcp", "schema": "https://ucp.dev/y"}]},
+        "capabilities": {"dev.ucp.shopping.checkout": [
+            {"version": "2026-08-25", "spec": "https://ucp.dev/c", "schema": "https://ucp.dev/s"}]},
+    }})
     report = ucp_check.parse_profile(payload)
-    assert report["valid_json"] is True
-    assert report["version"] == "1.0"
-    assert report["merchant"] == {"name": "Example Co.", "id": "MC-42"}
-    assert len(report["capabilities"]) == 1
+    assert report["valid_json"] is True and report["issues"] == []
+    assert report["version"] == "2026-08-25"
     assert report["capabilities"][0]["id"] == "dev.ucp.shopping.checkout"
-    assert report["issues"] == []
+    assert report["capabilities"][0]["issues"] == []
+    assert report["services"][0]["endpoint"] == "https://s.example/api/ucp/mcp"
+    assert report["unknown_capabilities"] == []
+    assert report["supported_versions"] == {
+        "2026-04-08": "https://s.example/.well-known/ucp/2026-04-08",
+    }
+
+
+def test_parse_profile_keeps_supported_version_profile_uris():
+    payload = json.dumps({"ucp": {
+        "version": "2026-08-25",
+        "supported_versions": {
+            "2026-04-08": "https://s.example/.well-known/ucp/2026-04-08",
+            "not-a-date": "https://s.example/.well-known/ucp/old",
+            "2026-01-23": "/relative",
+        },
+        "services": {"dev.ucp.shopping": [
+            {"version": "2026-08-25", "spec": "https://ucp.dev/x", "transport": "mcp",
+             "endpoint": "https://s.example/api/ucp/mcp", "schema": "https://ucp.dev/y"}]},
+        "capabilities": {"dev.ucp.shopping.checkout": [
+            {"version": "2026-08-25", "spec": "https://ucp.dev/c", "schema": "https://ucp.dev/s"}]},
+    }})
+    report = ucp_check.parse_profile(payload)
+    assert report["supported_versions"] == {
+        "2026-04-08": "https://s.example/.well-known/ucp/2026-04-08",
+    }
+    assert "supported-version-key-not-a-date:'not-a-date'" in report["issues"]
+    assert "supported-version-uri-missing-or-invalid:2026-01-23" in report["issues"]
+
+
+def test_parse_profile_flags_supported_versions_list():
+    payload = json.dumps({"ucp": {
+        "version": "2026-08-25",
+        "supported_versions": ["2026-04-08"],
+        "services": {"dev.ucp.shopping": [
+            {"version": "2026-08-25", "spec": "https://ucp.dev/x", "transport": "mcp",
+             "endpoint": "https://s.example/api/ucp/mcp", "schema": "https://ucp.dev/y"}]},
+        "capabilities": {"dev.ucp.shopping.checkout": [
+            {"version": "2026-08-25", "spec": "https://ucp.dev/c", "schema": "https://ucp.dev/s"}]},
+    }})
+    report = ucp_check.parse_profile(payload)
+    assert "supported-versions-not-an-object" in report["issues"]
+    assert report["supported_versions"] == {}
+
+
+def test_parse_profile_flags_a_flat_non_spec_profile():
+    payload = json.dumps({"version": "1.0", "merchant": {"name": "X"},
+                          "capabilities": [{"id": "dev.ucp.shopping.checkout"}]})
+    report = ucp_check.parse_profile(payload)
+    assert "missing-ucp-root" in report["issues"]
+    assert any(i.startswith("flat-profile") for i in report["issues"])
+
+
+def test_parse_profile_flags_missing_capability_fields():
+    payload = json.dumps({"ucp": {"version": "2026-08-25",
+                                  "services": {"dev.ucp.shopping": [{"version": "2026-08-25", "transport": "rest"}]},
+                                  "capabilities": {"dev.ucp.shopping.cart": [{"version": "2026-08-25"}]}}})
+    report = ucp_check.parse_profile(payload)
+    assert report["capabilities"][0]["issues"] == ["missing-spec", "missing-schema"]
+    assert report["services"][0]["issues"] == ["missing-endpoint"]
 
 
 def test_parse_profile_flags_missing_fields_and_unknown_capability():
-    payload = json.dumps({
-        "capabilities": [
-            {
-                "id": "dev.ucp.unknown.thing",
-                # missing version, missing endpoint
-            },
-            {
-                # missing id
-                "version": "1.0",
-                "endpoint": "https://api.example.com/x",
-            },
-        ],
-    })
+    payload = json.dumps({"ucp": {
+        "services": {"dev.ucp.shopping": [{"transport": "carrier-pigeon"}]},
+        "capabilities": {"dev.ucp.unknown.thing": [{"spec": "https://ucp.dev/x"}]},
+    }})
     report = ucp_check.parse_profile(payload)
-    assert "missing-version" in report["issues"]
-    assert "missing-merchant" in report["issues"]
+    assert "version-missing-or-not-a-date" in report["issues"]
     assert "dev.ucp.unknown.thing" in report["unknown_capabilities"]
     cap0 = report["capabilities"][0]
-    assert "missing-version" in cap0["issues"]
-    assert "missing-endpoint" in cap0["issues"]
-    cap1 = report["capabilities"][1]
-    assert "missing-id" in cap1["issues"]
+    assert "missing-version" in cap0["issues"] and "missing-schema" in cap0["issues"]
+    svc0 = report["services"][0]
+    assert "unknown-transport" in svc0["issues"] and "missing-version" in svc0["issues"]
 
 
 def test_parse_profile_rejects_non_object_root():
@@ -241,6 +287,47 @@ def test_analyze_accessibility_tree_handles_none_input():
     findings = agent_ux_check.analyze_accessibility_tree(None)
     assert findings["tree_present"] is False
     assert findings["total_nodes"] == 0
+
+
+def test_agent_ux_rejects_empty_rendered_document(monkeypatch):
+    monkeypatch.setattr(
+        agent_ux_check,
+        "render_page",
+        lambda *_args, **_kwargs: {
+            "url": "https://empty.example/",
+            "status_code": 200,
+            "error": None,
+            "content": "<html><head></head><body></body></html>",
+            "accessibility_tree": None,
+            "accessibility_error": "no nodes",
+            "accessibility_partial": True,
+        },
+    )
+    report = agent_ux_check.audit("https://empty.example/")
+    assert report["score"] is None
+    assert report["score_status"] == "unavailable"
+    assert "no meaningful body content" in report["render_error"]
+
+
+def test_agent_ux_labels_missing_accessibility_tree_as_partial(monkeypatch):
+    monkeypatch.setattr(
+        agent_ux_check,
+        "render_page",
+        lambda *_args, **_kwargs: {
+            "url": "https://partial.example/",
+            "status_code": 200,
+            "error": None,
+            "content": "<html><body><main>Useful content</main></body></html>",
+            "accessibility_tree": None,
+            "accessibility_error": "CDP unavailable",
+            "accessibility_partial": True,
+        },
+    )
+    report = agent_ux_check.audit("https://partial.example/")
+    assert report["score"] is not None
+    assert report["score_status"] == "partial"
+    assert report["partial"] is True
+    assert report["partial_reasons"] == ["CDP unavailable"]
 
 
 def test_analyze_accessibility_tree_counts_roles_and_names():

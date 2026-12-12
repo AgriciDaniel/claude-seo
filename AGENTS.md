@@ -1,6 +1,7 @@
 # Claude SEO: Multi-Platform Agent Instructions
 
 > For **Cursor**, **Cursor Cloud Agents**, **Google Antigravity**, **Gemini CLI**,
+> **Grok Build**,
 > **OpenAI Codex CLI**, **Cline**, **Aider**, and any other agent harness that
 > reads project-root agent instructions.
 >
@@ -12,7 +13,7 @@ Every skill in `skills/*/SKILL.md` is authored to a portable subset of the
 Claude Code skill spec. Validate compatibility with your harness via:
 
 ```bash
-python scripts/portability_check.py
+./scripts/claude-seo run portability_check.py
 ```
 
 The check confirms each `SKILL.md` has the minimum frontmatter every harness
@@ -28,6 +29,7 @@ descriptive comments) that other harnesses may ignore but do not reject.
 | **Cursor Cloud Agents** | Push the repo; Cloud Agents read `AGENTS.md` automatically at session start. |
 | **Google Antigravity** | Point the workspace at this repo root; Antigravity reads `AGENTS.md` first, falls back to `skills/`. |
 | **Gemini CLI** | `gemini init` in this repo loads `AGENTS.md`. Skills are activated via `activate_skill <name>` in conversation. |
+| **Grok Build** | Open this repository in Grok Build. It reads `AGENTS.md` and Claude Code compatible plugins and skills without a separate layout. Use `grok inspect` to verify discovery. See the [official compatibility guide](https://docs.x.ai/build/features/skills-plugins-marketplaces). |
 | **OpenAI Codex CLI** | Reads `AGENTS.md` from project root. Bash tools work as documented; some Claude-specific tool names (Read/Write/Edit) are aliased to Codex equivalents transparently. |
 | **Cline** | Loads `AGENTS.md` from project root. Skills appear as system messages; subagent delegation falls back to in-context expansion. |
 | **Aider** | Reads `AGENTS.md` if present; otherwise falls back to README. Aider does not support sub-agent dispatch; the seo-* skills run inline. |
@@ -52,9 +54,9 @@ in case a recipe needs a specific call.
 
 ## Overview
 
-Claude SEO is a Tier 4 SEO analysis skill with 25 sub-skills (21 core + 1 orchestrator +
-1 framework integration + 2 extension mirrors), 18 sub-agents (15 core + 1 framework
-integration + 2 extension mirrors), and 30 Python execution scripts.
+Claude SEO is a Tier 4 SEO analysis skill with 29 sub-skills (22 core + 1 orchestrator +
+1 framework integration + 5 extension mirrors), 20 sub-agents (16 core + 1 framework
+integration + 3 extension mirrors), and 70 Python execution scripts.
 
 ## Quick Reference
 
@@ -64,10 +66,12 @@ integration + 2 extension mirrors), and 30 Python execution scripts.
 | `/seo page <url>` | Deep single-page analysis |
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
 | `/seo content <url>` | E-E-A-T and content quality analysis |
+| `/seo content-brief <topic>` | Generate a content brief for a topic |
 | `/seo schema <url>` | Schema.org detection, validation, generation |
 | `/seo sitemap <url>` | XML sitemap analysis or generation |
 | `/seo images <url>` | Image SEO: on-page audit, SERP analysis, file optimization |
 | `/seo geo <url>` | AI Overviews / Generative Engine Optimization |
+| `/seo agentic <url>` | Agentic commerce & AI browsing readiness (WebMCP, Lighthouse Agentic) |
 | `/seo plan <type>` | Strategic SEO planning |
 | `/seo cluster <keyword>` | SERP-based semantic clustering and content architecture |
 | `/seo sxo <url>` | Search Experience Optimization: page-type analysis, personas |
@@ -77,6 +81,7 @@ integration + 2 extension mirrors), and 30 Python execution scripts.
 | `/seo ecommerce <url>` | E-commerce SEO: product schema, marketplace intelligence |
 | `/seo programmatic [url]` | Programmatic SEO at scale |
 | `/seo competitor-pages [url]` | Competitor comparison pages |
+| `/seo flow [stage]` | FLOW framework prompts (Find, Leverage, Optimize, Win, Local; prompts/sync utilities.) |
 | `/seo local <url>` | Local SEO analysis (GBP, citations, reviews) |
 | `/seo maps [cmd] [args]` | Maps intelligence (geo-grid, GBP audit, competitors) |
 | `/seo hreflang <url>` | Hreflang/i18n SEO audit, cultural profiles, content parity |
@@ -87,6 +92,14 @@ integration + 2 extension mirrors), and 30 Python execution scripts.
 | `/seo dataforseo [cmd]` | Live SEO data via DataForSEO (extension) |
 | `/seo image-gen [use-case]` | AI image generation for SEO assets (extension) |
 | `/seo firecrawl [cmd] <url>` | Full-site crawling and site mapping (extension) |
+| `/seo ahrefs [cmd] <target>` | Ahrefs backlink and keyword data (extension) |
+| `/seo bing [cmd] <url>` | Bing Webmaster data and IndexNow (extension) |
+| `/seo profound [cmd]` | LLM brand-citation tracking (extension) |
+| `/seo seranking [cmd]` | AI share-of-voice tracking (extension) |
+| `/seo matomo [cmd] [args]` | Matomo Reporting API: GA4 alternative or supplement (extension) |
+| `/seo posthog [cmd]` | PostHog via MCP: GA4 alternative or supplement (extension) |
+| `/seo unlighthouse <url>` | Multi-page Lighthouse audits (extension) |
+| `/seo shopify [crawl\|check] <url>` | Signed crawl of a Shopify store you administer, then the audit (extension) |
 
 ## Using with Cursor / Cursor Cloud
 
@@ -97,29 +110,29 @@ provide execution capabilities.
 **Running scripts directly** (Cursor doesn't have MCP):
 ```bash
 # Page fetching with SSRF protection
-python scripts/fetch_page.py https://example.com
+./scripts/claude-seo run fetch_page.py https://example.com
 
 # HTML parsing for SEO elements
-python scripts/parse_html.py https://example.com
+./scripts/claude-seo run parse_html.py --url https://example.com
 
 # PageSpeed Insights
-python scripts/pagespeed_check.py https://example.com --json
+./scripts/claude-seo run pagespeed_check.py https://example.com --json
 
 # Drift baseline
-python scripts/drift_baseline.py https://example.com
+./scripts/claude-seo run drift_baseline.py https://example.com
 
 # DataForSEO (requires credentials)
-DATAFORSEO_USERNAME=user DATAFORSEO_PASSWORD=pass python scripts/dataforseo_merchant.py search "keyword"
+DATAFORSEO_USERNAME=user DATAFORSEO_PASSWORD=pass ./scripts/claude-seo run dataforseo_merchant.py search "keyword"
 ```
 
 **Cursor Cloud gotchas:**
 - SSL certificates may not resolve for some domains. Investigate the certificate issue rather than disabling verification.
-- PATH may not include Python venv. Use full path: `~/.claude/skills/seo/.venv/bin/python`
+- Run bundled tools through `claude-seo`; never call the venv interpreter directly.
 - Screenshots save to `/tmp/` not CWD. Check absolute paths.
 
 ## Using with Google Antigravity
 
-Antigravity discovers this project via `plugin.json` at the repo root.
+Antigravity discovers this project via `.claude-plugin/plugin.json`.
 Place the repo in `~/.gemini/antigravity/plugins/claude-seo/` or install via:
 
 ```bash
@@ -129,7 +142,7 @@ bash install.sh
 ## Architecture
 
 ```
-skills/                    # 25 sub-skills (auto-discovered)
+skills/                    # 29 sub-skills (auto-discovered)
   seo/SKILL.md            # Main orchestrator + routing
   seo-cluster/            # Semantic clustering (v1.9.0)
   seo-sxo/                # Search Experience Optimization (v1.9.0)
@@ -139,10 +152,12 @@ skills/                    # 25 sub-skills (auto-discovered)
   seo-page/               # Single-page analysis
   seo-technical/          # Technical SEO
   seo-content/            # E-E-A-T quality
+  seo-content-brief/      # Content brief generation
   seo-schema/             # Schema.org markup
   seo-sitemap/            # XML sitemaps
   seo-images/             # Image optimization
   seo-geo/                # AI search / GEO
+  seo-agentic/            # Agent readiness (Lighthouse Agentic Browsing, WebMCP)
   seo-local/              # Local SEO
   seo-maps/               # Maps intelligence
   seo-plan/               # Strategic planning
@@ -151,12 +166,16 @@ skills/                    # 25 sub-skills (auto-discovered)
   seo-backlinks/          # Backlink analysis
   seo-programmatic/       # Programmatic SEO
   seo-competitor-pages/   # Competitor pages
+  seo-flow/               # FLOW framework integration
   seo-dataforseo/         # DataForSEO (extension)
   seo-image-gen/          # AI images (extension)
-agents/                    # 18 subagents
-scripts/                   # 30 Python scripts
+  seo-bing/               # Bing Webmaster and IndexNow (extension)
+  seo-shopify/            # Shopify Crawler Access signed crawl (extension)
+  seo-posthog/            # PostHog analytics via MCP (extension)
+agents/                    # 20 subagents
+scripts/                   # 70 Python scripts, including the managed runtime
 schema/                    # JSON-LD templates
-extensions/                # Optional add-ons (DataForSEO, Firecrawl, Banana, ASO)
+extensions/                # 11 extensions. 5 MCP: DataForSEO, Firecrawl, Banana, Ahrefs, PostHog. 6 non-MCP: SE Ranking, Profound, Bing Webmaster, Matomo, Unlighthouse, Shopify
 ```
 
 ## Key Principles
@@ -164,7 +183,7 @@ extensions/                # Optional add-ons (DataForSEO, Firecrawl, Banana, AS
 1. **Progressive Disclosure**: Read SKILL.md for routing, load references on demand
 2. **Industry Detection**: Auto-detect SaaS, e-commerce, local, publisher, agency
 3. **Security**: All scripts call `validate_url()` for SSRF protection
-4. **Config location**: `~/.config/claude-seo/` for API credentials
+4. **Config location**: `~/.config/claude-seo/` for API credentials, or the directory in `CLAUDE_SEO_PROFILE_DIR`
 
 ## Credits
 

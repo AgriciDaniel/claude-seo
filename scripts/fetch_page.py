@@ -9,15 +9,33 @@ SPA-aware fetching.
 Usage:
     python fetch_page.py https://example.com
     python fetch_page.py https://example.com --output page.html
+    python fetch_page.py https://example.com --json
     python fetch_page.py https://example.com --render auto    # SPA-aware
     python fetch_page.py https://example.com --render always  # force render
+    python fetch_page.py https://example.com --max-time 20    # total budget
+
+Timing
+======
+A raw fetch reports three durations in milliseconds: ``ttfb_ms``,
+``response_time_ms`` and ``fetch_duration_ms`` (see ``fetch_page``). They are
+one measurement taken from this machine, over this network, at this moment.
+They are not Core Web Vitals, not a field metric and not what a visitor's
+browser sees: use the CrUX and PageSpeed scripts for those. Treat them as a
+hint that a server is slow to answer, never as a score.
+
+The whole fetch, redirects and body included, also has a wall-clock budget
+(``--max-time``). ``--timeout`` limits each socket read on its own, so
+without the budget a server that sends one byte every few seconds could hold
+a run for hours.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
+import time
 from typing import Optional
 
 try:
@@ -29,13 +47,23 @@ except ImportError:
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
-from url_safety import URLSafetyError, safe_requests_session, validate_url_strict  # noqa: E402
-
-
-DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 ClaudeSEO/2.0"
+from url_safety import (  # noqa: E402
+    DEFAULT_REQUEST_HEADERS,
+    URLSafetyError,
+    decode_body,
+    decode_response_text,
+    read_bounded_until,
+    safe_requests_session,
+    validate_public_url_strict,
+    validate_url_strict,
 )
+from url_safety import DEFAULT_USER_AGENT as DEFAULT_USER_AGENT  # noqa: E402,F401
+from url_safety import MAX_PAGE_BYTES as _MAX_PAGE_BYTES  # noqa: E402
+
+# DEFAULT_USER_AGENT and the header block now live in url_safety, the lower
+# layer that both this script and the safe_requests_* helpers go through, so
+# there is one place to change them. The name is re-exported above because
+# fetch_page.DEFAULT_USER_AGENT was the public spelling before v2.3.0.
 
 # Googlebot UA for prerender/dynamic rendering detection.
 # Prerender services (Prerender.io, Rendertron) serve fully rendered HTML to
@@ -46,13 +74,37 @@ GOOGLEBOT_USER_AGENT = (
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 )
 
-DEFAULT_HEADERS = {
-    "User-Agent": DEFAULT_USER_AGENT,
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.5",
-    "Accept-Encoding": "gzip, deflate",
-    "Connection": "keep-alive",
-}
+# One source of truth with the safe_requests_* helpers. Accept-Language is
+# absent by design: announcing en-US makes multi-locale sites serve their
+# English variant, which corrupts hreflang and international audits.
+DEFAULT_HEADERS = dict(DEFAULT_REQUEST_HEADERS)
+
+# Response decoding lives in url_safety (decode_response_text) so every script
+# that fetches through the safe helpers decodes the same way (issue #314).
+_decode_response_content = decode_response_text
+
+# Largest body read, counted after decompression (shared with render_page).
+MAX_PAGE_BYTES = _MAX_PAGE_BYTES
+
+# Timing keys of a raw fetch, in the order they are documented.
+_TIMING_KEYS = ("ttfb_ms", "response_time_ms", "fetch_duration_ms")
+# Keys only a raw fetch fills in; a rendered result carries them as null.
+_RAW_ONLY_KEYS = (*_TIMING_KEYS, "content_bytes")
+
+
+def _default_max_time(timeout: float) -> float:
+    """Wall-clock budget for one fetch when the caller names none.
+
+    Twice the per-read timeout, and never under a minute: 60 seconds at the
+    default ``--timeout 30``. Tying it to the timeout means a caller who
+    raises the timeout for a slow server is not cut short by a fixed budget;
+    the floor keeps a short timeout from making the whole fetch impatient.
+    """
+    return max(60.0, 2.0 * timeout)
+
+
+def _ms(seconds: float) -> int:
+    return int(round(seconds * 1000))
 
 
 def fetch_page(
@@ -61,13 +113,16 @@ def fetch_page(
     follow_redirects: bool = True,
     max_redirects: int = 5,
     user_agent: Optional[str] = None,
+    max_bytes: int = MAX_PAGE_BYTES,
+    max_time: Optional[float] = None,
+    public_only: bool = False,
 ) -> dict:
     """
     Fetch a web page and return response details.
 
     SSRF protection is delegated to url_safety.validate_url_strict +
-    safe_requests_session, which resolves DNS once, validates every A
-    record against private/loopback/reserved ranges, and pins the
+    safe_requests_session, which resolves DNS once, validates every A and
+    AAAA record against private/loopback/reserved ranges, and pins the
     connection so the resolver cannot rebind between checks.
 
     Args:
@@ -76,11 +131,49 @@ def fetch_page(
         follow_redirects: Whether to follow redirects
         max_redirects: Maximum number of redirects to follow
         user_agent: Override the default User-Agent
+        max_bytes: Stop reading the body past this many bytes (after
+            decompression); ``too_large`` is then True and ``content`` holds
+            the part read.
+        max_time: Wall-clock budget in seconds for the whole fetch, every
+            redirect hop and the body included. Default: twice ``timeout``,
+            at least 60. It is checked when the final response's headers
+            arrive and after every piece of the body. When it passes,
+            ``error`` says so and ``content`` holds the part read. A stall
+            inside a connect, a header read or a redirect's own body is
+            still limited by ``timeout`` per socket read, not by this.
+        public_only: For a URL taken from a page rather than chosen by the
+            operator: ``CLAUDE_SEO_LOCAL_TARGETS`` is ignored, so only public
+            addresses are fetched.
 
     Returns:
         Dictionary with url, status_code, content, headers, redirect_chain,
-        redirect_details, and error.
+        redirect_details, too_large, error, content_bytes (the size of
+        the body read, in bytes after decompression and before character
+        decoding, so a windows-1251 page is not counted at its UTF-8 size;
+        the part read when the body was cut short; None when no body was
+        read), and three timings in milliseconds, each None when it was not
+        reached:
+
+        - ``ttfb_ms``: time to first byte of the final response, from
+          sending that request (a new connection and its TLS handshake
+          included) to the end of its headers.
+        - ``response_time_ms``: the final request alone, from sending it to
+          the last body byte read. Redirect hops do not inflate it.
+        - ``fetch_duration_ms``: the whole call, URL validation and every
+          redirect hop included. Set on every outcome, errors too.
+
+        The timings are measured from this machine. They are not Core Web
+        Vitals and not a field metric.
     """
+    started = time.monotonic()
+    if max_time is None:
+        max_time = _default_max_time(timeout)
+    deadline = started + max_time
+
+    def finish() -> dict:
+        result["fetch_duration_ms"] = _ms(time.monotonic() - started)
+        return result
+
     result: dict = {
         "url": url,
         "status_code": None,
@@ -88,7 +181,12 @@ def fetch_page(
         "headers": {},
         "redirect_chain": [],
         "redirect_details": [],
+        "too_large": False,
         "error": None,
+        "content_bytes": None,
+        "ttfb_ms": None,
+        "response_time_ms": None,
+        "fetch_duration_ms": None,
     }
 
     # Normalize scheme-less inputs (e.g. "example.com") before validation.
@@ -96,10 +194,10 @@ def fetch_page(
         url = f"https://{url}"
 
     try:
-        norm_url, _pinned_ip = validate_url_strict(url)
+        norm_url, _pinned_ip = (validate_public_url_strict if public_only else validate_url_strict)(url)
     except URLSafetyError as exc:
         result["error"] = f"url_safety: {exc}"
-        return result
+        return finish()
 
     result["url"] = norm_url
 
@@ -108,18 +206,42 @@ def fetch_page(
         headers["User-Agent"] = user_agent
 
     try:
-        with safe_requests_session(norm_url) as session:
+        session_options = {"public_only": True} if public_only else {}
+        with safe_requests_session(norm_url, **session_options) as session:
             session.max_redirects = max_redirects
             response = session.get(
                 norm_url,
                 headers=headers,
                 timeout=timeout,
                 allow_redirects=follow_redirects,
+                stream=True,
+            )
+            headers_at = time.monotonic()
+            # Streamed so the body is read under the cap and the deadline,
+            # inside the pinned session; .content must not be read after this.
+            try:
+                raw, result["too_large"], timed_out = read_bounded_until(
+                    response, max_bytes, deadline
+                )
+            finally:
+                response.close()
+            body_at = time.monotonic()
+
+        # requests times each request from sending it to the end of its
+        # headers, so the final response's ``elapsed`` leaves the hops out.
+        ttfb = response.elapsed.total_seconds()
+        result["ttfb_ms"] = _ms(ttfb)
+        result["response_time_ms"] = _ms(ttfb + body_at - headers_at)
+        if timed_out:
+            result["error"] = (
+                f"Fetch exceeded the {max_time:g} second wall-clock deadline; "
+                "content holds the part read before it"
             )
 
         result["url"] = response.url
         result["status_code"] = response.status_code
-        result["content"] = response.text
+        result["content"] = decode_body(raw, response.headers.get("Content-Type", ""))
+        result["content_bytes"] = len(raw)
         result["headers"] = dict(response.headers)
 
         if response.history:
@@ -144,14 +266,117 @@ def fetch_page(
         # rebinding-pinned session is asked to chase it.
         result["error"] = f"url_safety: {e}"
 
-    return result
+    return finish()
+
+
+def _non_negative_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be zero or greater")
+    return parsed
+
+
+def _positive_seconds(value: str) -> float:
+    parsed = float(value)
+    if not 0 < parsed < float("inf"):
+        raise argparse.ArgumentTypeError("must be a number of seconds above zero")
+    return parsed
+
+
+def _as_render_result(result: dict, *, mode_used: str) -> dict:
+    """Map a raw ``fetch_page()`` result onto the ``render_page()`` contract.
+
+    ``render_page._json_summary`` is written against the render_page result
+    shape. Normalizing the raw-fetch result onto that same shape before
+    calling it (rather than dumping the raw dict as-is) means ``--json``
+    emits an identical key set whether or not ``--render`` was used, and the
+    raw path gets ``--max-text`` truncation for free.
+    """
+    redirect_chain = result.get("redirect_details")
+    if not redirect_chain:
+        redirect_chain = [
+            {"url": u, "status_code": None} for u in result.get("redirect_chain") or []
+        ]
+    return {
+        "url": result.get("url"),
+        "status_code": result.get("status_code"),
+        "content": result.get("content"),
+        "raw_content": result.get("content"),
+        "is_spa": None,
+        "extracted_text": None,
+        "publication_date": None,
+        "accessibility_tree": None,
+        "accessibility_error": None,
+        "accessibility_partial": False,
+        "headers": result.get("headers", {}),
+        "redirect_chain": redirect_chain,
+        "console_errors": [],
+        "render_diagnostics": (
+            ["body exceeded the size cap; content holds the part read before it"]
+            if result.get("too_large")
+            else []
+        ),
+        "render_engine": None,
+        "render_ms": None,
+        "mode_used": mode_used,
+        "too_large": bool(result.get("too_large")),
+        "error": result.get("error"),
+        **{key: result.get(key) for key in _RAW_ONLY_KEYS},
+    }
+
+
+def _emit_json(result: dict, output: Optional[str], *, max_text: int = 0) -> None:
+    """Emit a fetch result as JSON via ``render_page._json_summary``.
+
+    Both the raw and rendered fetch paths are normalized onto the render_page
+    result contract before this is called, so the emitted JSON has an
+    identical key set (and honours ``--max-text``) regardless of ``--render``.
+    """
+    from render_page import _json_summary
+
+    # A rendered result reports render_ms, not the raw-fetch timings or
+    # body size; those are null there so both paths keep one key set.
+    for key in _RAW_ONLY_KEYS:
+        result.setdefault(key, None)
+
+    output_written = False
+    if output and not result.get("error"):
+        with open(output, "w", encoding="utf-8") as f:
+            f.write(result.get("content") or "")
+        output_written = True
+    summary = _json_summary(result, max_text=max_text)
+    summary["output_written"] = output_written
+    print(json.dumps(summary, indent=2, default=str))
+    sys.exit(1 if result.get("error") else 0)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Fetch a web page for SEO analysis")
     parser.add_argument("url", help="URL to fetch")
     parser.add_argument("--output", "-o", help="Output file path")
+    parser.add_argument("--json", action="store_true", help="Emit full fetch result as JSON")
+    parser.add_argument(
+        "--max-text",
+        type=_non_negative_int,
+        default=0,
+        help=(
+            "maximum characters returned for each JSON content field "
+            "(content, raw_content, extracted_text); 0 keeps full text "
+            "(default: 0). Only applies with --json."
+        ),
+    )
     parser.add_argument("--timeout", "-t", type=int, default=30, help="Timeout in seconds")
+    parser.add_argument(
+        "--max-time",
+        type=_positive_seconds,
+        default=None,
+        help=(
+            "Wall-clock budget in seconds for the whole fetch, redirects and "
+            "body included (default: twice --timeout, at least 60). When it "
+            "passes, the fetch stops with an error and the part read. "
+            "Raw HTTP only: --render is limited by --timeout."
+        ),
+    )
     parser.add_argument("--no-redirects", action="store_true", help="Don't follow redirects")
     parser.add_argument("--user-agent", help="Custom User-Agent string")
     parser.add_argument(
@@ -189,6 +414,8 @@ def main():
             timeout_ms=args.timeout * 1000,
             user_agent=ua,
         )
+        if args.json:
+            _emit_json(rendered, args.output, max_text=args.max_text)
         if rendered["error"]:
             print(f"Error: {rendered['error']}", file=sys.stderr)
             sys.exit(1)
@@ -211,7 +438,15 @@ def main():
         timeout=args.timeout,
         follow_redirects=not args.no_redirects,
         user_agent=ua,
+        max_time=args.max_time,
     )
+
+    if args.json:
+        _emit_json(
+            _as_render_result(result, mode_used="raw"),
+            args.output,
+            max_text=args.max_text,
+        )
 
     if result["error"]:
         print(f"Error: {result['error']}", file=sys.stderr)

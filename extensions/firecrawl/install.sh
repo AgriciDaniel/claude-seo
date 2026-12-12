@@ -8,7 +8,10 @@ main() {
     SKILL_DIR="${HOME}/.claude/skills/seo-firecrawl"
     AGENT_DIR="${HOME}/.claude/agents"
     SEO_SKILL_DIR="${HOME}/.claude/skills/seo"
-    SETTINGS_FILE="${HOME}/.claude/settings.json"
+    # MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
+    # NOT ~/.claude/settings.json - `mcpServers` is not a key Claude Code reads
+    # there, so entries written to settings.json silently never load.
+    MCP_CONFIG_FILE="${HOME}/.claude.json"
 
     echo "════════════════════════════════════════"
     echo "║   Firecrawl Extension - Installer    ║"
@@ -19,20 +22,22 @@ main() {
     # Check prerequisites
     if [ ! -d "${SEO_SKILL_DIR}" ]; then
         echo "x Claude SEO is not installed."
-        echo "  Install it first: curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/main/install.sh | bash"
+        echo "  Install it first:"
+        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
+        echo "    bash claude-seo/install.sh"
         exit 1
     fi
     echo "v Claude SEO detected"
 
     if ! command -v node >/dev/null 2>&1; then
         echo "x Node.js is required but not installed."
-        echo "  Install Node.js 20+: https://nodejs.org/"
+        echo "  Install Node.js 22+: https://nodejs.org/"
         exit 1
     fi
 
     NODE_VERSION=$(node -v | sed 's/v//' | cut -d. -f1)
-    if [ "${NODE_VERSION}" -lt 20 ]; then
-        echo "x Node.js 20+ required (found v${NODE_VERSION})."
+    if [ "${NODE_VERSION}" -lt 22 ]; then
+        echo "x Node.js 22+ required (found v${NODE_VERSION})."
         echo "  Update: https://nodejs.org/"
         exit 1
     fi
@@ -58,7 +63,7 @@ main() {
         exit 1
     fi
 
-    # Determine script directory (works for both ./install.sh and curl|bash)
+    # Determine script directory (works from repo or standalone path)
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
     # Check if running from repo or standalone
@@ -78,46 +83,54 @@ main() {
     mkdir -p "${SKILL_DIR}"
     cp "${SOURCE_DIR}/skills/seo-firecrawl/SKILL.md" "${SKILL_DIR}/SKILL.md"
 
-    # Merge MCP config into settings.json
+    # Merge MCP config into ~/.claude.json
     echo "-> Configuring MCP server..."
 
-    python3 -c "
-import json, os, sys
+    # Credentials travel in the environment (never argv, never interpolated into the source string)
+    # and the settings file is written atomically with 0600 permissions.
+    CLAUDE_SEO_SECRET="${FIRECRAWL_API_KEY}" python3 - "${MCP_CONFIG_FILE}" <<'PY'
+import json, os, sys, tempfile
 
-settings_path = '${SETTINGS_FILE}'
-api_key = '''${FIRECRAWL_API_KEY}'''
+settings_path, api_key = sys.argv[1], os.environ["CLAUDE_SEO_SECRET"]
 
-# Read existing settings or create new
 if os.path.exists(settings_path):
-    with open(settings_path, 'r') as f:
-        settings = json.load(f)
+    try:
+        with open(settings_path) as f:
+            settings = json.load(f)
+    except json.JSONDecodeError:
+        sys.exit(f"✗ {settings_path} is not valid JSON. Nothing was changed; fix it and rerun.")
 else:
     settings = {}
 
-# Ensure mcpServers key exists
-if 'mcpServers' not in settings:
-    settings['mcpServers'] = {}
-
-# Add Firecrawl server config
-settings['mcpServers']['firecrawl-mcp'] = {
+settings.setdefault('mcpServers', {})['firecrawl-mcp'] = {
     'command': 'npx',
     'args': ['-y', 'firecrawl-mcp@3.11.0'],
     'env': {
-        'FIRECRAWL_API_KEY': api_key
-    }
+        'FIRECRAWL_API_KEY': api_key,
+    },
 }
 
-# Write back
-os.makedirs(os.path.dirname(settings_path), exist_ok=True)
-with open(settings_path, 'w') as f:
-    json.dump(settings, f, indent=2)
+os.makedirs(os.path.dirname(settings_path) or '.', exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(settings_path) or '.', prefix='.settings.', suffix='.json')
+try:
+    with os.fdopen(fd, 'w') as f:
+        json.dump(settings, f, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, settings_path)
+except BaseException:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
 
-print('  v MCP server configured in settings.json')
-" || {
+print('  v MCP server configured in ~/.claude.json')
+PY
+    if [ $? -ne 0 ]; then
         echo "  Warning: Could not auto-configure MCP server."
-        echo "  Add the firecrawl-mcp server manually to ~/.claude/settings.json"
+        echo "  Add the firecrawl-mcp server manually to ~/.claude.json"
         echo "  See: extensions/firecrawl/docs/FIRECRAWL-SETUP.md"
-    }
+    fi
 
     # Pre-warm npm package without starting the MCP server binary.
     echo "-> Pre-downloading firecrawl-mcp..."

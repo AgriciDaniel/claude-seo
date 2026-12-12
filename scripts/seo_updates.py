@@ -6,9 +6,8 @@ Reads ``data/google-updates.json`` and surfaces filtered views of the
 confirmed Google ranking / spam / QRG / product / schema updates
 since March 2024. Every entry cites a Google-owned URL.
 
-The companion file lists *unverified* third-party claims separately
-(e.g. the gap-analysis-flagged "March 2026 core update"). Those entries
-are explicitly NOT used to drive recommendations until they are
+The companion file lists *unverified* third-party claims separately. Those
+entries are explicitly NOT used to drive recommendations until they are
 confirmed against ``status.search.google.com``.
 
 Usage::
@@ -16,8 +15,18 @@ Usage::
     python scripts/seo_updates.py                  # latest 10
     python scripts/seo_updates.py --since 2025-06  # ISO yyyy or yyyy-mm filter
     python scripts/seo_updates.py --kind core
+    python scripts/seo_updates.py --since 2025 --limit 0   # every match, no cap
     python scripts/seo_updates.py --json
     python scripts/seo_updates.py --unverified     # show 3rd-party claims awaiting check
+
+Only ``--limit`` entries (default 10, newest first) are shown. JSON output
+carries ``total_matching`` and ``truncated`` so a caller can tell a short list
+from a cut one; text output prints a note when entries were left out. Pass
+``--limit 0`` whenever the full list matters, for example when checking a
+date window for a core update.
+
+JSON output carries ``freshness`` (age in days, ``stale`` after 30 days). Text
+output prints a warning to stderr when the ledger is stale.
 """
 
 from __future__ import annotations
@@ -29,13 +38,65 @@ from datetime import date
 from pathlib import Path
 from typing import Iterable
 
-
 _DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "google-updates.json"
 
 
+# Every kind the ledger schema accepts. tests/test_content_quality.py asserts the
+# ledger only uses these, and the CLI --kind filter accepts exactly the same set.
+KNOWN_KINDS = (
+    "core", "spam", "core+spam", "policy", "qrg", "product", "schema", "cwv",
+    "discover", "documentation",
+)
+
+
+STALE_AFTER_DAYS = 30
+_STATUS_URL = "https://status.search.google.com/"
+
+
+def freshness(last_verified: str | None, today: date | None = None,
+              max_age: int = STALE_AFTER_DAYS) -> dict:
+    """Return the ledger age and whether it is too old to trust for recent updates."""
+    today = today or date.today()
+    try:
+        verified = date.fromisoformat(str(last_verified))
+    except ValueError:
+        return {"age_days": None, "stale": True,
+                "warning": "last_verified is missing or not an ISO date."}
+    age = (today - verified).days
+    stale = age > max_age
+    warning = (f"Ledger last verified {age} days ago. Updates released since "
+               f"{verified.isoformat()} are missing; check {_STATUS_URL} before "
+               "attributing recent traffic changes.") if stale else None
+    return {"age_days": age, "stale": stale, "warning": warning}
+
+
+
 def _load() -> dict:
-    with _DATA_FILE.open() as fh:
+    with _DATA_FILE.open(encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def _parse_since(since: str) -> date:
+    """Parse a ``--since`` value into a date.
+
+    Accepts ``yyyy``, ``yyyy-mm`` and ``yyyy-mm-dd``; the month and day may be
+    given without a leading zero (``2025-9`` means September 2025). Any other
+    shape, or an out-of-range month/day, raises ``ValueError`` with a message
+    the CLI turns into a clean error instead of a traceback.
+    """
+    parts = since.split("-")
+    try:
+        if len(parts) == 1:
+            return date(int(parts[0]), 1, 1)
+        if len(parts) == 2:
+            return date(int(parts[0]), int(parts[1]), 1)
+        if len(parts) == 3:
+            return date(int(parts[0]), int(parts[1]), int(parts[2]))
+    except ValueError:
+        pass
+    raise ValueError(
+        f"invalid --since value: {since!r} (expected yyyy, yyyy-mm, or yyyy-mm-dd)"
+    )
 
 
 def _filter(
@@ -46,17 +107,15 @@ def _filter(
 ) -> list[dict]:
     out = list(updates)
     if since:
-        # Accept yyyy or yyyy-mm
-        if len(since) == 4:
-            since_date = date(int(since), 1, 1)
-        elif len(since) == 7:
-            y, m = since.split("-")
-            since_date = date(int(y), int(m), 1)
-        else:
-            since_date = date.fromisoformat(since)
+        since_date = _parse_since(since)
         out = [u for u in out if date.fromisoformat(u["date"]) >= since_date]
     if kinds:
-        out = [u for u in out if u.get("kind") in kinds]
+        # A combined "core+spam" rollout is both a core and a spam update, so
+        # asking for either one must include it (e.g. March 2024).
+        wanted = set(kinds)
+        if wanted & {"core", "spam"}:
+            wanted.add("core+spam")
+        out = [u for u in out if u.get("kind") in wanted]
     out.sort(key=lambda u: u["date"], reverse=True)
     return out
 
@@ -72,12 +131,12 @@ def main() -> int:
     parser.add_argument(
         "--kind",
         action="append",
-        choices=("core", "spam", "core+spam", "policy", "qrg", "product", "schema", "cwv"),
+        choices=KNOWN_KINDS,
         help="Filter to one or more kinds (repeatable).",
     )
     parser.add_argument(
         "--limit", type=int, default=10,
-        help="Maximum number of entries to show (default 10).",
+        help="Maximum number of entries to show (default 10); 0 shows every match.",
     )
     parser.add_argument(
         "--unverified",
@@ -87,8 +146,13 @@ def main() -> int:
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    if args.limit < 0:
+        parser.error("--limit must be 0 (no limit) or a positive number")
 
     data = _load()
+    fresh = freshness(data.get("last_verified"))
+    if fresh["stale"] and not args.json:
+        print(f"WARNING: {fresh['warning']}", file=sys.stderr)
 
     if args.unverified:
         result = {
@@ -115,15 +179,25 @@ def main() -> int:
         return 0
 
     kinds = set(args.kind) if args.kind else None
-    filtered = _filter(data["updates"], since=args.since, kinds=kinds)[: args.limit]
+    try:
+        matching = _filter(data["updates"], since=args.since, kinds=kinds)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    # Keep the full match count: a silently cut list reads as "no such update".
+    filtered = matching[: args.limit] if args.limit else matching
+    truncated = len(filtered) < len(matching)
 
     if args.json:
         json.dump(
             {
                 "source_of_truth": data["source_of_truth"],
                 "last_verified": data["last_verified"],
+                "freshness": fresh,
                 "filter": {"since": args.since, "kinds": list(kinds or [])},
                 "count": len(filtered),
+                "total_matching": len(matching),
+                "truncated": truncated,
                 "updates": filtered,
             },
             sys.stdout,
@@ -137,6 +211,9 @@ def main() -> int:
     print(f"Showing {len(filtered)} updates"
           f"{' since ' + args.since if args.since else ''}"
           f"{' kind=' + '/'.join(kinds) if kinds else ''}")
+    if truncated:
+        print(f"Note: {len(matching) - len(filtered)} older matching updates not shown "
+              f"({len(filtered)} of {len(matching)}); pass --limit 0 to list them all.")
     print()
     for u in filtered:
         print(f"  {u['date']}  [{u['kind']:<10}]  {u['name']}")

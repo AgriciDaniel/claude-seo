@@ -2,22 +2,46 @@
 """
 Analyze visual aspects of a web page using Playwright.
 
+Chromium is launched through browser_proxy.guarded_chromium: sandboxed where
+the host can start the Chromium sandbox, with every connection forced through
+a local proxy that refuses non-public destinations, redirect hops included.
+Where the sandbox cannot start (Ubuntu 23.10 and later, most containers,
+root) the browser runs without it, with a warning on stderr and
+"sandbox": false in the result. CLAUDE_SEO_CHROMIUM_REQUIRE_SANDBOX=1 makes
+that an error; CLAUDE_SEO_CHROMIUM_NO_SANDBOX=1 skips the sandbox attempt.
+
 Usage:
     python analyze_visual.py https://example.com
 """
 
 import argparse
-import ipaddress
 import json
-import socket
+import os
 import sys
 from urllib.parse import ParseResult, urlparse
 
 try:
-    from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    from playwright.sync_api import sync_playwright
 except ImportError:
     print("Error: playwright required. Install with: pip install playwright && playwright install chromium")
     sys.exit(1)
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from browser_proxy import (  # noqa: E402
+    PageNotLoadedError,
+    chromium_sandboxed,
+    guarded_chromium,
+    require_public_page,
+)
+from url_safety import (  # noqa: E402  (sys.path massage above is intentional)
+    URLSafetyError,
+    make_safe_playwright_route_handler,
+    new_guarded_context,
+    validate_url_strict,
+)
 
 
 def normalize_url(url: str) -> tuple[str, ParseResult]:
@@ -66,34 +90,38 @@ def analyze_visual(url: str, timeout: int = 30000) -> dict:
             "base_size": None,
             "readable": True,
         },
+        # True or False once a browser was launched (False: no Chromium
+        # sandbox on this system); None when none was.
+        "sandbox": None,
         "error": None,
     }
 
     try:
-        url, parsed = normalize_url(url)
+        url, _parsed = normalize_url(url)
         result["url"] = url
     except ValueError as e:
         result["error"] = str(e)
         return result
 
-    # SSRF prevention: block private/internal IPs
     try:
-        resolved_ip = socket.gethostbyname(parsed.hostname)
-        ip = ipaddress.ip_address(resolved_ip)
-        if ip.is_private or ip.is_loopback or ip.is_reserved:
-            result["error"] = f"Blocked: URL resolves to private/internal IP ({resolved_ip})"
-            return result
-    except socket.gaierror:
-        pass
+        url, _pinned_ip = validate_url_strict(url)
+        result["url"] = url
+    except URLSafetyError as e:
+        result["error"] = f"url_safety: {e}"
+        return result
+
+    route_handler = make_safe_playwright_route_handler()
 
     try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+        with sync_playwright() as p, guarded_chromium(p.chromium, url) as browser:
+            result["sandbox"] = chromium_sandboxed(browser)
 
             # Desktop analysis
-            desktop = browser.new_context(viewport={"width": 1920, "height": 1080})
+            desktop = new_guarded_context(browser, route_handler, viewport={"width": 1920, "height": 1080})
             page = desktop.new_page()
+            page.route("**/*", route_handler)
             page.goto(url, wait_until="networkidle", timeout=timeout)
+            require_public_page(page)
 
             # Check H1 visibility above fold
             h1 = page.query_selector("h1")
@@ -145,9 +173,11 @@ def analyze_visual(url: str, timeout: int = 30000) -> dict:
             desktop.close()
 
             # Mobile analysis
-            mobile = browser.new_context(viewport={"width": 375, "height": 812})
+            mobile = new_guarded_context(browser, route_handler, viewport={"width": 375, "height": 812})
             page = mobile.new_page()
+            page.route("**/*", route_handler)
             page.goto(url, wait_until="networkidle", timeout=timeout)
+            require_public_page(page)
 
             # Check viewport meta
             viewport_meta = page.query_selector('meta[name="viewport"]')
@@ -170,10 +200,14 @@ def analyze_visual(url: str, timeout: int = 30000) -> dict:
             result["fonts"]["readable"] = base_font_size >= 16
 
             mobile.close()
-            browser.close()
 
     except PlaywrightTimeout:
         result["error"] = f"Page load timed out after {timeout}ms"
+    except URLSafetyError as e:
+        # The browser ended on a non-public document (a refused redirect).
+        result["error"] = f"url_safety: {e}"
+    except PageNotLoadedError as e:
+        result["error"] = f"Page did not load: {e}"
     except Exception as e:
         result["error"] = str(e)
 
@@ -197,17 +231,17 @@ def main():
         print("=" * 40)
 
         print("\nAbove the Fold:")
-        print(f"  H1 Visible: {'✓' if result['above_fold']['h1_visible'] else '✗'}")
-        print(f"  CTA Visible: {'✓' if result['above_fold']['cta_visible'] else '✗'}")
+        print(f"  H1 Visible: {'OK' if result['above_fold']['h1_visible'] else 'MISSING'}")
+        print(f"  CTA Visible: {'OK' if result['above_fold']['cta_visible'] else 'MISSING'}")
         print(f"  Hero Image: {result['above_fold']['hero_image'] or 'None found'}")
 
         print("\nMobile Responsiveness:")
-        print(f"  Viewport Meta: {'✓' if result['mobile']['viewport_meta'] else '✗'}")
-        print(f"  Horizontal Scroll: {'✗ (problem)' if result['mobile']['horizontal_scroll'] else '✓'}")
+        print(f"  Viewport Meta: {'OK' if result['mobile']['viewport_meta'] else 'MISSING'}")
+        print(f"  Horizontal Scroll: {'FAIL (problem)' if result['mobile']['horizontal_scroll'] else 'OK'}")
 
         print("\nTypography:")
         print(f"  Base Font Size: {result['fonts']['base_size']}px")
-        print(f"  Readable (≥16px): {'✓' if result['fonts']['readable'] else '✗'}")
+        print(f"  Readable (>=16px): {'OK' if result['fonts']['readable'] else 'LOW'}")
 
         if result["error"]:
             print(f"\nError: {result['error']}")

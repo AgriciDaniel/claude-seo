@@ -1,0 +1,475 @@
+#!/usr/bin/env python3
+"""
+Agent-readiness fix drafter.
+
+Produces reviewable drafts for the fixes ``agentic_check.py`` reports. It never
+writes to the site or overwrites a file: every draft goes to stdout (or the
+``--output`` path the user names), and each one says what a person must decide
+before shipping it.
+
+Subcommands
+===========
+robots      Add a ``Content-Signal`` line to every user-agent group of an
+            existing robots.txt that lacks one. Allow/Disallow rules are never
+            changed: access policy is the site owner's decision.
+llms        Draft an ``/llms.txt`` from a page's title, meta description and
+            same-site navigation links (llmstxt.org structure; passes the
+            Lighthouse ``llms-txt`` rules when the page has links).
+ai-catalog  Draft an ``ai-catalog.json`` (Agentic Resource Discovery 1.0) from
+            ``--entry`` values and validate it with the same rules as
+            ``agentic_check.py``.
+webmcp      Draft WebMCP scaffolds for each ``<form>`` on a page: declarative
+            attributes (Chrome only) and an imperative ``registerTool`` block
+            (Chrome origin trial and ChatGPT desktop) that submits through the
+            form itself, so the tool runs the same handler as the UI.
+
+CLI
+===
+    python agentic_fix.py robots https://example.com --signal "search=yes, ai-input=yes, ai-train=no"
+    python agentic_fix.py robots --file robots.txt --signal "search=yes, ai-train=no"
+    python agentic_fix.py llms https://example.com
+    python agentic_fix.py ai-catalog --publisher example.com \\
+        --entry "Docs MCP|application/mcp-server-card+json|https://example.com/mcp/server-card"
+    python agentic_fix.py webmcp https://example.com/contact --json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from urllib.parse import urljoin, urlparse
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from agentic_check import (  # noqa: E402
+    fetch,
+    parse_content_signal,
+    robots_lines,
+    validate_ai_catalog,
+)
+from parse_html import (  # noqa: E402
+    scan_text_for_ai_directives,
+    strip_unsafe_text_chars,
+)
+
+DEFAULT_SIGNAL = "search=yes, ai-input=yes, ai-train=no"
+SLUG = re.compile(r"[^a-z0-9]+")
+_FLAGGED_PLACEHOLDER = "TODO: review flagged remote text (AI-directive pattern removed)"
+_ROBOTS_UNSAFE_RE = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
+    r"\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff"
+    r"\U000e0000-\U000e007f]"
+)
+
+
+def _clean_remote_text(value: str) -> tuple[str, bool]:
+    """Strip unsafe/invisible chars, collapse newlines/whitespace, and flag AI directives.
+
+    Returns ``(cleaned_text, was_flagged)``. When an AI-directive pattern is
+    detected, ``cleaned_text`` is replaced with a safe placeholder so hostile
+    remote strings are never copied verbatim into generated drafts.
+    """
+    if not value:
+        return "", False
+    cleaned = " ".join(strip_unsafe_text_chars(str(value)).split())
+    if not cleaned:
+        return "", False
+    if scan_text_for_ai_directives(cleaned) is not None:
+        return _FLAGGED_PLACEHOLDER, True
+    return cleaned, False
+
+
+# --------------------------------------------------------------------------- robots
+
+
+def add_content_signal(robots_text: str, signal: str) -> dict:
+    """Insert ``Content-Signal: <signal>`` into each user-agent group that has none.
+
+    Groups follow RFC 9309 as ``agentic_check.parse_robots`` reads them: a group
+    is a run of ``user-agent`` lines (blank lines and comments between them do
+    not end it) followed by rule lines, until the next ``user-agent`` line after
+    a rule. The signal goes directly after the group's last ``user-agent`` line,
+    so no group is split and every Allow/Disallow outcome stays identical.
+    """
+    if any(ch in signal for ch in ("\r", "\n")) or strip_unsafe_text_chars(signal) != signal:
+        raise ValueError("invalid signal: control or invisible characters are not allowed")
+    parsed = parse_content_signal(signal)
+    if parsed["issues"]:
+        raise ValueError("invalid signal: " + "; ".join(parsed["issues"]))
+    # Preserve \u2028/\u2029 inside comments (RFC 9309 treats only CR/LF as line
+    # breaks) while stripping bidi overrides, zero-width chars, and Tag chars.
+    robots_text = _ROBOTS_UNSAFE_RE.sub("", robots_text.lstrip("\ufeff"))
+    newline = "\r\n" if "\r\n" in robots_text else "\n"
+    lines = robots_lines(robots_text)
+
+    # Pass 1: find groups as (index of last user-agent line, agents, has_signal).
+    groups, current, in_ua_block = [], None, False
+    for idx, line in enumerate(lines):
+        field = _field(line)
+        if not field:
+            continue  # blank line or comment: neither starts nor ends a block
+        if field == "user-agent":
+            if current is None or not in_ua_block:
+                current = {"last_ua": idx, "agents": [], "has_signal": False}
+                groups.append(current)
+            current["agents"].append(line.split(":", 1)[1].split("#", 1)[0].strip())
+            current["last_ua"] = idx
+            in_ua_block = True
+            continue
+        if field in ("allow", "disallow"):
+            in_ua_block = False
+        if current is not None and field == "content-signal":
+            current["has_signal"] = True
+
+    # Pass 2: insert after the last user-agent line of each group lacking a signal.
+    insert_after = {g["last_ua"] for g in groups if not g["has_signal"]}
+    changed = [g["agents"] for g in groups if not g["has_signal"]]
+    out = []
+    for idx, line in enumerate(lines):
+        out.append(line)
+        if idx in insert_after:
+            out.append(f"Content-Signal: {signal}")
+
+    if not groups:
+        # Append (never prepend): rules outside any group stay inert instead of
+        # joining the new group, and no Allow/Disallow line is invented.
+        tail = ["User-agent: *", f"Content-Signal: {signal}"]
+        out = (out + [""] + tail) if any(ln.strip() for ln in out) else tail
+        changed.append(["*"])
+    text = newline.join(out)
+    if robots_text.endswith(("\n", "\r")) or not robots_text:
+        text += newline
+    return {"robots_txt": text, "groups_changed": changed}
+
+
+def _field(line: str) -> str:
+    """Lower-cased field name; "" for blank or comment lines.
+
+    A line with a colon but no name (': junk') is an unknown record, as in
+    agentic_check.parse_robots; it does not end a user-agent block.
+    """
+    body = line.lstrip("\ufeff").split("#", 1)[0]
+    if ":" not in body:
+        return ""
+    return body.split(":", 1)[0].strip().lower() or "(unnamed)"
+
+
+# --------------------------------------------------------------------------- llms.txt
+
+
+def draft_llms_txt(url: str, html: str, max_links: int = 30) -> str:
+    """Build an llms.txt draft; ``url`` should be the final URL after redirects."""
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "lxml")
+    raw_title = (soup.title.get_text(" ", strip=True) if soup.title else "") or urlparse(url).netloc
+    title, title_flagged = _clean_remote_text(raw_title)
+    if not title or title_flagged:
+        title = urlparse(url).netloc or "Site"
+    desc_tag = soup.find("meta", attrs={"name": "description"})
+    raw_summary = (desc_tag.get("content") or "").strip() if desc_tag else ""
+    summary, _summary_flagged = _clean_remote_text(raw_summary)
+    host = urlparse(url).netloc
+    seen, links = set(), []
+    containers = soup.find_all(["nav", "header", "footer"]) or [soup]
+    for container in containers:
+        for a in container.find_all("a", href=True):
+            href = urljoin(url, strip_unsafe_text_chars(str(a["href"])).strip()).split("#", 1)[0]
+            if any(ch in href for ch in ("\r", "\n", " ", ")", "(")):
+                continue
+            text, text_flagged = _clean_remote_text(a.get_text(" ", strip=True))
+            if urlparse(href).netloc != host or not text or href in seen:
+                continue
+            if text_flagged:
+                text = "[FLAGGED: review link text]"
+            else:
+                text = text.replace("[", "\\[").replace("]", "\\]")
+            seen.add(href)
+            links.append((text, href))
+            if len(links) >= max_links:
+                break
+        if len(links) >= max_links:
+            break
+    lines = [f"# {title}", ""]
+    lines += [f"> {summary}", ""] if summary else ["> TODO: one or two sentences on what this site offers.", ""]
+    lines += ["## Pages", ""]
+    lines += [f"- [{text}]({href})" for text, href in links] or ["- [Home](" + url + ")"]
+    lines += ["", "## Optional", "", "- TODO: secondary links agents may skip", ""]
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- ai-catalog
+
+
+def draft_ai_catalog(publisher: str, entries: list) -> dict:
+    items = []
+    pub = SLUG.sub("-", publisher.lower()).strip("-") or "example"
+    for raw in entries:
+        parts = [p.strip() for p in raw.split("|")]
+        if len(parts) != 3:
+            raise ValueError(f"--entry must be 'Display name|media type|url': {raw!r}")
+        name, media, url = parts
+        items.append({
+            "identifier": f"urn:air:{pub}:{SLUG.sub('-', name.lower()).strip('-')}",
+            "displayName": name,
+            "type": media,
+            "url": url,
+            "representativeQueries": [f"TODO: a question {name} answers",
+                                      f"TODO: a second question {name} answers"],
+        })
+    catalog = {"specVersion": "1.0", "entries": items}
+    return {"catalog": catalog, "validation": validate_ai_catalog(json.dumps(catalog))}
+
+
+# --------------------------------------------------------------------------- WebMCP
+
+
+def _tool_name(form, index: int) -> str:
+    base = form.get("id") or form.get("name") or urlparse(form.get("action") or "").path
+    base = SLUG.sub("_", (base or f"form_{index}").lower()).strip("_") or f"form_{index}"
+    return base[:48]
+
+
+def _form_fields(form, flagged: list[str] | None = None) -> list:
+    fields = []
+    for el in form.find_all(["input", "select", "textarea"]):
+        raw_name = el.get("name")
+        name = " ".join(strip_unsafe_text_chars(str(raw_name)).split()) if raw_name else ""
+        kind = (el.get("type") or el.name).lower()
+        if not name or kind in ("hidden", "submit", "button", "reset", "image", "file", "password"):
+            continue
+        raw_label = ""
+        if el.get("id"):
+            tag = form.find("label", attrs={"for": el["id"]})
+            raw_label = tag.get_text(" ", strip=True) if tag else ""
+        raw_label = raw_label or el.get("aria-label") or el.get("placeholder") or name
+        label, label_flagged = _clean_remote_text(raw_label)
+        if not label:
+            label = name
+        if label_flagged and flagged is not None:
+            flagged.append(f"field '{name}' label/placeholder")
+        schema = {"type": "number" if kind in ("number", "range") else
+                  "boolean" if kind == "checkbox" else "string",
+                  "description": label}
+        if el.name == "select":
+            clean_options = []
+            for opt in el.find_all("option"):
+                raw_opt = opt.get("value", opt.get_text(" ", strip=True))
+                clean_opt, opt_flagged = _clean_remote_text(raw_opt)
+                if opt_flagged:
+                    if flagged is not None:
+                        flagged.append(f"field '{name}' option value")
+                    continue
+                if clean_opt:
+                    clean_options.append(clean_opt)
+            schema["enum"] = clean_options
+        if kind == "email":
+            schema["format"] = "email"
+        if kind == "radio":
+            schema = {"type": "string", "description": name, "enum": []}
+        existing = next((f for f in fields if f["name"] == name), None)
+        if existing:  # radio and checkbox groups share one name
+            if kind == "radio" and el.get("value"):
+                val, val_flagged = _clean_remote_text(el["value"])
+                if val_flagged:
+                    if flagged is not None:
+                        flagged.append(f"field '{name}' radio value")
+                elif val:
+                    existing["schema"].setdefault("enum", []).append(val)
+            existing["required"] = existing["required"] or el.has_attr("required")
+            continue
+        if kind == "radio" and el.get("value"):
+            val, val_flagged = _clean_remote_text(el["value"])
+            if val_flagged:
+                if flagged is not None:
+                    flagged.append(f"field '{name}' radio value")
+            elif val:
+                schema["enum"].append(val)
+        fields.append({"name": name, "schema": schema, "required": el.has_attr("required")})
+    return fields
+
+
+def draft_webmcp(url: str, html: str) -> list:
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "lxml")
+    drafts = []
+    for index, form in enumerate(soup.find_all("form")):
+        flagged: list[str] = []
+        fields = _form_fields(form, flagged=flagged)
+        if not fields:
+            continue
+        name = _tool_name(form, index)
+        method = (form.get("method") or "get").lower()
+        consequential = method == "post"
+        properties = {f["name"]: f["schema"] for f in fields}
+        required = [f["name"] for f in fields if f["required"]]
+        form_id = " ".join(strip_unsafe_text_chars(str(form["id"])).split()) if form.get("id") else ""
+        # document.forms follows document order; CSS :nth-of-type counts siblings only.
+        locator = (f"document.getElementById({json.dumps(form_id)})" if form_id
+                   else f"document.forms[{index}]")
+        selector = f"form#{form_id}" if form_id else f"document.forms[{index}]"
+        schema = {"type": "object", "properties": properties}
+        if required:
+            schema["required"] = required
+        annotations = {"readOnlyHint": not consequential}
+        if consequential:
+            annotations["consequentialHint"] = True
+        imperative = IMPERATIVE_TEMPLATE.format(
+            name=name, locator=_js_safe(locator),
+            schema=_js_safe(json.dumps(schema, indent=2).replace("\n", "\n    ")),
+            annotations=json.dumps(annotations))
+        review_notes = [
+            "Replace every TODO description with plain language an agent can act on.",
+            "Keep the tool bound to the form submit so it runs the UI's own handler.",
+            "Consequential tools (purchases, sends, deletes) must keep a human "
+            "confirmation step; consequentialHint does not replace it.",
+            "Log SubmitEvent.agentInvoked server-side and rate-limit agent submissions.",
+        ]
+        if flagged:
+            review_notes.insert(
+                0,
+                "Flagged potential AI-directive text removed from: " + ", ".join(flagged) + ".",
+            )
+        draft = {
+            "form": selector,
+            "action": form.get("action"),
+            "method": method,
+            "tool_name": name,
+            "consequential": consequential,
+            "declarative_attributes": {
+                "form": {"toolname": name, "tooldescription": "TODO: what submitting does"},
+                "fields": {f["name"]: {"toolparamdescription": f["schema"]["description"]}
+                           for f in fields},
+            },
+            "imperative_js": imperative,
+            "review": review_notes,
+        }
+        if flagged:
+            draft["flagged_ai_directives"] = flagged
+        drafts.append(draft)
+    return drafts
+
+
+def _js_safe(text: str) -> str:
+    """Keep page-derived strings from closing the surrounding <script> element."""
+    return (
+        text.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+IMPERATIVE_TEMPLATE = """<script type="module">
+// Draft generated by claude-seo. WebMCP is a W3C Community Group draft.
+const mc = document.modelContext ?? navigator.modelContext; // navigator: legacy engines
+const form = {locator};
+if (mc?.registerTool && form) {{
+  mc.registerTool({{
+    name: "{name}",
+    description: "TODO: one sentence on what this does and what it returns.",
+    inputSchema: {schema},
+    annotations: {annotations},
+    async execute(input) {{
+      for (const [key, value] of Object.entries(input)) {{
+        const field = form.elements.namedItem(key);
+        if (!field) continue;
+        if (field.type === "checkbox") field.checked = Boolean(value);
+        else if ("value" in field) field.value = String(value);
+      }}
+      form.requestSubmit(); // same submit handler and validation as the UI
+      return {{ content: [{{ type: "text", text: "Submitted. TODO: describe the visible result." }}] }};
+    }}
+  }});
+}}
+</script>"""
+
+
+# --------------------------------------------------------------------------- CLI
+
+
+def _with_scheme(url: str) -> str:
+    return url if "://" in url else "https://" + url
+
+
+def _page(url: str) -> tuple[str, str]:
+    """Return (final_url, html); the final URL keeps same-site checks right after redirects."""
+    rec = fetch(url)
+    if rec["error"] or not rec["status"] or rec["status"] >= 400:
+        raise SystemExit(f"Could not fetch {url}: {rec['error'] or rec['status']}")
+    return rec["final_url"] or url, rec["text"]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Agent-readiness fix drafter")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p_robots = sub.add_parser("robots", help="Add Content-Signal to each robots.txt group")
+    p_robots.add_argument("url", nargs="?", help="Site URL (reads /robots.txt)")
+    p_robots.add_argument("--file", help="Local robots.txt instead of a URL")
+    p_robots.add_argument("--signal", default=DEFAULT_SIGNAL)
+    p_llms = sub.add_parser("llms", help="Draft /llms.txt from a page")
+    p_llms.add_argument("url")
+    p_cat = sub.add_parser("ai-catalog", help="Draft ai-catalog.json")
+    p_cat.add_argument("--publisher", required=True, help="Publisher id, e.g. example.com")
+    p_cat.add_argument("--entry", action="append", default=[],
+                       help="'Display name|media type|url' (repeatable)")
+    p_web = sub.add_parser("webmcp", help="Draft WebMCP scaffolds for a page's forms")
+    p_web.add_argument("url")
+    for p in (p_robots, p_llms, p_cat, p_web):
+        p.add_argument("--json", action="store_true", help="JSON output")
+        p.add_argument("--output", help="Write the draft to this path instead of stdout")
+    args = parser.parse_args()
+
+    if args.cmd == "robots":
+        if args.file:
+            with open(args.file, encoding="utf-8") as fh:
+                text = fh.read()
+        elif args.url:
+            root = urlparse(_with_scheme(args.url))
+            rec = fetch(f"{root.scheme}://{root.netloc}/robots.txt")
+            if rec["status"] == 200:
+                text = rec["text"]
+            elif rec["status"] and 400 <= rec["status"] < 500 and rec["status"] != 429:
+                text = ""  # 4xx: no robots.txt, so start a new one
+            else:
+                # A 5xx, a 429 (rate limited, which Google treats as a server
+                # error), a WAF block or a network error is not "no file";
+                # drafting from nothing here would propose replacing the real policy.
+                raise SystemExit(f"Could not read robots.txt ({rec['error'] or rec['status']}). "
+                                 "Retry, or pass the current file with --file.")
+        else:
+            parser.error("robots needs a URL or --file")
+        result = add_content_signal(text, args.signal)
+        draft = result["robots_txt"]
+    elif args.cmd == "llms":
+        draft = draft_llms_txt(*_page(_with_scheme(args.url)))
+        result = {"llms_txt": draft}
+    elif args.cmd == "ai-catalog":
+        if not args.entry:
+            parser.error("ai-catalog needs at least one --entry")
+        result = draft_ai_catalog(args.publisher, args.entry)
+        draft = json.dumps(result["catalog"], indent=2) + "\n"
+    else:
+        final_url, html = _page(_with_scheme(args.url))
+        result = {"url": final_url, "tools": draft_webmcp(final_url, html)}
+        draft = "\n\n".join(t["imperative_js"] for t in result["tools"]) or "No forms with named fields.\n"
+
+    body = json.dumps(result, indent=2) + "\n" if args.json else draft
+    if args.output:
+        try:
+            with open(args.output, "x", encoding="utf-8") as fh:  # atomic: never overwrites
+                fh.write(body)
+        except FileExistsError:
+            raise SystemExit(f"Refusing to overwrite {args.output}; choose a new path.") from None
+        print(f"Draft written to {args.output}")
+    else:
+        sys.stdout.write(body)
+
+
+if __name__ == "__main__":
+    main()

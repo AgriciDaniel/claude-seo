@@ -1,4 +1,4 @@
-<!-- Updated: 2026-03-23 -->
+<!-- Updated: 2026-09-23 -->
 # DataForSEO Maps & Business Data API Endpoints
 
 ## Source Key
@@ -12,7 +12,8 @@
 
 - HTTP Basic Auth (login:password)
 - Rate limit: **2,000 API calls/minute** across all endpoints
-- Each POST supports up to **100 tasks** in a single request
+- Live endpoints (every `/live/` path in this file, including the Maps SERP geo-grid endpoint) take **one task per request**; send parallel requests within the rate limit instead of batching
+- Standard endpoints (`/task_post`) accept up to **100 tasks** in a single POST
 - Minimum deposit: $50. $1 free trial credit. Credits never expire.
 
 ---
@@ -20,7 +21,7 @@
 ## Google Maps SERP API (Geo-Grid Backbone)
 
 **Endpoint:** `POST https://api.dataforseo.com/v3/serp/google/maps/live/advanced`
-**Pricing source:** https://dataforseo.com/pricing/serp-api
+**Pricing source:** https://dataforseo.com/pricing
 
 ### Request Parameters
 
@@ -110,7 +111,7 @@ Returns questions, answers, upvotes, dates, answer sources. Live and standard me
 
 **Use case:** Identify unanswered questions, FAQ gap analysis.
 
-**Note:** Google deprecated GBP Q&A in Dec 2025 (replaced by Ask Maps Gemini AI). This endpoint returns historical data.
+**Note:** Google discontinued its own My Business Q&A API on 2025-11-03 (https://developers.google.com/my-business/content/sunset-dates); public Q&A is reportedly being replaced by an AI "Ask" experience (secondary reports only). This endpoint reads whatever public Q&A remains, so empty results are expected; report them as "no Q&A data", not as a profile gap.
 
 ---
 

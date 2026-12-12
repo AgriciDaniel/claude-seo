@@ -29,7 +29,7 @@ DataForSEO uses a credit-based system:
 - Credits are purchased in advance
 - Monitor usage at [app.dataforseo.com/dashboard](https://app.dataforseo.com/dashboard)
 
-**Typical costs per call:**
+**Typical costs per call, verified as of 2026-07-10:**
 
 | Endpoint Type | Approximate Cost |
 |--------------|-----------------|
@@ -38,23 +38,23 @@ DataForSEO uses a credit-based system:
 | Backlink summary | $0.002-0.005 |
 | Backlink list | $0.005-0.01 |
 | On-page crawl (per page) | $0.01-0.05 |
-| AI optimization (per call) | $0.01 |
+| AI optimization (per call) | $0.05 |
 
 ## 4. Manual MCP Configuration
 
-If the installer's auto-configuration fails, add this to `~/.claude/settings.json`:
+If the installer's auto-configuration fails, add this to `~/.claude.json`:
 
 ```json
 {
   "mcpServers": {
     "dataforseo": {
       "command": "npx",
-      "args": ["-y", "dataforseo-mcp-server"],
+      "args": ["-y", "dataforseo-mcp-server@2.8.10"],
       "env": {
-        "DATAFORSEO_USERNAME": "your-email@example.com",
+        "DATAFORSEO_USERNAME": "<account-username>",
         "DATAFORSEO_PASSWORD": "your-api-password",
         "ENABLED_MODULES": "SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION",
-        "FIELD_CONFIG_PATH": "/home/youruser/.claude/skills/seo/dataforseo-field-config.json"
+        "FIELD_CONFIG_PATH": "/path/to/dataforseo-field-config.json"
       }
     }
   }

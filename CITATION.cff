@@ -7,13 +7,12 @@ authors:
   - alias: AgriciDaniel
     given-names: Daniel
     family-names: Agrici
-    email: agricidaniel@gmail.com
     website: 'https://agricidaniel.com'
 repository-code: 'https://github.com/AgriciDaniel/claude-seo'
 url: 'https://github.com/AgriciDaniel/claude-seo'
 license: MIT
-version: 2.0.0
-date-released: '2026-05-17'
+version: 2.7.1
+date-released: '2026-12-01'
 keywords:
   - seo
   - claude-code

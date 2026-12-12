@@ -17,7 +17,9 @@ Use Google's PageSpeed Insights API directly for real Core Web Vitals data.
 3. Use in your analysis:
 
 ```bash
-curl "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=URL&key=YOUR_API_KEY"
+# Replace YOUR_API_KEY with your key
+curl -H "X-Goog-Api-Key: YOUR_API_KEY" \
+  "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=URL"
 ```
 
 ### Google Search Console
@@ -26,12 +28,14 @@ For organic search data, use the `mcp-server-gsc` MCP server by [ahonn](https://
 
 **Configuration:**
 
+Always pin an exact audited package version when running community MCP servers via `npx` (never use unpinned `npx -y <package>`), or prefer the bundled `/seo google setup` scripts (`gsc_query.py`, `gsc_inspect.py`) which require no third-party npm package.
+
 ```json
 {
   "mcpServers": {
     "google-search-console": {
       "command": "npx",
-      "args": ["-y", "mcp-server-gsc"],
+      "args": ["-y", "mcp-server-gsc@<exact-version>"],
       "env": {
         "GOOGLE_CREDENTIALS_PATH": "/path/to/credentials.json"
       }
@@ -46,12 +50,14 @@ Use `mcp-server-pagespeed` by [enemyrr](https://github.com/enemyrr/mcp-server-pa
 
 **Configuration:**
 
+Always pin an exact audited version (replace `<exact-version>` with the reviewed npm release), or prefer the bundled `pagespeed_check.py` and `lighthouse_agentic.py` scripts.
+
 ```json
 {
   "mcpServers": {
     "pagespeed": {
       "command": "npx",
-      "args": ["-y", "mcp-server-pagespeed"],
+      "args": ["-y", "mcp-server-pagespeed@<exact-version>"],
       "env": {
         "PAGESPEED_API_KEY": "your-api-key"
       }
@@ -70,7 +76,7 @@ The MCP ecosystem for SEO has matured significantly. These are production-ready 
 | **Semrush** | `https://mcp.semrush.com/v1/mcp` | Official (remote) | Full API access via remote MCP endpoint. Domain analytics, keyword research, backlink data. |
 | **Google Search Console** | `mcp-server-gsc` | Community | By ahonn. Search performance, URL inspection, sitemaps. |
 | **PageSpeed Insights** | `mcp-server-pagespeed` | Community | By enemyrr. Lighthouse audits, CWV metrics, performance scoring. |
-| **DataForSEO** | `dataforseo-mcp-server` | Official extension | 9 modules, 79 tools, 22 commands. Install: `./extensions/dataforseo/install.sh`. See [extension docs](../extensions/dataforseo/README.md). |
+| **DataForSEO** | `dataforseo-mcp-server` | Official extension | 9 modules, 79 tools, 23 commands. Install: `./extensions/dataforseo/install.sh`. See [extension docs](../extensions/dataforseo/README.md). |
 | **kwrds.ai** | kwrds MCP server | Community | Keyword research, search volume, difficulty scoring. |
 | **SEO Review Tools** | SEO Review Tools MCP | Community | Site auditing and on-page analysis API. |
 
@@ -86,11 +92,11 @@ def get_pagespeed_data(url: str, api_key: str) -> dict:
     endpoint = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
     params = {
         "url": url,
-        "key": api_key,
         "strategy": "mobile",  # or "desktop"
         "category": ["performance", "accessibility", "best-practices", "seo"]
     }
-    response = requests.get(endpoint, params=params)
+    headers = {"X-Goog-Api-Key": api_key}
+    response = requests.get(endpoint, params=params, headers=headers)
     return response.json()
 ```
 
@@ -104,9 +110,8 @@ def get_crux_data(url: str, api_key: str) -> dict:
         "url": url,
         "formFactor": "PHONE"  # or "DESKTOP"
     }
-    headers = {"Content-Type": "application/json"}
-    params = {"key": api_key}
-    response = requests.post(endpoint, json=payload, headers=headers, params=params)
+    headers = {"Content-Type": "application/json", "X-Goog-Api-Key": api_key}
+    response = requests.post(endpoint, json=payload, headers=headers)
     return response.json()
 ```
 

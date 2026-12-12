@@ -2,16 +2,16 @@
 """
 IndexNow submitter.
 
-POSTs a list of URLs to the IndexNow open API (Bing, Yandex, Seznam,
-Naver consume the same endpoint). Google does NOT consume IndexNow as
-of 2026 per Gary Illyes (multiple Search Off the Record episodes), so
-this is specifically a non-Google indexing signal.
+POSTs a list of URLs to the IndexNow open API. Amazon, Bing, Naver,
+Seznam.cz, Yandex, and Yep consume the same endpoint. Google does not
+participate per the IndexNow FAQ, so this is specifically a non-Google
+indexing signal.
 
 Setup
 =====
 1. Generate a 32+ character host key. Any random string works.
 2. Place the key in a file named ``<key>.txt`` at the root of your
-   site, served at ``https://example.com/<key>.txt`` — the file body
+   site, served at ``https://example.com/<key>.txt``; the file body
    is the key itself. IndexNow crawls this once to prove host ownership.
 3. Pass the key + the key-location URL to this script (or set the
    ``INDEXNOW_KEY`` and ``INDEXNOW_KEY_LOCATION`` env vars).
@@ -32,6 +32,7 @@ Usage
         --urls-file changed.txt
 
 Spec: https://www.indexnow.org/documentation
+FAQ: https://www.indexnow.org/faq
 """
 
 from __future__ import annotations
@@ -39,19 +40,90 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import sys
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import unquote, urlparse
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+from profile_paths import profile_dir_or_exit  # noqa: E402
 from url_safety import URLSafetyError, safe_requests_get, validate_url_strict  # noqa: E402
 
+BING_CONFIG_PATH = str(profile_dir_or_exit() / "bing-webmaster.json")
+
 # The umbrella endpoint forwards to every participating engine. Individual
-# engine endpoints exist (bing.com/IndexNow, yandex.com/indexnow, etc.) but
-# api.indexnow.org dispatches automatically — one POST covers all four.
+# engine endpoints exist, but api.indexnow.org dispatches automatically.
+# One POST covers all six listed IndexNow participants.
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
+
+
+def load_indexnow_config() -> dict:
+    """Load IndexNow settings from ~/.config/claude-seo/bing-webmaster.json if present."""
+    if not os.path.exists(BING_CONFIG_PATH):
+        return {}
+    try:
+        os.chmod(BING_CONFIG_PATH, 0o600)
+    except OSError:
+        pass
+    try:
+        with open(BING_CONFIG_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (json.JSONDecodeError, OSError) as exc:
+        print(f"Warning: Could not read {BING_CONFIG_PATH}: {exc}", file=sys.stderr)
+        return {}
+
+
+def resolve_indexnow_credentials(
+    cli_key: str | None = None,
+    cli_key_location: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Resolve IndexNow key and keyLocation: CLI arg > env var > bing-webmaster.json."""
+    key = (cli_key or "").strip() or os.environ.get("INDEXNOW_KEY", "").strip()
+    key_location = (
+        (cli_key_location or "").strip()
+        or os.environ.get("INDEXNOW_KEY_LOCATION", "").strip()
+    )
+    if not key or not key_location:
+        cfg = load_indexnow_config()
+        if not key:
+            for field in ("INDEXNOW_KEY", "indexnow_key"):
+                val = cfg.get(field)
+                if isinstance(val, str) and val.strip():
+                    key = val.strip()
+                    break
+        if not key_location:
+            for field in ("INDEXNOW_KEY_LOCATION", "indexnow_key_location"):
+                val = cfg.get(field)
+                if isinstance(val, str) and val.strip():
+                    key_location = val.strip()
+                    break
+    return (key or None, key_location or None)
+
+
+def _normalized_host(value: str) -> str:
+    parsed = urlparse(value if "://" in value else f"//{value}")
+    return (parsed.hostname or value).lower().rstrip(".")
+
+
+def _belongs_to_host(url: str, host: str) -> bool:
+    parsed_host = _normalized_host(url)
+    declared_host = _normalized_host(host)
+    return parsed_host == declared_host
+
+
+def _within_key_directory(url: str, key_location: str) -> bool:
+    """A non-root key only covers URLs under the directory containing it."""
+    key_path = posixpath.normpath(unquote(urlparse(key_location).path))
+    directory = posixpath.dirname(key_path).rstrip("/") + "/"
+    raw_path = unquote(urlparse(url).path) or "/"
+    path = posixpath.normpath(raw_path)
+    if raw_path.endswith("/") and not path.endswith("/"):
+        path += "/"
+    return path.startswith(directory)
 
 
 def submit(
@@ -76,11 +148,11 @@ def submit(
 
     # Every submitted URL must belong to the declared host. IndexNow rejects
     # cross-host submissions to prevent abuse.
-    bad = [u for u in url_list if host not in u]
+    bad = [u for u in url_list if not _belongs_to_host(u, host)]
     if bad:
         return {
             "ok": False,
-            "error": f"{len(bad)} URLs don't contain host {host!r}",
+            "error": f"{len(bad)} URLs don't belong to host {host!r}",
             "examples": bad[:3],
             "submitted": 0,
         }
@@ -93,6 +165,17 @@ def submit(
         except URLSafetyError as exc:
             return {"ok": False, "error": f"url_safety refused {u!r}: {exc}",
                     "submitted": 0}
+
+    if _normalized_host(key_location) != _normalized_host(host):
+        return {"ok": False, "error": "keyLocation host does not match declared host", "submitted": 0}
+    outside = [u for u in url_list if not _within_key_directory(u, key_location)]
+    if outside:
+        return {
+            "ok": False,
+            "error": f"{len(outside)} URLs are outside the keyLocation directory scope",
+            "examples": outside[:3],
+            "submitted": 0,
+        }
 
     payload = {
         "host": host,
@@ -116,7 +199,7 @@ def submit(
         "status_code": resp.status_code,
         "submitted": len(url_list),
         "endpoint": INDEXNOW_ENDPOINT,
-        "engines": ["Bing", "Yandex", "Seznam", "Naver"],
+        "engines": ["Amazon", "Bing", "Naver", "Seznam.cz", "Yandex", "Yep"],
         "response_body_preview": (resp.text or "")[:200],
     }
 
@@ -129,12 +212,18 @@ def verify_key_published(
     IndexNow requires the key to be retrievable at the keyLocation URL.
     Missing or wrong content silently rejects every later submission, so
     this pre-flight catches the common ownership-setup mistake.
+
+    The key file host has to be the declared host. A substring check accepts
+    ``example.com`` inside ``notexample.com`` and rejects a matching host
+    written with different case.
     """
+    if _normalized_host(key_location) != _normalized_host(host):
+        return {"ok": False, "error": "keyLocation host does not match declared host"}
     try:
         resp = safe_requests_get(key_location, timeout=15)
     except URLSafetyError as exc:
         return {"ok": False, "error": f"url_safety: {exc}"}
-    except Exception as exc:  # noqa: BLE001 — surface every transport error verbatim
+    except Exception as exc:  # noqa: BLE001 (surface every transport error verbatim)
         return {"ok": False, "error": f"fetch failed: {exc}"}
     if resp.status_code != 200:
         return {"ok": False, "status_code": resp.status_code,
@@ -147,8 +236,6 @@ def verify_key_published(
             "expected_length": len(key),
             "actual_length": len(resp.text.strip()),
         }
-    if host not in key_location:
-        return {"ok": False, "error": "keyLocation host does not match declared host"}
     return {"ok": True, "status_code": 200}
 
 
@@ -170,14 +257,14 @@ def main() -> int:
     )
     parser.add_argument(
         "--key",
-        default=os.environ.get("INDEXNOW_KEY"),
-        help="IndexNow host key (or set INDEXNOW_KEY).",
+        default=None,
+        help="IndexNow host key (or set INDEXNOW_KEY / ~/.config/claude-seo/bing-webmaster.json).",
     )
     parser.add_argument(
         "--key-location",
-        default=os.environ.get("INDEXNOW_KEY_LOCATION"),
+        default=None,
         help="Public URL that serves the key file "
-             "(or set INDEXNOW_KEY_LOCATION).",
+             "(or set INDEXNOW_KEY_LOCATION / ~/.config/claude-seo/bing-webmaster.json).",
     )
     parser.add_argument(
         "--urls", nargs="*", default=[],
@@ -194,13 +281,17 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    if not args.key or not args.key_location:
-        print("Error: --key and --key-location required (or set env vars).",
-              file=sys.stderr)
+    key, key_location = resolve_indexnow_credentials(args.key, args.key_location)
+    if not key or not key_location:
+        print(
+            "Error: --key and --key-location required (or set env vars / "
+            "~/.config/claude-seo/bing-webmaster.json).",
+            file=sys.stderr,
+        )
         return 2
 
     if args.verify_only:
-        result = verify_key_published(args.host, args.key, args.key_location)
+        result = verify_key_published(args.host, key, key_location)
         if args.json:
             json.dump(result, sys.stdout, indent=2)
             sys.stdout.write("\n")
@@ -218,7 +309,7 @@ def main() -> int:
         return 2
 
     # Pre-flight: verify key publication before sending the batch.
-    verify = verify_key_published(args.host, args.key, args.key_location)
+    verify = verify_key_published(args.host, key, key_location)
     if not verify["ok"]:
         print(f"Pre-flight failed: {verify.get('error', 'unknown')}",
               file=sys.stderr)
@@ -227,14 +318,16 @@ def main() -> int:
             sys.stdout.write("\n")
         return 1
 
-    result = submit(args.host, args.key, args.key_location, urls)
+    result = submit(args.host, key, key_location, urls)
     if args.json:
         json.dump(result, sys.stdout, indent=2)
         sys.stdout.write("\n")
     else:
         status = "OK" if result["ok"] else "FAIL"
         print(f"IndexNow: {status} (status={result.get('status_code')})")
-        print(f"  Submitted: {result['submitted']} URLs to {result['endpoint']}")
+        endpoint = result.get("endpoint")
+        destination = f" to {endpoint}" if endpoint else ""
+        print(f"  Submitted: {result['submitted']} URLs{destination}")
         if result.get("engines"):
             print(f"  Engines:   {', '.join(result['engines'])}")
         if not result["ok"]:

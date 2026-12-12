@@ -4,15 +4,15 @@ JSON-LD generators for the four high-leverage v2 Schema.org types:
 
   - Reservation       (FoodEstablishmentReservation, etc.)
   - OrderAction       (an "Order this" potentialAction)
-  - DiscussionForumPosting  (community/forum content — promoted to
+  - DiscussionForumPosting  (community/forum content, promoted to
                               first-class rich result in 2024)
   - ProfilePage       (author/entity pages with sameAs + knowsAbout
                        for AI citation entity graphs)
 
 Per the v2 gap analysis (May 2026):
-  - AI Mode now executes restaurant reservations (Robby Stein, Google,
-    2025-08-21). Reservation + potentialAction markup matters more
-    than it did in 2024.
+  - Internal hypothesis: Reservation + potentialAction markup may help
+    machine readability for restaurant booking flows. This is not confirmed
+    Google guidance for AI Mode.
   - The "Discussions and forums" SERP feature is live; sites that mark
     up community content with DiscussionForumPosting are eligible.
   - ProfilePage with sameAs / knowsAbout is the cheapest entity-graph
@@ -222,7 +222,7 @@ def profile(
 
 
 def _strip_nones(payload: dict) -> dict:
-    """Recursively remove keys with value None — keeps the JSON-LD output
+    """Recursively remove keys with value None: keeps the JSON-LD output
     tight without us writing manual ``if x is not None`` guards above."""
     if isinstance(payload, dict):
         return {k: _strip_nones(v) for k, v in payload.items() if v is not None}
@@ -231,12 +231,22 @@ def _strip_nones(payload: dict) -> dict:
     return payload
 
 
+def _script_safe_json(output: str) -> str:
+    """Escape characters that can break out of an HTML <script> block."""
+    return (
+        output.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def _print(payload: dict, args) -> int:
     cleaned = _strip_nones(payload)
     output = json.dumps(cleaned, indent=args.indent, ensure_ascii=False)
     if args.script_tag:
         print('<script type="application/ld+json">')
-        print(output)
+        print(_script_safe_json(output))
         print("</script>")
     else:
         print(output)
@@ -338,7 +348,7 @@ def main() -> int:
             works_for=args.works_for, image=args.image,
             job_title=args.job_title,
         )
-    else:  # pragma: no cover — argparse rejects unknown sub-commands
+    else:  # pragma: no cover (argparse rejects unknown sub-commands)
         parser.error(f"Unknown kind {args.kind!r}")
         return 2
 

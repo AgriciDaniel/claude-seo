@@ -15,15 +15,12 @@ import json
 import os
 import sys
 
-import pytest
-
 _SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
-import schema_generate  # noqa: E402
 import schema_ecommerce_validate as ev  # noqa: E402
-
+import schema_generate  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # schema_generate
@@ -131,12 +128,12 @@ def _minimal_product() -> dict:
     }
 
 
-def test_validate_flags_missing_return_policy() -> None:
+def test_validate_warns_for_missing_return_policy_and_shipping() -> None:
     result = ev.validate(_minimal_product())
-    rules = [f["rule"] for f in result["findings"]]
-    assert "missing-return-policy" in rules
-    assert "missing-shipping-details" in rules
-    assert result["ok"] is False
+    severities = {f["rule"]: f["severity"] for f in result["findings"]}
+    assert severities["missing-return-policy"] == "Medium"
+    assert severities["missing-shipping-details"] == "Medium"
+    assert result["ok"] is True
 
 
 def test_validate_passes_when_return_policy_and_shipping_present() -> None:
@@ -191,6 +188,75 @@ def test_validate_emits_info_when_no_product_group() -> None:
     assert any("ProductGroup" in f["message"] for f in info)
 
 
+def test_validate_accepts_a_list_of_price_specifications() -> None:
+    """Offer.priceSpecification may be one object or a list. A list must not raise."""
+    product = _minimal_product()
+    product["offers"][0]["priceSpecification"] = [
+        {
+            "@type": "UnitPriceSpecification",
+            "price": 79.99,
+            "priceCurrency": "USD",
+            "validForMemberTier": {"@type": "MemberProgramTier", "name": "Gold"},
+        }
+    ]
+    result = ev.validate(product)
+    rules = [f["rule"] for f in result["findings"]]
+    assert "missing-member-program" not in rules
+
+
+def test_validate_price_specification_list_without_loyalty_is_reported() -> None:
+    product = _minimal_product()
+    product["offers"][0]["priceSpecification"] = [
+        {"@type": "UnitPriceSpecification", "price": 99.99, "priceCurrency": "USD"}
+    ]
+    result = ev.validate(product)
+    rules = [f["rule"] for f in result["findings"]]
+    assert "missing-member-program" in rules
+
+
+def test_validate_loyalty_price_accepts_list_valued_price_spec_type() -> None:
+    product = _minimal_product()
+    product["offers"][0]["priceSpecification"] = [
+        {
+            "@type": ["UnitPriceSpecification", "PriceSpecification"],
+            "price": 79.99,
+            "priceCurrency": "USD",
+            "validForMemberTier": {"@type": "MemberProgramTier", "name": "Gold"},
+        }
+    ]
+    result = ev.validate(product)
+    rules = [f["rule"] for f in result["findings"]]
+    assert "missing-member-program" not in rules
+
+
+def test_validate_reports_non_object_offers_without_crashing() -> None:
+    for bad_offer in ("https://example.com/offer", None, 42):
+        product = _minimal_product()
+        product["offers"].insert(0, bad_offer)
+        product["offers"][1]["hasMerchantReturnPolicy"] = {
+            "@type": "MerchantReturnPolicy",
+            "applicableCountry": "US",
+            "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+        }
+        result = ev.validate(product)
+        findings = {f["rule"]: f["severity"] for f in result["findings"]}
+        assert findings["malformed-offer"] == "High", bad_offer
+        assert result["ok"] is False
+        # The first offer that is an object still supplies the offer-level fallbacks.
+        assert "missing-return-policy" not in findings
+        assert "missing-shipping-details" in findings
+
+
+def test_validate_reports_offers_list_with_no_objects() -> None:
+    product = _minimal_product()
+    product["offers"] = ["https://example.com/offer"]
+    result = ev.validate(product)
+    rules = [f["rule"] for f in result["findings"]]
+    assert rules.count("malformed-offer") == 1
+    assert "missing-return-policy" in rules
+    assert "missing-shipping-details" in rules
+
+
 def test_validate_finds_offers_when_offers_is_single_dict() -> None:
     product = _minimal_product()
     product["offers"] = product["offers"][0]  # single dict, not list
@@ -209,9 +275,26 @@ def test_validate_no_product_block_at_all_fails_loudly() -> None:
 def test_validate_summary_counts_severities() -> None:
     result = ev.validate(_minimal_product())
     s = result["summary"]
-    assert s["high"] >= 2  # missing return policy + shipping
+    assert s["medium"] >= 2  # missing return policy + shipping
+    assert s["high"] == 0
     assert s["critical"] >= 0
     assert sum(s.values()) == len(result["findings"])
+
+
+def test_product_template_includes_current_category_and_sale_fields() -> None:
+    from pathlib import Path
+
+    template_path = Path(__file__).resolve().parents[1] / "schema" / "templates.json"
+    payload = json.loads(template_path.read_text(encoding="utf-8"))
+    product = next(
+        item["template"]
+        for item in payload["templates"]
+        if item["type"] == "Product (Full E-commerce)"
+    )
+
+    assert "category" in product
+    assert "validFrom" in product["offers"]
+    assert "priceValidUntil" in product["offers"]
 
 
 # ---------------------------------------------------------------------------
@@ -242,3 +325,51 @@ def test_deprecated_types_reference_exists_and_lists_retired_kinds() -> None:
         assert retired in text, f"reference must mention {retired!r}"
     # Primary source must be linked.
     assert "developers.google.com/search/blog/2025/06/simplifying-search-results" in text
+
+
+def test_faq_rich_results_retirement_documented() -> None:
+    """FAQ rich results were fully retired on 2026-05-07 (supersedes the older
+    Aug 2023 gov/health restriction). The canonical schema references must reflect
+    the retirement and point users to QAPage for genuine Q&A, without claiming
+    a confirmed AI or ranking benefit for FAQPage."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    deprecated = (
+        root / "skills" / "seo-schema" / "references"
+        / "deprecated-types-2024-2026.md"
+    ).read_text(encoding="utf-8")
+    schema_types = (
+        root / "skills" / "seo" / "references" / "schema-types.md"
+    ).read_text(encoding="utf-8")
+
+    # Retirement date documented in both canonical references.
+    assert "May 7, 2026" in deprecated, "deprecated-types must date the FAQ retirement"
+    assert "May 7, 2026" in schema_types, "schema-types must date the FAQ retirement"
+    # QAPage offered as the replacement for genuine Q&A.
+    assert "QAPage" in deprecated and "QAPage" in schema_types
+    # Google's retirement notice cited as primary source. The old faqpage doc
+    # URL now 301-redirects to this changelog anchor (checked 2026-09-23).
+    assert "search/updates#removing-faq-rich-result" in deprecated
+
+
+def test_faqpage_guidance_does_not_claim_unconfirmed_benefits() -> None:
+    """Public guidance must not turn an unverified AI benefit into a claim."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    targets = [
+        root / "hooks" / "validate-schema.py",
+        root / "docs" / "TROUBLESHOOTING.md",
+        root / "skills" / "seo-content-brief" / "references"
+        / "page-type-templates.md",
+    ]
+    combined = "\n".join(path.read_text(encoding="utf-8") for path in targets).lower()
+    forbidden = (
+        "still aids ai",
+        "can still aid ai",
+        "valid ai/entity signal",
+        "+ faqpage",
+    )
+    for phrase in forbidden:
+        assert phrase not in combined

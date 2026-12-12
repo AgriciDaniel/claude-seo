@@ -8,14 +8,13 @@ Requires a Google Ads Manager account with a developer token.
 Usage:
     python keyword_planner.py ideas "seo tools" --json
     python keyword_planner.py volume "seo tools,seo audit,seo checker" --json
-    python keyword_planner.py forecast "seo tools" --json
 
 Prerequisites:
     - Google Ads Manager account (can be free)
     - Developer Token (apply at Google Ads API Center)
     - OAuth credentials or service account
     - google-ads Python library: pip install google-ads
-    - Config: ~/.config/claude-seo/google-api.json with:
+    - Config: google-api.json in ~/.config/claude-seo/ or $CLAUDE_SEO_PROFILE_DIR, with:
       {
         "ads_developer_token": "YOUR_DEV_TOKEN",
         "ads_customer_id": "123-456-7890",
@@ -40,9 +39,11 @@ except ImportError:
     HAS_GOOGLE_ADS = False
 
 try:
+    import google_auth
     from google_auth import load_config
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import google_auth
     from google_auth import load_config
 
 
@@ -64,7 +65,7 @@ def _build_ads_client() -> Optional[object]:
     if not dev_token:
         print(
             "Error: No Google Ads developer token configured. "
-            "Add 'ads_developer_token' to ~/.config/claude-seo/google-api.json. "
+            f"Add 'ads_developer_token' to {google_auth.CONFIG_PATH}. "
             "Get a token at: https://ads.google.com/aw/apicenter",
             file=sys.stderr,
         )
@@ -88,7 +89,7 @@ def _build_ads_client() -> Optional[object]:
             ads_config["login_customer_id"] = login_customer_id
 
         # Try to use OAuth token if available
-        token_path = os.path.expanduser("~/.config/claude-seo/oauth-token.json")
+        token_path = google_auth.TOKEN_PATH
         if os.path.exists(token_path):
             with open(token_path) as f:
                 token_data = json.load(f)
@@ -150,7 +151,8 @@ def generate_keyword_ideas(
 
         response = kp_service.generate_keyword_ideas(request=request)
 
-        for idea in response.results:
+        # Iterate the SDK pager: .results contains only the current page.
+        for idea in response:
             metrics = idea.keyword_idea_metrics
             monthly_volumes = []
             for mv in metrics.monthly_search_volumes:
@@ -277,7 +279,7 @@ def main():
         print(json.dumps(result, indent=2, default=str))
     else:
         if args.command == "ideas":
-            print(f"=== Keyword Ideas ===")
+            print("=== Keyword Ideas ===")
             for i, idea in enumerate(result.get("ideas", [])[:20], 1):
                 vol = idea.get("avg_monthly_searches", "?")
                 comp = idea.get("competition", "?")
@@ -286,7 +288,7 @@ def main():
                 bid_str = f"${bid_low:.2f}-${bid_high:.2f}" if bid_low and bid_high else "N/A"
                 print(f"  {i:2d}. {idea['keyword']:40s} | Vol: {vol:>8} | Comp: {comp:8s} | CPC: {bid_str}")
         elif args.command == "volume":
-            print(f"=== Keyword Volumes ===")
+            print("=== Keyword Volumes ===")
             for kw in result.get("keywords", []):
                 vol = kw.get("avg_monthly_searches", "?")
                 comp = kw.get("competition", "?")

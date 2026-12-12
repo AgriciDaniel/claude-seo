@@ -1,16 +1,14 @@
 {
   "name": "claude-seo",
-  "version": "2.0.0",
-  "description": "Comprehensive SEO analysis plugin for Claude Code. 25 sub-skills (21 core + 1 orchestrator + 1 framework integration + 2 extension mirrors) and 18 sub-agents (15 core + 1 framework integration + 2 extension mirrors), plus 7 optional MCP extensions (DataForSEO, Firecrawl, Banana, Ahrefs, SE Ranking, Profound, Bing Webmaster, Unlighthouse). v2 adds shared headless rendering across every fetching agent (SPA-aware), QRG-aligned content quality gates, LCP subparts via CrUX, IndexNow submission, four explicit Schema.org generators (Reservation/OrderAction/DiscussionForumPosting/ProfilePage), AI Share-of-Voice tracking, parasite-SEO risk scanning, multi-platform portability (Cursor / Antigravity / Gemini CLI / Codex / Cline / Aider), and a hardened SSRF + DNS-rebinding canonical safety layer.",
+  "version": "2.7.1",
+  "description": "Comprehensive SEO analysis plugin for Claude Code. 29 sub-skills (22 core + 1 orchestrator + 1 framework + 5 extension mirrors) and 20 sub-agents cover technical SEO, content quality, schema, sitemaps, Core Web Vitals, local SEO, backlinks, AI/GEO, ecommerce, hreflang, SXO, clustering, drift monitoring, and Google APIs. Includes optional extensions, SPA-aware rendering, portability, and hardened SSRF/DNS-rebinding safe fetchers.",
   "author": {
     "name": "AgriciDaniel",
-    "email": "agricidaniel@gmail.com",
     "url": "https://github.com/AgriciDaniel"
   },
   "license": "MIT",
   "homepage": "https://claude-seo.md",
   "repository": "https://github.com/AgriciDaniel/claude-seo",
-  "category": "marketing",
   "keywords": [
     "seo",
     "technical-seo",

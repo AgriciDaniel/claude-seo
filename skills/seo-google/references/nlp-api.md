@@ -1,10 +1,23 @@
 # Google Cloud Natural Language API Reference
 
-NLP analysis enhances E-E-A-T scoring by measuring entity coverage, content sentiment, and topic classification using Google's own taxonomy.
+Use NLP analysis as an internal diagnostic for entity coverage, content sentiment, and topic classification. Do not present it as Google's E-E-A-T score, a ranking factor, or a proxy for numeric E-E-A-T weights.
 
 ## Endpoint
 
-`POST https://language.googleapis.com/v2/documents:annotateText?key={API_KEY}`
+Entities use `POST https://language.googleapis.com/v1/documents:analyzeEntities`.
+Sentiment, classification, and moderation use
+`POST https://language.googleapis.com/v2/documents:annotateText`.
+
+Send the API key in the `X-Goog-Api-Key` header, not in the URL.
+
+## Language
+
+`nlp_analyze.py` sends no language by default, so the API detects it and the
+JSON `language` field reports the detected code. Pass `--language <code>`
+(BCP-47, e.g. `en`, `pt-BR`, `zh-Hant`) to override detection. The v1 entity
+call takes the code as `document.language`, the v2 call as
+`document.languageCode`. Language support differs per feature, so an
+unsupported language returns an API error for that feature.
 
 ## Features
 

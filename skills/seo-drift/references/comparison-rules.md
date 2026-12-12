@@ -12,7 +12,7 @@ These changes typically cause measurable traffic loss within days.
 ### Rule 1: Schema/JSON-LD Completely Removed
 - **Compare**: Baseline `schema` array has items, current is empty
 - **Threshold**: Any schema present before, none now
-- **Action**: Restore structured data immediately. Rich results will be lost within hours.
+- **Action**: Restore structured data immediately. Eligible rich results (Product, Review, LocalBusiness, and similar supported types) can drop from SERPs quickly; retired types (FAQ, HowTo) should not be treated as rich-result losses.
 - **Cross-ref**: `/seo schema <url>`
 
 ### Rule 2: Canonical URL Changed
@@ -81,7 +81,7 @@ These changes may impact rankings or CTR but are sometimes intentional.
 - **Action**: Investigate performance regression. Check recent code changes or third-party scripts.
 - **Cross-ref**: `/seo technical <url>`
 
-### Rule 12: CWV Performance Score Dropped 10+ Points
+### Rule 12: Lighthouse Performance Score Dropped 10+ Points
 - **Compare**: Lighthouse performance score baseline vs current
 - **Threshold**: Drop of 10 or more points (e.g., 85 to 74)
 - **Action**: Run full PageSpeed analysis to identify new bottlenecks.
@@ -94,7 +94,7 @@ These changes may impact rankings or CTR but are sometimes intentional.
 - **Cross-ref**: `/seo page <url>`
 
 ### Rule 14: Schema/JSON-LD Content Modified
-- **Compare**: Baseline `schema_hash` vs current `schema_hash`
+- **Compare**: A hash over the baseline's stored JSON-LD blocks vs the same hash over the current blocks. The order of separate blocks is ignored; order inside a block counts. The finding reports these two hashes, not the stored `schema_hash` (used only for baselines without stored JSON-LD).
 - **Threshold**: Hash differs AND schema still exists (removal is Rule 1)
 - **Action**: Validate modified schema. Check for type changes, removed properties, or new validation errors.
 - **Cross-ref**: `/seo schema <url>`

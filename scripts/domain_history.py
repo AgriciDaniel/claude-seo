@@ -5,12 +5,12 @@ Expired-domain heritage check.
 Compares a domain's registration age against the topical fingerprint
 of its current content. A site that was registered 18 years ago for
 veterinary services and now reads as a high-volume crypto signal hub
-is the canonical "expired-domain abuse" pattern under Jan 2025 QRG
+is the canonical "expired-domain abuse" pattern under current QRG
 §4.6.7.
 
 Approach
 ========
-1. WHOIS lookup via the system ``whois`` binary (no extra Python dep).
+1. WHOIS lookup via the system ``whois`` binary.
    Falls back to a ``socket``-based query against IANA referral chain
    if ``whois`` is unavailable.
 2. Parse the creation date from the WHOIS response.
@@ -18,10 +18,10 @@ Approach
      - ``years_registered``
      - ``last_significant_renewal`` (best-effort: last "updated:" date)
 4. Optional ``--topic`` flag accepts the current detected topic. If
-   the topic differs from what was registered for (heuristic — see
+   the topic differs from what was registered for (heuristic: see
    notes), flag as a potential expired-domain abuse risk.
 
-This script does NOT make the topical comparison itself — that requires
+This script does NOT make the topical comparison itself; that requires
 fetching the current site, classifying it, and comparing against the
 Wayback Machine's earliest snapshot. The expensive cross-reference is
 delegated to the ``seo-content`` skill which orchestrates it.
@@ -63,6 +63,12 @@ import sys
 from datetime import datetime, timezone
 from typing import Optional
 
+import idna
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from url_safety import URLSafetyError, validate_url_strict  # noqa: E402
 
 _DATE_LABELS = {
     "created": (
@@ -93,6 +99,8 @@ def _shell_whois(domain: str) -> Optional[str]:
             check=False,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=15,
         )
         if result.returncode == 0 and result.stdout:
@@ -124,8 +132,23 @@ def _socket_whois(domain: str) -> Optional[str]:
         return iana_text
 
     referral = m.group(1).strip()
+
+    # The referral host is attacker-influenceable: WHOIS runs unencrypted on
+    # port 43, so anyone able to tamper with the IANA response can inject a
+    # `refer:` line pointing at an internal address, turning this fallback into
+    # a port-43 probe of the operator's private network. Resolve and validate
+    # it through the same guard every other outbound call uses, then connect to
+    # the pinned address so the answer cannot be re-pointed after the check.
+    # WHOIS is plaintext with no SNI, so dialling the IP directly is lossless.
     try:
-        with socket.create_connection((referral, 43), timeout=10) as sock:
+        _, pinned_ip = validate_url_strict(f"https://{referral}/")
+    except URLSafetyError:
+        # A referral we cannot vouch for is not worth following. IANA's own
+        # answer is still useful, so return that rather than nothing.
+        return iana_text
+
+    try:
+        with socket.create_connection((pinned_ip, 43), timeout=10) as sock:
             sock.sendall(f"{domain}\r\n".encode("ascii"))
             buf = b""
             while True:
@@ -141,16 +164,19 @@ def _socket_whois(domain: str) -> Optional[str]:
 def _parse_date(value: str) -> Optional[str]:
     """Best-effort ISO-8601 normalisation."""
     for fmt in (
-        "%Y-%m-%dT%H:%M:%SZ",
-        "%Y-%m-%dT%H:%M:%S.%fZ",
+        "%Y-%m-%dT%H:%M:%S%z",
+        "%Y-%m-%dT%H:%M:%S.%f%z",
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d",
         "%d-%b-%Y",
         "%d.%m.%Y",
     ):
         try:
-            return datetime.strptime(value.strip(), fmt).date().isoformat()
-        except ValueError:
+            parsed = datetime.strptime(value.strip(), fmt)
+            if parsed.tzinfo is not None:
+                parsed = parsed.astimezone(timezone.utc)
+            return parsed.date().isoformat()
+        except (ValueError, OverflowError):
             continue
     return None
 
@@ -168,6 +194,15 @@ def _extract(field_labels: tuple[str, ...], text: str) -> Optional[str]:
 
 
 def lookup(domain: str) -> dict:
+    # WHOIS queries use ASCII A-labels. IDNA 2008 also keeps names such as
+    # faß.de distinct from fass.de, unlike the stdlib's IDNA 2003 codec.
+    # Validate before either backend so URL/option/control-character input
+    # cannot be interpreted as a different query by the system binary.
+    try:
+        domain = idna.encode(domain, uts46=True).decode("ascii").removesuffix(".")
+    except idna.IDNAError as exc:
+        raise ValueError(f"Invalid domain: {exc}") from exc
+
     raw = _shell_whois(domain)
     source = "whois-binary"
     if raw is None:
@@ -182,7 +217,7 @@ def lookup(domain: str) -> dict:
             "expires": None,
             "registrar": None,
             "years_registered": None,
-            "notes": ["whois unavailable — install the 'whois' system package "
+            "notes": ["whois unavailable: install the 'whois' system package "
                       "or check egress on TCP/43"],
         }
 
@@ -257,7 +292,7 @@ def assess_risk(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Expired-domain heritage check (Jan 2025 QRG §4.6.7)."
+        description="Expired-domain heritage check (current QRG §4.6.7)."
     )
     parser.add_argument("domain")
     parser.add_argument("--topic", help="Current detected topic (free text).")
@@ -266,7 +301,10 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    record = lookup(args.domain)
+    try:
+        record = lookup(args.domain)
+    except ValueError as exc:
+        parser.error(str(exc))
     result = assess_risk(record, args.topic, args.baseline_topic)
 
     if args.json:

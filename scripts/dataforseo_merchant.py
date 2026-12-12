@@ -23,12 +23,13 @@ import os
 import sys
 import time
 from typing import Any, Optional
-from urllib.parse import urlparse
 
 # Add scripts directory to path for sibling imports
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
+
+from dataforseo_normalize import _normalize_availability, normalize_merchant  # noqa: E402
 
 try:
     import requests
@@ -158,10 +159,15 @@ def _poll_results(
                 return data
             # Task not ready yet
             task_status = tasks[0].get("status_code") if tasks else None
-            if task_status and task_status != 40601:
-                # 40601 = "Task In Queue" -- keep polling
-                # Other errors: return the error
-                return data
+            if task_status and task_status not in (40601, 40602):
+                # 40601 = "Task Handed", 40602 = "Task In Queue" -- keep polling
+                # Any other code is terminal. Return it as an error so callers
+                # do not read a failed task (result: null) as zero results.
+                return {
+                    "error": "task_error",
+                    "status_code": task_status,
+                    "message": tasks[0].get("status_message") or "Task failed",
+                }
 
         delay = min(delay * POLL_MULTIPLIER, POLL_MAX_DELAY)
 
@@ -183,7 +189,7 @@ def _extract_items(response: dict[str, Any]) -> list[dict[str, Any]]:
     """Extract result items from DataForSEO response envelope."""
     items = []
     for task in response.get("tasks", []):
-        for result in task.get("result", []):
+        for result in task.get("result") or []:
             task_items = result.get("items")
             if task_items:
                 items.extend(task_items)
@@ -209,35 +215,20 @@ def _normalize_price(raw_price: Any) -> Optional[float]:
     return None
 
 
-def _normalize_availability(raw: Any) -> str:
-    """Normalize availability to enum."""
-    if not raw:
-        return "unknown"
-    text = str(raw).lower().strip()
-    if "in_stock" in text or "in stock" in text:
-        return "in_stock"
-    if "out_of_stock" in text or "out of stock" in text:
-        return "out_of_stock"
-    if "preorder" in text or "pre-order" in text or "pre_order" in text:
-        return "preorder"
-    return "unknown"
-
-
 def _normalize_product(item: dict[str, Any], marketplace: str) -> dict[str, Any]:
     """Normalize a single product item."""
+    normalized = normalize_merchant([item])[0]
     return {
         "marketplace": marketplace,
         "title": item.get("title", ""),
-        "price": _normalize_price(item.get("price")),
-        "currency": item.get("currency", "USD"),
+        "price": normalized["price"],
+        "currency": normalized["currency"],
         "seller": item.get("seller", item.get("seller_name", "")),
-        "rating": round(float(item.get("rating", {}).get("value", 0) or 0), 1)
-            if isinstance(item.get("rating"), dict)
-            else round(float(item.get("rating", 0) or 0), 1),
-        "reviews_count": int(item.get("reviews_count", 0) or 0),
+        "rating": normalized["rating"],
+        "reviews_count": normalized["reviews_count"],
         "url": item.get("url", ""),
         "image_url": item.get("image_url", item.get("marketplace_url", "")),
-        "availability": _normalize_availability(item.get("availability")),
+        "availability": _normalize_availability(item.get("availability") or item.get("product_availability")),
     }
 
 
@@ -250,6 +241,8 @@ def _normalize_seller(item: dict[str, Any]) -> dict[str, Any]:
         "price": _normalize_price(item.get("price")),
         "delivery_info": item.get("delivery_info", ""),
         "url": item.get("url", ""),
+        # Sellers items carry the native product_availability field.
+        "availability": _normalize_availability(item.get("availability") or item.get("product_availability")),
     }
 
 
