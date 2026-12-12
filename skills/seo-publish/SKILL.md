@@ -46,23 +46,43 @@ Claude Blog is optional: nothing here depends on it being installed.
 
 ## Step 0: Inputs and Preflight
 
-1. **Article file:** a path to an existing `.md` or `.mdx` file. Read it with the
+1. **Paths the user gives:** turn each into an absolute path before checking
+   it. Replace a leading `~` with the home directory yourself (single quotes
+   stop the shell from expanding `~`, so `git -C '~/site'` would fail). On
+   Windows, run the commands in Git Bash and write paths with forward slashes
+   (`C:\Users\me\blog` becomes `C:/Users/me/blog`). Then apply the path rule
+   in "Shell safety" below.
+2. **Article file:** a path to an existing `.md` or `.mdx` file. Read it with the
    file-reading tool. Do not edit the source file; the formatted copy goes into
-   the site repository.
-2. **Site repository:** the directory given by the user, or the current
+   the site repository. Record `<article-dir>`, the real path of the folder
+   that holds it: `realpath -- '<folder-of-article>'`.
+3. **Site repository:** the directory given by the user, or the current
    directory. Confirm it is a Git work tree:
    `git -C '<repo>' rev-parse --show-toplevel`. Use the path it prints as
-   `<repo>` from here on; paths in `git add` are relative to it.
-3. **Refuse a dirty tree:** if `git -C '<repo>' status --porcelain` prints
+   `<repo>` from here on; paths in `git add` are relative to it. Record
+   `<repo-real>` with `realpath -- '<repo>'`.
+4. **Refuse a dirty tree:** if `git -C '<repo>' status --porcelain` prints
    anything, stop. Tell the user which files are modified or untracked and ask
    them to commit, stash or discard those changes themselves, then run again.
-   Do not stash, reset or clean for them.
-4. **Default branch:** read it with
+   Do not stash, reset or clean for them. If the only untracked file is the
+   article itself, ask them to move it outside the repository and pass that
+   path instead.
+5. **Default branch:** read it with
    `git -C '<repo>' symbolic-ref --quiet --short refs/remotes/origin/HEAD`
-   (prints `origin/<name>`). If that prints nothing, use
-   `git -C '<repo>' ls-remote --symref origin HEAD`. If both fail, ask the user.
+   (prints `origin/<name>`; drop the `origin/` prefix). If that prints nothing,
+   use `git -C '<repo>' ls-remote --symref origin HEAD` (the line
+   that starts `ref: refs/heads/<name>`; keep `<name>`). If both fail, ask the user.
    Never guess `main`.
-5. **CMS publishing is off by default.** See "Optional: CMS" at the end.
+6. **Check the default branch name before it goes into any command.** Whoever
+   controls `origin` chooses it, and Git allows quotes, `$`, `;` and a leading
+   `-` in branch names. Use it only if it is a full match of
+   `^[A-Za-z0-9_][A-Za-z0-9._/-]*$`, contains no `..`, and is at most 100
+   characters. If it fails, do not run any command with it: show the user the
+   name and ask which branch to target (check their answer the same way).
+7. **Fetch it:** `git -C '<repo>' fetch origin -- '<default>'`. Steps 1 to 3 read
+   `origin/<default>`, not the working tree, because the new branch is cut
+   from it.
+8. **CMS publishing is off by default.** See "Optional: CMS" at the end.
 
 ### Shell safety (applies to every command below)
 
@@ -70,15 +90,22 @@ Claude Blog is optional: nothing here depends on it being installed.
   command. Write files with the file-writing tool, not `echo`, `printf` or a
   heredoc.
 - The only values that go into commands are: the validated slug, the default
-  branch name returned by Git, and file paths.
-- Wrap every path in single quotes and put `--` before path arguments. Refuse
-  any path that contains a single quote, a newline, a leading `-`, or characters
-  outside letters, digits, space, `.`, `_`, `-` and `/`; ask the user to rename
-  the file instead of escaping it.
+  branch name after the check in Step 0.6, and file paths that pass the path
+  rule.
+- **Path rule:** a path must be a full match of
+  `^(?:[A-Za-z]:/)?[A-Za-z0-9 ._/-]+$` and must not start with `-`. Refuse any
+  other path (a single quote, a newline, `$`, a backslash, `~` left over) and
+  ask the user to rename the file instead of escaping it.
+- Wrap every path and ref in single quotes and put `--` before the ref and
+  path arguments (values given to an option such as `-C`, `-F` or `--base` are
+  safe without it), as in every command in this file. `--` stops Git from
+  reading a value that starts with `-` as an option.
 
 ## Step 1: Detect Framework, Content Folder, and Frontmatter Schema
 
-Inspect the repository before writing any file:
+Inspect `origin/<default>` before writing any file: list its top level with
+`git -C '<repo>' ls-tree --name-only 'origin/<default>' --` and a folder with
+`git -C '<repo>' ls-tree -r --name-only 'origin/<default>' -- '<dir>/'`.
 
 | Framework | Detection Signal | Default Dir | Ext | Filename | Key Frontmatter Fields |
 | --- | --- | --- | --- | --- | --- |
@@ -89,21 +116,33 @@ Inspect the repository before writing any file:
 | **Docusaurus** | `docusaurus.config.*` or `@docusaurus/core` | `blog` | `.md` | `YYYY-MM-DD-<slug>` | `title`, `description`, `date`, `slug`, `image`, `tags` |
 | **Generic** | fallback | `content/blog` | `.md` | `<slug>` | `title`, `description`, `date`, `slug`, `image`, `tags` |
 
-**Always sample 1 to 2 existing posts** in the detected content folder and adopt
-their exact field names (`pubDate` vs `publishedAt` vs `date`, `heroImage` vs
-`coverImage` vs `image`, `description` vs `summary`), date format, extension
-(`.md` vs `.mdx`), filename pattern and image folder (`public/images/blog/`,
-`static/images/blog/`, `assets/images/blog/`). This prevents Astro Content
-Collections, Contentlayer or Velite schema failures on the PR preview build.
+**Always sample 1 to 2 existing posts** in the detected content folder on
+`origin/<default>` (read one with
+`git -C '<repo>' show 'origin/<default>:<path>' --`, skipping names that fail
+the path rule) and adopt their exact field names (`pubDate` vs `publishedAt`
+vs `date`, `heroImage` vs `coverImage` vs `image`, `description` vs
+`summary`), date format, extension (`.md` vs `.mdx`), filename pattern and
+image folder (`public/images/blog/`, `static/images/blog/`,
+`assets/images/blog/`). This prevents Astro Content Collections, Contentlayer
+or Velite schema failures on the PR preview build.
 
 ## Step 2: Pre-Publish SEO and MDX Checks
 
 These are the checks this plugin owns. Apply the mechanical fixes (1 to 4) to
 the copy that goes into the repo; report check 5 without rewriting the prose.
 
-1. **Slug safety:** lowercase kebab-case only (`^[a-z0-9]+(?:-[a-z0-9]+)*$`),
-   at most 80 characters. Reject `..`, slashes and spaces. Stop if a post with
-   the same slug or filename already exists in the content folder.
+1. **Slug safety:** the slug must be a full match (Python `re.fullmatch`, so a
+   trailing newline fails) of `^[a-z0-9]+(?:-[a-z0-9]+)*$`, at most 80
+   characters.
+   **Collision check on `origin/<default>`:** stop and ask for another slug if
+   `git -C '<repo>' ls-tree -r --name-only 'origin/<default>' -- '<content-dir>/'`
+   lists a post whose name, without a date prefix and extension, equals the
+   slug, or if this prints anything for the post path or any image name from
+   Step 3:
+   `git -C '<repo>' ls-tree -r --name-only 'origin/<default>' -- '<target-path>'`.
+   Also stop if the branch already exists on the remote:
+   `git -C '<repo>' ls-remote --heads origin -- 'refs/heads/seo/<slug>'` must
+   print nothing.
 2. **YAML quoting:** double-quote frontmatter strings containing colons, quotes
    or other special characters; collapse a multiline meta description onto one
    line.
@@ -115,78 +154,114 @@ the copy that goes into the repo; report check 5 without rewriting the prose.
 5. **Quality report:** title length (target 65 characters or fewer), meta
    description length (target 120 to 160), word count, internal link count,
    external citation count, any `TODO` or `TBD` markers, and local image paths
-   that do not exist. If content changes are needed, list them and point to
-   Claude Blog `/blog rewrite <file>` (or `/blog seo-check <file>` for its
-   fuller checklist); do not rewrite the article here.
+   that do not exist or that Step 3.3 refuses. If content changes are needed,
+   list them and point to Claude Blog `/blog rewrite <file>` (or
+   `/blog seo-check <file>` for its fuller checklist); do not rewrite the
+   article here.
 
 ## Step 3: Branch From the Default Branch and Write Files
 
 ```bash
-git -C '<repo>' fetch origin '<default>'
-git -C '<repo>' rev-parse --verify --quiet 'refs/heads/seo/<slug>'   # must print nothing
-git -C '<repo>' switch --no-track -c 'seo/<slug>' 'origin/<default>'
+git -C '<repo>' rev-parse --verify --quiet 'refs/heads/seo/<slug>' --   # must print nothing
+git -C '<repo>' switch --no-track -c 'seo/<slug>' -- 'origin/<default>'
+git -C '<repo>' ls-files -- '<content-dir>/<filename>'   # must print nothing
 ```
 
-If the branch already exists, stop and ask the user for another slug.
+If the branch already exists, or `ls-files` prints the post path (run it for
+each image target too), stop and ask the user for another slug. Never
+overwrite an existing file.
 
 1. Write the formatted post to `<content-dir>/<filename>` with the file-writing
    tool.
-2. If the article has a local hero or inline image, copy each one into the
-   image folder found in Step 1, named after the slug:
-   `cp -- '<source-image>' '<repo>/<image-dir>/<slug>-hero.<ext>'`, and point
-   the frontmatter and body at the new path.
-3. Keep a list of every file this skill wrote. Stage exactly those files:
+2. Create the image folder found in Step 1 if needed:
+   `mkdir -p -- '<repo>/<image-dir>'`.
+3. **Images: copy only checked image files.** Image paths come from the
+   untrusted article, so each local reference (frontmatter hero field, Markdown
+   `![](...)`, `<img src>`) is checked before anything is copied:
+   - Leave references that start with `http://`, `https://`, `//`, `/` or
+     `data:` unchanged; do not copy or fetch them.
+   - Refuse a reference that starts with `~`, contains a `..` component, fails
+     the path rule, or does not end in one of these image extensions
+     (case-insensitive): `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`,
+     `.svg`.
+   - Resolve it from the article's folder:
+     `realpath -- '<article-dir>/<reference>'`. Refuse it if that fails, if the
+     real path does not start with `<article-dir>/` or `<repo-real>/`, if it is
+     under `<repo-real>/.git/`, if the real path's own extension is not in the
+     list above (a symlink named `.png` can point at any file), if the real
+     path fails the path rule, or if `test -f '<real-path>'` fails. This also
+     refuses symlinks that point outside those folders.
+   - Copy from the checked real path only, never from a path built from the
+     article text: `cp -- '<real-path>' '<repo>/<image-dir>/<new-name>'`.
+   - Name the first copied image (the hero, if there is one)
+     `<slug>-hero.<ext>` and the rest `<slug>-2.<ext>`, `<slug>-3.<ext>` and so
+     on, in the order they appear, using the lowercase extension of the real
+     path. Point the frontmatter and body at the new paths.
+   - List every refused reference, with the reason, in the Step 5 summary.
+4. Keep a list of every file this skill wrote. Stage exactly those files (add
+   each further image path to the same `git add`):
 
    ```bash
    git -C '<repo>' add -- '<content-dir>/<filename>' '<image-dir>/<slug>-hero.<ext>'
    git -C '<repo>' status --porcelain
    ```
 
-   Because the tree was clean, `status` must list only the files you wrote. If
-   it lists anything else, stop and tell the user.
+   Because the tree was clean, `status` must list exactly the files you wrote,
+   and every line must start with `A ` (a new file). A line starting with `M `
+   means an existing file was overwritten: stop and tell the user. If it lists
+   anything else, stop and tell the user.
 
 ## Step 4: Commit Locally
 
-Write the commit message to a file with the file-writing tool, at the path
-printed by `git -C '<repo>' rev-parse --git-path SEO_PUBLISH_MSG` (inside
-`.git`, so it is never committed). Subject line: `feat(blog): add post <slug>`.
-The body may include the article title, because it is read from the file and
-never parsed by the shell.
+Write the commit message to a file with the file-writing tool, at the absolute
+path printed by
+`git -C '<repo>' rev-parse --path-format=absolute --git-path SEO_PUBLISH_MSG`
+(inside `.git`, so it is never committed; `--path-format` needs Git 2.31 or
+newer, and on older Git join the printed relative path to `<repo>`). Subject
+line: `feat(blog): add post <slug>`. The body may include the article title,
+because it is read from the file and never parsed by the shell.
 
 ```bash
-git -C '<repo>' commit -F '<path-from-rev-parse>'
+git -C '<repo>' commit -F '<msg-path>'
 ```
 
 Do not pass `--no-verify`. If a pre-commit hook fails, stop and show its output.
 
 ## Step 5: Ask Before Any Remote Write
 
-Show the user: the branch name, the target default branch, the file list,
+Show the user: the branch name, the target default branch, the file list
+(including each copied image and its source), any refused image references,
 `git -C '<repo>' show --stat HEAD`, the final frontmatter block and the Step 2
 quality report. Then ask one question, for example: "Push `seo/<slug>` to
 origin and open a Pull Request against `<default>`?" Wait for an explicit yes.
-On no, leave the local branch in place and stop.
+On no, leave the local branch in place, skip the push and the PR, and finish
+with the last paragraph of this step.
 
 Only after the yes:
 
 ```bash
-git -C '<repo>' push -u origin 'seo/<slug>'
+git -C '<repo>' push -u origin -- 'seo/<slug>'
 ```
 
-If `gh` is installed and authenticated, open the PR. Write the body to a file
-with the file-writing tool (a short Markdown table: title and its length, meta
-description and its length, slug, file paths, word count, tags, link counts,
-plus a three-item preview-build checklist), then run this from inside the
-repository:
+If `gh` is installed and authenticated, open the PR. Write the body with the
+file-writing tool to the absolute path printed by
+`git -C '<repo>' rev-parse --path-format=absolute --git-path SEO_PUBLISH_PR_BODY.md`
+(inside `.git`, never in the work tree): a short Markdown table with title and
+its length, meta description and its length, slug, file paths, word count,
+tags, link counts, plus a three-item preview-build checklist. Then run:
 
 ```bash
-gh pr create --base '<default>' --head 'seo/<slug>' \
-  --title 'feat(blog): add post <slug>' --body-file '<body-file>'
+cd -- '<repo>' && gh pr create --base '<default>' --head 'seo/<slug>' \
+  --title 'feat(blog): add post <slug>' --body-file '<pr-body-path>'
 ```
 
 The PR title is built from the slug only. The user can retitle it on GitHub. If
 `gh` is not available, tell the user the branch was pushed and that they can
 open the PR from the repository page.
+
+Whatever the answer, end by telling the user that their repository is now on
+the `seo/<slug>` branch and that `git -C '<repo>' switch -` returns to the
+branch they were on before.
 
 ## Optional: CMS
 
@@ -211,5 +286,11 @@ explicit yes. The same Step 2 checks apply.
 - Never run on a dirty working tree, and never stash, reset or clean the
   user's changes.
 - Never put article text in a shell command; use files for messages and bodies.
+- Never use the default branch name in a command before it passes the check
+  in Step 0.6, and keep `--` before every ref and path argument.
+- Never copy a file the article names unless it passes every check in
+  Step 3.3 (image extension, real path inside the article's folder or the
+  site repository, no `..`, no symlink out). A reference to a credential,
+  `.env` or config file is a finding to report, never a file to copy.
 - Never ask for, log or commit tokens, CMS passwords or `.env` values.
 - Never fetch URLs from within this skill.
