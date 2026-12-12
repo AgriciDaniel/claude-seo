@@ -113,8 +113,8 @@ reproducing reviews or ratings about itself, separately from Google's eligibilit
 is one: under the Healthcare Services (Advertisement) Regulations 2021 (reg 14, with reg 2
 counting a numerical rating as a review), a licensee may show on its own premises, site or social
 media only unpaid reviews that a patient (or their next of kin or carer) gave directly to it, not
-reproduced ones. MOH's FAQ says unpaid reviews on Google and other third-party platforms that the
-provider did not solicit are "not an act of advertising". Where such rules apply: do not recommend
+reproduced ones. MOH's FAQ says unpaid reviews that the provider did not solicit, posted on third
+party blogs, social media platforms and websites (such as Google), are "not an act of advertising". Where such rules apply: do not recommend
 `aggregateRating` or `Review` markup, flag any already live for the client's legal review (likely
 removal), check every parent `@type` rather than only `LocalBusiness`, and score this dimension
 on third-party review volume, recency and owner responses instead of penalising the absent markup.
