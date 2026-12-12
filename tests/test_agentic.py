@@ -847,6 +847,16 @@ def test_ard_falls_through_a_failed_signal_to_the_well_known_path_and_warns():
     assert checks[0]["status"] == "warn"
 
 
+def test_ard_failed_sources_keep_the_fallback_when_nothing_loads():
+    # Lighthouse's failedSources() lists the advertised attempt it falls back to.
+    page = {"soup_links": {"ard_links": ["/gone.json"]}}
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({})):
+        checks, data = ac.audit_ard("https://example.com", [], page)
+    assert checks[0]["status"] == "fail"
+    assert data["discovery_source"] == "htmlLink"
+    assert [f["source"] for f in data["failed_sources"]] == ["htmlLink"]
+
+
 def test_ard_urn_accepts_a_kind_and_slashes_in_the_name():
     catalog = copy.deepcopy(VALID_CATALOG)
     catalog["entries"][0]["identifier"] = "urn:air:example.com:tools/search:mcp"
@@ -863,6 +873,23 @@ def test_ard_media_type_classes():
     assert any("application/mcp-server-card+json" in w for w in result["warnings"])
     catalog["entries"][0]["type"] = "text/html"
     assert ac.validate_ai_catalog(json.dumps(catalog))["warnings"]
+
+
+@pytest.mark.parametrize("media_type,param", [
+    ("application/ai-catalog+json; charset=utf-8", "charset"),
+    ("application/mcp-server-card+json; version=2", "version"),
+    ('text/markdown; profile="urn:air:agent-skills"; charset=utf-8', "charset"),
+])
+def test_ard_standard_media_type_with_extra_parameters_warns(media_type, param):
+    # ard.js keeps a Map of expected parameters, and an empty Map is truthy,
+    # so a standard base with unexpected parameters is a warning, not info.
+    severity, message = ac._classify_media_type(media_type)
+    assert severity == "warning"
+    assert "unrecognized parameters: " + param in message
+    catalog = copy.deepcopy(VALID_CATALOG)
+    catalog["entries"][0]["type"] = media_type
+    result = ac.validate_ai_catalog(json.dumps(catalog))
+    assert result["infos"] == [] and len(result["warnings"]) == 1
 
 
 def test_ard_catalog_rejects_non_json_numbers():

@@ -15,9 +15,12 @@ robots      Add a ``Content-Signal`` line to every user-agent group of an
 llms        Draft an ``/llms.txt`` from a page's title, meta description and
             same-site navigation links (llmstxt.org structure; passes the
             Lighthouse ``llms-txt`` rules when the page has links).
-ai-catalog  Draft an ``ai-catalog.json`` (Agentic Resource Discovery 1.0) from
-            ``--entry`` values and validate it with the same rules as
-            ``agentic_check.py``.
+ai-catalog  Draft an Agentic Resource Discovery manifest (ARD 0.91, the rules
+            Lighthouse 13.8.0 checks) from ``--entry`` values and validate it
+            with the same rules as ``agentic_check.py``. Serve it at
+            ``/.well-known/ard.json``; the legacy ``ai-catalog.json`` location
+            is still read but scores a warning. ``specVersion`` is kept for
+            older readers and ignored by Lighthouse.
 webmcp      Draft WebMCP scaffolds for each ``<form>`` on a page: declarative
             attributes (Chrome only) and an imperative ``registerTool`` block
             (Chrome origin trial and ChatGPT desktop) that submits through the
@@ -414,7 +417,7 @@ def main() -> None:
     p_robots.add_argument("--signal", default=DEFAULT_SIGNAL)
     p_llms = sub.add_parser("llms", help="Draft /llms.txt from a page")
     p_llms.add_argument("url")
-    p_cat = sub.add_parser("ai-catalog", help="Draft ai-catalog.json")
+    p_cat = sub.add_parser("ai-catalog", help="Draft an ARD manifest for /.well-known/ard.json")
     p_cat.add_argument("--publisher", required=True, help="Publisher id, e.g. example.com")
     p_cat.add_argument("--entry", action="append", default=[],
                        help="'Display name|media type|url' (repeatable)")

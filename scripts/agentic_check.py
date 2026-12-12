@@ -1218,8 +1218,11 @@ def _classify_media_type(media_type):
     if base in ARD_DEPRECATED_MEDIA_TYPES:
         return "warning", (f"Media type '{media_type}' was renamed by ADR-0008. "
                            f"Use '{ARD_DEPRECATED_MEDIA_TYPES[base]}'.")
-    expected = _ARD_STANDARD_BASES.get(base)
-    if expected:  # a standard base type that carries parameters
+    if base in _ARD_STANDARD_BASES:
+        # A standard base type with other parameters. Membership, not
+        # truthiness: a base with no required parameters maps to {}, which is
+        # falsy here but is a truthy Map in ard.js, so it still warns there.
+        expected = _ARD_STANDARD_BASES[base]
         actual = dict(params)
         missing = [f"{k}={v}" for k, v in expected.items() if actual.get(k) != v]
         unknown = [k for k, v in params if expected.get(k) != v]
@@ -1344,6 +1347,14 @@ def ard_discovery_signals(root: str, agentmap: list, links: dict) -> dict:
     first ``rel="ard"`` / ``rel="ai-catalog"`` in the HTML and in the HTTP
     ``Link`` header, so a page that advertises many locations still costs at
     most seven fetches.
+
+    Known edge-case differences from Lighthouse, which runs
+    ``/^\\s*Agentmap:\\s*(\\S+)/im`` on the raw robots.txt and resolves the
+    match against the page URL: ``parse_robots`` strips ``#`` comments (so a
+    URL fragment is cut), accepts a space before the colon and skips empty
+    values, and the value is resolved against the site root. ``_link_signals``
+    skips a ``rel="ard"`` link without ``href`` and takes the next one, where
+    Lighthouse's ``querySelector`` stops at the first match and gets nothing.
     """
     base = root + "/"
 
@@ -1406,8 +1417,10 @@ def audit_ard(root: str, agentmap: list, page: dict) -> tuple[list, dict]:
     rec = winner["rec"]
     status = rec["status"]
     legacy = winner["source"] in ARD_LEGACY_SOURCES
+    # Like Lighthouse's failedSources(), this keeps the fallback attempt when
+    # nothing loaded (the winner then is that failed advertised attempt).
     failed_sources = [{"source": a["source"], "url": a["url"], "status": a["rec"]["status"]}
-                      for a in failed if a is not winner]
+                      for a in failed]
     data = {"catalog_url": winner["url"], "signalled": explicit, "status": status,
             "content_type": _ctype(rec), "discovery_source": winner["source"],
             "legacy": legacy, "discovery_signals": signals, "failed_sources": failed_sources}
