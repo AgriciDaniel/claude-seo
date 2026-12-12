@@ -222,7 +222,7 @@ def test_full_audit_categories_dict_finding_keeps_explicit_severity() -> None:
 
     html = google_report._build_full_audit_categories(data)
 
-    assert '<h4>Canonical mismatch <span class="status-warn">Critical</span></h4>' in html
+    assert '<h4>Canonical mismatch <span class="status-fail">Critical</span></h4>' in html
 
 
 def test_cwv_trend_table_renders_zero_baseline_change_as_not_available() -> None:

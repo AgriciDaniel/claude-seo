@@ -43,7 +43,7 @@ time budget, independent of the subprocess-level ``--timeout``.
 
 Prerequisites
 =============
-Node.js 18+ available on ``$PATH``. The first run downloads
+Node.js 22+ available on ``$PATH``. The first run downloads
 unlighthouse; subsequent runs use the npx cache.
 
 Usage::
@@ -80,12 +80,43 @@ UNLIGHTHOUSE_PIN = "unlighthouse@0.13.5"
 _NON_CATEGORY_NUMERIC_KEYS = frozenset({"score"})
 
 
+MIN_NODE_MAJOR = 22
+
+
 def _check_node() -> str | None:
-    """Return None if Node is OK, else an error message."""
+    """Return None if Node 22+ and npx are available, else an error message."""
     npx = shutil.which("npx")
-    if not npx:
-        return ("npx not found on PATH. Install Node.js 18+ "
-                "(https://nodejs.org) and re-run.")
+    node = shutil.which("node")
+    if not npx or not node:
+        return (
+            f"node/npx not found on PATH. Install Node.js {MIN_NODE_MAJOR}+ "
+            "(https://nodejs.org) and re-run."
+        )
+    try:
+        proc = subprocess.run(
+            [node, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"Could not check Node.js version: {exc}"
+    raw = (proc.stdout or "").strip().lstrip("vV")
+    major_str = raw.split(".", 1)[0]
+    if proc.returncode != 0 or not major_str.isdigit():
+        return (
+            f"Could not determine Node.js version (got {proc.stdout!r}). "
+            f"Install Node.js {MIN_NODE_MAJOR}+ (https://nodejs.org) and re-run."
+        )
+    major = int(major_str)
+    if major < MIN_NODE_MAJOR:
+        return (
+            f"Node.js {MIN_NODE_MAJOR}+ is required (found v{raw}). "
+            "Upgrade Node.js (https://nodejs.org) and re-run."
+        )
     return None
 
 

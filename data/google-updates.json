@@ -6,7 +6,7 @@
     "https://developers.google.com/search/updates",
     "https://blog.google/products/search/"
   ],
-  "last_verified": "2026-11-10",
+  "last_verified": "2026-11-30",
   "policy": "Every entry must cite a Google-owned URL. Third-party-only claims belong in unverified[]. Bump last_verified each time an entry is added or revised.",
   "_schema_doc": {
     "updates[]": {
@@ -486,6 +486,34 @@
       "kind": "documentation",
       "source": "https://developers.google.com/search/docs/appearance/aggregator-unit",
       "notes": "The aggregator unit and supplier unit documentation now include support for 'things to do' queries. The supplier unit page is https://developers.google.com/search/docs/appearance/supplier-unit."
+    },
+    {
+      "date": "2026-11-10",
+      "name": "November 2026 core update",
+      "kind": "core",
+      "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
+      "notes": "Global all-language core update; rollout started 2026-11-10 (10:06 PST) and completed 2026-11-24 (06:03 PST), roughly 14 days."
+    },
+    {
+      "date": "2026-11-24",
+      "name": "December 2026 core update (pre-announced)",
+      "kind": "core",
+      "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
+      "notes": "Pre-announced 2026-11-24 (07:02 PST) for global rollout in December 2026 (not yet rolling out as of 2026-11-30), targeting improved understanding and ranking for longer, more complex questions and personalized results."
+    },
+    {
+      "date": "2026-11-24",
+      "name": "Ranking documentation section and Generative AI controls & attribution pages added",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/updates",
+      "notes": "Search Central added a new Ranking documentation section (principles, staying informed on ranking updates, submitting feedback) and new pages covering generative AI content controls and attribution/factuality."
+    },
+    {
+      "date": "2026-11-27",
+      "name": "404 error handling guidance expanded and sitemap clarifications documented",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/updates",
+      "notes": "Expanded 404 error handling guidance and documented sitemap clarifications (nested sitemap index files are unsupported; HTML sitemaps cannot be submitted in Search Console)."
     }
   ],
   "unverified": [

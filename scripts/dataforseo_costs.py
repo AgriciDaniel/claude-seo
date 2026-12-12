@@ -27,6 +27,7 @@ Security fixes: config path corrected to ~/.config/claude-seo/
 
 import argparse
 import json
+import math
 import os
 import sys
 import tempfile
@@ -59,54 +60,91 @@ LOCK_FILE = CONFIG_DIR / "dataforseo-ledger.lock"
 # Prices are approximate; actual costs may vary by parameters.
 COST_TABLE = {
     # SERP
+    "serp_locations": 0.0,
     "serp_organic_live_advanced": 0.002,
     "serp_organic_live_regular": 0.001,
     "serp_google_images_live_advanced": 0.002,
     "serp_google_images_live_regular": 0.001,
+    "serp_youtube_locations": 0.0,
     "serp_youtube_organic_live_advanced": 0.002,
     "serp_youtube_video_info_live_advanced": 0.002,
     "serp_youtube_video_comments_live_advanced": 0.002,
     "serp_youtube_video_subtitles_live_advanced": 0.002,
     # Keywords Data
+    "kw_data_google_ads_locations": 0.0,
     "kw_data_google_ads_search_volume": 0.05,
+    "kw_data_google_trends_categories": 0.0,
     "kw_data_google_trends_explore": 0.01,
+    "kw_data_dfs_trends_demography": 0.01,
+    "kw_data_dfs_trends_explore": 0.01,
+    "kw_data_dfs_trends_subregion_interests": 0.01,
     # DataForSEO Labs
-    "dataforseo_labs_google_keyword_ideas": 0.05,
-    "dataforseo_labs_google_keyword_suggestions": 0.05,
-    "dataforseo_labs_google_related_keywords": 0.05,
+    "dataforseo_labs_available_filters": 0.0,
     "dataforseo_labs_bulk_keyword_difficulty": 0.01,
-    "dataforseo_labs_search_intent": 0.01,
-    "dataforseo_labs_google_competitors_domain": 0.05,
-    "dataforseo_labs_google_domain_rank_overview": 0.01,
     "dataforseo_labs_bulk_traffic_estimation": 0.01,
-    "dataforseo_labs_google_ranked_keywords": 0.05,
-    "dataforseo_labs_google_relevant_pages": 0.05,
+    "dataforseo_labs_google_competitors_domain": 0.05,
     "dataforseo_labs_google_domain_intersection": 0.05,
+    "dataforseo_labs_google_domain_rank_overview": 0.01,
+    "dataforseo_labs_google_historical_keyword_data": 0.05,
+    "dataforseo_labs_google_historical_rank_overview": 0.05,
+    "dataforseo_labs_google_historical_serp": 0.05,
+    "dataforseo_labs_google_keyword_ideas": 0.05,
+    "dataforseo_labs_google_keyword_overview": 0.01,
+    "dataforseo_labs_google_keywords_for_site": 0.05,
+    "dataforseo_labs_google_keyword_suggestions": 0.05,
+    "dataforseo_labs_google_page_intersection": 0.05,
+    "dataforseo_labs_google_ranked_keywords": 0.05,
+    "dataforseo_labs_google_related_keywords": 0.05,
+    "dataforseo_labs_google_relevant_pages": 0.05,
+    "dataforseo_labs_google_serp_competitors": 0.05,
     "dataforseo_labs_google_subdomains": 0.05,
     "dataforseo_labs_google_top_searches": 0.05,
+    "dataforseo_labs_search_intent": 0.01,
     # On-Page
     "on_page_instant_pages": 0.01,
     "on_page_content_parsing": 0.01,
     "on_page_lighthouse": 0.02,
     # Backlinks
+    "backlinks_available_filters": 0.0,
     "backlinks_summary": 0.02,
     "backlinks_backlinks": 0.02,
     "backlinks_anchors": 0.02,
     "backlinks_referring_domains": 0.02,
+    "backlinks_referring_networks": 0.02,
+    "backlinks_bulk_backlinks": 0.02,
+    "backlinks_bulk_new_lost_backlinks": 0.02,
+    "backlinks_bulk_new_lost_referring_domains": 0.02,
+    "backlinks_bulk_pages_summary": 0.02,
+    "backlinks_bulk_ranks": 0.02,
+    "backlinks_bulk_referring_domains": 0.02,
     "backlinks_bulk_spam_score": 0.01,
-    "backlinks_timeseries_summary": 0.02,
+    "backlinks_competitors": 0.02,
     "backlinks_domain_intersection": 0.05,
+    "backlinks_domain_pages": 0.02,
+    "backlinks_domain_pages_summary": 0.02,
+    "backlinks_page_intersection": 0.05,
+    "backlinks_timeseries_new_lost_summary": 0.02,
+    "backlinks_timeseries_summary": 0.02,
     # Domain Analytics
+    "domain_analytics_technologies_available_filters": 0.0,
     "domain_analytics_technologies_domain_technologies": 0.01,
+    "domain_analytics_whois_available_filters": 0.0,
     "domain_analytics_whois_overview": 0.005,
     # Content Analysis
     "content_analysis_search": 0.02,
     "content_analysis_summary": 0.02,
     "content_analysis_phrase_trends": 0.02,
     # Business Data
+    "business_data_business_listings_filters": 0.0,
     "business_data_business_listings_search": 0.05,
     # AI / GEO
     "ai_optimization_chat_gpt_scraper": 0.05,
+    "ai_optimization_chat_gpt_scraper_locations": 0.0,
+    "ai_optimization_keyword_data_search_volume": 0.05,
+    "ai_optimization_llm_mentions_filters": 0.0,
+    "ai_optimization_llm_models": 0.0,
+    "ai_optimization_llm_response": 0.05,
+    "ai_opt_kw_data_loc_and_lang": 0.0,
     # The official response example for /v3/ai_optimization/llm_mentions/search/live
     # reports cost 0.103 (checked 2026-09-23); the old 0.05 understated it.
     "ai_opt_llm_ment_search": 0.103,
@@ -114,11 +152,15 @@ COST_TABLE = {
     "ai_opt_llm_ment_top_pages": 0.05,
     "ai_opt_llm_ment_agg_metrics": 0.05,
     "ai_opt_llm_ment_cross_agg_metrics": 0.05,
+    "ai_opt_llm_ment_loc_and_lang": 0.0,
     # Merchant (e-commerce)
     "merchant_google_products_search": 0.02,
     "merchant_amazon_products_search": 0.02,
     "merchant_google_sellers_search": 0.02,
 }
+
+# Conservative per-call estimate for endpoints missing from COST_TABLE
+UNKNOWN_ENDPOINT_ESTIMATE_USD = 0.05
 
 # Endpoints that always require confirmation regardless of mode
 WARN_ENDPOINTS = {
@@ -137,23 +179,71 @@ DEFAULT_CONFIG = {
 }
 
 
+def _reject_nonfinite_json_constant(token):
+    raise ValueError(f"Non-finite JSON constant not allowed: {token}")
+
+
+def _validate_nonnegative_finite(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        raise LedgerError(f"Invalid {label}: {value!r} (must be a finite non-negative number).")
+    return float(value)
+
+
+def _validate_positive_count(count):
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise LedgerError(f"Invalid count: {count!r} (must be an integer >= 1).")
+    return count
+
+
 def _load_config():
-    """Load or create configuration."""
+    """Load or create configuration, failing closed via LedgerError on corruption."""
     if CONFIG_FILE.exists():
-        with open(CONFIG_FILE) as f:
-            cfg = json.load(f)
-        # Merge defaults for missing keys
-        for k, v in DEFAULT_CONFIG.items():
-            cfg.setdefault(k, v)
-        return cfg
+        try:
+            with open(CONFIG_FILE, encoding="utf-8") as f:
+                cfg = json.load(f, parse_constant=_reject_nonfinite_json_constant)
+        except (OSError, ValueError) as exc:
+            raise LedgerError(f"Config file {CONFIG_FILE} is not valid JSON ({exc}).") from exc
+        if not isinstance(cfg, dict):
+            raise LedgerError(f"Config file {CONFIG_FILE} must be a JSON object.")
+        merged = dict(DEFAULT_CONFIG)
+        merged.update(cfg)
+        _validate_nonnegative_finite(merged.get("threshold"), "threshold")
+        _validate_nonnegative_finite(merged.get("daily_limit"), "daily_limit")
+        if merged.get("mode") not in ("always", "threshold", "none"):
+            raise LedgerError(f"Config file {CONFIG_FILE} has invalid mode {merged.get('mode')!r}.")
+        warn_eps = merged.get("warn_endpoints")
+        if not isinstance(warn_eps, list) or not all(isinstance(x, str) for x in warn_eps):
+            raise LedgerError(f"Config file {CONFIG_FILE} has invalid warn_endpoints.")
+        return merged
     return dict(DEFAULT_CONFIG)
 
 
 def _save_config(cfg):
-    """Save configuration."""
+    """Save configuration atomically under the ledger lock."""
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    with open(CONFIG_FILE, "w") as f:
-        json.dump(cfg, f, indent=2)
+    try:
+        with open(LOCK_FILE, "a+", encoding="utf-8") as lock_handle:
+            _lock(lock_handle, exclusive=True)
+            try:
+                fd, tmp_path = tempfile.mkstemp(
+                    dir=str(CONFIG_DIR), prefix=".dataforseo-config.", suffix=".tmp"
+                )
+                try:
+                    if os.name != "nt":
+                        os.fchmod(fd, 0o600)
+                    with os.fdopen(fd, "w", encoding="utf-8") as f:
+                        json.dump(cfg, f, indent=2, allow_nan=False)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    os.replace(tmp_path, CONFIG_FILE)
+                except Exception:
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                    raise
+            finally:
+                _unlock(lock_handle)
+    except OSError as exc:
+        raise LedgerError(f"Could not write config file {CONFIG_FILE}: {exc}") from exc
 
 
 class LedgerError(RuntimeError):
@@ -167,12 +257,18 @@ def _lock(handle, exclusive):
     entries is worse than one that refuses to run.
     """
     if fcntl is not None:
-        fcntl.flock(handle, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        except OSError as exc:
+            raise LedgerError(f"Could not acquire lock on {LOCK_FILE}: {exc}") from exc
     elif msvcrt is not None:
         # msvcrt has no shared mode, so readers take an exclusive lock too.
         # LK_LOCK retries 10 times at 1s intervals, then raises OSError.
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        try:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        except OSError as exc:
+            raise LedgerError(f"Could not acquire lock on {LOCK_FILE}: {exc}") from exc
     else:
         raise LedgerError(
             "No file-locking primitive available (neither fcntl nor msvcrt). "
@@ -189,13 +285,13 @@ def _unlock(handle):
 
 
 def _read_ledger():
-    """Read the ledger. Caller must hold the lock."""
+    """Read and validate the ledger. Caller must hold the lock."""
     if not LEDGER_FILE.exists():
         return {"entries": []}
     try:
-        with open(LEDGER_FILE) as f:
-            ledger = json.load(f)
-    except json.JSONDecodeError as exc:
+        with open(LEDGER_FILE, encoding="utf-8") as f:
+            ledger = json.load(f, parse_constant=_reject_nonfinite_json_constant)
+    except (json.JSONDecodeError, ValueError) as exc:
         raise LedgerError(
             f"Spend ledger {LEDGER_FILE} is not valid JSON ({exc}). Refusing to "
             "continue from a zero balance, which would under-report spend. "
@@ -206,6 +302,17 @@ def _read_ledger():
             f"Spend ledger {LEDGER_FILE} has an unexpected shape (no 'entries' "
             "list). Inspect the file, then repair or remove it."
         )
+    for idx, entry in enumerate(ledger["entries"]):
+        if not isinstance(entry, dict):
+            raise LedgerError(
+                f"Spend ledger {LEDGER_FILE} entry #{idx} is not a JSON object."
+            )
+        ts = entry.get("timestamp")
+        if not isinstance(ts, str) or not ts.strip():
+            raise LedgerError(
+                f"Spend ledger {LEDGER_FILE} entry #{idx} is missing a valid 'timestamp'."
+            )
+        _validate_nonnegative_finite(entry.get("cost"), f"ledger entry #{idx} cost")
     return ledger
 
 
@@ -219,8 +326,8 @@ def _write_ledger(ledger):
         dir=str(CONFIG_DIR), prefix=".dataforseo-ledger.", suffix=".tmp"
     )
     try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(ledger, f, indent=2)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(ledger, f, indent=2, allow_nan=False)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp_path, LEDGER_FILE)
@@ -243,7 +350,7 @@ def _locked_ledger(write=False):
     protect the replacement.
     """
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    with open(LOCK_FILE, "a+") as lock_handle:
+    with open(LOCK_FILE, "a+", encoding="utf-8") as lock_handle:
         _lock(lock_handle, exclusive=write)
         try:
             ledger = _read_ledger()
@@ -276,7 +383,7 @@ def _today_spend(ledger):
 def cmd_estimate(args):
     """Estimate cost for an API call."""
     endpoint = args.endpoint
-    count = args.count or 1
+    count = _validate_positive_count(1 if args.count is None else args.count)
     unit_cost = COST_TABLE.get(endpoint)
 
     if unit_cost is None:
@@ -318,22 +425,41 @@ def cmd_check(args):
     cfg = _load_config()
     ledger = _ledger_snapshot()
     endpoint = args.endpoint
-    count = args.count or 1
+    count = _validate_positive_count(1 if args.count is None else args.count)
+    today_total = _today_spend(ledger)
+    daily_limit = cfg.get("daily_limit", 10.00)
     unit_cost = COST_TABLE.get(endpoint)
     if unit_cost is None:
+        estimated_cost = UNKNOWN_ENDPOINT_ESTIMATE_USD * count
+        if today_total >= daily_limit or today_total + estimated_cost > daily_limit:
+            result = {
+                "status": "blocked",
+                "reason": "daily_limit_exceeded",
+                "endpoint": endpoint,
+                "today_spend_usd": round(today_total, 4),
+                "this_call_usd": round(estimated_cost, 4),
+                "daily_limit_usd": daily_limit,
+                "credentials_in_env": _credentials_in_env(),
+                "message": (
+                    f"Daily limit ${daily_limit:.2f} would be exceeded for unknown endpoint '{endpoint}'. "
+                    f"Today's spend: ${today_total:.2f}, estimated call: ${estimated_cost:.2f}."
+                ),
+            }
+            json.dump(result, sys.stdout, indent=2)
+            return
         result = {
             "status": "needs_approval",
             "endpoint": endpoint,
             "approval_reason": "unknown_endpoint",
             "message": f"Unknown endpoint '{endpoint}': cost not in database. Requires explicit approval.",
-            "estimated_cost_usd": 0.05,
+            "estimated_cost_usd": round(estimated_cost, 4),
+            "today_spend_usd": round(today_total, 4),
+            "daily_remaining_usd": round(daily_limit - today_total, 4),
             "credentials_in_env": _credentials_in_env(),
         }
         json.dump(result, sys.stdout, indent=2)
         return
     total = unit_cost * count
-    today_total = _today_spend(ledger)
-    daily_limit = cfg.get("daily_limit", 10.00)
     mode = cfg.get("mode", "threshold")
     threshold = cfg.get("threshold", 0.50)
 
@@ -392,10 +518,11 @@ def cmd_check(args):
 
 def cmd_log(args):
     """Log a completed API call cost."""
+    cost = _validate_nonnegative_finite(args.cost, "cost")
     entry = {
         "timestamp": datetime.now().isoformat(),
         "endpoint": args.endpoint,
-        "cost": args.cost,
+        "cost": cost,
     }
     if args.note:
         entry["note"] = args.note
@@ -409,7 +536,7 @@ def cmd_log(args):
         "entry": entry,
         "today_total_usd": round(_today_spend(ledger), 4),
     }
-    json.dump(result, sys.stdout, indent=2)
+    json.dump(result, sys.stdout, indent=2, allow_nan=False)
 
 
 def cmd_summary(args):
@@ -485,10 +612,10 @@ def cmd_config(args):
         cfg["mode"] = args.mode
         changed = True
     if args.threshold is not None:
-        cfg["threshold"] = args.threshold
+        cfg["threshold"] = _validate_nonnegative_finite(args.threshold, "threshold")
         changed = True
     if args.daily_limit is not None:
-        cfg["daily_limit"] = args.daily_limit
+        cfg["daily_limit"] = _validate_nonnegative_finite(args.daily_limit, "daily_limit")
         changed = True
 
     if changed:
@@ -589,7 +716,7 @@ def main():
     }
     try:
         dispatch[args.command](args)
-    except LedgerError as exc:
+    except (LedgerError, OSError) as exc:
         # Fail closed and loudly. Callers parse stdout as JSON, so keep the
         # contract even on the error path.
         json.dump({"status": "error", "message": str(exc)}, sys.stdout, indent=2)
