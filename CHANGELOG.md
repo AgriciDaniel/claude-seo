@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Content-quality HTML file input extracts body text using lxml (with html.parser fallback),
   including pages with an omitted head end tag, and excludes metadata and non-content elements.
   (#499, Afloat16)
+- **Empty backlink API responses no longer unlock health scoring.** The report validator checks
+  the actual `data` payload inside a response envelope, so a success status and metadata cannot
+  substitute for missing measurements. Measured zero counts, direct payloads, and partial
+  responses containing data continue to pass the source-availability check. (#540, Afloat16)
 
 ### Documentation
 
