@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   responses containing data continue to pass the source-availability check. (#540, Afloat16)
 - Backlink exact matching preserves path, query and parameter identity while sharing page-check
   URL normalization, including tracking-parameter removal. (#476, Afloat16)
+- Common Crawl lookups report interrupted, capped, and invalid gzip scans as errors instead of
+  caching a false "not found" result. Exact records, zero PageRank values, final rows, and
+  concatenated gzip members remain usable; streamed responses are closed on every path. Legacy
+  caches without lookup completion evidence are refreshed. (#484, Afloat16)
 
 ### Documentation
 
