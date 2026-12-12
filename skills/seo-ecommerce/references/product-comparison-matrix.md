@@ -15,7 +15,7 @@ The script reads files only. It never searches, scrapes or calls an API.
 | Input | What it is | Typical origin |
 |-------|-----------|----------------|
 | `.csv` | One product per row; `name` (or `product`) column required | The merchant's own spec sheet or PIM export |
-| `.json` | List of product objects, or `{"products": [...]}` | Same, or a hand-made list |
+| `.json` | List of product objects, `{"products": [...]}` or `{"items": [...]}`; else `--path data.products` | Same, an API export, or a hand-made list |
 | `.json` / `.jsonld` | Schema.org `Product` (or subtype such as `Car`) JSON-LD | The store's own markup |
 | `parse_html.py --json` output | The page's parsed JSON-LD (`schema` key) | A product page you fetched |
 | `render_page.py --json` output | The rendered DOM, parsed for JSON-LD | A JS-rendered product page |
@@ -76,28 +76,40 @@ model's guess.
 - **Qualified prices keep their own column.** `Price`, `Price (MSRP)` and
   `Price (sale)` are three columns, even across inputs. Only the plain price
   or one whose qualifier means the current selling price (`sale`, `current`,
-  a currency, `incl. VAT`) becomes `Offer.price`; two different selling
-  prices for one product give no Offer (`price_ambiguous` note). An MSRP,
-  list, RRP or "was" price is never `Offer.price` and is left out with a
-  `list_price_not_emitted` note: Google marks a strikethrough price with
-  `priceSpecification` and `priceType` `https://schema.org/StrikethroughPrice`,
-  which fits only the price the shop itself normally charges, so add it by
-  hand when that is true.
+  a currency, `incl. VAT`) becomes `Offer.price`. Every selling price a
+  product states must be a number with an ISO 4217 code, and they must
+  agree: one that cannot be read (`29,90`, `$30`) gives no Offer
+  (`price_unreadable`, no other price column is used instead), and two that
+  differ give none either (`price_ambiguous`). An MSRP, list, RRP, "was" or
+  strikethrough price is never `Offer.price` (`list_price_not_emitted`):
+  Google marks a strikethrough price with `priceSpecification` and
+  `priceType` `https://schema.org/StrikethroughPrice`, which fits only the
+  price the shop itself normally charges, so add it by hand when that is
+  true. Any other qualifier (`from`, `each`, `2024`) is not guessed to be
+  the selling price either (`price_qualifier_not_selling`). In JSON-LD
+  input, a `priceSpecification` whose `priceType` is `StrikethroughPrice`,
+  `ListPrice`, `MSRP`, `SRP`, `InvoicePrice` or `MinimumAdvertisedPrice` is
+  never read as the price (`list_price_skipped`).
 - **No guessing on numbers.** `1,598` and `1.299` could be a thousands group
   or a decimal part, so by default they stay text with an `ambiguous_number`
-  warning; `--decimal point` or `--decimal comma` says which. `4,5` stays
-  text unless `--decimal comma` is given. Forms that only read one way are
+  warning; `--decimal point` or `--decimal comma` says which. `4,5` and
+  `29,90` stay text (also `ambiguous_number`) unless `--decimal comma` is
+  given. Forms that only read one way are
   read: `1,299.50`, `1.299,50`, `1,299,000`, `1 299`. JSON-LD numbers always
   use a decimal point.
 - **JSON-LD or plain JSON is decided by the top level.** An object with
   `@type`, `@graph` or `@context`, or a list whose members carry `@type`, is
   JSON-LD. A plain product list stays plain even when a value inside a
   product has an `@type`. A list that mixes both is read entry by entry
-  (`mixed_input`); no row is dropped. In an unknown wrapper
-  (`{"data": {"items": [...]}}`) the same rule finds the product lists, and
-  Product nodes are searched for only when there is none; a JSON-LD top level
-  with no Product node but a plain `products` list reads that list. Each
-  fallback gives a `wrapped_input` warning.
+  (`mixed_input`); no row is dropped. A JSON-LD top level with no Product
+  node but a plain `products` list reads that list (`wrapped_input`).
+- **A wrapped list is named, never guessed.** The product list is a
+  top-level list or the list under `products`, `items` or
+  `itemListElement`. Any other shape (`{"data": {"products": [...],
+  "breadcrumbs": [...]}}`) exits 2 with `{"ok": false}`, and `candidates`
+  lists the paths found (`data.products`, `data.breadcrumbs`); rerun with
+  `--path data.products` to read exactly that list (a dot path, no
+  wildcards; it may also name a JSON-LD Product object).
 - **A product inside a product is an attribute.** A `model` (ProductModel),
   `isSimilarTo`, `isRelatedTo` or `offers.itemOffered` object inside a
   product is read as that product's value, never as an extra row
@@ -122,9 +134,11 @@ model's guess.
 
 Options: `--orientation rows|columns` (one product per row, or per column
 for long spec lists), `--caption`, `--as-of <date>` (prints "Data as of"),
-`--columns "Price,Range,Battery"` (pick and order), `--decimal
-auto|point|comma`, `--encoding`, `--delimiter`, `--output <file>`. An input
-that cannot be read prints `{"ok": false, "error": ...}` and exits 2.
+`--columns "Price,Range,Battery"` (pick and order; a label that fits
+several columns, such as `Price` beside `Price (MSRP)` and `Price (sale)`,
+names them), `--decimal auto|point|comma`, `--encoding`, `--delimiter`,
+`--path` (JSON inputs), `--output <file>`. An input that cannot be read
+prints `{"ok": false, "error": ...}` and exits 2.
 
 ## Using the table for GEO
 

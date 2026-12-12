@@ -23,9 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as `5A`/`7A` or `5s`/`6s` stay text; ordinals (`1st`) and leading-zero codes (`0420`) stay text
   too. A header bracket that is not a unit (`Range (WLTP)`) stays part of the header. `Price`,
   `Price (MSRP)` and `Price (sale)` stay separate columns, and only the plain or current selling
-  price becomes `Offer.price` (an MSRP or list price is left out with a note). A JSON file is
-  read as JSON-LD only when its top level is JSON-LD, so a plain product list never loses rows,
-  also inside an unknown wrapper (`wrapped_input` warning). `1,598` and `1.299` stay text with an
+  price becomes `Offer.price` (an MSRP or list price is left out with a note). A selling price
+  that cannot be read (`29,90`, `$30`) gives no Offer and no other price column stands in for it
+  (`price_unreadable`), and a JSON-LD `priceSpecification` typed `StrikethroughPrice` or
+  `ListPrice` is never read as the price. A JSON file is read as JSON-LD only when its top level
+  is JSON-LD, so a plain product list never loses rows. The product list must be at the top
+  level (a list, or under `products`, `items` or `itemListElement`); any other wrapper exits 2
+  and lists the candidate paths, and `--path data.products` reads exactly that list, so a
+  breadcrumb or filter list never becomes product rows. `1,598` and `1.299` stay text with an
   `ambiguous_number` warning unless `--decimal point` or `--decimal comma` says which. A Product
   nested inside a product (`model`, `isSimilarTo`, `offers.itemOffered`) is an attribute, not an
   extra row. Input is decoded strictly (BOM or UTF-8, or `--encoding`), the CSV delimiter is

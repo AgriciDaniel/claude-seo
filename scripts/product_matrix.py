@@ -18,7 +18,10 @@ Inputs (one or more files, mixed freely):
                   ``Weight [kg]``. A bracket that is not a known unit or
                   currency (``Range (WLTP)``, ``Price (MSRP)``) is a
                   qualifier and stays part of the header.
-  .json           a list of product objects, or ``{"products": [...]}``.
+  .json           a list of product objects, or the list under a top-level
+                  ``products``, ``items`` or ``itemListElement`` key. Any
+                  other wrapper exits 2 and lists the candidate paths; pass
+                  ``--path data.products`` to read exactly that list.
                   Keys work like CSV columns; an ``attributes`` object is
                   read too. A value may be ``{"value": 400, "unit": "km",
                   "source": "https://..."}`` to carry its own unit and source.
@@ -62,7 +65,11 @@ Rules:
     (MSRP)", "Price (sale)") stay separate columns. Only the plain price or
     one whose qualifier means the current selling price becomes the JSON-LD
     Offer.price; an MSRP or list price is left out with a
-    ``list_price_not_emitted`` note.
+    ``list_price_not_emitted`` note, any other qualifier with
+    ``price_qualifier_not_selling``. A selling price that cannot be read
+    gives no Offer (``price_unreadable``); no other price column stands in.
+    A JSON-LD priceSpecification typed StrikethroughPrice or ListPrice (or
+    MSRP, SRP, InvoicePrice, MinimumAdvertisedPrice) is never the price.
   - A Product-typed value inside a product (``model``, ``isSimilarTo``,
     ``offers.itemOffered`` and the like) is that product's attribute, never
     a row of its own (``nested_product_skipped`` warning).
@@ -71,9 +78,10 @@ Rules:
     whose members carry ``@type``. Otherwise it is plain product JSON, and a
     ``@type`` nested inside a plain product never turns the file into
     JSON-LD. A list that mixes both is read member by member
-    (``mixed_input`` warning); no row is dropped. In an unknown wrapper
-    (``{"data": {"items": [...]}}``) the product lists are found by the same
-    rule (``wrapped_input`` warning).
+    (``mixed_input`` warning); no row is dropped. A wrapper the top-level
+    rule does not cover (``{"data": {"items": [...]}}``) is never searched
+    for a list that looks like products: the error lists the candidate
+    paths and ``--path`` names the one to read.
   - Input is decoded strictly (byte order mark, else UTF-8, or
     ``--encoding``); undecodable bytes are an error, never replaced. The CSV
     delimiter (comma, semicolon or tab) is detected, or set with
@@ -93,6 +101,7 @@ Usage::
         --format markdown --caption "Compact EVs compared" --as-of 2026-12-01
     python scripts/product_matrix.py products.json --format html --orientation columns
     python scripts/product_matrix.py products.csv --format jsonld --output matrix.jsonld
+    python scripts/product_matrix.py api-export.json --path data.products
 
 Output: JSON by default (``--format json``) with keys ``ok``, ``inputs``,
 ``columns``, ``products``, ``warnings``, ``warning_counts``,
@@ -100,7 +109,8 @@ Output: JSON by default (``--format json``) with keys ``ok``, ``inputs``,
 output would leave out, and why). ``--format
 markdown``, ``html`` and ``jsonld`` print the rendered table or markup.
 Exit code 0 on success, 2 when no product could be read or an input is
-invalid (then ``{"ok": false, "error": ...}`` in JSON mode).
+invalid (then ``{"ok": false, "error": ...}`` in JSON mode, plus
+``candidates`` when a JSON file's product list is not at the top level).
 """
 
 from __future__ import annotations
@@ -279,7 +289,15 @@ _VALUE_RE = re.compile(
 
 
 class InputError(ValueError):
-    """An input file could not be read as product data."""
+    """An input file could not be read as product data.
+
+    ``candidates`` lists the ``--path`` values to choose from when the
+    product list is not at the top level of a JSON file.
+    """
+
+    def __init__(self, message: str, candidates: Optional[list[str]] = None):
+        super().__init__(message)
+        self.candidates = list(candidates or [])
 
 
 # ---------------------------------------------------------------------------
@@ -365,26 +383,41 @@ _SELLING_PRICE_QUALIFIERS = frozenset({
     "sale", "on sale", "sale price", "selling", "selling price", "current", "current price",
     "now", "price now", "offer", "offer price", "our price", "today", "actual", "actual price",
 })
+# Qualifiers that name a list, recommended or former price: the price a
+# strikethrough would show, never the current selling price.
+_LIST_PRICE_QUALIFIERS = frozenset({
+    "msrp", "rrp", "srp", "uvp", "list", "list price", "was", "was price", "strikethrough",
+    "strikethrough price", "regular", "regular price", "original", "original price",
+    "recommended retail price",
+})
 _TAX_INCLUSIVE = re.compile(r"(?:incl\.?|inc\.?|including|inkl\.?)\s*(?:vat|tax|taxes|gst|mwst\.?|iva|tva|btw)")
 _CURRENCY_WORD = re.compile(r"[A-Z]{0,2}[$€£¥]")
 
 
 def _price_role(qualifier: Optional[str]) -> str:
-    """``selling`` when a price header qualifier means the current selling price, else ``other``.
+    """The role of a price header qualifier: ``selling``, ``list`` or ``other``.
 
-    Each comma-separated part must be a currency (``EUR``, ``US$``), a
-    tax-inclusive note (``incl. VAT``) or a selling word (``sale``,
-    ``current``); ``MSRP``, ``list``, ``RRP``, ``excl. VAT`` or ``2024`` make
-    it ``other``.
+    Each comma-separated part is a currency (``EUR``, ``US$``), a
+    tax-inclusive note (``incl. VAT``), a selling word (``sale``,
+    ``current``), a list-price word (``MSRP``, ``RRP``, ``list``, ``was``,
+    ``strikethrough``) or something else (``excl. VAT``, ``2024``,
+    ``from``). ``selling`` when every part is one of the first three;
+    ``list`` when a part is a list-price word and none is something else;
+    otherwise ``other``.
     """
     if not qualifier:
         return "selling"
+    role = "selling"
     for part in re.split(r"[,;]", qualifier):
         words = [w for w in part.split() if w not in CURRENCY_CODES and not _CURRENCY_WORD.fullmatch(w)]
         rest = " ".join(words).casefold()
-        if rest and rest not in _SELLING_PRICE_QUALIFIERS and not _TAX_INCLUSIVE.fullmatch(rest):
-            return "other"
-    return "selling"
+        if not rest or rest in _SELLING_PRICE_QUALIFIERS or _TAX_INCLUSIVE.fullmatch(rest):
+            continue
+        if rest in _LIST_PRICE_QUALIFIERS:
+            role = "list"
+            continue
+        return "other"
+    return role
 
 
 def _with_unit(label: str, unit: str) -> str:
@@ -412,22 +445,23 @@ def _is_unit(unit: str, stated: Optional[set] = None) -> bool:
     return False
 
 
-def _number(token: str, decimal: str) -> tuple[Optional[int | float], bool]:
-    """Read a number token. Returns ``(number or None, ambiguous)``.
+def _number(token: str, decimal: str) -> tuple[Optional[int | float], Optional[str]]:
+    """Read a number token. Returns ``(number or None, ambiguity)``.
 
     ``decimal`` is ``point`` (1,299.50), ``comma`` (1.299,50) or ``auto``.
     In ``auto`` mode a single group of three digits after one separator
     (``1,598``, ``1.299``) could be a thousands group or a decimal part, so
-    it is reported as ambiguous and not read. A decimal comma is read in
-    ``auto`` mode only when a thousands separator shows it (``1.299,50``,
-    ``1 299,50``); ``4,5`` stays text.
+    it is not read and ``ambiguity`` is ``group``. A decimal comma is read
+    in ``auto`` mode only when a thousands separator shows it (``1.299,50``,
+    ``1 299,50``); ``4,5`` and ``29,90`` stay text with ``ambiguity``
+    ``comma``, so the caller can point to ``--decimal comma``.
     """
     text = token
     sign = ""
     if text[:1] in "+-":
         sign, text = text[0], text[1:]
     if sum(ch.isdigit() for ch in text) > MAX_DIGITS:
-        return None, False
+        return None, None
     if decimal == "point":
         dec, thousands = ".", {",", " "}
     elif decimal == "comma":
@@ -440,45 +474,49 @@ def _number(token: str, decimal: str) -> tuple[Optional[int | float], bool]:
         elif has_comma or has_point:
             sep = "." if has_point else ","
             if re.fullmatch(r"[1-9][0-9]{0,2}[.,][0-9]{3}", text):
-                return None, True
+                return None, "group"
             if text.count(sep) > 1:
                 dec, thousands = None, {sep}
             elif sep == "." or " " in text:
                 dec, thousands = sep, {" "}
             else:
-                return None, False
+                return None, "comma" if re.fullmatch(r"[0-9]+,[0-9]+", text) else None
         else:
             dec, thousands = None, {" "}
     if dec is not None and text.count(dec) > 1:
-        return None, False
+        return None, None
     if dec is not None and dec in text:
         whole, _, frac = text.partition(dec)
         if not re.fullmatch(r"[0-9]+", frac):
-            return None, False
+            return None, None
     else:
         whole, frac = text, ""
     seps = set(re.sub(r"[0-9]", "", whole))
     if seps:
         sep = seps.pop()
         if seps or sep not in thousands or not re.fullmatch(r"[0-9]{1,3}(?:" + re.escape(sep) + r"[0-9]{3})+", whole):
-            return None, False
+            return None, None
         whole = whole.replace(sep, "")
     elif not re.fullmatch(r"[0-9]+", whole):
-        return None, False
+        return None, None
     if len(whole) > 1 and whole[0] == "0":
-        return None, False  # "0420", "00123": a code, not a number; the zeros would be lost
+        return None, None  # "0420", "00123": a code, not a number; the zeros would be lost
     if frac:
         if len((whole + frac).lstrip("0")) > MAX_FLOAT_DIGITS:
-            return None, False  # a float would show digits the source does not have
-        return float(f"{sign}{whole}.{frac}") + 0, False  # "+ 0": -0.0 is shown as 0
-    return int(f"{sign}{whole}"), False
+            return None, None  # a float would show digits the source does not have
+        return float(f"{sign}{whole}.{frac}") + 0, None  # "+ 0": -0.0 is shown as 0
+    return int(f"{sign}{whole}"), None
+
+
+_AMBIGUITY_ISSUES = {"group": "ambiguous_number", "comma": "ambiguous_decimal"}
 
 
 def _parse(raw: Any, decimal: str = "auto", stated: Optional[set] = None
            ) -> tuple[Any, Optional[str], Optional[str], Optional[str]]:
     """Parse one cell. Returns ``(value, unit, raw_text, issue)``.
 
-    ``issue`` is ``ambiguous_number`` or ``text_truncated`` when the caller
+    ``issue`` is ``ambiguous_number`` (``1,598``), ``ambiguous_decimal``
+    (``29,90`` in ``auto`` mode) or ``text_truncated`` when the caller
     should warn, else None.
     """
     if raw is None:
@@ -511,7 +549,7 @@ def _parse(raw: Any, decimal: str = "auto", stated: Optional[set] = None
             return text, None, text, issue
         number, ambiguous = _number(match.group("num"), decimal)
         if number is None:
-            return text, None, text, "ambiguous_number" if ambiguous else issue
+            return text, None, text, _AMBIGUITY_ISSUES.get(ambiguous, issue)
         return text, unit, text, "glued_unit"
     code = match.group("code")
     if code and code not in CURRENCY_CODES:
@@ -528,7 +566,7 @@ def _parse(raw: Any, decimal: str = "auto", stated: Optional[set] = None
         unit = prefix
     number, ambiguous = _number(match.group("num"), decimal)
     if number is None:
-        return text, None, text, "ambiguous_number" if ambiguous else issue
+        return text, None, text, _AMBIGUITY_ISSUES.get(ambiguous, issue)
     return number, unit, text, None
 
 
@@ -649,7 +687,8 @@ class _Builder:
             # "Price (MSRP)" never relabels another input's plain "Price".
             # A qualified price is a price column (kind "price") with a role:
             # "selling" when the qualifier means the current selling price
-            # ("sale", "incl. VAT", "US$"), else "other" (MSRP, list price).
+            # ("sale", "incl. VAT", "US$"), "list" for an MSRP, list or former
+            # price, else "other" ("2024", "from").
             # Other qualified core headers are plain attributes.
             target = self.column_for(label, header_unit, plain=True)
             if target is not None and core == "price":
@@ -715,6 +754,10 @@ class _Builder:
             self.warn("ambiguous_number", f"{product['name']!r}: {label!r} is {raw_text!r}, which could be a "
                       "thousands group or a decimal part; kept as text. Pass --decimal point or "
                       "--decimal comma to say which.", source)
+        elif issue == "ambiguous_decimal":
+            self.warn("ambiguous_number", f"{product['name']!r}: {label!r} is {raw_text!r}; a decimal comma is "
+                      "not read unless --decimal comma says so, so it is kept as text. Pass --decimal comma "
+                      "if the comma is the decimal separator.", source)
         elif issue == "text_truncated":
             self.warn("text_truncated", f"{product['name']!r}: {label!r} cut to {MAX_CELL_CHARS} characters.",
                       source)
@@ -896,13 +939,123 @@ def _json_fields(obj: dict, base: list) -> list[tuple[str, Any, list, Optional[s
     return fields
 
 
+# Top-level keys that hold the product list in plain product JSON. Any other
+# shape needs --path: the reader never guesses which nested list holds the
+# products (a "breadcrumbs" or "filters" list looks just like one).
+_LIST_KEYS = ("products", "items", "itemListElement")
+MAX_PATH_CHARS = 256
+MAX_CANDIDATES = 10
+_PATH_FORBIDDEN = re.compile(r"[*?\[\]]")
+
+
 def _product_list(data: Any) -> tuple[Optional[list], list]:
-    """The product list of plain product JSON and its pointer base, or (None, [])."""
-    if isinstance(data, dict) and isinstance(data.get("products"), list):
-        return data["products"], ["products"]
+    """The product list by the top-level rule and its pointer base, or (None, []).
+
+    A top-level list, or the one list under a known key (``products``,
+    ``items``, ``itemListElement``). Two known keys that both hold a list
+    are not chosen between: (None, []).
+    """
     if isinstance(data, list):
         return data, []
+    if isinstance(data, dict):
+        keys = [key for key in _LIST_KEYS if isinstance(data.get(key), list)]
+        if len(keys) == 1:
+            return data[keys[0]], [keys[0]]
     return None, []
+
+
+def parse_json_path(text: str) -> list[str]:
+    """Split a ``--path`` value (``data.products``) into its keys, or raise InputError.
+
+    A dot path only: no wildcards (``*``, ``?``), no brackets and no empty
+    key. A key that is a whole number also indexes a list (``pages.0.items``).
+    """
+    if not isinstance(text, str) or not text.strip():
+        raise InputError("--path must name a list, for example --path data.products")
+    text = text.strip()
+    if len(text) > MAX_PATH_CHARS:
+        raise InputError(f"--path is longer than {MAX_PATH_CHARS} characters")
+    parts = text.split(".")
+    if parts[0] == "$":
+        raise InputError("--path is a plain dot path: write data.products, not $.data.products")
+    if any(not part or _PATH_FORBIDDEN.search(part) for part in parts):
+        raise InputError(f"--path {text!r} is not a dot path such as data.products (no wildcards, brackets "
+                         "or empty keys)")
+    return parts
+
+
+def _resolve_path(data: Any, parts: list[str], label: str) -> tuple[Any, list]:
+    """The value at a dot path and its JSON pointer parts, or raise InputError naming the step that failed."""
+    node, pointer = data, []
+    for depth, part in enumerate(parts):
+        where = ".".join(parts[:depth]) or "the top level"
+        if isinstance(node, dict) and part in node:
+            node = node[part]
+            pointer.append(part)
+        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+            node = node[int(part)]
+            pointer.append(int(part))
+        else:
+            raise InputError(f"{label}: --path {'.'.join(parts)!r}: {where} has no {part!r}")
+    return node, pointer
+
+
+def _candidate_paths(data: Any) -> list[str]:
+    """Dot paths a user could pass to ``--path``: lists of objects, and JSON-LD Product objects.
+
+    Only object keys are followed. A list is not searched inside (a list
+    nested in a product, such as its variants, is never offered), and
+    neither is a JSON-LD object. Keys that a dot path cannot spell (empty,
+    or with a dot, wildcard or bracket) are skipped. No recursion.
+    """
+    found: list[str] = []
+    stack: list[tuple[Any, list[str]]] = [(data, [])]
+    while stack:
+        node, path = stack.pop()
+        if isinstance(node, list):
+            if path and any(isinstance(item, dict) for item in node):
+                found.append(".".join(path))
+            continue
+        if not isinstance(node, dict):
+            continue
+        if path and _is_jsonld_node(node):
+            if _is_product(node):
+                found.append(".".join(path))
+            continue
+        stack.extend((child, path + [str(key)]) for key, child in reversed(list(node.items()))
+                     if str(key) and "." not in str(key) and not _PATH_FORBIDDEN.search(str(key))
+                     and not str(key).startswith("@"))
+    return found
+
+
+def _shape_error(data: Any, label: str) -> InputError:
+    """The error for JSON whose product list is not at the top level, naming the paths to choose from."""
+    base = f"{label}: expected a list of products, {{\"products\": [...]}}, JSON-LD, or parse_html/render_page " \
+           "JSON output"
+    if isinstance(data, dict):
+        known = [key for key in _LIST_KEYS if isinstance(data.get(key), list)]
+        if len(known) > 1:
+            return InputError(f"{label}: both {' and '.join(known)} hold a list; pass --path with the one "
+                              f"that holds the products, for example --path {known[0]}", known)
+        candidates = _candidate_paths(data)
+        if candidates:
+            shown = ", ".join(candidates[:MAX_CANDIDATES])
+            more = f" (and {len(candidates) - MAX_CANDIDATES} more)" if len(candidates) > MAX_CANDIDATES else ""
+            return InputError(f"{base}. The product list is not at the top level, and it is not guessed. "
+                              f"Candidates: {shown}{more}. Pass --path with the one that holds the products, "
+                              f"for example --path {candidates[0]}", candidates[:MAX_CANDIDATES])
+    return InputError(base)
+
+
+def read_json_at(builder: _Builder, data: Any, label: str, parts: list[str]) -> int:
+    """Read exactly the list (or JSON-LD object) at a ``--path`` dot path."""
+    node, pointer = _resolve_path(data, parts, label)
+    if isinstance(node, list):
+        return _read_list(builder, node, label, pointer)
+    if _is_jsonld_node(node):
+        return read_jsonld(builder, node, label, base=pointer)
+    kind = "an object" if isinstance(node, dict) else type(node).__name__
+    raise InputError(f"{label}: --path {'.'.join(parts)!r} is {kind}, not a list of products")
 
 
 def _read_plain_item(builder: _Builder, item: Any, label: str, path: list) -> int:
@@ -934,11 +1087,10 @@ def _read_plain_item(builder: _Builder, item: Any, label: str, path: list) -> in
 
 
 def read_product_json(builder: _Builder, data: Any, label: str) -> int:
-    """Read a list of plain product objects (not JSON-LD)."""
+    """Read a list of plain product objects (not JSON-LD) by the top-level rule."""
     items, base = _product_list(data)
     if items is None:
-        raise InputError(f"{label}: expected a list of products, {{\"products\": [...]}}, JSON-LD, "
-                         "or parse_html/render_page JSON output")
+        raise _shape_error(data, label)
     return _read_plain_list(builder, items, label, base)
 
 
@@ -955,35 +1107,6 @@ def _read_plain_list(builder: _Builder, items: list, label: str, base: list) -> 
 def _is_jsonld_node(value: Any) -> bool:
     """A JSON object that is JSON-LD by its own keys: @type, @graph or @context."""
     return isinstance(value, dict) and any(k in value for k in ("@type", "@graph", "@context"))
-
-
-def _is_product_list(value: Any) -> bool:
-    """A list of product entries: at least one object, and every object a JSON-LD node or named."""
-    members = [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
-    return bool(members) and all(
-        _is_jsonld_node(item) or any(norm_key(k) in _NAME_ALIASES for k in item) for item in members)
-
-
-def _find_product_lists(data: Any) -> list[tuple[list, list]]:
-    """Product lists inside an unknown wrapper (``{"data": {"items": [...]}}``), in document order.
-
-    The same rule as at the top level: a list whose object members are all
-    named products or JSON-LD nodes. A found list is not searched further, so
-    a value nested inside a product never becomes a row. No recursion.
-    """
-    found: list[tuple[list, list]] = []
-    stack: list[tuple[Any, list]] = [(data, [])]
-    while stack:
-        node, path = stack.pop()
-        if isinstance(node, list):
-            if path and _is_product_list(node):
-                found.append((node, path))
-                continue
-            stack.extend((child, path + [i]) for i, child in reversed(list(enumerate(node))))
-        elif isinstance(node, dict) and (not path or not _is_jsonld_node(node)):
-            stack.extend((child, path + [k]) for k, child in reversed(list(node.items()))
-                         if not str(k).startswith("@"))
-    return found
 
 
 def _read_list(builder: _Builder, items: list, label: str, base: list) -> int:
@@ -1006,43 +1129,35 @@ def _read_list(builder: _Builder, items: list, label: str, base: list) -> int:
     return added
 
 
-def read_json(builder: _Builder, data: Any, label: str) -> int:
+def read_json(builder: _Builder, data: Any, label: str, path: Optional[list[str]] = None) -> int:
     """Read JSON as JSON-LD or plain products, decided by the top level only.
 
     JSON-LD: an object with @type, @graph or @context, or a list (or
-    ``products`` list) whose object members all carry one. Plain products:
-    a list or ``products`` list whose members carry none; a ``@type`` nested
-    inside a plain product is a value of that product and never makes the
-    file JSON-LD. A list that mixes the two is read member by member, each
-    as what it is, with a ``mixed_input`` warning, so no row is dropped.
+    known-key list) whose object members all carry one. Plain products: a
+    top-level list, or the list under ``products``, ``items`` or
+    ``itemListElement``; a ``@type`` nested inside a plain product is a
+    value of that product and never makes the file JSON-LD. A list that
+    mixes the two is read member by member, each as what it is, with a
+    ``mixed_input`` warning, so no row is dropped. A top-level JSON-LD
+    object with no Product node but a plain list under a known key reads
+    that list (``wrapped_input`` warning).
 
-    Fallbacks, each with a ``wrapped_input`` warning: a top-level JSON-LD
-    object with no Product node but a ``products`` list reads that list; an
-    unknown wrapper (``{"data": {"items": [...]}}``) reads the product lists
-    found by the same rule; only when there is none are Product nodes
-    searched for anywhere in the file.
+    Any other shape (``{"data": {"products": [...]}}``) is not guessed at:
+    InputError names the lists found, and ``path`` (``--path
+    data.products``, split by ``parse_json_path``) reads exactly that list.
     """
+    if path:
+        return read_json_at(builder, data, label, path)
     items, base = _product_list(data)
-    lists = _find_product_lists(data) if items is None and isinstance(data, dict) else []
     if _is_jsonld_node(data):
-        if _find_products(data, [])[0] or (items is None and not lists):
+        plain = items is not None and any(isinstance(i, dict) and not _is_jsonld_node(i) for i in items)
+        if _find_products(data, [])[0] or not plain:
             return read_jsonld(builder, data, label)
         builder.warn("wrapped_input", "The top level has @type, @graph or @context but holds no Product "
-                     "node; its plain product list is read instead.", label)
+                     f"node; its plain product list ({_pointer(base)}) is read instead.", label)
     if items is not None:
         return _read_list(builder, items, label, base)
-    if not isinstance(data, dict):
-        return read_product_json(builder, data, label)  # reports the shape
-    if lists:
-        where = ", ".join(_pointer(path) for _items, path in lists[:5])
-        builder.warn("wrapped_input", f"No top-level product list; read the product list(s) at {where}. Check "
-                     "that these are the products to compare.", label)
-        return sum(_read_list(builder, found, label, path) for found, path in lists)
-    if _find_products(data, [])[0]:
-        builder.warn("wrapped_input", "No product list found; read the Schema.org Product nodes found inside "
-                     "the file. Check that these are the products to compare.", label)
-        return read_jsonld(builder, data, label)
-    return read_product_json(builder, data, label)
+    raise _shape_error(data, label)
 
 
 def _is_product(node: dict) -> bool:
@@ -1112,6 +1227,30 @@ def _schema_enum(value: Any) -> Any:
             if value.startswith(prefix):
                 return value[len(prefix):]
     return value
+
+
+# Schema.org PriceTypeEnumeration members that are not the current selling
+# price. Google marks a strikethrough price with priceType StrikethroughPrice
+# (ListPrice during a transition), and says not to put a priceType on the
+# active price.
+_NOT_SELLING_PRICE_TYPES = frozenset({
+    "strikethroughprice", "listprice", "msrp", "srp", "invoiceprice", "minimumadvertisedprice"})
+
+
+def _not_selling_price_type(value: Any) -> Optional[str]:
+    """The priceType name when it marks a price that is not the selling price, else None.
+
+    Full URLs (https://schema.org/StrikethroughPrice) and short forms
+    (StrikethroughPrice, schema:ListPrice) match alike.
+    """
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, dict):
+            item = item.get("@id")
+        if isinstance(item, str):
+            name = _schema_enum(item.strip()).rsplit("/", 1)[-1]
+            if name.casefold() in _NOT_SELLING_PRICE_TYPES:
+                return name
+    return None
 
 
 def _quantity(builder: _Builder, product: dict, key: Optional[str], value: Any, source: str, resolve) -> None:
@@ -1196,10 +1335,18 @@ def _read_jsonld_products(builder: _Builder, payload: Any, label: str, page: Opt
                 if price is None:
                     for spec in _as_dicts(offer.get("priceSpecification")):
                         spec = resolve(spec)
-                        if spec.get("price") is not None:
-                            price = spec["price"]
-                            pcur = spec.get("priceCurrency") if isinstance(spec.get("priceCurrency"), str) else pcur
-                            break
+                        if spec.get("price") is None:
+                            continue
+                        kind = _not_selling_price_type(spec.get("priceType"))
+                        if kind:
+                            # A strikethrough or list price is not what the product sells at.
+                            builder.warn("list_price_skipped", f"{product['name']!r}: a priceSpecification "
+                                         f"with priceType {kind} is not the selling price; not read as the "
+                                         "price.", osrc)
+                            continue
+                        price = spec["price"]
+                        pcur = spec.get("priceCurrency") if isinstance(spec.get("priceCurrency"), str) else pcur
+                        break
                 if price is not None:
                     builder.set_cell(product, "price", price, osrc, pcur)
             if offer.get("availability") is not None:
@@ -1282,8 +1429,12 @@ def _decode(raw: bytes, path: str, encoding: Optional[str]) -> tuple[str, str]:
 
 
 def read_input(builder: _Builder, path: str, encoding: Optional[str] = None,
-               delimiter: Optional[str] = None) -> tuple[int, dict]:
-    """Read one input file. Returns (products added, details about the read)."""
+               delimiter: Optional[str] = None, json_path: Optional[list[str]] = None) -> tuple[int, dict]:
+    """Read one input file. Returns (products added, details about the read).
+
+    ``json_path`` (from ``--path``) applies to .json and .jsonld inputs: the
+    list at that path is read and nothing else.
+    """
     if not os.path.isfile(path):
         raise InputError(f"{path}: file not found")
     with open(path, "rb") as handle:
@@ -1305,6 +1456,8 @@ def read_input(builder: _Builder, path: str, encoding: Optional[str] = None,
         data = json.loads(text)
     except ValueError as exc:  # JSONDecodeError, or a number too long to read
         raise InputError(f"{path}: invalid JSON ({exc})") from exc
+    if json_path:
+        return read_json_at(builder, data, path, json_path), meta
     if isinstance(data, dict) and isinstance(data.get("schema"), list) and "title" in data:
         # parse_html.py --json output.
         return read_jsonld(builder, data["schema"], path, _web_url(data.get("canonical")), ["schema"]), meta
@@ -1366,12 +1519,17 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
             if key not in by_key:
                 key = next((k for k, (lbl, aliases) in _CORE_COLUMNS.items()
                             if key in aliases or key == norm_key(lbl)), key)
+            matches: list[str] = []
             if key not in by_key:
                 # "Range" picks the column "Range (WLTP)" when it is the only one with that base.
                 matches = [k for k, c in by_key.items() if norm_key(_header_base(c["label"])) == base]
                 key = matches[0] if len(matches) == 1 else key
             if key in by_key and by_key[key] not in picked:
                 picked.append(by_key[key])
+            elif len(matches) > 1:
+                shown = ", ".join(repr(by_key[k]["label"]) for k in matches)
+                builder.warn("unknown_column", f"Requested column {label!r} matches several columns ({shown}); "
+                             "not added. Name the one you want.")
             else:
                 builder.warn("unknown_column", f"Requested column {label!r} is not in the data; not added.")
         columns = picked
@@ -1424,22 +1582,26 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
 
 def build_matrix(paths: list[str], decimal_comma: bool = False,
                  columns: Optional[list[str]] = None, decimal: Optional[str] = None,
-                 encoding: Optional[str] = None, delimiter: Optional[str] = None) -> dict:
+                 encoding: Optional[str] = None, delimiter: Optional[str] = None,
+                 json_path: Optional[str] = None) -> dict:
     """Read every input and return the comparison matrix as a dict.
 
     ``decimal`` is ``auto`` (default), ``point`` or ``comma``;
-    ``decimal_comma=True`` is the same as ``decimal="comma"``. Raises
+    ``decimal_comma=True`` is the same as ``decimal="comma"``. ``json_path``
+    is a dot path (``data.products``) to the product list in every JSON
+    input whose list is not at the top level. Raises
     InputError for an input that cannot be read, including JSON nested too
     deeply and CSV the csv module rejects.
     """
     mode = decimal or ("comma" if decimal_comma else "auto")
     if mode not in DECIMAL_MODES:
         raise InputError(f"decimal must be one of {', '.join(DECIMAL_MODES)}")
+    path_parts = parse_json_path(json_path) if json_path is not None else None
     builder = _Builder(decimal=mode)
     inputs = []
     for path in paths:
         try:
-            count, meta = read_input(builder, path, encoding, delimiter)
+            count, meta = read_input(builder, path, encoding, delimiter, path_parts)
         except RecursionError:
             raise InputError(f"{path}: nested too deeply to read") from None
         except csv.Error as exc:
@@ -1646,28 +1808,50 @@ def _offer(product: dict, price_columns: list[dict], notes: list[dict]) -> Optio
 
     The selling price is the unqualified Price column or a price column whose
     qualifier means the current selling price (``price_role`` ``selling``).
-    Two different selling prices are not guessed between. A price with
-    another qualifier (MSRP, list price) is never Offer.price: Google marks a
-    strikethrough price with ``priceSpecification`` and ``priceType``
+    Every selling price the product states must be a number with an ISO 4217
+    currency code, and they must agree: one that cannot be read
+    (``price_unreadable``) or two that differ (``price_ambiguous``) give no
+    Offer, and no other price column is used in its place. A price with
+    another qualifier is never Offer.price: an MSRP or list price
+    (``list_price_not_emitted``; Google marks a strikethrough price with
+    ``priceSpecification`` and ``priceType``
     ``https://schema.org/StrikethroughPrice``, which is only right for the
-    price the shop itself normally charges, so it is left out with a note.
+    price the shop itself normally charges) or any other qualifier
+    (``price_qualifier_not_selling``).
     """
     name = product["name"]
-    selling, usable = [], {}
+    selling, usable, unreadable = [], {}, []
     for column in price_columns:
         cell = _known(product, column["key"])
         if not cell:
             continue
-        if column["kind"] == "price" and column.get("price_role") != "selling":
+        role = column.get("price_role", "selling") if column["kind"] == "price" else "selling"
+        if role == "list":
             notes.append({"code": "list_price_not_emitted", "message": f"{name!r}: {column['label']!r} "
-                          f"({cell['raw']!r}) is not the current selling price, so it is not emitted as "
-                          "Offer.price. Google marks a strikethrough (regular) price with priceSpecification "
-                          "priceType https://schema.org/StrikethroughPrice, which is only right for the price "
-                          "the shop itself normally charges; add it by hand if that is the case."})
+                          f"({cell['raw']!r}) is a list or recommended price, not the current selling price, "
+                          "so it is not emitted as Offer.price. Google marks a strikethrough (regular) price "
+                          "with priceSpecification priceType https://schema.org/StrikethroughPrice, which is "
+                          "only right for the price the shop itself normally charges; add it by hand if that "
+                          "is the case."})
+            continue
+        if role != "selling":
+            notes.append({"code": "price_qualifier_not_selling", "message": f"{name!r}: {column['label']!r} "
+                          f"({cell['raw']!r}) has a qualifier that is not known to mean the current selling "
+                          "price, so it is not emitted as Offer.price. Name the column Price, or Price (sale), "
+                          "if it is the price the product sells at."})
             continue
         selling.append((column, cell))
         if _is_number(cell["value"]) and (cell["unit"] or "") in CURRENCY_CODES:
             usable.setdefault((cell["value"], cell["unit"]), column["label"])
+        else:
+            unreadable.append((column, cell))
+    if unreadable and usable:
+        for column, cell in unreadable:
+            notes.append({"code": "price_unreadable", "message": f"{name!r}: {column['label']!r} is "
+                          f"{cell['raw']!r}, which is not a number with an ISO 4217 currency code. No Offer "
+                          "emitted: another price column is not used in its place, since this one may be the "
+                          "current price."})
+        return None
     if len(usable) > 1:
         shown = ", ".join(f"{label!r}" for label in usable.values())
         notes.append({"code": "price_ambiguous", "message": f"{name!r}: {shown} give different selling "
@@ -1777,6 +1961,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                              "else strict UTF-8).")
     parser.add_argument("--delimiter",
                         help="CSV delimiter: ',', ';', 'tab' or another single character (default: detected).")
+    parser.add_argument("--path", dest="json_path",
+                        help="Dot path to the product list in JSON input whose list is not at the top level, "
+                             "for example data.products (no wildcards). Applies to every .json/.jsonld input; "
+                             "the error for such a file lists the paths found.")
     parser.add_argument("--output", "-o", help="Write to this file instead of stdout.")
     args = parser.parse_args(argv)
 
@@ -1797,10 +1985,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         matrix = build_matrix(args.inputs, decimal_comma=args.decimal_comma, decimal=args.decimal,
                               columns=[c for c in wanted if c] if wanted else None,
-                              encoding=args.encoding, delimiter=delimiter)
+                              encoding=args.encoding, delimiter=delimiter, json_path=args.json_path)
     except InputError as exc:
         if args.format == "json":
-            print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
+            failure: dict[str, Any] = {"ok": False, "error": str(exc)}
+            if exc.candidates:
+                failure["candidates"] = exc.candidates
+            print(json.dumps(failure, indent=2))
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 

@@ -866,10 +866,14 @@ def test_mixed_list_reads_every_entry_with_a_warning(tmp_path):
     assert _product(matrix, "Linked")["source"].endswith("m.json#/1")
 
 
-def test_jsonld_products_inside_an_unknown_wrapper_are_still_found(tmp_path):
-    data = {"data": {"items": [{"@type": "Product", "name": "W"}]}}
-    matrix = pm.build_matrix([_write(tmp_path, "w.json", data)])
+def test_jsonld_products_inside_an_unknown_wrapper_are_read_with_path(tmp_path):
+    path = _write(tmp_path, "w.json", {"data": {"items": [{"@type": "Product", "name": "W"}]}})
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([path])
+    assert caught.value.candidates == ["data.items"]
+    matrix = pm.build_matrix([path], json_path="data.items")
     assert [p["name"] for p in matrix["products"]] == ["W"]
+    assert matrix["products"][0]["source"].endswith("w.json#/data/items/0")
 
 
 def test_markdown_neutralises_entities_strikethrough_and_bare_urls(tmp_path):
@@ -954,7 +958,7 @@ def test_differently_qualified_prices_keep_their_own_columns(tmp_path):
     matrix = pm.build_matrix([p3, p1, p2])
     columns = {c["key"]: c for c in matrix["columns"]}
     assert [c["label"] for c in matrix["columns"]] == ["Price", "Price (MSRP)", "Price (sale)"]
-    assert columns["price (msrp)"]["price_role"] == "other"
+    assert columns["price (msrp)"]["price_role"] == "list"
     assert columns["price (sale)"]["price_role"] == "selling"
     assert _product(matrix, "Polo")["cells"]["price"]["value"] == 25000
     assert _product(matrix, "Polo")["cells"]["price (msrp)"]["status"] == "unknown"
@@ -993,8 +997,10 @@ def test_two_different_selling_prices_are_not_guessed_between(tmp_path):
 @pytest.mark.parametrize("qualifier, role", [
     ("sale", "selling"), ("current", "selling"), ("US$", "selling"), ("EUR incl. VAT", "selling"),
     ("EUR, incl. VAT", "selling"), ("inkl. MwSt.", "selling"),
-    ("MSRP", "other"), ("RRP", "other"), ("list", "other"), ("was", "other"), ("excl. VAT", "other"),
-    ("2024", "other"), ("MSRP, EUR", "other"),
+    ("MSRP", "list"), ("RRP", "list"), ("list", "list"), ("was", "list"), ("MSRP, EUR", "list"),
+    ("strikethrough", "list"), ("RRP, incl. VAT", "list"),
+    ("excl. VAT", "other"), ("2024", "other"), ("from", "other"), ("each", "other"), ("usd", "other"),
+    ("MSRP, 2024", "other"),
 ])
 def test_price_qualifier_role(qualifier, role):
     assert pm._price_role(qualifier) == role
@@ -1013,23 +1019,28 @@ def test_requested_qualified_price_column_is_not_the_plain_price(tmp_path):
     assert [c["key"] for c in matrix["columns"]] == ["price (msrp)"]
 
 
-def test_unknown_wrapper_keeps_plain_rows_over_a_nested_product(tmp_path):
+def test_unknown_wrapper_with_path_keeps_plain_rows_over_a_nested_product(tmp_path):
     data = {"data": {"items": [{"name": "Golf", "Range (km)": 410,
                                 "similar": {"@type": "Product", "name": "Injected Row"}},
                                {"name": "Born", "Range (km)": 420}]}}
-    matrix = pm.build_matrix([_write(tmp_path, "wrap.json", data)])
+    path = _write(tmp_path, "wrap.json", data)
+    with pytest.raises(pm.InputError, match="--path data.items"):
+        pm.build_matrix([path])
+    matrix = pm.build_matrix([path], json_path="data.items")
     assert [p["name"] for p in matrix["products"]] == ["Golf", "Born"]
     assert [p["cells"]["range"]["value"] for p in matrix["products"]] == [410, 420]
     assert "Injected Row" not in json.dumps(matrix["products"])
-    assert matrix["warning_counts"]["wrapped_input"] == 1
+    assert "wrapped_input" not in matrix["warning_counts"]
     assert _product(matrix, "Born")["source"].endswith("wrap.json#/data/items/1")
 
 
-def test_unknown_wrapper_with_only_nested_products_warns(tmp_path):
-    data = {"data": {"page": {"@type": "Product", "name": "W"}}}
-    matrix = pm.build_matrix([_write(tmp_path, "w.json", data)])
+def test_unknown_wrapper_with_only_a_nested_product_is_read_with_path(tmp_path):
+    path = _write(tmp_path, "w.json", {"data": {"page": {"@type": "Product", "name": "W"}}})
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([path])
+    assert caught.value.candidates == ["data.page"]
+    matrix = pm.build_matrix([path], json_path="data.page")
     assert [p["name"] for p in matrix["products"]] == ["W"]
-    assert matrix["warning_counts"]["wrapped_input"] == 1
 
 
 @pytest.mark.parametrize("top", [{"@context": "https://schema.org"}, {"@type": "ItemList"}])
@@ -1060,3 +1071,149 @@ def test_negative_zero_is_plain_zero(tmp_path, raw):
     matrix = pm.build_matrix([_write(tmp_path, "z.json", [{"name": "A", "Z": raw}])])
     assert "-0" not in json.dumps(matrix["products"][0]["cells"]["z"]["value"])
     assert "-0" not in json.dumps(pm.build_jsonld(matrix)[0])
+
+
+# ---------------------------------------------------------------------------
+# Fourth fix-up: no wrapper guessing (--path), unreadable and strikethrough prices
+# ---------------------------------------------------------------------------
+
+MULTI_LISTS = {"data": {"products": [{"name": "Golf", "price": 30}, {"name": "Born", "price": 35}],
+                        "breadcrumbs": [{"name": "Home", "url": "/"}, {"name": "Cars", "url": "/cars"}],
+                        "filters": [{"name": "Color", "options": ["red"]}]}}
+
+
+def test_wrapper_with_several_lists_is_not_guessed(tmp_path):
+    path = _write(tmp_path, "multi_lists.json", MULTI_LISTS)
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([path])
+    assert caught.value.candidates == ["data.products", "data.breadcrumbs", "data.filters"]
+    assert "--path data.products" in str(caught.value)
+    result = _run(path)
+    assert result.returncode == 2
+    data = json.loads(result.stdout)
+    assert data["ok"] is False and data["candidates"] == ["data.products", "data.breadcrumbs", "data.filters"]
+    assert "Home" not in result.stdout
+    matrix = pm.build_matrix([path], json_path="data.products")
+    assert [p["name"] for p in matrix["products"]] == ["Golf", "Born"]
+    result = _run(path, "--path", "data.products", "--format", "jsonld")
+    assert result.returncode == 0, result.stderr
+    names = [e["item"]["name"] for e in json.loads(result.stdout)["itemListElement"]]
+    assert names == ["Golf", "Born"]
+
+
+def test_unnamed_entry_never_turns_a_sub_list_into_rows(tmp_path):
+    data = {"data": {"items": [{"name": "Golf", "variants": [{"name": "Red", "price": 1},
+                                                             {"name": "Blue", "price": 2}]},
+                               {"title": "Born", "price": 35}]}}
+    path = _write(tmp_path, "unnamed.json", data)
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([path])
+    assert caught.value.candidates == ["data.items"]  # the variants list is never offered
+    matrix = pm.build_matrix([path], json_path="data.items")
+    assert [p["name"] for p in matrix["products"]] == ["Golf"]
+    assert matrix["warning_counts"]["missing_name"] == 1
+    assert "Red" not in json.dumps(matrix["products"])
+
+
+def test_top_level_items_key_is_read_and_two_known_keys_are_not_chosen_between(tmp_path):
+    matrix = pm.build_matrix([_write(tmp_path, "i.json", {"items": [{"name": "A", "x": 1}]})])
+    assert [p["name"] for p in matrix["products"]] == ["A"]
+    assert "wrapped_input" not in matrix["warning_counts"]
+    both = _write(tmp_path, "b.json", {"products": [{"name": "A"}], "items": [{"name": "B"}]})
+    with pytest.raises(pm.InputError) as caught:
+        pm.build_matrix([both])
+    assert caught.value.candidates == ["products", "items"]
+    assert [p["name"] for p in pm.build_matrix([both], json_path="items")["products"]] == ["B"]
+
+
+@pytest.mark.parametrize("bad", ["data.*", "data..products", "data[0]", "$.data.products", "", " ", ".data"])
+def test_path_must_be_a_plain_dot_path(tmp_path, bad):
+    path = _write(tmp_path, "m.json", MULTI_LISTS)
+    with pytest.raises(pm.InputError):
+        pm.build_matrix([path], json_path=bad)
+
+
+def test_path_errors_name_the_missing_key_and_non_lists(tmp_path):
+    path = _write(tmp_path, "m.json", MULTI_LISTS)
+    with pytest.raises(pm.InputError, match="data has no 'product'"):
+        pm.build_matrix([path], json_path="data.product")
+    with pytest.raises(pm.InputError, match="not a list of products"):
+        pm.build_matrix([path], json_path="data")
+    with pytest.raises(pm.InputError, match="not a list of products"):
+        pm.build_matrix([path], json_path="data.products.0.name")
+    pages = _write(tmp_path, "p.json", {"pages": [{"items": [{"name": "A"}]}]})
+    matrix = pm.build_matrix([pages], json_path="pages.0.items")
+    assert [p["name"] for p in matrix["products"]] == ["A"]
+    assert matrix["products"][0]["source"].endswith("p.json#/pages/0/items/0")
+    result = _run(path, "--path", "data.*")
+    assert result.returncode == 2 and json.loads(result.stdout)["ok"] is False
+
+
+def test_unreadable_selling_price_gives_no_offer_and_no_fallback(tmp_path):
+    path = _write(tmp_path, "eu.csv", "name;Price;Price (sale);Currency\nGolf;35;29,90;EUR\nBorn;40;;EUR\n")
+    matrix = pm.build_matrix([path])
+    assert _product(matrix, "Golf")["cells"]["price (sale)"]["value"] == "29,90"
+    assert any(w["code"] == "ambiguous_number" and "--decimal comma" in w["message"]
+               for w in matrix["warnings"])
+    payload, notes = pm.build_jsonld(matrix)
+    offers = {e["item"]["name"]: e["item"].get("offers") for e in payload["itemListElement"]}
+    assert offers == {"Golf": None, "Born": {"@type": "Offer", "price": 40, "priceCurrency": "EUR"}}
+    assert [n["code"] for n in notes] == ["price_unreadable"]
+    assert "'Price (sale)'" in notes[0]["message"]
+    comma = pm.build_jsonld(pm.build_matrix([path], decimal="comma"))[0]
+    assert comma["itemListElement"][0]["item"].get("offers") is None  # 35 vs 29.9: price_ambiguous
+
+
+@pytest.mark.parametrize("sale", ["$30", "35.000", "thirty"])
+def test_sale_price_without_a_readable_value_blocks_the_plain_price(tmp_path, sale):
+    path = _write(tmp_path, "s.csv", f"name,Price,Price (sale),Currency\nA,35,{sale},EUR\n")
+    payload, notes = pm.build_jsonld(pm.build_matrix([path]))
+    assert "offers" not in payload["itemListElement"][0]["item"]
+    assert "price_unreadable" in [n["code"] for n in notes]
+
+
+def _offer_ld(specs, price=None):
+    offer = {"@type": "Offer", "priceCurrency": "EUR", "priceSpecification": specs}
+    if price is not None:
+        offer["price"] = price
+    return {"@context": "https://schema.org", "@type": "Product", "name": "Golf", "offers": offer}
+
+
+@pytest.mark.parametrize("price_type", ["https://schema.org/StrikethroughPrice", "StrikethroughPrice",
+                                        "http://schema.org/ListPrice", "ListPrice", "schema:ListPrice",
+                                        {"@id": "https://schema.org/StrikethroughPrice"}])
+def test_jsonld_strikethrough_price_specification_is_not_the_price(tmp_path, price_type):
+    data = _offer_ld([{"@type": "UnitPriceSpecification", "priceType": price_type, "price": 39000},
+                      {"@type": "UnitPriceSpecification", "price": 35000, "priceCurrency": "EUR"}])
+    matrix = pm.build_matrix([_write(tmp_path, "specld.json", data)])
+    assert matrix["products"][0]["cells"]["price"]["value"] == 35000
+    assert matrix["warning_counts"]["list_price_skipped"] == 1
+    item = pm.build_jsonld(matrix)[0]["itemListElement"][0]["item"]
+    assert item["offers"]["price"] == 35000 and "39000" not in json.dumps(item)
+
+
+def test_jsonld_only_a_strikethrough_price_gives_no_price(tmp_path):
+    data = _offer_ld([{"@type": "UnitPriceSpecification", "priceType": "StrikethroughPrice", "price": 39000}])
+    matrix = pm.build_matrix([_write(tmp_path, "s.json", data)])
+    assert matrix["products"][0]["cells"].get("price", {"status": "unknown"})["status"] == "unknown"
+    assert "offers" not in pm.build_jsonld(matrix)[0]["itemListElement"][0]["item"]
+    sale = _offer_ld([{"@type": "UnitPriceSpecification", "priceType": "SalePrice", "price": 30000}])
+    sale_matrix = pm.build_matrix([_write(tmp_path, "sale.json", sale)])
+    assert sale_matrix["products"][0]["cells"]["price"]["value"] == 30000
+
+
+def test_list_price_note_only_for_list_price_qualifiers(tmp_path):
+    path = _write(tmp_path, "w.csv", "name,Price (from),Price (each),Price (was),Price (MSRP),Price (2024),"
+                                     "Currency\nA,10,11,13,15,14,EUR\n")
+    notes = pm.build_jsonld(pm.build_matrix([path]))[1]
+    assert [n["code"] for n in notes] == ["price_qualifier_not_selling", "price_qualifier_not_selling",
+                                          "list_price_not_emitted", "list_price_not_emitted",
+                                          "price_qualifier_not_selling"]
+    assert all("Strikethrough" not in n["message"] for n in notes if n["code"] == "price_qualifier_not_selling")
+
+
+def test_requested_price_names_the_qualified_candidates(tmp_path):
+    path = _write(tmp_path, "p4.csv", "name,Price (MSRP),Price (sale),Currency\nGolf,39000,35000,EUR\n")
+    matrix = pm.build_matrix([path], columns=["Price"])
+    message = next(w["message"] for w in matrix["warnings"] if w["code"] == "unknown_column")
+    assert "'Price (MSRP)'" in message and "'Price (sale)'" in message and "not in the data" not in message
