@@ -73,12 +73,13 @@ When given a seed keyword or set of keywords outside Audit Mode:
    described in the methodology reference. Run
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run serp_overlap.py serp-results.json > serp-overlap.json`.
 4. **Use the computed evidence**: scores are on a 10-result scale
-   (`10 x shared / depth` at the shorter SERP's depth): 7-10 = same post,
+   (`10 x shared / depth` at the longer SERP's depth): 7-10 = same post,
    4-6 = same cluster, 2-3 = interlink, 0-1 = separate. Use the returned
    `relationship` and copy the matrix without recomputing it. Null scores are
    inconclusive (an error or fewer than 5 valid URLs), not zero; collect missing
    results before assigning those relationships. Review `needs_review` pairs
-   (scores from 3 up to 5) using intent and volume.
+   (scores from 3 up to 5, shallow or unequal-depth comparisons) using intent
+   and volume.
 5. **Design architecture**: Select the pillar keyword (broadest, highest demand),
    group spokes into 2-5 clusters of 2-4 posts each.
 6. **Build link matrix**: Mandatory (spoke-pillar bidirectional), recommended

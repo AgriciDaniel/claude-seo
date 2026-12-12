@@ -90,7 +90,8 @@ def test_invalid_urls_are_coverage_gaps_without_backfilling(bad):
     assert result["coverage"][0]["complete"] is False
     assert result["coverage"][0]["usable"] is True
     assert result["pairs"][0]["observed_shared_count"] == 0
-    assert result["pairs"][0]["compared_depth"] == 9
+    assert result["pairs"][0]["compared_depth"] == 10
+    assert result["pairs"][0]["depths"] == [9, 10]
     assert result["pairs"][0]["relationship"] == "separate"
     assert result["complete"] is False
     assert result["usable"] is True
@@ -124,20 +125,29 @@ def test_too_few_results_are_not_evidence_for_separate_pages(count):
     assert result["pairs"][0]["needs_review"] is True
 
 
-@pytest.mark.parametrize("count", [MIN_RESULTS, 7, 9])
-def test_a_short_page_one_is_compared_on_the_urls_present(count):
+@pytest.mark.parametrize("count, relationship, review", [
+    (MIN_RESULTS, "same_cluster", True),
+    (7, "same_post", False),
+    (9, "same_post", False),
+])
+def test_a_short_page_one_is_compared_on_the_urls_present(count, relationship, review):
     row = _serp("Short", "same")
     row["urls"] = row["urls"][:count]
 
     result = analyse({"serps": [row, _serp("Complete", "same")]})
 
     pair = result["pairs"][0]
-    assert pair["compared_depth"] == count
+    # Against a full page one the score is the raw shared count.
+    assert pair["compared_depth"] == 10
+    assert pair["depths"] == [count, 10]
     assert pair["observed_shared_count"] == count
-    assert pair["score"] == 10
-    assert pair["scaled"] is True
-    assert pair["relationship"] == "same_post"
-    assert result["serp_matrix"]["scores"] == [[10, 10], [10, 10]]
+    assert pair["score"] == count
+    assert pair["scaled"] is False
+    assert pair["relationship"] == relationship
+    # Wholly inside the longer SERP, the 5-URL side would be same post at its
+    # own depth, so the disagreement goes to review.
+    assert pair["needs_review"] is review
+    assert result["serp_matrix"]["scores"] == [[10, count], [count, 10]]
     assert result["coverage"][0]["complete"] is False
     assert result["coverage"][0]["usable"] is True
 
@@ -167,9 +177,13 @@ def test_two_keywords_with_the_same_nine_urls_are_the_same_post():
     (9, 2, 2.2, "interlink", False),
     (9, 1, 1.1, "separate", False),
     (8, 4, 5, "same_cluster", False),
-    (6, 4, 6.7, "same_cluster", False),
+    (7, 3, 4.3, "same_cluster", True),
+    (7, 5, 7.1, "same_post", False),
+    # Below depth 7 one URL moves the score by 1.7 points or more: review.
+    (6, 4, 6.7, "same_cluster", True),
+    (6, 5, 8.3, "same_post", True),
     (5, 2, 4, "same_cluster", True),
-    (5, 1, 2, "interlink", False),
+    (5, 1, 2, "interlink", True),
 ])
 def test_bands_scale_with_the_compared_depth(depth, shared, score, relationship, review):
     left = {"keyword": "Left", "urls": [f"https://example.com/l/{i}" for i in range(depth)]}
@@ -184,16 +198,40 @@ def test_bands_scale_with_the_compared_depth(depth, shared, score, relationship,
     assert pair["needs_review"] is review
 
 
-def test_unequal_depths_compare_at_the_shorter_serp():
+def test_unequal_depths_compare_at_the_longer_serp():
     full = _serp("Full", "same")
     short = {"keyword": "Short", "urls": full["urls"][3:9]}
 
     pair = analyse({"serps": [full, short]})["pairs"][0]
 
-    assert pair["compared_depth"] == 6
+    assert pair["compared_depth"] == 10
+    assert pair["depths"] == [10, 6]
     assert pair["observed_shared_count"] == 6
-    assert pair["score"] == 10
-    assert pair["relationship"] == "same_post"
+    assert pair["score"] == 6
+    assert pair["relationship"] == "same_cluster"
+    assert pair["needs_review"] is True
+
+
+@pytest.mark.parametrize("shared, score, relationship", [
+    (4, 4, "same_cluster"),
+    (3, 3, "interlink"),
+])
+def test_a_short_serp_cannot_inflate_a_pair_into_same_post(shared, score, relationship):
+    """Review repro: 10 against 5 URLs with 4 shared scored 8, same_post."""
+    full = _serp("Full", "full")
+    short = {
+        "keyword": "Short",
+        "urls": full["urls"][:shared] + [f"https://other{i}.example/" for i in range(5 - shared)],
+    }
+
+    pair = analyse({"serps": [full, short]})["pairs"][0]
+
+    assert pair["compared_depth"] == 10
+    assert pair["observed_shared_count"] == shared
+    assert pair["score"] == score
+    assert pair["relationship"] == relationship
+    # At the shorter depth it would read stronger, so it is flagged.
+    assert pair["needs_review"] is True
 
 
 def test_fetch_errors_remain_inconclusive_even_with_ten_saved_urls():

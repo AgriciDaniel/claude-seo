@@ -9,12 +9,20 @@ fetch. This script performs no network requests and never executes input data.
 Page one often shows fewer than 10 organic results because SERP features take
 slots. Overlap is therefore computed on the organic URLs actually present:
 each SERP contributes its unique valid URLs among the first 10 supplied, and a
-pair is compared at depth ``min(len(a), len(b))``. The score is the shared
-count scaled to the 10-result scale the thresholds use,
-``score = 10 * shared / depth``, so two SERPs with the same 9 URLs score 10
-and 10 against 10 is the raw shared count. A SERP with fewer than
-``MIN_RESULTS`` (5) unique valid URLs, or with an error, is not usable: its
-matrix cells are null and its pairs are "inconclusive".
+pair is compared at depth ``max(len(a), len(b))``, the longer SERP. The score
+is the shared count scaled to the 10-result scale the thresholds use,
+``score = 10 * shared / depth``, so two SERPs with the same 9 URLs score 10,
+and whenever either SERP has all 10 the score is the raw shared count. Using
+the longer side means a short SERP can never inflate a pair into a stronger
+band than its shared count supports. A SERP with fewer than ``MIN_RESULTS``
+(5) unique valid URLs, or with an error, is not usable: its matrix cells are
+null and its pairs are "inconclusive".
+
+``needs_review`` is set for an inconclusive pair, a share from 3 up to 5 in 10,
+a pair compared below ``SHALLOW_DEPTH`` (7) URLs (one URL then moves the score
+by 1.5 points or more), and a pair of unequal depths whose band would differ
+if it were compared at the shorter SERP instead (for example, a 5-URL SERP
+that sits wholly inside a 10-URL one scores 5 here, but 10 at depth 5).
 
 Usage:
     ./scripts/claude-seo run serp_overlap.py serp-results.json
@@ -42,6 +50,9 @@ TOP_RESULTS = 10
 # Below 5 organic URLs one shared result moves the scaled score by 2 or more
 # points, too coarse to separate the relationship bands.
 MIN_RESULTS = 5
+# Below this compared depth one shared URL moves the scaled score by 1.5 points
+# or more, so the band is flagged for review.
+SHALLOW_DEPTH = 7
 # Relationship bands as shares of the compared depth. At depth 10 these are the
 # documented 7-10 / 4-6 / 2-3 / 0-1 shared-result bands.
 _SAME_POST = Fraction(7, 10)
@@ -178,19 +189,31 @@ def analyse(payload: dict) -> dict:
         for right in range(left + 1, len(keywords)):
             shared = sorted(url_sets[left] & url_sets[right])
             usable = coverage[left]["usable"] and coverage[right]["usable"]
-            depth = min(len(url_sets[left]), len(url_sets[right]))
+            shorter = min(len(url_sets[left]), len(url_sets[right]))
+            depth = max(len(url_sets[left]), len(url_sets[right]))
             share = Fraction(len(shared), depth) if usable else None
             score = _scaled_score(share) if share is not None else None
+            relationship = _relationship(share) if share is not None else "inconclusive"
+            needs_review = (
+                share is None
+                or _REVIEW_LOW <= share < Fraction(5, 10)
+                or depth < SHALLOW_DEPTH
+                or (
+                    shorter != depth
+                    and _relationship(Fraction(len(shared), shorter)) != relationship
+                )
+            )
             scores[left][right] = scores[right][left] = score
             pairs.append({
                 "keywords": [keywords[left], keywords[right]],
                 "score": score,
                 "observed_shared_count": len(shared),
                 "compared_depth": depth,
+                "depths": [len(url_sets[left]), len(url_sets[right])],
                 "scaled": usable and depth < TOP_RESULTS,
                 "shared_urls": shared,
-                "relationship": _relationship(share) if share is not None else "inconclusive",
-                "needs_review": share is None or _REVIEW_LOW <= share < Fraction(5, 10),
+                "relationship": relationship,
+                "needs_review": needs_review,
             })
     return {
         "serp_matrix": {"keywords": keywords, "scores": scores},

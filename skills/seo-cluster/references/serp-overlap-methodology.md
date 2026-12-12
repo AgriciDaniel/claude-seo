@@ -56,10 +56,11 @@ pairwise intersection, and reports the shared URLs. Copy its JSON output field `
 Overlap is computed on the organic URLs actually present. A SERP is usable with
 at least 5 unique valid URLs among its first 10 and no fetch error (`usable` in
 `coverage`; `complete` still means all 10). A pair is compared at depth
-`min(A, B)`, the size of the shorter SERP, and scored on the 10-result scale:
+`max(A, B)`, the size of the longer SERP, and scored on the 10-result scale:
 `score = 10 x shared / depth` (`observed_shared_count`, `compared_depth`,
-`scaled` in `pairs`). At depth 10 the score is the shared count; two SERPs with
-the same 9 URLs score 10. If either side is not usable, its pair score is
+`depths`, `scaled` in `pairs`). When either SERP has all 10 the score is the
+shared count; two SERPs with the same 9 URLs score 10. A short SERP therefore
+never lifts a pair above its shared count. If either side is not usable, its pair score is
 `null` and the relationship is `inconclusive`: collect the missing results or
 leave the relationship unresolved.
 
@@ -67,7 +68,7 @@ leave the relationship unresolved.
 
 Bands are shares of the compared depth (70%, 40%, 20%). At depth 10 they are the
 shared counts below; at depth 9, 7 shared (7.8) is same post and 6 (6.7) is same
-cluster.
+cluster. A fractional score goes by the band it falls in: below 7 is not same post.
 
 | Overlap Score | Relationship | Action |
 |--------------|-------------|--------|
@@ -78,7 +79,11 @@ cluster.
 
 ### Step 4: Handle Ambiguous Scores (3-4 Range)
 
-Scores from 3 up to 5 (`needs_review`) require tiebreaking:
+Scores from 3 up to 5 are flagged `needs_review`. So is a pair compared below
+7 URLs, where one URL moves the score by 1.5 points or more, and a pair of
+unequal depths whose band would differ at the shorter SERP's depth (a 5-URL
+SERP wholly inside a 10-URL one scores 5, same cluster, but would be same post
+at depth 5). These require tiebreaking:
 1. Check domain overlap (same domains but different pages = closer relationship)
 2. Check intent alignment (same intent category = lean toward same cluster)
 3. Check volume ratio (if one keyword has 10x+ more volume, it likely deserves its own post)
