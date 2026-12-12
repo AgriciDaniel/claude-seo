@@ -79,11 +79,9 @@ zoom = floor(log2(24045 * cos(center_lat * pi/180) / step_km)), clamped to 4..18
 location_coordinate = "<lat>,<lng>,<zoom>z"
 ```
 
-**Where the formula comes from:**
-- A map tile is `40075 * cos(lat) / 2^zoom` km wide.
-- A portrait mobile view is about 1.5 tiles wide.
-- This is the largest zoom whose view still covers the grid spacing with
-  some room around it.
+**Where the formula comes from:** a map tile is `40075 * cos(lat) / 2^zoom` km
+wide and a portrait mobile view is about 1.5 tiles wide, so this is the largest
+zoom whose view still covers the grid spacing with some room around it.
 
 **Example:** the 7x7 grid with a 5 km radius has `step_km` = 1.67. At Austin
 (latitude 30.27) that gives zoom 13. At 15z the view would be four times
@@ -100,8 +98,8 @@ narrower.
 - **A missing rank needs the result count beside it.**
   - All 20 results came back (the `depth`) and the business is not among them:
     it was outranked.
-  - Fewer came back: the area has few listings for that search.
-  - Report the two separately.
+  - Fewer came back: the area has few listings for that search. Report the
+    two separately.
 - **Average rank counts the misses.** Score a point where the business was not
   found as `depth + 1` (21 at `depth: 20`). An average over found points only makes a
   weak grid look strong.
