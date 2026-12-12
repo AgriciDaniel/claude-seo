@@ -5,9 +5,6 @@ google_report partial-score label. Input is a synthetic audit envelope:
 categories[].name, categories[].score (0-100 or null), and summary fields
 health_score, health_score_status, health_score_coverage, health_score_omitted.
 No dates. No production data.
-
-User instruction: complete the health-score work locally, test it hard, and
-do not open a pull request.
 """
 
 from __future__ import annotations
@@ -590,6 +587,75 @@ def test_validator_checks_status_values_and_coverage() -> None:
         "categories": _weighted({name: 50 for name, _weight in audit_score.WEIGHTS}),
     }
     assert any("'insufficient'" in err for err in _score_errors(insufficient))
+
+
+def test_validator_rejects_partial_when_every_category_was_measured() -> None:
+    every = {name: 80 for name, _weight in audit_score.WEIGHTS}
+    for categories in (_weighted(every), _categories(every)):
+        document = {
+            "summary": {
+                "health_score": 80,
+                "health_score_status": "partial",
+                "health_score_coverage": 100,
+            },
+            "categories": categories,
+        }
+        errors = _score_errors(document)
+        assert any("every category was measured" in err for err in errors), errors
+        document["summary"]["health_score_status"] = "complete"
+        assert _score_errors(document) == []
+
+
+def test_partial_is_right_when_a_category_is_absent_from_the_envelope() -> None:
+    """audit_score.py omits a category that is not in the audit at all."""
+    scores = {name: 80 for name, _weight in audit_score.WEIGHTS if name != "Images"}
+    document = {"summary": {"health_score": 12}, "categories": _categories(scores)}
+    result = audit_score.score_audit(document)
+    assert result["status"] == "partial"
+    audit_score.apply_score(document, result)
+    assert document["summary"]["health_score_omitted"] == ["Images"]
+    assert _score_errors(document) == []
+
+
+def test_validator_checks_health_score_omitted_against_the_categories() -> None:
+    document = {
+        "summary": {
+            "health_score": 78,
+            "health_score_status": "partial",
+            "health_score_coverage": 90,
+            "health_score_omitted": ["Images"],
+        },
+        "categories": _weighted(_PERFORMANCE_MISSING),
+    }
+    errors = _score_errors(document)
+    assert any("health_score_omitted" in err and "Performance" in err for err in errors), errors
+
+    # An alias of the right category is fine; the report prints what is listed.
+    document["summary"]["health_score_omitted"] = ["Performance"]
+    assert _score_errors(document) == []
+    document["summary"]["health_score_omitted"] = []
+    assert any("health_score_omitted" in err for err in _score_errors(document))
+    document["summary"]["health_score_omitted"] = "Performance (CWV)"
+    assert any("list of category names" in err for err in _score_errors(document))
+    del document["summary"]["health_score_omitted"]
+    assert _score_errors(document) == []
+
+
+def test_omitted_check_falls_back_to_raw_names_for_custom_categories() -> None:
+    document = {
+        "summary": {
+            "health_score": 50,
+            "health_score_status": "partial",
+            "health_score_omitted": ["Crawl"],
+        },
+        "categories": [
+            {"name": "Crawl", "score": 50, "weight": 50},
+            {"name": "Speed", "score": None, "weight": 50},
+        ],
+    }
+    assert any("health_score_omitted" in err for err in _score_errors(document))
+    document["summary"]["health_score_omitted"] = ["speed"]
+    assert _score_errors(document) == []
 
 
 def test_script_and_validator_reject_the_same_score_shapes() -> None:

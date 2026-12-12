@@ -141,6 +141,17 @@ def _alias_map() -> dict[str, str]:
 _ALIAS_MAP = _alias_map()
 
 
+def canonical_category(name: object) -> str | None:
+    """The canonical category for an envelope name or alias, or None.
+
+    validate_audit_data.py uses this to check health_score_omitted against
+    the categories, so both scripts read category names the same way.
+    """
+    if not isinstance(name, str) or not name.strip():
+        return None
+    return _ALIAS_MAP.get(_normalize(name))
+
+
 def _shown(value: object) -> str:
     text = value if isinstance(value, str) else repr(value)
     text = re.sub(r"\s+", " ", text).strip()

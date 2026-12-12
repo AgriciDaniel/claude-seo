@@ -23,7 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer fails the gate: a `null` or `"N/A"` category counts toward the weight
   sum but not the score, the score must match the mean over the measured
   weight, and a numeric score with an unmeasured category must be marked
-  `partial`. Category scores must be JSON numbers in both. (#526,
+  `partial`. `partial` with every category measured is rejected, and
+  `health_score_omitted`, which the report prints, must name exactly the
+  categories that were not measured. Category scores must be JSON numbers in
+  both. (#526,
   Vivek-Chaudhari30; part of #321)
 
 ### Documentation

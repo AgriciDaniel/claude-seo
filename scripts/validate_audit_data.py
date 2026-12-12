@@ -10,7 +10,9 @@ Health score rule (shared with audit_score.py): a category that was not
 measured keeps its row and weight with score null or "N/A". Its weight counts
 toward the weight sum but not toward the score, which is the weighted mean
 over the measured categories; a numeric health_score with any unmeasured
-category must carry summary.health_score_status "partial".
+category must carry summary.health_score_status "partial", "partial" needs at
+least one category that was not measured, and summary.health_score_omitted
+(printed in the report) must name exactly the categories that were not.
 
 Usage:
     python validate_audit_data.py audit-data.json --json
@@ -394,15 +396,107 @@ def _is_unmeasured_category_score(value: Any) -> bool:
     return isinstance(value, str) and value.strip().lower() in _UNMEASURED_CATEGORY_SCORES
 
 
+def _canonical_category_reader() -> tuple[Any, tuple] | None:
+    """(audit_score.canonical_category, audit_score.WEIGHTS), or None if unavailable."""
+    try:
+        import audit_score  # noqa: PLC0415
+    except ImportError:
+        scripts_dir = os.path.dirname(os.path.abspath(__file__))
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        try:
+            import audit_score  # noqa: PLC0415
+        except ImportError:
+            return None
+    canonical = getattr(audit_score, "canonical_category", None)
+    if canonical is None:
+        return None
+    return canonical, getattr(audit_score, "WEIGHTS", ())
+
+
+def _expected_omitted(
+    categories: list[Any], unmeasured: list[str]
+) -> tuple[set[str] | None, bool]:
+    """The categories audit_score.py would list as omitted, and whether every one was found.
+
+    Returns (expected, all_known). ``expected`` is None when the category
+    names cannot be read the way audit_score.py reads them (an unknown name,
+    or the script is missing); the caller then checks raw names only.
+    """
+    reader = _canonical_category_reader()
+    if reader is None:
+        return None, False
+    canonical, weights = reader
+    present: set[str] = set()
+    for item in categories:
+        if not isinstance(item, dict):
+            return None, False
+        name = canonical(item.get("name"))
+        if name is None:
+            return None, False
+        present.add(name)
+    missing = {name for name, _weight in weights if name not in present}
+    expected = {canonical(name) for name in unmeasured} | missing
+    return {name for name in expected if name}, True
+
+
+def _check_health_score_omitted(
+    summary: dict[str, Any],
+    categories: list[Any],
+    unmeasured: list[str],
+    measured_names: list[str],
+    errors: list[str],
+) -> None:
+    """summary.health_score_omitted is printed in the report, so it must name the right categories."""
+    if "health_score_omitted" not in summary or summary.get("health_score_omitted") is None:
+        return
+    omitted = summary.get("health_score_omitted")
+    if not isinstance(omitted, list) or not all(
+        isinstance(name, str) and name.strip() for name in omitted
+    ):
+        errors.append(
+            f"summary.health_score_omitted={omitted!r} must be a list of category names."
+        )
+        return
+    expected, all_known = _expected_omitted(categories, unmeasured)
+    reader = _canonical_category_reader()
+    if all_known and expected is not None and reader is not None:
+        canonical = reader[0]
+        listed = {canonical(name) or name.strip() for name in omitted}
+        if listed != expected:
+            want = ", ".join(sorted(expected)) or "none"
+            errors.append(
+                f"summary.health_score_omitted={omitted!r} does not match the categories that "
+                f"were not measured ({want}). Run audit_score.py --write."
+            )
+        return
+    listed_raw = {name.strip().lower() for name in omitted}
+    wrong = [name for name in measured_names if name.strip().lower() in listed_raw]
+    absent = [name for name in unmeasured if name.strip().lower() not in listed_raw]
+    if wrong or absent:
+        errors.append(
+            f"summary.health_score_omitted={omitted!r} does not match the categories that "
+            f"were not measured ({', '.join(unmeasured) or 'none'})."
+        )
+
+
 def _check_health_score_status(
     summary: Any,
     unmeasured: list[str],
     measured_count: int,
     errors: list[str],
+    *,
+    categories: list[Any] | None = None,
+    measured_names: list[str] | None = None,
+    has_any_weight: bool = False,
 ) -> None:
     """Keep summary.health_score_status consistent with unmeasured categories."""
     if not isinstance(summary, dict):
         return
+    if categories is not None:
+        _check_health_score_omitted(
+            summary, categories, unmeasured, measured_names or [], errors
+        )
     hs = summary.get("health_score")
     status = summary.get("health_score_status")
     if "health_score_status" in summary and status is not None:
@@ -419,6 +513,13 @@ def _check_health_score_status(
             "an insufficient score must be null or 'N/A'."
         )
     if not unmeasured:
+        if status == "partial" and measured_count and categories is not None:
+            expected, all_known = _expected_omitted(categories, unmeasured)
+            if (all_known and not expected) or (not all_known and has_any_weight):
+                errors.append(
+                    "summary.health_score_status is 'partial' but every category was "
+                    "measured; set it to 'complete' (audit_score.py --write does this)."
+                )
         return
     names = ", ".join(repr(name) for name in unmeasured)
     if measured_count == 0 and numeric:
@@ -478,6 +579,7 @@ def _check_weighted_scores(data: dict[str, Any], errors: list[str]) -> bool:
     parsed_weights: list[float] = []
     weight_measured: list[bool] = []
     unmeasured: list[str] = []
+    measured_names: list[str] = []
     measured_count = 0
     any_pct_weight = False
     for idx, item in enumerate(categories):
@@ -532,10 +634,19 @@ def _check_weighted_scores(data: dict[str, Any], errors: list[str]) -> bool:
                 malformed = True
             else:
                 measured_count += 1
+                measured_names.append(str(cat_label))
 
     if malformed:
         return True
-    _check_health_score_status(summary, unmeasured, measured_count, errors)
+    _check_health_score_status(
+        summary,
+        unmeasured,
+        measured_count,
+        errors,
+        categories=categories,
+        measured_names=measured_names,
+        has_any_weight=has_any_weight,
+    )
     if not has_any_weight:
         return True
 
