@@ -59,8 +59,9 @@ at least 5 unique valid URLs among its first 10 and no fetch error (`usable` in
 `max(A, B)`, the size of the longer SERP, and scored on the 10-result scale:
 `score = 10 x shared / depth` (`observed_shared_count`, `compared_depth`,
 `depths`, `scaled` in `pairs`). When either SERP has all 10 the score is the
-shared count; two SERPs with the same 9 URLs score 10. A short SERP therefore
-never lifts a pair above its shared count. If either side is not usable, its pair score is
+shared count; two SERPs with the same 9 URLs score 10. When both SERPs are short
+the share is scaled, and `needs_review` is set if that moves the pair into a
+different band than its raw shared count gives. If either side is not usable, its pair score is
 `null` and the relationship is `inconclusive`: collect the missing results or
 leave the relationship unresolved.
 

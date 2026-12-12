@@ -16,8 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on the organic URLs actually present, because page one often shows fewer than
   10: a pair is compared at the longer SERP's depth and scored on the 10-result
   scale (`10 x shared / depth`), so two keywords with the same 9 URLs score 10
-  and a short SERP never lifts a pair above its shared count. Shallow and
-  unequal-depth comparisons are flagged `needs_review`. A SERP with a fetch
+  and a full SERP keeps the raw shared count. Shallow and unequal-depth
+  comparisons, and scaled pairs whose band differs from their raw shared
+  count, are flagged `needs_review`. A SERP with a fetch
   error or fewer than 5 valid URLs gives null scores and an inconclusive
   relationship, with coverage diagnostics. (#536, Afloat16; part of #321)
 

@@ -178,7 +178,10 @@ def test_two_keywords_with_the_same_nine_urls_are_the_same_post():
     (9, 1, 1.1, "separate", False),
     (8, 4, 5, "same_cluster", False),
     (7, 3, 4.3, "same_cluster", True),
-    (7, 5, 7.1, "same_post", False),
+    # Scaled into a stronger band than the raw count (5 is same_cluster): review.
+    (7, 5, 7.1, "same_post", True),
+    (7, 6, 8.6, "same_post", True),
+    (8, 6, 7.5, "same_post", True),
     # Below depth 7 one URL moves the score by 1.7 points or more: review.
     (6, 4, 6.7, "same_cluster", True),
     (6, 5, 8.3, "same_post", True),
@@ -327,3 +330,15 @@ def test_cli_reports_bad_input_as_json_with_nonzero_status():
 
     assert process.returncode == 2
     assert "error" in json.loads(process.stdout)
+
+
+def test_a_short_serp_inside_another_short_serp_is_flagged():
+    """Recheck repro: 6 URLs wholly inside 7 scored 8.6, same_post, unflagged."""
+    seven = {"keyword": "Seven", "urls": [f"https://example.com/s/{i}" for i in range(7)]}
+    six = {"keyword": "Six", "urls": seven["urls"][:6]}
+
+    pair = analyse({"serps": [seven, six]})["pairs"][0]
+
+    assert pair["score"] == 8.6
+    assert pair["relationship"] == "same_post"
+    assert pair["needs_review"] is True

@@ -101,7 +101,7 @@ the full algorithm.
 4. Copy the JSON output field `serp_matrix` into `cluster-plan.json` and use the pairwise evidence below.
    Overlap uses the organic URLs present (page one often has fewer than 10):
    the score is `10 x shared / depth` at the longer SERP's depth, so the same
-   9 URLs score 10 and a short SERP never lifts a pair above its shared count.
+   9 URLs score 10. A scaled pair whose band differs from its raw shared count is flagged.
    Review `needs_review` pairs before acting on them. A null score means a SERP with an error or fewer than 5
    valid URLs: fetch the missing results or leave the relationship
    inconclusive. Never replace it with a guessed score.

@@ -13,14 +13,17 @@ pair is compared at depth ``max(len(a), len(b))``, the longer SERP. The score
 is the shared count scaled to the 10-result scale the thresholds use,
 ``score = 10 * shared / depth``, so two SERPs with the same 9 URLs score 10,
 and whenever either SERP has all 10 the score is the raw shared count. Using
-the longer side means a short SERP can never inflate a pair into a stronger
-band than its shared count supports. A SERP with fewer than ``MIN_RESULTS``
+the longer side means a short SERP cannot inflate a pair when the other SERP
+is full. When both SERPs are short the share is scaled, and the pair is
+flagged for review if that puts it in a different band than its raw shared
+count would. A SERP with fewer than ``MIN_RESULTS``
 (5) unique valid URLs, or with an error, is not usable: its matrix cells are
 null and its pairs are "inconclusive".
 
 ``needs_review`` is set for an inconclusive pair, a share from 3 up to 5 in 10,
 a pair compared below ``SHALLOW_DEPTH`` (7) URLs (one URL then moves the score
-by 1.5 points or more), and a pair of unequal depths whose band would differ
+by 1.5 points or more), a scaled pair whose band differs from the band of its
+raw shared count, and a pair of unequal depths whose band would differ
 if it were compared at the shorter SERP instead (for example, a 5-URL SERP
 that sits wholly inside a 10-URL one scores 5 here, but 10 at depth 5).
 
@@ -198,6 +201,10 @@ def analyse(payload: dict) -> dict:
                 share is None
                 or _REVIEW_LOW <= share < Fraction(5, 10)
                 or depth < SHALLOW_DEPTH
+                or (
+                    depth < TOP_RESULTS
+                    and _relationship(Fraction(len(shared), TOP_RESULTS)) != relationship
+                )
                 or (
                     shorter != depth
                     and _relationship(Fraction(len(shared), shorter)) != relationship
