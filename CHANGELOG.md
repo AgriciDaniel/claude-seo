@@ -65,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   malformed or unresolved sources retain their diagnostics without consuming the HTTP(S) probe
   budget, so later web images can still be checked. Duplicate web URLs still share one probe,
   and failed web probes still count. (#535, Afloat16)
+- **Visual above-fold findings require viewport overlap.** Headings, CTA candidates and hero
+  images now consider later matching elements when the first is hidden or off screen. Elements
+  wholly above, below, left or right of the desktop viewport no longer count; partially visible
+  elements still do. Hidden or off-screen hero images no longer mask a visible image later in
+  the same container. (#546, Afloat16)
 
 ### Documentation
 
