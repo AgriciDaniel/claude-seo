@@ -108,14 +108,17 @@ Review velocity matters more than total count. In Sterling Sky's 2025 study of 8
 - Owner response patterns (88% would use business that responds, BrightLocal)
 - Review gating detection: any pre-screening of satisfaction before directing to review platform is prohibited by Google (fake engagement policy) and FTC ($53,088/violation)
 
-**Jurisdiction note.** Some healthcare advertising regimes prohibit a provider publishing reviews
-or ratings about itself, separately from Google's eligibility rules. Singapore is one: Healthcare
-Services (Advertisement) Regulations 2021 reg 14(1), with reg 2 (as amended by S 404/2023) defining
-a review to include "an opinion, expressed using a numerical or other system of rating". Where that
-applies: do not recommend `aggregateRating` or `Review` markup, flag any already live for removal,
-check every parent `@type` rather than only `LocalBusiness`, and score this dimension on third-party
-review volume, recency and owner responses instead of penalising the absent markup. See
-`seo-schema` "RESTRICTED BY JURISDICTION".
+**Jurisdiction note.** Some healthcare advertising regimes restrict a provider displaying or
+reproducing reviews or ratings about itself, separately from Google's eligibility rules. Singapore
+is one: under the Healthcare Services (Advertisement) Regulations 2021 (reg 14, with reg 2 as
+amended by S 404/2023 counting a numerical rating as a review), a licensee may show only organic,
+unpaid patient reviews given directly to it, not reproduced ones. Organic reviews on Google and
+other third-party platforms remain fine. Where such rules apply: do not recommend `aggregateRating`
+or `Review` markup, flag any already live for the client's legal review (likely removal), check
+every parent `@type` rather than only `LocalBusiness`, and score this dimension on third-party
+review volume, recency and owner responses instead of penalising the absent markup. This is a risk
+flag, not legal advice: tell the user to confirm with counsel. See `seo-schema` "RESTRICTED BY
+JURISDICTION".
 
 **Industry-specific:**
 - Healthcare: HIPAA prohibits confirming/denying reviewer is a patient in responses
@@ -188,7 +191,7 @@ Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich
 - LocalBusiness schema presence (extract JSON-LD blocks)
 - Required properties: `name`, `address` with PostalAddress sub-properties
 - Recommended properties: `geo` (minimum 5 decimal places, Confirmed), `openingHoursSpecification`, `telephone`, `url`, `priceRange` (<100 chars), `image`
-- `aggregateRating`: recommend only where the market permits a provider to publish ratings about itself, see the jurisdiction note above. Where it does not, flag existing rating markup for removal whatever `@type` carries it
+- `aggregateRating`: recommend only where the market permits a provider to publish ratings about itself, see the jurisdiction note above. Where it does not, flag existing rating markup for the client's legal review whatever `@type` carries it. Google also treats reviews the business controls on its own site as ineligible for star review rich results (`seo-schema`)
 - **Correct subtype for industry** -- load `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`:
   - Restaurant using `Restaurant` not generic `LocalBusiness`
   - Legal using `LegalService` not deprecated `Attorney`

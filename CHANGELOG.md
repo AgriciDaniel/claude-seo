@@ -18,12 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README demo animations are re-recorded on v2.7.1 (the `/seo` command list and a full
   `/seo audit` run) and shipped as animated WebP with explicit dimensions, about 1.6 MB down to
   0.93 MB. The two video posters are resized to 640 px wide.
-
 - `seo-schema`, `seo-local`, `seo-maps` and `seo/references/local-schema-types.md` note that some
-  healthcare advertising regimes prohibit a provider publishing reviews or ratings about itself,
-  separately from Google's self-serving review rule, with Singapore as the worked example. The
-  `seo-maps` LocalBusiness generation step is reconciled with the guard three lines below it, which
-  previously contradicted it, and its two constraints are stated separately.
+  healthcare advertising regimes restrict a provider displaying or reproducing reviews or ratings
+  about itself, separately from Google's self-serving review rule, with Singapore's Healthcare
+  Services (Advertisement) Regulations 2021 as the worked example (quoted from the regulations and
+  MOH's FAQ, with the structured-data reading marked as a risk reading and a not-legal-advice line).
+  The `seo-maps` LocalBusiness generation step is reconciled with the guard below it, which
+  previously contradicted it, and the guard now follows Google's rule that reviews shown on the
+  business's own site, including through an embedded widget, are self-controlled. The
+  `seo-local`, `seo-schema` and `seo-maps` audit agents point at the guidance (#566 by
+  @zhenholim-ai).
 
 ## [2.7.1] - 2026-12-01
 
