@@ -79,6 +79,7 @@ The MCP ecosystem for SEO has matured significantly. These are production-ready 
 | **DataForSEO** | `dataforseo-mcp-server` | Official extension | 9 modules, 79 tools, 23 commands. Install: `./extensions/dataforseo/install.sh`. See [extension docs](../extensions/dataforseo/README.md). |
 | **kwrds.ai** | kwrds MCP server | Community | Keyword research, search volume, difficulty scoring. |
 | **SEO Review Tools** | SEO Review Tools MCP | Community | Site auditing and on-page analysis API. |
+| **Searlo** | `https://api.searlo.tech/api/v1/mcp` | Official (remote) | Streamable HTTP, API key in an `X-API-Key` header. Live results pages, news, scholar, AI answers with their cited sources (ChatGPT, Copilot, Gemini) and page scraping. Tools and credit costs: `GET https://api.searlo.tech/api/v1/mcp/info`. |
 
 ## API Usage Examples
 
