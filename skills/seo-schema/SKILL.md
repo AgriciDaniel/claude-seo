@@ -27,6 +27,23 @@ metadata:
 2. Check for Microdata (`itemscope`, `itemprop`)
 3. Check for RDFa (`typeof`, `property`)
 4. Always recommend JSON-LD as primary format (Google's stated preference)
+5. **Crawler-gated markup (verified search crawlers only):** Some platforms
+   serve `Product` / `Offer` (or other) structured data only to verified
+   search-engine crawlers checked by IP / reverse DNS, so browser fetches,
+   `parse_html.py` / `render_page.py`, third-party validators such as
+   `validator.schema.org`, and spoofed `Googlebot` / `YandexBot` User-Agent
+   headers see only navigation markup or no product markup at all. Apply this
+   caveat only when there is evidence of crawler gating (a vendor statement
+   that markup is bot-only, or blocked or stripped responses such as HTTP
+   403/429 challenges or bot-filtered shells). A normal HTTP 200 page that
+   renders content without schema is still reported as missing, including on
+   hosted stores. When gating evidence is present, verify with
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json`
+   as the automated check (when Search Console is configured for the site;
+   reflects Google's last indexed crawl) or Google's Rich Results Test as the
+   manual live check (or another search engine's equivalent). Until verified
+   there, report **"not visible to non-crawler fetches; unverified for
+   crawlers"** instead of missing. User-agent spoofing is not a substitute.
 
 ## Validation
 
@@ -48,12 +65,75 @@ Read `../seo/references/schema-types.md` for the full list. Key rules:
 ### ACTIVE (recommend freely):
 Organization, LocalBusiness, SoftwareApplication, WebApplication, Product (with Certification markup as of April 2025), ProductGroup, Offer, Service, Article, BlogPosting, NewsArticle, Review, AggregateRating, BreadcrumbList, WebSite, WebPage, Person, ProfilePage, ContactPage, VideoObject, ImageObject, Event, JobPosting, Course, DiscussionForumPosting
 
+> **Jurisdiction exception:** `Review` and `AggregateRating` are freely recommendable in most
+> markets, but some regulated verticals restrict a provider displaying reviews about itself. See
+> "RESTRICTED BY JURISDICTION" below before recommending, generating or keeping either.
+
 ### VIDEO & SPECIALIZED (recommend freely):
 BroadcastEvent, Clip, SeekToAction, SoftwareSourceCode
 
 See `schema/templates.json` for ready-to-use JSON-LD templates for these types.
 
 > **JSON-LD and JavaScript rendering:** Google supports structured data generated with JavaScript, but its "Generate structured data with JavaScript" guide (last updated 2025-12-10) warns that dynamically generated Product markup can make Shopping crawls less frequent and less reliable for fast-changing price and availability. For time-sensitive markup (especially Product, Offer), include JSON-LD in the initial server-rendered HTML.
+
+### RESTRICTED BY JURISDICTION (regulated verticals):
+
+Self-published ratings are usually treated as a rich-results eligibility question. In some markets
+they are also a regulated-advertising question, whether or not Google would show stars. Healthcare
+is the common case.
+
+**Worked example, Singapore** (Healthcare Services (Advertisement) Regulations 2021, as amended by
+S 404/2023; check the current text on Singapore Statutes Online):
+- Reg 2: a "review" "includes an opinion, expressed using a numerical or other system of rating, of
+  the quality of the licensable healthcare service".
+- Reg 14(1): except as reg 14 provides, a licensee and an authorised person "must not display,
+  publish or disseminate a review or testimonial, or an endorsement".
+- Reg 14(2) allows a review given unpaid by a patient (or their next of kin or carer) and "not
+  substantively modified" by the licensee, on its premises, website or social media, only if it
+  "was given by P directly to the licensee and is not reproduced by the licensee or an authorised
+  person". Reg 14(3) and (4) also allow corporate publications sent only to employees (for a
+  charity, to donors and volunteers). Reg 14(2A), added by S 404/2023, switches the 14(2) carve-out
+  off for assisted reproduction services. MOH's FAQ (updated Nov 2024) says unpaid reviews on
+  third-party sites "which are uninitiated/unsolicited by the healthcare service providers" are
+  "not an act of advertising".
+- Reg 18(4): an authorised person (for example an agency advertising for the licensee) who breaches
+  reg 14(1) commits an offence. MOH's FAQ adds that if an SEO platform "utilises patient reviews and
+  ratings, then such information listed is considered as an advertisement".
+
+**Risk reading, not a settled rule:** `aggregateRating` or `Review` markup built from GBP or other
+collected reviews is likely a reproduction by the licensee, outside the reg 14(2) carve-out. No
+regulator guidance found addresses structured data directly. Other markets differ, so treat this as
+a prompt to check the market's rules, not a global rule. This is not legal advice: tell the user to
+confirm with counsel before acting on it.
+
+**When a market restricts it:**
+- Do not generate `Review` or `AggregateRating`, and do not report either as a missing opportunity.
+- Flag rating markup already on the page for likely removal (subject to the client's legal review)
+  rather than offering a tidied-up version.
+- Report findings as flagged for the client's compliance review, not as legal advice.
+
+**Check the parent type, not just the obvious case.** A rating can be attached to a type that is
+neither `LocalBusiness` nor `Organization`, which places it outside the types Google's self-serving
+review rule names but not outside a restriction on publishing ratings. This pattern appears in the
+wild. It is not a loophole: a rating on a series named after the business misrepresents the page,
+and Google's general guidelines say structured data "must be a true representation of the page
+content":
+
+```json
+{ "@type": "CreativeWorkSeries", "name": "[Business Name]",
+  "aggregateRating": { "ratingValue": "[Rating]", "ratingCount": "[Count]" } }
+```
+
+So treat `aggregateRating` or `review` on any parent type as in scope, including
+`CreativeWorkSeries`, `Product`, `Service` and `CreativeWork`.
+
+**Google's own rule, which applies everywhere and is separate from the above:** "If the entity
+that's being reviewed controls the reviews about itself, their pages that use LocalBusiness or any
+other type of Organization structured data are ineligible for star review feature", which Google
+says covers reviews placed on the entity's own site directly in structured data or "through an
+embedded third-party widget". Also: "Ratings must be sourced directly from users."
+Source: https://developers.google.com/search/docs/appearance/structured-data/review-snippet and,
+for the general guideline above, https://developers.google.com/search/docs/appearance/structured-data/sd-policies
 
 ### NO RICH RESULTS, KEEP IF USEFUL:
 - **FAQPage**: Google retired FAQ rich results for ALL sites on May 7, 2026 (supersedes the Aug 2023 gov/health restriction). No Google SERP rich-result benefit; flag existing FAQPage at Info (not Critical) rather than removal. For genuine user Q&A pages, use **QAPage**.
@@ -180,7 +260,7 @@ When generating schema for a page:
 | Scenario | Action |
 |----------|--------|
 | URL unreachable | Report connection error with status code. Suggest verifying URL and checking if the page requires authentication. |
-| No schema markup found | Report that no JSON-LD, Microdata, or RDFa was detected. Recommend appropriate schema types based on page content analysis. |
+| No schema markup found | Only when there is evidence of crawler gating (a vendor statement, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), report "not visible to non-crawler fetches; unverified for crawlers" until verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (user-agent spoofing is not a substitute). Without gating evidence, including on hosted stores, report that no JSON-LD, Microdata, or RDFa was detected and recommend schema types from page content. |
 | Invalid JSON-LD syntax | Parse and report specific syntax errors (missing brackets, trailing commas, unquoted keys). Provide corrected JSON-LD output. |
 | Deprecated schema type detected | Flag the deprecated type with its retirement date. Recommend the current replacement type or advise removal if no replacement exists. |
 
