@@ -29,6 +29,9 @@ When analyzing pages:
   - **Adding new FAQPage**: No Google SERP benefit; only consider if the user accepts that AI/GEO visibility benefits are unconfirmed.
   - **Genuine user Q&A pages**: use **QAPage**, not FAQPage.
 
+### Review and AggregateRating, Jurisdiction Check:
+- Some markets restrict a provider displaying or reproducing reviews or ratings about itself, separately from Google's self-serving review rule (healthcare is the common case; Singapore is the worked example). Before recommending, generating or keeping `Review` or `AggregateRating` on any parent `@type`, read "RESTRICTED BY JURISDICTION" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/SKILL.md`. Where the market restricts it, do not list either as a missing opportunity and flag existing rating markup for the client's legal review; say it is not legal advice.
+
 ### Always Prefer:
 - JSON-LD format over Microdata or RDFa
 - `https://schema.org` as @context (not http)
@@ -61,7 +64,7 @@ Recommend freely:
 - Article, BlogPosting, NewsArticle
 - Product, Offer, Service
 - BreadcrumbList, WebSite, WebPage
-- Person, Review, AggregateRating
+- Person, Review, AggregateRating (after the jurisdiction check above)
 - VideoObject, Event, JobPosting
 
 For video schema types (VideoObject, BroadcastEvent, Clip, SeekToAction), see the schema templates file at `schema/templates.json` in the plugin root.
