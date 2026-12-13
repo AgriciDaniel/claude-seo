@@ -242,6 +242,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the 33 axe rules and the fraction calculation are unchanged. Which Lighthouse version PSI
   serves was not verified. (#551 by @pinewhite, part of #550)
 
+- **Hooks work under GitHub Copilot CLI (#564).** Copilot CLI ignores `args` beside `command`, so
+  it ran bare `node` on the event JSON and treated the crash as a deny: the `PreToolUse` file-tool
+  guard blocked every `view`, `create`, `edit`, `grep` and `glob` call. Each entry in
+  `hooks/hooks.json` now also has a `bash` field (macOS and Linux) and a `powershell` field
+  (Windows), which Copilot CLI runs in place of `command`. Both take the plugin root only from
+  `COPILOT_PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` or `PLUGIN_ROOT` in the environment, so the path is
+  never parsed again, exit 1 (a deny) when no root or no `node` is found, and pass the guard's
+  exit code on. This needs Copilot CLI 1.0.26 or newer, the first release that sets those
+  variables; older releases deny the gated tools as before. Claude Code keeps the exec form
+  (`"command": "node"` plus `args`, no shell), which its hooks reference recommends for any hook
+  that names a path placeholder, so an install path with `$`, a backtick or `"` can neither stop
+  the guard nor run code. Hook scripts, matchers, timeouts and the Claude Code arguments are
+  unchanged. (#570 by @SanderYaz; issue #564, reported by chrisballam)
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
