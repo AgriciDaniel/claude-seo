@@ -121,7 +121,8 @@ claude-seo/
     serp_overlap.py              # Saved organic SERP overlap matrix, pairwise evidence and coverage
     fetch_page.py                # Page fetcher with UA rotation
     parse_html.py                # HTML parser for SEO elements
-    page_checks.py               # Deterministic single-page on-page checker (47 checks, JSON findings)
+    image_duplicates.py          # Exact and near-duplicate image groups (SHA-256 and dHash)
+    page_checks.py               # Deterministic single-page on-page checker (49 checks, JSON findings)
     transport_check.py           # TLS certificate, security header and HTTPS redirect checker
     capture_screenshot.py        # Playwright screenshots
     analyze_visual.py            # Visual analysis helper
