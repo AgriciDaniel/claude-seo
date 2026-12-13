@@ -7,7 +7,109 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### After updating, check these
+
+- **Drift baselines with a relative canonical raise one `canonical_changed` alert.**
+  `parse_html.py` now stores `canonical` as an absolute URL resolved against the document base.
+  A baseline captured before this release that recorded a relative `href` reports a change on the
+  first compare after updating, even when the page did not change. Capture a new baseline with
+  `/seo drift baseline <url>` to clear it. (#533)
+- **Saved Shopify HTML has new filenames.** With `--save-html`, each page is written as
+  `<path slug, up to 48 characters>-<SHA-256 of the full URL>.html` instead of
+  `<path slug>.html`, and each page record gains an `html_file` field naming its file inside
+  `html/`. Scripts that looked files up by the old slug should read `html_file` instead. (#541)
+- **`scripts/commoncrawl_graph.py` exits 1 when a scan is incomplete.** An interrupted,
+  size-capped (500 MiB) or corrupt download now returns `status: "error"` and exit code 1 instead
+  of an empty "not found" result, so a domain that the capped scan did not reach is reported as
+  an error, not as absent. Cached results from earlier versions without a completed lookup are
+  fetched again. (#484)
+
 ### Fixed
+
+- **HTML charset detection respects comments and tag boundaries.** The shared decoder skips
+  commented declarations and markup inside another tag's attributes, recognizes only the exact
+  `meta` tag name, and keeps quoted greater-than signs inside attributes. Non-ASCII metadata is
+  no longer garbled by these false encoding declarations. The byte-scan limit and BOM/header
+  encoding precedence remain unchanged. (#543, Afloat16)
+- **Canonical extraction resolves relative targets against the document base.** Drift now
+  detects a changed `<base>` target when the canonical `href` stays the same, and equivalent
+  relative and absolute declarations compare alike. Existing drift baselines that recorded a
+  relative canonical should be refreshed to store the resolved target. (#533, Afloat16)
+- Shopify crawls recover from interrupted streamed responses: page bodies use the existing retry
+  limit, failed reads stay resumable without counting as successful pages, and a broken sitemap
+  does not abort sibling discovery. (#548, Afloat16)
+- **Saved Shopify HTML no longer overwrites another page with a similar URL.** Artifact names
+  include a full-URL digest, keeping query variants, punctuation, long paths, and case-sensitive
+  paths separate. Each saved page's `html_file` field identifies its filename inside the crawl's
+  `html/` directory. (#541, Afloat16)
+- **Drift rejects incomplete page fetches before saving or comparing them.** Snapshot capture
+  now reads the fetcher's JSON completion and output receipt instead of parsing human-readable
+  stderr. A body cut off by the size cap can no longer become a known-good baseline or a false
+  content-removal alert. Complete pages retain their actual status code and final document URL.
+  (#544, Afloat16)
+- Markdown delivery validates exact response media types and nonempty bodies while retaining
+  textual .md files served as application/octet-stream. (#510, Afloat16)
+- Transport CSP grading suppresses ignored compatibility sources only when strict-dynamic has a
+  nonce or hash trust root; weak fallback sources remain findings without one. (#498, Afloat16)
+- Content-quality HTML file input extracts body text using lxml (with html.parser fallback),
+  including pages with an omitted head end tag, and excludes metadata and non-content elements.
+  (#499, Afloat16)
+- **Empty backlink API responses no longer unlock health scoring.** The report validator checks
+  the actual `data` payload inside a response envelope, so a success status and metadata cannot
+  substitute for missing measurements. Measured zero counts, direct payloads, and partial
+  responses containing data continue to pass the source-availability check. (#540, Afloat16)
+- Backlink exact matching preserves path, query and parameter identity while sharing page-check
+  URL normalization, including tracking-parameter removal. (#476, Afloat16)
+- Common Crawl lookups report interrupted, capped, and invalid gzip scans as errors instead of
+  caching a false "not found" result. Exact records, zero PageRank values, final rows, and
+  concatenated gzip members remain usable; streamed responses are closed on every path. Legacy
+  caches without lookup completion evidence are refreshed. (#484, Afloat16)
+- **Product energy labels use supported markup.** The opt-in `--eu` schema check recognizes
+  EPREL `hasCertification` objects and legacy `hasEnergyConsumptionDetails`, including local
+  node references and repeated properties. It no longer rejects those representations or accepts
+  the nonstandard `energyEfficiencyClass` property as evidence of an energy label.
+  (#538, Afloat16)
+- **Prioritized image preloads count as LCP resource hints.** The preload audit recognizes
+  `fetchpriority="high"` on image preload links, including responsive `imagesrcset`
+  declarations, so CSS background and video poster images receive the same hint credit as an
+  image element. Unsupported priority attributes on `video`, `source`, and other elements no
+  longer inflate the resource count. (#537, Afloat16)
+- **Preload checks no longer treat example text as unload listeners.** The static signal now
+  inspects inline JavaScript and Window event-handler attributes, skipping prose, HTML comments,
+  data blocks, and inert template content. Event names must match exactly; `unloading` and
+  variable names no longer cause a bfcache warning or a 25-point deduction. (#534, Afloat16)
+- **Inline images no longer exhaust the served-format probe limit.** Data URLs, blob URLs, and
+  malformed or unresolved sources retain their diagnostics without consuming the HTTP(S) probe
+  budget, so later web images can still be checked. Duplicate web URLs still share one probe,
+  and failed web probes still count. (#535, Afloat16)
+- **Visual above-fold findings require viewport overlap.** Headings, CTA candidates and hero
+  images now consider later matching elements when the first is hidden or off screen. Elements
+  wholly above, below, left or right of the desktop viewport no longer count; partially visible
+  elements still do. Hidden or off-screen hero images no longer mask a visible image later in
+  the same container. (#546, Afloat16)
+
+- The DataForSEO cost table in `scripts/dataforseo_costs.py` is keyed on the v3 endpoint path
+  that DataForSEO bills, with every dataforseo-mcp-server 2.8.10 tool name kept as an alias, and
+  is priced from the pricing pages (checked 2026-12-12): per task, per task plus per row, or per
+  started block of results. `check` and `estimate` take `--items` (the request's `limit` or
+  `depth`), and the hook guard passes SERP and merchant `depth`, the request `limit`, and for
+  bulk tools the number of `keywords` or `targets` submitted, whichever is largest; a size sent
+  as a float, string or bool is priced at the endpoint maximum. LLM Responses calls always need
+  approval, because the LLM's own charge is not published. Prices that were wrong: Google Ads
+  search volume is $0.09 per task (was $0.05), On-Page instant pages $0.00015 (was $0.01), LLM
+  Mentions $0.1 plus $0.001 per row (was a flat $0.103 for search and $0.05 for the others),
+  Content Analysis summary $0.024 per task with no per-row fee, and SERP depth is billed per 10
+  results (depth 700 is 70 SERPs, not 7). The ledger stores the v3 path. (#466 by
+  @elliottwaves-20, part of #319)
+
+- **Structured data served only to verified search crawlers is no longer reported as missing**
+  (#520 by @flipcyde101, issue #518 by @alexeyoh). When there is evidence of crawler gating (a
+  vendor statement, HTTP 403/429 challenges or bot-filtered shells), `seo-schema`,
+  `seo-ecommerce` and `seo-audit` report the markup as "not visible to non-crawler fetches;
+  unverified for crawlers" until `gsc_inspect.py` or the Rich Results Test confirms it. A normal
+  200 page without schema is still reported as missing. In a full audit, a fully unverified
+  `Schema / Structured Data` category is left out of `audit-data.json` `categories` and its 10%
+  weight is spread over the other six, so `validate_audit_data.py` accepts the envelope.
 
 - **The missing-alt ratio counts content images only** (#521 by @flipcyde101, issue #517 by
   @alexeyoh). `page_checks.py` and `parse_html.py` sort each image into content, control or

@@ -32,6 +32,7 @@ Outputs in --out:
     pages.jsonl   one record per URL (machine input; never hand this to a model)
     summary.json  aggregate counts, issue tallies, latency percentiles
     sample.json   a stratified sample of pages per template type
+    html/        optional page HTML; each record's html_file names its artifact
 
 Usage:
     python shopify_crawl.py https://shop.example --out ./crawl
@@ -47,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as futures
+import hashlib
 import json
 import os
 import random
@@ -368,7 +370,13 @@ def fetch_sitemap_urls(session, origin: Origin, governor: RateLimitGovernor,
         if response.status_code != 200:
             response.close()
             continue
-        content, too_large = read_bounded(response, MAX_SITEMAP_BYTES)
+        try:
+            content, too_large = read_bounded(response, MAX_SITEMAP_BYTES)
+        except requests.RequestException as exc:
+            # With stream=True the request can fail after headers arrive.
+            # A broken child must not prevent discovery from its siblings.
+            log(f"  sitemap failed {current}: {scrub(str(exc), sig_headers)[:300]}")
+            continue
         if too_large:
             log(f"  sitemap skipped, larger than {MAX_SITEMAP_BYTES} bytes: {current}")
             continue
@@ -499,7 +507,15 @@ def crawl_one(session_for: Callable[[], requests.Session], url: str, origin: Ori
         record["content_type"] = content_type
         record["html"] = response.status_code == 200 and "html" in content_type
         if record["html"]:
-            content, too_large = read_bounded(response, MAX_PAGE_BYTES)
+            try:
+                content, too_large = read_bounded(response, MAX_PAGE_BYTES)
+            except requests.RequestException as exc:
+                # read_bounded closes the response even when iter_content
+                # fails. Retry without parsing or saving the partial body.
+                record["html"] = False
+                record["error"] = scrub(str(exc), sig_headers)[:300]
+                time.sleep(1 + attempt)
+                continue
             if too_large:
                 record["html"] = False
                 record["too_large"] = True
@@ -507,8 +523,14 @@ def crawl_one(session_for: Callable[[], requests.Session], url: str, origin: Ori
             text = scrub(decode_body(content, response), sig_headers)
             record.update(analyze_html(text))
             if save_html_dir:
-                name = re.sub(r"[^A-Za-z0-9]+", "_", urlparse(url).path)[:120] or "index"
-                (save_html_dir / f"{name}.html").write_text(text, encoding="utf-8")
+                # Slugs alone collide after punctuation removal/truncation,
+                # and omit query variants. Keep a readable prefix, but key
+                # the artifact by the full URL, including path case.
+                name = re.sub(r"[^A-Za-z0-9]+", "_", urlparse(url).path)[:48] or "index"
+                digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
+                filename = f"{name}-{digest}.html"
+                (save_html_dir / filename).write_text(text, encoding="utf-8")
+                record["html_file"] = filename
         else:
             response.close()
         return record
@@ -520,7 +542,8 @@ def crawl_one(session_for: Callable[[], requests.Session], url: str, origin: Ori
 def summarize(records: list[dict]) -> dict:
     by_template = Counter(r["template"] for r in records)
     statuses = Counter(r.get("status") for r in records)
-    ok = [r for r in records if r.get("status") == 200]
+    # A 200 header does not make an exhausted body-read failure a success.
+    ok = [r for r in records if r.get("status") == 200 and not r.get("failed")]
     # Sitemaps list agents.md, feeds and other non-HTML resources too; issue
     # counts only make sense for HTML documents.
     html_pages = [r for r in ok if r.get("html")]

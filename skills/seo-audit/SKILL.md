@@ -161,6 +161,8 @@ Omit empty optional Google API blocks (`psi`, `crux`, `crux_history`, `gsc`, `in
 | AI Search Readiness | 10% |
 | Images | 5% |
 
+If crawler gating leaves Schema / Structured Data unverified, drop it and re-spread its weight (see `references/audit-deliverables.md`).
+
 ## Report Structure
 
 Follow the full templates in `references/audit-deliverables.md`:
