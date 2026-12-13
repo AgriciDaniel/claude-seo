@@ -25,7 +25,7 @@ directory because hosted marketplaces reject one. Repository users run
 with a bare Python interpreter.
 
 Comprehensive SEO analysis across all industries (SaaS, local services,
-e-commerce, publishers, agencies). Orchestrates 28 sub-skills (22 core + 1 framework
+e-commerce, publishers, agencies). Orchestrates 29 sub-skills (23 core + 1 framework
 integration + 5 extension mirrors) and 20 sub-agents. A separate optional Firecrawl
 extension is also installable (see "Optional Extensions" below).
 
@@ -41,6 +41,7 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
 | `/seo content <url>` | E-E-A-T and content quality analysis |
 | `/seo content-brief <topic or url>` | Generate detailed SEO content brief with target keywords, outline, internal links |
+| `/seo publish <article-file> [repo]` | Pre-publish checks on an existing article file, then a Git branch and PR in your site repo (asks before push) |
 | `/seo geo <url>` | AI Overviews / Generative Engine Optimization |
 | `/seo agentic [audit\|fix\|lighthouse\|refresh] <url>` | Agent readiness: Lighthouse Agentic Browsing X/N, accessibility tree, AI agent access, llms.txt, Markdown, WebMCP |
 | `/seo plan <business-type>` | Strategic SEO planning |
@@ -242,7 +243,7 @@ If crawler gating leaves Schema / Structured Data unverified, it is left unscore
 
 ## Sub-Skills
 
-This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integration + 5 extension mirrors; `seo` is the 29th skill in `skills/`):
+This skill orchestrates 29 specialized sub-skills (23 core + 1 framework integration + 5 extension mirrors; `seo` is the 30th skill in `skills/`):
 
 1. **seo-audit** - Full website audit with parallel subagents
 2. **seo-page** - Deep single-page analysis
@@ -266,12 +267,13 @@ This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integra
 20. **seo-sxo** - Search Experience Optimization
 21. **seo-drift** - SEO drift monitoring
 22. **seo-ecommerce** - E-commerce SEO
-23. **seo-flow** - FLOW framework integration
-24. **seo-dataforseo** - Live SERP and keyword data via DataForSEO MCP (extension mirror)
-25. **seo-image-gen** - AI image generation for SEO assets (extension mirror)
-26. **seo-bing** - Bing Webmaster Tools and IndexNow (extension mirror)
-27. **seo-shopify** - Shopify Crawler Access signed crawl (extension mirror)
-28. **seo-posthog** - PostHog analytics via MCP (extension mirror)
+23. **seo-publish** - Pre-publish checks on an existing article file, then a Git branch and PR (writing lives in Claude Blog)
+24. **seo-flow** - FLOW framework integration
+25. **seo-dataforseo** - Live SERP and keyword data via DataForSEO MCP (extension mirror)
+26. **seo-image-gen** - AI image generation for SEO assets (extension mirror)
+27. **seo-bing** - Bing Webmaster Tools and IndexNow (extension mirror)
+28. **seo-shopify** - Shopify Crawler Access signed crawl (extension mirror)
+29. **seo-posthog** - PostHog analytics via MCP (extension mirror)
 
 ### Optional Extensions
 

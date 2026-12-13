@@ -271,6 +271,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from 1.0.26 on (#564); on an older Copilot the guard cannot start and fails closed, so these
   calls are denied as the file tools are. (issue #565, reported by chrisballam)
 
+- `/seo publish <article-file> [site-repo-dir]` (`skills/seo-publish`): the last step for an
+  article that already exists as a Markdown or MDX file. It runs the pre-publish SEO and MDX
+  checks (slug, YAML quoting, duplicate H1, MDX escaping, title and meta description length,
+  links, `TODO` markers, missing images), matches the site's own frontmatter fields, and commits
+  the post and its images on a `seo/<slug>` branch cut from the fetched default branch. It
+  refuses a dirty working tree, keeps article text out of shell commands (commit message and PR
+  body go through files), checks the default branch name from `origin` against a safe pattern
+  and puts `--` before every ref and path, copies only image files whose real path is inside the
+  article's folder or the site repo, refuses a slug that already exists on the fetched default
+  branch, and asks before any push, `gh pr create` or CMS publish. Writing and
+  rewriting stay with Claude Blog (`/blog write`, `/blog rewrite`). Sub-skill count is now 30
+  (23 core). (#576 by @jeremy665)
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
