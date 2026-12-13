@@ -178,6 +178,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error or fewer than 5 valid URLs gives null scores and an inconclusive
   relationship, with coverage diagnostics. (#536, Afloat16; part of #321)
 
+- **Reservation JSON-LD follows the selected subtype.** Hotel bookings now use
+  check-in/out, car rentals and taxis use pickup times, and event or travel times
+  belong to the reserved Event, TrainTrip, or Flight. The reserved object is no
+  longer always a Place outside the default restaurant case. Unsupported taxi
+  end times and party sizes on unrelated types produce an actionable usage error
+  instead of emitting invalid fields. Where Gmail's reservation markup names a
+  field differently, both names are written: `reservationNumber` beside
+  `reservationId`, and for hotels `checkinDate`/`checkoutDate` beside
+  `checkinTime`/`checkoutTime`. The CLI notes on stderr which fields Gmail also
+  requires that it has no input for, such as the venue address or a rental
+  car's brand, model and rental company, and says when Gmail's requirements for
+  a kind (flight, event, taxi) were not checked. Behaviour change for library
+  callers: `reservation()` now raises `ValueError` for an unknown kind, a taxi
+  end time or an unsupported party size (#539 by @Afloat16).
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror

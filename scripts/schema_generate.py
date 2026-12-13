@@ -51,6 +51,69 @@ import json
 import sys
 from typing import Optional
 
+# Reserved object, start/end property names, and whether the times belong
+# on reservationFor rather than the booking. See each subtype's examples at
+# https://schema.org/Reservation. Only food reservations use startTime/endTime.
+_RESERVATION_SHAPES = {
+    "FoodEstablishmentReservation": ("FoodEstablishment", "startTime", "endTime", False),
+    "LodgingReservation": ("LodgingBusiness", "checkinTime", "checkoutTime", False),
+    "RentalCarReservation": ("Car", "pickupTime", "dropoffTime", False),
+    "TaxiReservation": ("TaxiService", "pickupTime", None, False),
+    "EventReservation": ("Event", "startDate", "endDate", True),
+    "TrainReservation": ("TrainTrip", "departureTime", "arrivalTime", True),
+    "FlightReservation": ("Flight", "departureTime", "arrivalTime", True),
+}
+
+# Google's consumer of Reservation markup is Gmail, not Search, and Gmail's
+# markup reference names two fields differently from schema.org. Both names
+# are emitted: the schema.org one for schema.org consumers, Gmail's for
+# Gmail (developers.google.com/workspace/gmail/markup/reference/...).
+# Gmail marks checkinDate/checkoutDate required for hotels and
+# reservationNumber required for restaurants, hotels, rental cars and trains.
+_GMAIL_TIME_ALIASES = {
+    "LodgingReservation": {"checkinTime": "checkinDate", "checkoutTime": "checkoutDate"},
+}
+
+# Fields Gmail's reference marks "(Required)" that this generator has no
+# input for, or that are optional on its CLI. Listed only where a row was
+# read on the reference page itself (examples alone do not count); the CLI
+# prints them as a note so they can be added by hand.
+# - restaurant-reservation and hotel-reservation: full table read.
+# - rental-car: table read from reservationFor on; the underName rows were
+#   not visible, so whether Gmail requires underName.name there is unknown.
+# - train-reservation: reservationNumber and reservationStatus are required;
+#   underName.name is only "recommended for confirmation cards".
+# - flight-reservation, event-reservation: the required rows could not be
+#   read (event: only reservationFor itself), so no list is kept.
+_GMAIL_REQUIRED_EXTRA = {
+    "FoodEstablishmentReservation": (
+        "reservationFor.address", "partySize", "reservationNumber", "underName.name",
+    ),
+    "LodgingReservation": (
+        "reservationFor.address", "reservationFor.telephone", "checkoutDate",
+        "reservationNumber", "underName.name",
+    ),
+    "RentalCarReservation": (
+        "pickupLocation.name", "pickupLocation.address",
+        "dropoffLocation.name", "dropoffLocation.address", "dropoffTime",
+        "reservationFor.brand.name", "reservationFor.model",
+        "reservationFor.rentalCompany.name", "reservationNumber", "potentialAction",
+    ),
+    "TrainReservation": ("reservationNumber",),
+}
+
+# Kinds whose Gmail table was read in full. For the others the note says
+# the list may be incomplete.
+_GMAIL_TABLE_READ_IN_FULL = frozenset({"FoodEstablishmentReservation", "LodgingReservation"})
+
+# Other differences from Gmail's reference worth saying on the CLI.
+_GMAIL_EXTRA_NOTES = {
+    "RentalCarReservation": (
+        "Gmail's rental-car examples type reservationFor as RentalCar, not "
+        "schema.org's Car"
+    ),
+}
+
 
 def reservation(
     provider: str,
@@ -64,25 +127,58 @@ def reservation(
     customer_email: Optional[str] = None,
     kind: str = "FoodEstablishmentReservation",
 ) -> dict:
-    """Build a Reservation JSON-LD block. Defaults to FoodEstablishment."""
+    """Build subtype-specific Reservation JSON-LD from supplied booking details.
+
+    start/end refer to the reserved experience: check-in/out for lodging,
+    pickup/dropoff for a rental car, event dates, or trip departure/arrival.
+    TaxiReservation has a pickup time only. party_size is supported for food
+    and taxi reservations; it does not describe rooms, tickets or passengers
+    on the other subtypes.
+
+    Where Gmail's reservation markup uses another name for the same field,
+    the value is written under both names: ``reservationId`` and
+    ``reservationNumber``, and for lodging ``checkinTime``/``checkoutTime``
+    and ``checkinDate``/``checkoutDate``. The schema.org names stay, so
+    schema.org consumers keep working; a schema.org validator may list the
+    Gmail names as unrecognised properties. A rental car stays schema.org's
+    ``Car``; Gmail's rental-car markup types it ``RentalCar`` and also needs
+    its brand, model and rental company, which :func:`gmail_note` lists.
+
+    Raises ``ValueError`` for an unknown kind, an end time on a taxi, or a
+    party size on a kind other than food or taxi.
+    """
+    if kind not in _RESERVATION_SHAPES:
+        raise ValueError(f"Unsupported reservation kind: {kind!r}")
+    object_type, start_key, end_key, nested = _RESERVATION_SHAPES[kind]
+    if end and end_key is None:
+        raise ValueError(f"{kind} has no end-time property; omit --end")
+    if party_size is not None and kind not in ("FoodEstablishmentReservation", "TaxiReservation"):
+        raise ValueError("--party-size is supported only for FoodEstablishmentReservation and TaxiReservation")
+
     payload: dict = {
         "@context": "https://schema.org",
         "@type": kind,
         "reservationStatus": "https://schema.org/ReservationConfirmed",
         "provider": {"@type": "Organization", "name": provider},
         "reservationFor": {
-            "@type": "FoodEstablishment" if kind == "FoodEstablishmentReservation"
-                     else "Place",
+            "@type": object_type,
             "name": reservation_for_name or provider,
         },
-        "startTime": start,
     }
+    time_target = payload["reservationFor"] if nested else payload
+    aliases = _GMAIL_TIME_ALIASES.get(kind, {})
+    time_target[start_key] = start
+    if start_key in aliases:
+        time_target[aliases[start_key]] = start
     if end:
-        payload["endTime"] = end
+        time_target[end_key] = end
+        if end_key in aliases:
+            time_target[aliases[end_key]] = end
     if party_size is not None:
         payload["partySize"] = int(party_size)
     if reservation_id:
         payload["reservationId"] = reservation_id
+        payload["reservationNumber"] = reservation_id
     if customer_name or customer_email:
         person: dict = {"@type": "Person"}
         if customer_name:
@@ -91,6 +187,52 @@ def reservation(
             person["email"] = customer_email
         payload["underName"] = person
     return payload
+
+
+def gmail_missing_fields(payload: dict) -> list[str]:
+    """Fields Gmail's markup reference requires that ``payload`` lacks.
+
+    Covers only the subtypes and fields in ``_GMAIL_REQUIRED_EXTRA``; an
+    empty list is not proof that Gmail will accept the markup.
+    :func:`gmail_note` says so for kinds that list is partial or silent on.
+    """
+    missing = []
+    for path in _GMAIL_REQUIRED_EXTRA.get(payload.get("@type", ""), ()):
+        node = payload
+        for part in path.split("."):
+            node = node.get(part) if isinstance(node, dict) else None
+        if node in (None, ""):
+            missing.append(path)
+    return missing
+
+
+def gmail_note(payload: dict) -> Optional[str]:
+    """One stderr line on what Gmail's markup reference still needs, or None.
+
+    Names the missing required fields for kinds in ``_GMAIL_REQUIRED_EXTRA``
+    and says when that list is partial. For a kind with no list (flight,
+    event, taxi) it says Gmail's requirements were not checked, so silence
+    is never read as "complete".
+    """
+    kind = payload.get("@type", "")
+    sentences = []
+    if kind in _GMAIL_REQUIRED_EXTRA:
+        missing = gmail_missing_fields(payload)
+        if missing:
+            line = "Gmail's reservation markup also requires " + ", ".join(missing)
+            if kind not in _GMAIL_TABLE_READ_IN_FULL:
+                line += ", and may require more (its table was checked only in part)"
+            sentences.append(line + "; add them by hand if the markup is for Gmail.")
+    else:
+        sentences.append(
+            f"Gmail's required fields for {kind} were not checked; see Gmail's "
+            "email markup reference if the markup is for Gmail."
+        )
+    if kind in _GMAIL_EXTRA_NOTES:
+        sentences.append(_GMAIL_EXTRA_NOTES[kind] + ".")
+    if not sentences:
+        return None
+    return "note: " + " ".join(sentences)
 
 
 def order_action(
@@ -270,9 +412,10 @@ def main() -> int:
     res = sub.add_parser("reservation",
                          help="FoodEstablishmentReservation et al.")
     res.add_argument("--provider", required=True)
-    res.add_argument("--start", required=True, help="ISO 8601 startTime.")
-    res.add_argument("--end")
-    res.add_argument("--party-size", type=int)
+    res.add_argument("--start", required=True,
+                     help="ISO 8601 start, check-in, pickup, or departure time for the selected kind.")
+    res.add_argument("--end", help="ISO 8601 end, checkout, dropoff, or arrival time (not for taxis).")
+    res.add_argument("--party-size", type=int, help="Party size for food or taxi reservations only.")
     res.add_argument("--reservation-id")
     res.add_argument("--reservation-for-name")
     res.add_argument("--customer-name")
@@ -280,11 +423,7 @@ def main() -> int:
     res.add_argument(
         "--reservation-kind", dest="reservation_kind",
         default="FoodEstablishmentReservation",
-        choices=(
-            "FoodEstablishmentReservation", "LodgingReservation",
-            "RentalCarReservation", "TaxiReservation", "EventReservation",
-            "TrainReservation", "FlightReservation",
-        ),
+        choices=tuple(_RESERVATION_SHAPES),
     )
 
     ord_p = sub.add_parser("order", help="OrderAction (potentialAction).")
@@ -320,13 +459,19 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.kind == "reservation":
-        payload = reservation(
-            args.provider, args.start, end=args.end, party_size=args.party_size,
-            reservation_id=args.reservation_id,
-            reservation_for_name=args.reservation_for_name,
-            customer_name=args.customer_name, customer_email=args.customer_email,
-            kind=args.reservation_kind,
-        )
+        try:
+            payload = reservation(
+                args.provider, args.start, end=args.end, party_size=args.party_size,
+                reservation_id=args.reservation_id,
+                reservation_for_name=args.reservation_for_name,
+                customer_name=args.customer_name, customer_email=args.customer_email,
+                kind=args.reservation_kind,
+            )
+        except ValueError as exc:
+            res.error(str(exc))
+        note = gmail_note(payload)
+        if note:
+            print(note, file=sys.stderr)
     elif args.kind == "order":
         payload = order_action(
             args.merchant, order_url=args.order_url, name=args.name,
