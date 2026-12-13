@@ -205,6 +205,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it) and a checkbox group whose flagged box the tool would uncheck (#542 by
   @Afloat16).
 
+- **On-page heading order keeps content and template sequences separate** (#547 by
+  @Afloat16). Headings in navigation, sidebars or footers nested inside the main content no
+  longer hide a real heading-level skip or create a false one by resetting the content's
+  previous level. Their skips are counted in the template facts. Headers inside the content
+  root keep their headings in the content sequence, and so do headers on a page with no
+  `<main>`, `<article>` or `role="main"`, where they cannot be told apart from the content: a
+  page title in `<header>` followed by an H3 is still reported as a skip. The first content
+  heading is still compared with a nav, aside or footer heading in the content just before it,
+  so a logo H1 in a nav followed by content that starts at H3 is still reported.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror

@@ -850,14 +850,22 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
     """H1 texts, level skips inside the main content, and skips in template regions.
 
     Skips are judged inside the main content when the page has one. Headings in
-    site-wide regions (header, nav, footer, aside) are counted apart, so a
-    footer widget cannot flag every page.
+    nav, footer and aside, and outside the main content (such as the site
+    header), are counted apart, so a footer widget cannot flag every page.
+    Without a main content root, header headings stay in the content sequence.
+    The first content heading is still compared with a nav, aside or footer
+    heading in the content scope just before it, so a page whose only H1 sits
+    in a nav and whose content starts at H3 still reports the skip.
     """
     h1: list[str] = []
     content_skips = template_skips = 0
     main_root = soup.find("main") or soup.find(attrs={"role": "main"}) or soup.find("article")
     prev_level: Optional[int] = None
     prev_template_level: Optional[int] = None
+    # Level of the last nav/aside/footer heading inside the content scope seen
+    # before any content heading. Only the first content heading is compared
+    # with it; after that the two sequences stay apart.
+    lead_in_level: Optional[int] = None
     for h in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
         if _attr(h, "aria-hidden").lower() == "true":
             continue
@@ -865,18 +873,28 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
         if not text:
             continue
         level = int(h.name[1])
-        in_template = h.find_parent(list(_CHROME_TAGS)) is not None
         in_main = main_root is not None and any(p is main_root for p in h.parents)
-        if main_root is not None and not in_main:
+        # Navigation, sidebars and footers can also be nested in <main>.
+        # Their levels belong to the template sequence, so they must not
+        # bridge a skip in the content or reset its previous level. A header
+        # inside the content root introduces that content, not the site.
+        # Without a content root a <header> may hold the page title, so its
+        # headings stay in the content sequence and an H1 -> H3 jump after
+        # it is still reported.
+        in_template = (
+            h.find_parent(["nav", "footer", "aside"]) is not None
+            or (main_root is not None and not in_main)
+        )
+        if in_template:
             if prev_template_level is not None and level > prev_template_level + 1:
                 template_skips += 1
             prev_template_level = level
+            if prev_level is None and (main_root is None or in_main):
+                lead_in_level = level
         else:
-            if prev_level is not None and level > prev_level + 1:
-                if in_template:
-                    template_skips += 1
-                else:
-                    content_skips += 1
+            baseline = prev_level if prev_level is not None else lead_in_level
+            if baseline is not None and level > baseline + 1:
+                content_skips += 1
             prev_level = level
         if level == 1:
             h1.append(text)

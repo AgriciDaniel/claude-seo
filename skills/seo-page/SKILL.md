@@ -41,7 +41,7 @@ AI-gaming directives):
 | Area | Finding ids |
 |------|-------------|
 | Title, description | `missing-title`, `title-too-long`, `title-too-short`, `missing-meta-description`, `meta-description-too-long`, `duplicate-meta-tags` |
-| Headings | `missing-h1`, `multiple-h1`, `heading-level-skip` (main content only) |
+| Headings | `missing-h1`, `multiple-h1`, `heading-level-skip` (main content only; nav, aside and footer headings are left out even inside `<main>`) |
 | Canonical, robots | `missing-canonical`, `canonical-points-elsewhere`, `og-url-differs-from-canonical`, `noindex`, `noindex-header`, `nofollow`, `meta-refresh-redirect`, `hreflang-missing-self` |
 | Document basics | `missing-doctype`, `missing-charset`, `charset-mismatch`, `missing-lang`, `missing-viewport`, `uses-frames`, `deprecated-html-tags`, `placeholder-text` |
 | Images | `images-missing-alt`, `control-images-missing-alt`, `decorative-images-missing-alt`, `images-missing-dimensions`, `first-image-lazy-loaded` |
