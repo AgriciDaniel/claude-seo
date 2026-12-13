@@ -202,7 +202,8 @@ def test_every_pinned_mcp_tool_is_present_in_cost_table() -> None:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    missing = sorted(tools - set(mod.COST_TABLE))
+    # COST_TABLE is keyed on v3 paths; the 2.8.10 names resolve through V2_ALIASES.
+    missing = sorted(t for t in tools if mod.canonical_endpoint(t) not in mod.COST_TABLE)
     assert not missing, f"Pinned DataForSEO MCP tools missing from COST_TABLE: {missing}"
 
     # Free metadata/lookup/filter/model endpoints must be priced at $0.00.
@@ -223,10 +224,10 @@ def test_every_pinned_mcp_tool_is_present_in_cost_table() -> None:
         "ai_opt_llm_ment_loc_and_lang",
     }
     for tool in free_expected:
-        assert mod.COST_TABLE[tool] == 0.0, f"{tool} should be priced at 0.0"
+        assert mod.estimate_cost(tool)[1] == 0.0, f"{tool} should be priced at 0.0"
 
     for tool in tools - free_expected:
-        assert mod.COST_TABLE[tool] > 0.0, f"Paid tool {tool} should have positive unit cost"
+        assert mod.estimate_cost(tool)[1] > 0.0, f"Paid tool {tool} should have positive unit cost"
 
 
 def test_free_lookup_endpoints_are_approved_at_zero_cost(tmp_path) -> None:
