@@ -108,8 +108,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `seo-ecommerce` and `seo-audit` report the markup as "not visible to non-crawler fetches;
   unverified for crawlers" until `gsc_inspect.py` or the Rich Results Test confirms it. A normal
   200 page without schema is still reported as missing. In a full audit, a fully unverified
-  `Schema / Structured Data` category is left out of `audit-data.json` `categories` and its 10%
-  weight is spread over the other six, so `validate_audit_data.py` accepts the envelope.
+  `Schema / Structured Data` category is an unmeasured category: it keeps its row and 10% weight
+  in `audit-data.json` with `score: null`, `audit_score.py` scores the other six and marks the
+  result `partial` with Schema in `health_score_omitted`, and the report labels it
+  "Unverified (crawler-gated)". It is never scored 0.
 
 - **The missing-alt ratio counts content images only** (#521 by @flipcyde101, issue #517 by
   @alexeyoh). `page_checks.py` and `parse_html.py` sort each image into content, control or

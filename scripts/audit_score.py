@@ -10,7 +10,9 @@ Formula, for the categories that were actually measured::
     health_score = sum(score * weight) / sum(weight)
 
 A category that was not measured keeps its row with ``score: null`` (or
-``"N/A"``). It is left out of the sum. The remaining weights are rescaled by
+``"N/A"``). This includes Schema / Structured Data when crawler gating leaves
+it unverified (see skills/seo-audit/references/audit-deliverables.md). It is
+left out of the sum. The remaining weights are rescaled by
 that division, which is the same as redistributing the missing weight in
 proportion to the weights that remain. A missing category is never treated
 as 0: a zero would punish the site for a check that did not run.
