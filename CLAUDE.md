@@ -120,7 +120,7 @@ claude-seo/
     crawl_site.py                # Bounded internal-link site crawler (robots.txt-aware, SSRF-safe)
     fetch_page.py                # Page fetcher with UA rotation
     parse_html.py                # HTML parser for SEO elements
-    page_checks.py               # Deterministic single-page on-page checker (47 checks, JSON findings)
+    page_checks.py               # Deterministic single-page on-page checker (49 checks, JSON findings)
     transport_check.py           # TLS certificate, security header and HTTPS redirect checker
     capture_screenshot.py        # Playwright screenshots
     analyze_visual.py            # Visual analysis helper

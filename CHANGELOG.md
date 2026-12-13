@@ -111,6 +111,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Schema / Structured Data` category is left out of `audit-data.json` `categories` and its 10%
   weight is spread over the other six, so `validate_audit_data.py` accepts the envelope.
 
+- **The missing-alt ratio counts content images only** (#521 by @flipcyde101, issue #517 by
+  @alexeyoh). `page_checks.py` and `parse_html.py` sort each image into content, control or
+  decorative (tracking pixels, small UI icons, icon and sprite assets, tooltip and badge
+  graphics). `images-missing-alt` now reads "N of M content images", so a catalog page with
+  unmarked badge icons and a tracking pixel no longer reports half its images as lacking alt
+  text. Two new checks, so `page_checks.py` runs 49 instead of 47:
+  `control-images-missing-alt` for an interactive image, or an image inside a link, button or
+  other control, that has no alt text or label (an image in a control that already has its own
+  label is exempt only when it sets `alt=""`), and `decorative-images-missing-alt` (Low) for a
+  decorative image that omits `alt` instead of setting `alt=""`. `parse_html.py` image records
+  gain `image_class` and `classification_reason`. A tracker-like file name never overrides an
+  explicit size above 48px, and content or product paths stay content at any size.
+  `crawl_site.py` page records count `images_missing_alt` the same way, over a new
+  `images_content_total`, and add `images_control_missing_alt`.
+
+### Changed
+
+- **Image and link checks count more cases** (#521). Expect new findings on pages that passed
+  before:
+  - `links-without-text` uses the same accessible-name rules as control images. Text, images
+    and SVG titles hidden with `aria-hidden` or inside a nested control no longer name a link,
+    and `aria-labelledby` must point at an element that exists and has text.
+  - `page_checks.py` now counts inline `data:` images. One without an `alt` attribute raises
+    `images-missing-alt` (before, `page_checks.py` skipped inline images). They are left out of
+    `images-missing-dimensions`.
+  - `data-full-url` is read as a lazy-load source in `parse_html.py`, as `page_checks.py`
+    already did.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
