@@ -159,6 +159,12 @@ def _shipped_keys() -> set[str]:
     return keys
 
 
+def _legacy_keys() -> set[str]:
+    """Manifest keys for every name a pre-manifest release (v2.7.1 or earlier) shipped."""
+    skills, agents = _legacy_lists("install.sh")
+    return {f"skills/{n}" for n in skills} | {f"agents/{n}.md" for n in agents}
+
+
 def _manifest(claude: Path) -> list[str]:
     return (claude / "skills" / "seo" / ".claude-seo-manifest").read_text(encoding="utf-8").split()
 
@@ -170,6 +176,13 @@ def _make_pre_manifest_install(home: Path, env: dict[str, str]) -> Path:
     first = _run("install.sh", env)
     assert first.returncode == 0, first.stdout + first.stderr
     (claude / "skills" / "seo" / ".claude-seo-manifest").unlink()
+    # An old release never installed a skill or agent this checkout ships for the first time.
+    for key in _shipped_keys() - _legacy_keys():
+        path = claude / key
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
     _write(claude / "skills" / "seo" / ".venv" / "bin" / "marker", "existing runtime\n")
     _write(claude / "skills" / "seo" / "runtime-state.json", "{}\n")
     return claude
@@ -299,7 +312,7 @@ def test_uninstall_without_manifest_removes_only_what_old_releases_shipped(sandb
     delete a seo-* skill or agent the user wrote, which the old glob did."""
     home, env, _source = sandbox
     claude = _make_pre_manifest_install(home, env)
-    shipped = _shipped_keys()
+    shipped = _shipped_keys() & _legacy_keys()
     _write(claude / "skills" / "seo-custom" / "SKILL.md", "---\nname: seo-custom\n---\nmine\n")
     _write(claude / "agents" / "seo-mine.md", "---\nname: seo-mine\n---\nmine\n")
     # A shipped name whose file the user replaced with their own agent.
