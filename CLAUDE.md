@@ -4,7 +4,7 @@
 
 This repository contains **Claude SEO**, a Tier 4 Claude Code skill for comprehensive
 SEO analysis across all industries. It follows the Agent Skills open standard and the
-3-layer architecture (directive, orchestration, execution). 29 sub-skills (22 core +
+3-layer architecture (directive, orchestration, execution). 30 sub-skills (23 core +
 1 orchestrator + 1 framework integration + 5 extension mirrors), 20 sub-agents (16 core +
 1 framework integration + 3 extension mirrors), and an extensible reference
 system cover technical SEO, content quality,
@@ -24,7 +24,7 @@ claude-seo/
   .claude-plugin/
     plugin.json                    # Plugin manifest (v2.7.1)
     marketplace.json               # Marketplace catalog for distribution
-  skills/                            # 29 sub-skills (auto-discovered)
+  skills/                            # 30 sub-skills (auto-discovered)
     seo/                           # Main orchestrator skill
       SKILL.md                     # Entry point, routing table, core rules
       references/                  # On-demand knowledge files (17 files)
