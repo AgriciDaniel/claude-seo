@@ -9,6 +9,8 @@ Usage:
 
 Output keys (JSON):
     title, meta_description, meta_robots, canonical
+                          canonical is resolved against the document base
+                          when available; empty or malformed values are kept
     h1, h2, h3            heading texts per level (plus h1_suspicious and so
                           on when a heading looks like a counter)
     heading_outline       [{level, text}] for h1 to h6 in document order,
@@ -367,27 +369,38 @@ def probe_images(
 ) -> list:
     """Add the served-format fields from ``probe_image_format`` to each image entry.
 
-    Probes at most ``limit`` distinct URLs; entries past the limit get
-    ``probe_error`` set so the report never guesses their format.
+    Probes at most ``limit`` distinct HTTP(S) URLs; entries past the limit
+    get ``probe_error`` set so the report never guesses their format.
+    Malformed and non-web sources are diagnosed without using that budget.
 
     A lazy-loaded image is probed at its ``resolved_src``, since its ``src``
     is only a placeholder. ``probed_src`` records the URL that was asked for.
     """
     cache: dict = {}
+    probes = 0
     for image in images:
         src = image.get("resolved_src") or image.get("src", "")
         if src not in cache:
-            if len(cache) >= limit:
+            try:
+                is_web_url = urlparse(src).scheme in ("http", "https") if src else False
+            except ValueError:
+                is_web_url = False
+            if is_web_url and probes >= limit:
                 cache[src] = {
                     "served_format": None,
                     "served_bytes": None,
                     "negotiated": False,
                     "probe_error": f"skipped: probe limit of {limit} images reached",
                 }
-            elif base_url is not None:
-                cache[src] = probe_image_format(src, timeout=timeout, base_url=base_url)
             else:
-                cache[src] = probe_image_format(src, timeout=timeout)
+                # Count web probes on both paths: the CLI always passes base_url,
+                # so skipping the count there would leave the limit unenforced.
+                if is_web_url:
+                    probes += 1
+                if base_url is not None:
+                    cache[src] = probe_image_format(src, timeout=timeout, base_url=base_url)
+                else:
+                    cache[src] = probe_image_format(src, timeout=timeout)
         image.update(cache[src])
         image["probed_src"] = src
     return images
@@ -948,7 +961,16 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
         (link for link in soup.find_all("link") if _has_rel_token(link, "canonical")), None
     )
     if canonical:
-        result["canonical"] = canonical.get("href")
+        href = canonical.get("href")
+        result["canonical"] = href
+        if resource_base_url and href and href.strip():
+            try:
+                # The target follows <base>, just like an ordinary link.
+                # Drift must detect a changed base even when href is unchanged.
+                result["canonical"] = urljoin(resource_base_url, href.strip())
+            except ValueError:
+                # Preserve malformed declarations for the audit to inspect.
+                pass
 
     # Hreflang
     for link in soup.find_all("link"):
