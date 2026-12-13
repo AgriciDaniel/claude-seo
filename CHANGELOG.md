@@ -78,6 +78,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inspects inline JavaScript and Window event-handler attributes, skipping prose, HTML comments,
   data blocks, and inert template content. Event names must match exactly; `unloading` and
   variable names no longer cause a bfcache warning or a 25-point deduction. (#534, Afloat16)
+- **Preload checks detect unload handlers set by assignment.** Inline scripts and event-handler
+  attributes that set `window.onunload`, `self.onbeforeunload`, `document.body.onunload` or a
+  bare `onunload = ...` now raise the same bfcache signal as `addEventListener`, so such pages
+  lose the 25 unload points they were wrongly keeping; `onbeforeunload` stays reported without a
+  deduction. Template-literal event names such as ``addEventListener(`unload`, f)`` are also
+  recognized. Comparisons, longer names (`onunloadCount`, `x.onunloaded`), `onpagehide`,
+  assignments written inside JavaScript strings or comments, and clearing a handler with `null`
+  or `undefined` are not signals. (follow-up to #534)
 - **Inline images no longer exhaust the served-format probe limit.** Data URLs, blob URLs, and
   malformed or unresolved sources retain their diagnostics without consuming the HTTP(S) probe
   budget, so later web images can still be checked. Duplicate web URLs still share one probe,
