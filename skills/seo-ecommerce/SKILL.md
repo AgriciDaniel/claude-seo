@@ -88,7 +88,7 @@ Fetch and parse any product page for on-page SEO quality.
 
 | Category | Weight | Criteria |
 |----------|--------|----------|
-| Schema completeness | 25% | Required + recommended Product fields |
+| Schema completeness | 25% | Required + recommended Product fields (unverified only when evidence of crawler gating exists; exclude 25% weight and renormalize Overall Score across verified categories; see Schema Scoring) |
 | Title & meta | 15% | Keyword placement, length, format |
 | Image optimization | 20% | Alt text, format, sizing, count |
 | Content quality | 20% | Unique description, specs, reviews |
@@ -103,9 +103,9 @@ Live competitive analysis from Google Shopping results.
 
 ### Cost Guardrail (MANDATORY)
 
-Before EVERY Merchant API call:
+Before EVERY Merchant API call (`--items` is the `--depth` you will pass, 100 by default):
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_google_products_search
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_google_products_search --items 100
 ```
 
 - `"status": "approved"` -- proceed
@@ -161,7 +161,7 @@ Cross-marketplace intelligence comparing Google Shopping and Amazon.
 ### Cost Guardrail (MANDATORY)
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_amazon_products_search
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_amazon_products_search --items 100
 ```
 
 Amazon endpoints are in the `warn_endpoints` set -- always requires user approval.
@@ -290,6 +290,8 @@ Confirmed required fields are `name`, `image`, and `offers`; use `Offer`, not `A
 | + merchantReturnPolicy | 90/100 |
 | + reviews (3+) | 100/100 |
 
+> **Crawler-gated markup:** Some platforms serve `Product` / `Offer` markup only to verified search-engine crawlers (IP / reverse-DNS checked). Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), verify with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (or another search engine's equivalent; user-agent spoofing is not a substitute) before scoring schema completeness as 0 or reporting Product markup as missing; until verified, report schema as **"not visible to non-crawler fetches; unverified for crawlers"**, mark Schema completeness as unverified rather than 0, and renormalize Overall Score across verified categories. Without gating evidence, score missing Product markup normally even on hosted stores.
+
 ---
 
 ## 6. Product Comparison Matrix (GEO, No DataForSEO Needed)
@@ -378,7 +380,7 @@ UCP itself is live; what's early is broad merchant adoption. Flag a literal
 
 | Error | Cause | Response |
 |-------|-------|----------|
-| No Product schema found | Page lacks JSON-LD | Analyze page content, generate recommended schema |
+| No Product schema found | Page lacks JSON-LD (or response shows crawler gating) | Only when there is evidence of crawler gating (a vendor statement, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), report "not visible to non-crawler fetches; unverified for crawlers" until verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (user-agent spoofing is not a substitute). Without gating evidence, including on hosted stores, analyze page content and generate recommended schema. |
 | DataForSEO credentials missing | Env vars not set | Run analysis without marketplace data, note limitation |
 | Cost check blocked | Daily budget exceeded | Inform user, offer free-only analysis |
 | Empty Shopping results | No products for keyword | Suggest broader keyword, check location settings |

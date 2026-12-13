@@ -103,13 +103,13 @@ October 2026 dataset (published 2026-11-11)
 curl -H "X-Goog-Api-Key: YOUR_API_KEY" \
   "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=URL"
 
-# Local Lighthouse (guarded bundled wrapper: pins lighthouse@13.5.0 and routes Chromium through url_safety.py + browser_proxy.py)
+# Local Lighthouse (guarded bundled wrapper: pins lighthouse@13.8.0 and routes Chromium through url_safety.py + browser_proxy.py)
 "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run lighthouse_agentic.py URL --local --categories performance,seo,accessibility,best-practices
 ```
 
 ## Performance Tooling Updates (2025-2026)
 
-- **Lighthouse 13.5.0** (pinned/verified 2026-09-23; check npm for newer 13.x releases): Lighthouse 13.0 (Oct 2025) migrated performance audits to **insight-based audits** aligned with the DevTools Performance panel and removed legacy audits (first-meaningful-paint, font-size, third-party-facades). The performance *score* remains metric-based and was **not** re-weighted. 13.2.0-13.3.0 added and default-enabled a new **Agentic Browsing** category (Chrome 150+; fractional pass-ratio). 13.4.1 enabled it through the PSI API; the CLI needs Node.js 22.19 or newer. Details: `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/lighthouse-agentic-category.md`. Lighthouse is a lab tool (simulated conditions): always cross-reference with CrUX field data.
+- **Lighthouse 13.5.0** (verified 2026-09-23; the guarded `--local` run pins 13.8.0 since 2026-12-12; check npm for newer 13.x releases): Lighthouse 13.0 (Oct 2025) migrated performance audits to **insight-based audits** aligned with the DevTools Performance panel and removed legacy audits (first-meaningful-paint, font-size, third-party-facades). The performance *score* remains metric-based and was **not** re-weighted. 13.2.0-13.3.0 added and default-enabled a new **Agentic Browsing** category (Chrome 150+; fractional pass-ratio). 13.4.1 enabled it through the PSI API; the CLI needs Node.js 22.19 or newer. Details: `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/lighthouse-agentic-category.md`. Lighthouse is a lab tool (simulated conditions): always cross-reference with CrUX field data.
 - **PSI / PSI API v5** run Lighthouse 13.x (updated 2025-10-20). The **PWA category was removed in Lighthouse 12**; do not parse a `pwa` category. Mobile lab **CPU throttling was increased on 2024-12-05** (higher mobile lab TBT since then; field/desktop unaffected; do not compare mobile lab TBT across that boundary).
 - **CrUX Vis** replaced the CrUX Dashboard (Looker Studio), which was **shut down at end of November 2025** (October 2025 was its final dataset; the CrUX Connector is no longer updated). Use [CrUX Vis](https://cruxvis.withgoogle.com) or the CrUX API directly.
 - **LCP image subparts** added to the CrUX API in the January 2025 release (published February 11, 2025): time to first byte, resource load delay, resource load duration, and element render delay, reported for pages whose LCP element is an image. LCP resource type (text or image) was added in the same release.

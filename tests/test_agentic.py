@@ -1,7 +1,7 @@
 """Tests for the seo-agentic scripts.
 
 Coverage:
-    scripts/lighthouse_agentic.py: the Lighthouse 13.5.0 fraction rules, run
+    scripts/lighthouse_agentic.py: the Lighthouse 13.8.0 fraction rules, run
         against a real PSI result (tests/fixtures) and synthetic edge cases.
     scripts/agentic_check.py: RFC 9309 group selection, Content-Signal parsing,
         Lighthouse llms-txt parity, ARD conformance, Link header parsing,
@@ -102,8 +102,8 @@ def test_psi_wrapper_and_missing_category(lhr):
 
 def test_version_note_when_lighthouse_moves(lhr):
     data = copy.deepcopy(lhr)
-    data["lighthouseVersion"] = "13.6.0"
-    assert "13.6.0" in la.summarize(data, "file")["version_note"]
+    data["lighthouseVersion"] = "13.7.0"
+    assert "13.7.0" in la.summarize(data, "file")["version_note"]
 
 
 # --------------------------------------------------------------------------- robots.txt
@@ -289,8 +289,11 @@ GOOD_LLMS = "# Example\n\n> A site.\n\n## Docs\n\n- [Guide](https://example.com/
 
 @pytest.mark.parametrize(("status", "content", "expected"), [
     (404, None, "not-applicable"),
+    (410, None, "not-applicable"),
+    (429, None, "fail"),  # Lighthouse 13.6.0: rate limiting is the site's answer, not N/A
     (500, None, "fail"),
     (None, None, "fail"),
+    (200, None, "fail"),  # 13.6.0 scored a body-less 200 as 0 instead of throwing
     (200, GOOD_LLMS, "pass"),
     (200, "No heading here but a [link](https://x.y) and enough text to pass length", "fail"),
     (200, "# Title only, long enough to pass the fifty character rule", "fail"),
@@ -299,6 +302,12 @@ GOOD_LLMS = "# Example\n\n> A site.\n\n## Docs\n\n- [Guide](https://example.com/
 ])
 def test_llms_txt_matches_lighthouse(status, content, expected):
     assert ac.evaluate_llms_txt(status, content)["lighthouse"] == expected
+
+
+def test_llms_txt_429_reports_the_status_and_keeps_format_notes_empty():
+    result = ac.evaluate_llms_txt(429, GOOD_LLMS)
+    assert result["lighthouse"] == "fail" and result["errors"] == ["HTTP 429"]
+    assert result["format_notes"] == []
 
 
 # --------------------------------------------------------------------------- ARD
@@ -318,7 +327,7 @@ VALID_CATALOG = {
 
 def test_valid_catalog():
     result = ac.validate_ai_catalog(json.dumps(VALID_CATALOG))
-    assert result == {"errors": [], "warnings": [], "entries": 1}
+    assert result == {"errors": [], "warnings": [], "infos": [], "entries": 1}
 
 
 def test_catalog_errors():
@@ -329,10 +338,14 @@ def test_catalog_errors():
     entry["representativeQueries"] = ["only one"]
     bad["collections"] = []
     result = ac.validate_ai_catalog(json.dumps(bad))
-    assert len(result["errors"]) == 3
-    assert result["warnings"]
+    # Lighthouse 13.8.0: a bad identifier and url plus data are errors; one query and a
+    # top-level 'collections' are warnings (13.5.0 made 'collections' an error).
+    assert len(result["errors"]) == 2
+    assert any("collections" in w for w in result["warnings"])
+    assert any("1 representativeQueries" in w for w in result["warnings"])
     assert ac.validate_ai_catalog("{not json")["errors"]
-    assert ac.validate_ai_catalog('{"entries": []}')["errors"] == ["missing required 'specVersion'"]
+    # 13.6.0 dropped the root specVersion requirement.
+    assert ac.validate_ai_catalog('{"entries": []}')["errors"] == []
 
 
 def test_ard_not_applicable_without_signal():
@@ -346,6 +359,47 @@ def test_ard_signalled_but_missing_fails():
         checks, data = ac.audit_ard("https://example.com", ["/catalog.json"], {})
     assert checks[0]["status"] == "fail"
     assert data["catalog_url"] == "https://example.com/catalog.json"
+
+
+def _ard_fetch(by_suffix):
+    def fake(url, headers=None):
+        for suffix, rec in by_suffix.items():
+            if url.endswith(suffix):
+                return rec
+        return _rec(404)
+    return fake
+
+
+def test_ard_reads_the_well_known_ard_path_without_a_signal():
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/.well-known/ard.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", [], {})
+    assert checks[0]["status"] == "pass"
+    assert data["catalog_url"] == "https://example.com/.well-known/ard.json"
+    assert data["discovery_source"] == "wellKnown" and not data["legacy"]
+
+
+def test_ard_legacy_well_known_location_only_warns():
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/.well-known/ai-catalog.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", [], {})
+    assert checks[0]["status"] == "warn" and data["legacy"]
+    assert "/.well-known/ard.json" in checks[0]["fix"]
+
+
+def test_ard_server_error_without_a_signal_fails():
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({"ard.json": _rec(500)})):
+        checks, _ = ac.audit_ard("https://example.com", [], {})
+    assert checks[0]["status"] == "fail"
+
+
+def test_ard_rel_ard_link_is_an_explicit_signal():
+    page = {"soup_links": {"ard_links": ["/manifest/ard.json"]}}
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/manifest/ard.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", [], page)
+    assert data["signalled"] and checks[0]["status"] == "pass"
+    assert data["catalog_url"] == "https://example.com/manifest/ard.json"
 
 
 # --------------------------------------------------------------------------- markup
@@ -752,3 +806,111 @@ def test_many_catalog_links_do_not_stall_the_link_signals():
 
 def test_the_hostile_cases_are_full_size():
     assert HOSTILE_CHARS >= ac.MAX_BODY
+
+
+# Lighthouse 13.8.0 behaviour (issue #550, PR #551)
+
+def test_ard_fetches_only_the_first_advertised_link_per_source():
+    """Lighthouse takes the first link per relation, so many links cost at most seven fetches."""
+    many = [f"/m{n}.json" for n in range(1_000)]
+    page = {"soup_links": {"ard_links": many, "ard_header_links": many,
+                           "ai_catalog_html": many, "ai_catalog_header_links": many}}
+    seen = []
+
+    def fake(url, headers=None):
+        seen.append(url)
+        return _rec(404)
+
+    with patch.object(ac, "fetch", side_effect=fake):
+        checks, data = ac.audit_ard("https://example.com", [f"/a{n}.json" for n in range(50)], page)
+    assert len(seen) <= 7
+    assert "https://example.com/m1.json" not in seen
+    assert seen[0] == "https://example.com/a0.json"
+    assert checks[0]["status"] == "fail"
+
+
+def test_ard_reads_only_the_first_agentmap_line():
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/second.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", ["/first.json", "/second.json"], {})
+    assert data["catalog_url"] != "https://example.com/second.json"
+    assert checks[0]["status"] == "fail"
+
+
+def test_ard_falls_through_a_failed_signal_to_the_well_known_path_and_warns():
+    page = {"soup_links": {"ard_links": ["/gone.json"]}}
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({
+            "/.well-known/ard.json": _rec(200, json.dumps(VALID_CATALOG))})):
+        checks, data = ac.audit_ard("https://example.com", [], page)
+    assert data["discovery_source"] == "wellKnown"
+    assert [f["source"] for f in data["failed_sources"]] == ["htmlLink"]
+    assert checks[0]["status"] == "warn"
+
+
+def test_ard_failed_sources_keep_the_fallback_when_nothing_loads():
+    # Lighthouse's failedSources() lists the advertised attempt it falls back to.
+    page = {"soup_links": {"ard_links": ["/gone.json"]}}
+    with patch.object(ac, "fetch", side_effect=_ard_fetch({})):
+        checks, data = ac.audit_ard("https://example.com", [], page)
+    assert checks[0]["status"] == "fail"
+    assert data["discovery_source"] == "htmlLink"
+    assert [f["source"] for f in data["failed_sources"]] == ["htmlLink"]
+
+
+def test_ard_urn_accepts_a_kind_and_slashes_in_the_name():
+    catalog = copy.deepcopy(VALID_CATALOG)
+    catalog["entries"][0]["identifier"] = "urn:air:example.com:tools/search:mcp"
+    assert ac.validate_ai_catalog(json.dumps(catalog))["errors"] == []
+
+
+def test_ard_media_type_classes():
+    catalog = copy.deepcopy(VALID_CATALOG)
+    catalog["entries"][0]["type"] = "application/x-acme-agent+json"
+    result = ac.validate_ai_catalog(json.dumps(catalog))
+    assert result["errors"] == [] and result["warnings"] == [] and len(result["infos"]) == 1
+    catalog["entries"][0]["type"] = "application/mcp-server+json"
+    result = ac.validate_ai_catalog(json.dumps(catalog))
+    assert any("application/mcp-server-card+json" in w for w in result["warnings"])
+    catalog["entries"][0]["type"] = "text/html"
+    assert ac.validate_ai_catalog(json.dumps(catalog))["warnings"]
+
+
+@pytest.mark.parametrize("media_type,param", [
+    ("application/ai-catalog+json; charset=utf-8", "charset"),
+    ("application/mcp-server-card+json; version=2", "version"),
+    ('text/markdown; profile="urn:air:agent-skills"; charset=utf-8', "charset"),
+])
+def test_ard_standard_media_type_with_extra_parameters_warns(media_type, param):
+    # ard.js keeps a Map of expected parameters, and an empty Map is truthy,
+    # so a standard base with unexpected parameters is a warning, not info.
+    severity, message = ac._classify_media_type(media_type)
+    assert severity == "warning"
+    assert "unrecognized parameters: " + param in message
+    catalog = copy.deepcopy(VALID_CATALOG)
+    catalog["entries"][0]["type"] = media_type
+    result = ac.validate_ai_catalog(json.dumps(catalog))
+    assert result["infos"] == [] and len(result["warnings"]) == 1
+
+
+def test_ard_catalog_rejects_non_json_numbers():
+    # JSON.parse rejects NaN and Infinity; Python's json module accepts them.
+    errors = ac.validate_ai_catalog('{"entries": [], "x": NaN}')["errors"]
+    assert errors and "NaN" in errors[0]
+
+
+@pytest.mark.parametrize("body,ctype", [
+    ("<!DOCTYPE html><html><head><title>Not found</title></head><body># Docs\n"
+     "[a](https://example.com) padding padding padding</body></html>", "text/html"),
+    ("  <html lang=en># Title\n[a](b) and enough text to pass the length rule.", "text/plain"),
+    ("<head><title>Just a moment...</title></head>\n# Title\n[a](b) plus more text here.",
+     "text/html; charset=utf-8"),
+])
+def test_llms_txt_served_as_html_fails(body, ctype):
+    verdict = ac._lighthouse_llms_txt(200, body, ctype)
+    assert verdict["lighthouse"] == "fail"
+    assert verdict["errors"] == [ac.LLMS_HTML_ERROR]
+
+
+def test_llms_txt_with_an_html_tag_but_a_text_content_type_is_markdown():
+    body = "<head> is a tag name\n# Title\n\n[Docs](https://example.com/docs) and more words."
+    assert ac._lighthouse_llms_txt(200, body, "text/plain")["lighthouse"] == "pass"
