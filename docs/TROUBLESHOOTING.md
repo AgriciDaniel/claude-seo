@@ -122,12 +122,17 @@ one that another plugin exported to the whole session (the Codex plugin does). I
 Chromium (about 1.3 GB) then went into that plugin's data directory. Claude SEO now ignores that
 directory, so the copy there is unused. `doctor --json` also shows `"leftover_runtime": true`.
 
-**Solution:** claude-seo never deletes it for you. Remove only the entries the notice lists, not
-the directory, which belongs to the other plugin. For the Codex case:
+**Solution:** claude-seo never deletes it for you. Run these commands only after the notice has
+named that directory, and keep the directory itself, which belongs to the other plugin. The first
+command removes the fixed entries the notice can list (`rm -rf` skips any that are absent). The
+second removes any `.venv.next-<number>` folders an interrupted setup left; it is a separate step
+so that it also works in zsh, the default macOS shell, when there are none. For the Codex case:
 ```bash
-cd ~/.claude/plugins/data/codex-openai-codex && rm -rf .venv .venv.previous .venv.next-* ms-playwright runtime-state.json .runtime-state.next .setup.lock
+cd ~/.claude/plugins/data/codex-openai-codex && rm -rf .venv .venv.previous ms-playwright runtime-state.json .runtime-state.next .setup.lock
+cd ~/.claude/plugins/data/codex-openai-codex && find . -maxdepth 1 -name '.venv.next-*' -exec rm -rf {} +
 ```
-Then run `/seo doctor`, and `/seo setup` if it says setup is required.
+For another directory, use the path from the notice. Then run `/seo doctor`, and `/seo setup` if
+it says setup is required.
 
 ---
 
