@@ -24,6 +24,11 @@ claude-seo/
   .claude-plugin/
     plugin.json                    # Plugin manifest (v2.7.1)
     marketplace.json               # Marketplace catalog for distribution
+  .codex-plugin/
+    plugin.json                    # Codex manifest (version kept equal by tests; hooks off)
+  .agents/plugins/
+    marketplace.json               # Codex repo marketplace (same name as the Claude one)
+  assets/plugin-logo.png           # Codex listing icon (180x180 PNG)
   skills/                            # 30 sub-skills (auto-discovered)
     seo/                           # Main orchestrator skill
       SKILL.md                     # Entry point, routing table, core rules

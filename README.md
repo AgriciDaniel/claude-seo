@@ -217,6 +217,25 @@ You need [Claude Code](https://claude.com/product/claude-code) 1.0.33 or newer. 
 `/seo setup` prepares everything Claude SEO needs (its own Python environment and a headless browser) without touching the rest of your system. Run `/seo doctor` any time to check it.
 
 <details>
+<summary><b>Codex (limited, untested)</b></summary>
+<br />
+
+Claude SEO is built and tested for Claude Code. The repository also carries a Codex plugin manifest ([`.codex-plugin/plugin.json`](.codex-plugin/plugin.json)) and a Codex repo marketplace ([`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json)), so Codex can install it:
+
+```bash
+codex plugin marketplace add AgriciDaniel/claude-seo
+```
+
+Then install Claude SEO from the Codex plugin browser. Read the limits first, because Codex does not run everything the Claude Code install runs:
+
+- **Skills load.** In Codex you call a skill by typing `$` or `@` and picking `seo`, not with `/seo`. Ask it to run setup once, then to audit your site.
+- **The 20 sub-agents do not.** They are Claude Code subagent definitions in `agents/`. The Codex plugin docs say nothing about loading that folder, so a full audit does not fan out to them.
+- **The guard hooks do not run.** `hooks/hooks.json` holds three Claude Code guards: credential-file isolation, the DataForSEO spend and budget gate, and the PostHog read-only gate. The Codex manifest sets `"hooks": {}` so Codex does not load them, because their matchers use Claude Code tool names and they pass arguments in a form the Codex hooks docs do not describe. Under Codex the plugin adds no guard against reading your credential files under `~/.config/claude-seo/`, does not hold paid DataForSEO calls to your claude-seo budget, and does not limit PostHog to read-only queries. Rely on Codex's own sandbox and approval settings, and set spending limits at DataForSEO itself if you connect it.
+- **The bundled tools need `CLAUDE_PLUGIN_ROOT`.** Skills run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"`. Claude Code fills that path in. Codex documents the variable only for hook commands, not for the shell commands a skill runs. If a tool call fails with `/scripts/claude-seo: No such file or directory`, start Codex with `CLAUDE_PLUGIN_ROOT` set to the installed copy. Codex keeps one folder per installed version, so the path is `~/.codex/plugins/cache/agricidaniel-claude-seo/claude-seo/<version>/`, where `<version>` is the version you installed. Run `ls ~/.codex/plugins/cache/agricidaniel-claude-seo/claude-seo/` to see the folder name, and set the variable again after each update. This workaround is untested.
+
+</details>
+
+<details>
 <summary><b>Manual install: macOS and Linux</b></summary>
 <br />
 
