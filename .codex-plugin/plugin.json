@@ -1,0 +1,64 @@
+{
+  "name": "claude-seo",
+  "version": "2.7.1",
+  "description": "SEO analysis skills for Codex: 30 sub-skills (23 core + 1 orchestrator + 1 framework + 5 extension mirrors) cover technical SEO, content quality, schema, sitemaps, Core Web Vitals, local SEO, backlinks, AI search (GEO), e-commerce, hreflang, SXO, clustering, drift monitoring and Google APIs. The 20 sub-agents and the hook guards are Claude Code features, and the bundled Python tools need one setup step under Codex; see the README for what runs there.",
+  "author": {
+    "name": "AgriciDaniel",
+    "url": "https://github.com/AgriciDaniel"
+  },
+  "homepage": "https://claude-seo.md",
+  "repository": "https://github.com/AgriciDaniel/claude-seo",
+  "license": "MIT",
+  "keywords": [
+    "seo",
+    "technical-seo",
+    "content-quality",
+    "e-e-a-t",
+    "schema-markup",
+    "core-web-vitals",
+    "local-seo",
+    "geo",
+    "ai-search",
+    "sitemap",
+    "image-optimization",
+    "hreflang",
+    "google-search-console",
+    "pagespeed",
+    "crux",
+    "ga4",
+    "backlinks",
+    "bing-webmaster",
+    "semantic-clustering",
+    "topic-clusters",
+    "sxo",
+    "search-experience",
+    "drift-monitoring",
+    "ecommerce-seo",
+    "ai-citation-optimization"
+  ],
+  "skills": "./skills/",
+  "hooks": {},
+  "interface": {
+    "displayName": "Claude SEO",
+    "shortDescription": "SEO audits for any website",
+    "longDescription": "Claude SEO is an open-source SEO analysis plugin. Its 30 sub-skills audit crawlability, indexability, Core Web Vitals, E-E-A-T content quality, Schema.org markup, sitemaps, image SEO, AI search (GEO), agent readiness, local and maps SEO, backlinks, semantic clustering, SXO, drift monitoring, e-commerce, hreflang, and Google APIs (Search Console, PageSpeed, CrUX, GA4). Optional extensions add live data providers such as DataForSEO, Ahrefs and Firecrawl; you set those up and pay for them yourself.\n\nBuilt for Claude Code first. Under Codex, the skills load, but the 20 specialist sub-agents are Claude Code subagent definitions, so a full audit does not fan out to them. The plugin's hook guards (credential-file isolation, the DataForSEO spend gate and the PostHog read-only gate) are Claude Code hooks and are switched off for Codex. The bundled Python tools expect CLAUDE_PLUGIN_ROOT to point at the installed plugin folder. The README's Codex section lists these limits.\n\nUnder Codex it provides skills only. It does not bundle an MCP server or an app, and it has no telemetry. Start by asking the seo skill to run setup once, then to audit your site.",
+    "developerName": "AgriciDaniel",
+    "category": "Data & Analytics",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://claude-seo.md",
+    "supportURL": "https://github.com/AgriciDaniel/claude-seo/issues",
+    "privacyPolicyURL": "https://github.com/AgriciDaniel/claude-seo/blob/main/PRIVACY.md",
+    "defaultPrompt": [
+      "Set up Claude SEO, then run a full SEO audit of my website",
+      "Check technical SEO and Core Web Vitals for my site",
+      "How ready is my site for AI search and AI agents?"
+    ],
+    "brandColor": "#1e3a5f",
+    "composerIcon": "./assets/plugin-logo.png",
+    "logo": "./assets/plugin-logo.png"
+  }
+}
