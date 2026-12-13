@@ -15,9 +15,12 @@ robots      Add a ``Content-Signal`` line to every user-agent group of an
 llms        Draft an ``/llms.txt`` from a page's title, meta description and
             same-site navigation links (llmstxt.org structure; passes the
             Lighthouse ``llms-txt`` rules when the page has links).
-ai-catalog  Draft an ``ai-catalog.json`` (Agentic Resource Discovery 1.0) from
-            ``--entry`` values and validate it with the same rules as
-            ``agentic_check.py``.
+ai-catalog  Draft an Agentic Resource Discovery manifest (ARD 0.91, the rules
+            Lighthouse 13.8.0 checks) from ``--entry`` values and validate it
+            with the same rules as ``agentic_check.py``. Serve it at
+            ``/.well-known/ard.json``; the legacy ``ai-catalog.json`` location
+            is still read but scores a warning. ``specVersion`` is kept for
+            older readers and ignored by Lighthouse.
 webmcp      Draft WebMCP scaffolds for each ``<form>`` on a page: declarative
             attributes (Chrome only) and an imperative ``registerTool`` block
             (Chrome origin trial and ChatGPT desktop) that submits through the
@@ -234,9 +237,29 @@ def _tool_name(form, index: int) -> str:
     return base[:48]
 
 
-def _form_fields(form, flagged: list[str] | None = None) -> list:
+def _form_fields(
+    form, flagged: list[str] | None = None, notes: list[str] | None = None
+) -> list:
     fields = []
-    for el in form.find_all(["input", "select", "textarea"]):
+    elements = form.find_all(["input", "select", "textarea"])
+    # Checkbox groups (several checkboxes sharing one name) take an array of
+    # their values. Values come from the page, so they pass through the same
+    # cleaning as labels and options: a flagged value is dropped from the
+    # enum, never copied into the draft.
+    checkbox_values: dict[str, list[str]] = {}
+    # Fields with a choice whose cleaned value no longer equals the DOM value
+    # (the generated handler compares raw DOM values, so it cannot select
+    # it), and checkbox groups with a flagged value left out of the enum.
+    unmatched: set[str] = set()
+    dropped_boxes: set[str] = set()
+    for el in elements:
+        if el.name != "input" or (el.get("type") or "").lower() != "checkbox":
+            continue
+        raw_name = el.get("name")
+        name = " ".join(strip_unsafe_text_chars(str(raw_name)).split()) if raw_name else ""
+        if name:
+            checkbox_values.setdefault(name, []).append(el.get("value", "on"))
+    for el in elements:
         raw_name = el.get("name")
         name = " ".join(strip_unsafe_text_chars(str(raw_name)).split()) if raw_name else ""
         kind = (el.get("type") or el.name).lower()
@@ -264,9 +287,33 @@ def _form_fields(form, flagged: list[str] | None = None) -> list:
                     if flagged is not None:
                         flagged.append(f"field '{name}' option value")
                     continue
-                if clean_opt:
-                    clean_options.append(clean_opt)
-            schema["enum"] = clean_options
+                # Without a value attribute the DOM value is the collapsed
+                # text, which is what cleaning gives; with one it is verbatim.
+                if opt.has_attr("value") and clean_opt != raw_opt:
+                    unmatched.add(name)
+                clean_options.append(clean_opt)
+            if el.has_attr("multiple"):
+                # An empty value is a real choice in a multi-value control.
+                schema.update(type="array", uniqueItems=True,
+                              items={"type": "string", "enum": list(dict.fromkeys(clean_options))})
+            else:
+                schema["enum"] = [o for o in clean_options if o]
+        if kind == "checkbox" and len(checkbox_values.get(name, [])) > 1 and not any(
+            f["name"] == name for f in fields
+        ):
+            clean_values = []
+            for raw_value in checkbox_values[name]:
+                clean_value, value_flagged = _clean_remote_text(raw_value)
+                if value_flagged:
+                    if flagged is not None:
+                        flagged.append(f"field '{name}' checkbox value")
+                    dropped_boxes.add(name)
+                    continue
+                if clean_value != raw_value:
+                    unmatched.add(name)
+                clean_values.append(clean_value)
+            schema = {"type": "array", "description": name, "uniqueItems": True,
+                      "items": {"type": "string", "enum": list(dict.fromkeys(clean_values))}}
         if kind == "email":
             schema["format"] = "email"
         if kind == "radio":
@@ -290,6 +337,19 @@ def _form_fields(form, flagged: list[str] | None = None) -> list:
             elif val:
                 schema["enum"].append(val)
         fields.append({"name": name, "schema": schema, "required": el.has_attr("required")})
+    if notes is not None:
+        for name in sorted(unmatched):
+            notes.append(
+                f"Field '{name}' has a choice whose value changed when invisible or "
+                "repeated whitespace characters were removed; the tool cannot select "
+                "it until the page's value attribute matches the enum."
+            )
+        for name in sorted(dropped_boxes):
+            notes.append(
+                f"Field '{name}' had a flagged checkbox value left out of the enum; "
+                "setting the field through the tool unchecks that box, even when the "
+                "page checks it by default."
+            )
     return fields
 
 
@@ -300,7 +360,8 @@ def draft_webmcp(url: str, html: str) -> list:
     drafts = []
     for index, form in enumerate(soup.find_all("form")):
         flagged: list[str] = []
-        fields = _form_fields(form, flagged=flagged)
+        field_notes: list[str] = []
+        fields = _form_fields(form, flagged=flagged, notes=field_notes)
         if not fields:
             continue
         name = _tool_name(form, index)
@@ -330,6 +391,7 @@ def draft_webmcp(url: str, html: str) -> list:
             "confirmation step; consequentialHint does not replace it.",
             "Log SubmitEvent.agentInvoked server-side and rate-limit agent submissions.",
         ]
+        review_notes[1:1] = field_notes
         if flagged:
             review_notes.insert(
                 0,
@@ -379,8 +441,19 @@ if (mc?.registerTool && form) {{
       for (const [key, value] of Object.entries(input)) {{
         const field = form.elements.namedItem(key);
         if (!field) continue;
-        if (field.type === "checkbox") field.checked = Boolean(value);
-        else if ("value" in field) field.value = String(value);
+        // namedItem returns a RadioNodeList for any repeated name, including
+        // checkbox groups. Its value setter only selects radio buttons.
+        const controls = field instanceof RadioNodeList ? Array.from(field) : [field];
+        const checkboxes = controls.filter(control => control.type === "checkbox");
+        if (checkboxes.length) {{
+          const selected = Array.isArray(value) ? new Set(value.map(String)) : null;
+          for (const checkbox of checkboxes) {{
+            checkbox.checked = selected ? selected.has(checkbox.value) : Boolean(value);
+          }}
+        }} else if (field.type === "select-multiple") {{
+          const selected = new Set((Array.isArray(value) ? value : [value]).map(String));
+          for (const option of field.options) option.selected = selected.has(option.value);
+        }} else if ("value" in field) field.value = String(value);
       }}
       form.requestSubmit(); // same submit handler and validation as the UI
       return {{ content: [{{ type: "text", text: "Submitted. TODO: describe the visible result." }}] }};
@@ -414,7 +487,7 @@ def main() -> None:
     p_robots.add_argument("--signal", default=DEFAULT_SIGNAL)
     p_llms = sub.add_parser("llms", help="Draft /llms.txt from a page")
     p_llms.add_argument("url")
-    p_cat = sub.add_parser("ai-catalog", help="Draft ai-catalog.json")
+    p_cat = sub.add_parser("ai-catalog", help="Draft an ARD manifest for /.well-known/ard.json")
     p_cat.add_argument("--publisher", required=True, help="Publisher id, e.g. example.com")
     p_cat.add_argument("--entry", action="append", default=[],
                        help="'Display name|media type|url' (repeatable)")

@@ -131,7 +131,8 @@ def test_run_checks_survives_malformed_page_url(bad_url):
 def test_is_decorative_uses_whitespace_role_tokens(role_attr, expected_missing_alt):
     html = _page(
         f"<main><h1>Coffee roasting at home</h1><p>{PROSE}</p>"
-        f'<img src="/deco.png" role="{role_attr}" width="10" height="10"></main>'
+        # Content-sized, so only the role decides whether the image is decorative.
+        f'<img src="/roast.png" role="{role_attr}" width="800" height="600"></main>'
     )
     result = page_checks.run_checks(html, URL, HEADERS)
     assert ("images-missing-alt" in _ids(result)) is expected_missing_alt
@@ -221,7 +222,7 @@ def test_ai_directive_text_stays_quiet_on_clean_page_and_preserves_checks_run():
     result = page_checks.run_checks(html, URL, HEADERS)
     assert "ai-directive-text" not in _ids(result)
     assert result["findings"] == []
-    assert result["summary"]["checks_run"] == 47
+    assert result["summary"]["checks_run"] == 49
 
 
 def test_ai_directive_scan_is_linear_on_one_megabyte_hidden_filler():

@@ -8,8 +8,8 @@ the Lighthouse report renderer computes it.
 
 The category uses ``categoryScoreDisplayMode: "fraction"``: the report shows
 "X of N passed", not a 0-100 score. The fraction below reproduces
-``ReportUtils.calculateCategoryFraction`` from Lighthouse 13.5.0
-(report/renderer/report-utils.js):
+``ReportUtils.calculateCategoryFraction`` from Lighthouse 13.8.0
+(report/renderer/report-utils.js, unchanged since 13.5.0):
 
 - ``notApplicable``, ``manual`` and hidden-group audits are skipped.
 - ``informative`` audits are never counted; a failing one only raises
@@ -17,14 +17,14 @@ The category uses ``categoryScoreDisplayMode: "fraction"``: the report shows
 - Every other audit (``binary``, ``numeric``, ``error``) counts toward N and
   passes when its score is at least 0.9.
 
-Category audits in Lighthouse 13.5.0 (core/config/default-config.js):
+Category audits in Lighthouse 13.8.0 (core/config/default-config.js):
 ``agent-accessibility-tree``, ``webmcp-form-coverage``,
 ``webmcp-registered-tools``, ``webmcp-schema-validity``,
 ``cumulative-layout-shift``, ``llms-txt``, ``ard-schema``. The script never
 assumes that list: it reads ``auditRefs`` from the result, so a renamed or new
 audit is reported rather than dropped.
 
-Source-verified behaviour the explanations rely on (Lighthouse 13.5.0):
+Source-verified behaviour the explanations rely on (Lighthouse 13.8.0):
 
 - ``webmcp-form-coverage`` is informative while any form lacks both
   ``toolname`` and ``tooldescription``, and becomes a counted binary pass once
@@ -32,11 +32,15 @@ Source-verified behaviour the explanations rely on (Lighthouse 13.5.0):
 - ``webmcp-registered-tools`` is always informative (never counted).
 - ``webmcp-schema-validity`` is N/A without WebMCP support, or when no tools
   and no schema issues exist.
-- ``llms-txt`` is N/A on a 4xx, fails on a 5xx or fetch error, and otherwise
-  needs an H1, at least one Markdown link, and 50 or more characters.
-- ``ard-schema`` is N/A unless an ``ai-catalog.json`` is signalled
-  (robots.txt ``Agentmap:``, ``<link rel="ai-catalog">``, an HTTP ``Link``
-  header) or ``/.well-known/ai-catalog.json`` answers 200.
+- ``llms-txt`` is N/A on a 4xx other than 429, fails on a 429, a 5xx, a
+  body-less response or a fetch error, fails an HTML page (13.8.0: a body that
+  starts like an HTML document, or an HTML start tag served as text/html), and
+  otherwise needs an H1, at least one Markdown link, and 50 or more characters.
+- ``ard-schema`` tries explicit ARD signals first (robots.txt ``Agentmap:``,
+  ``<link rel="ard">``, an HTTP ``Link`` header), then
+  ``/.well-known/ard.json``. Only the first link of each kind is fetched. The predecessor ``ai-catalog`` locations are read
+  last and only score 0.9. A 4xx with no explicit signal is N/A; a 5xx or
+  failed fetch is a failure.
 
 CLI
 ===
@@ -65,7 +69,12 @@ if _SCRIPTS_DIR not in sys.path:
 CATEGORY_ID = "agentic-browsing"
 PSI_ENDPOINT = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
 PASS_MIN_SCORE = 0.9  # RATINGS.PASS.minScore in the Lighthouse report renderer
-VERIFIED_LIGHTHOUSE = "13.5.0"
+# The release whose source the notes and the agentic_check.py ports were checked
+# against (npm package, read 2026-12-12).
+VERIFIED_LIGHTHOUSE = "13.8.0"
+# The exact version ``--local`` runs. Kept as its own literal so that moving the
+# pin is a visible change, never a side effect of re-verifying the notes.
+LOCAL_LIGHTHOUSE_PIN = "13.8.0"
 MIN_NODE_MAJOR = 22
 _CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9-]+$")
 
@@ -93,11 +102,14 @@ AUDIT_NOTES = {
     ),
     "llms-txt": (
         "Binary. /llms.txt needs an H1, one Markdown link, and 50+ characters. "
-        "A 4xx makes it N/A; a 5xx or fetch error fails it."
+        "A 4xx other than 429 makes it N/A; a 429, 5xx, body-less response, "
+        "fetch error or an HTML page (a soft 404 or bot challenge) fails it."
     ),
     "ard-schema": (
-        "Validates ai-catalog.json (Agentic Resource Discovery). N/A unless a "
-        "catalog is signalled or /.well-known/ai-catalog.json returns 200."
+        "Validates the Agentic Resource Discovery manifest. Explicit ARD "
+        "signals are tried first (only the first link of each kind), then "
+        "/.well-known/ard.json; the legacy ai-catalog locations and failed "
+        "signals only score 0.9. A 4xx with no signal is N/A."
     ),
 }
 
@@ -437,7 +449,7 @@ def _check_node() -> Optional[str]:
         )
     if int(major_str) < MIN_NODE_MAJOR:
         return (
-            f"Node.js {MIN_NODE_MAJOR}+ is required for Lighthouse {VERIFIED_LIGHTHOUSE} "
+            f"Node.js {MIN_NODE_MAJOR}+ is required for Lighthouse {LOCAL_LIGHTHOUSE_PIN} "
             f"(found v{raw}). Upgrade Node.js (https://nodejs.org)."
         )
     return None
@@ -467,7 +479,7 @@ def build_local_cmd(
     cmd = [
         shutil.which("npx") or "npx",
         "--yes",
-        f"lighthouse@{VERIFIED_LIGHTHOUSE}",
+        f"lighthouse@{LOCAL_LIGHTHOUSE_PIN}",
         url,
         f"--only-categories={','.join(categories)}",
         "--output=json",
@@ -573,7 +585,7 @@ def main() -> None:
     parser.add_argument(
         "--local",
         action="store_true",
-        help=f"Run pinned local Lighthouse ({VERIFIED_LIGHTHOUSE}) behind the SSRF egress guard",
+        help=f"Run pinned local Lighthouse ({LOCAL_LIGHTHOUSE_PIN}) behind the SSRF egress guard",
     )
     parser.add_argument(
         "--categories",
