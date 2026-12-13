@@ -647,7 +647,7 @@ def test_run_reports_leftover_runtime_only_when_setup_is_required(
 def test_setup_reports_leftover_runtime_and_installs_elsewhere(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _root, foreign = _foreign_case(tmp_path, monkeypatch)
+    root, foreign = _foreign_case(tmp_path, monkeypatch)
     before = _tree_snapshot(foreign)
 
     def fake_checked(argv: list[str], *, env: dict[str, str], stage: str) -> subprocess.CompletedProcess[str]:
@@ -663,7 +663,11 @@ def test_setup_reports_leftover_runtime_and_installs_elsewhere(
     assert rc == 0
     assert captured.err.count("runtime left by an older Claude SEO") == 1
     assert _tree_snapshot(foreign) == before
-    assert (tmp_path / "home" / "share" / "claude-seo" / "runtime-state.json").is_file()
+    # Installed in claude-seo's own platform data directory, never in the foreign one.
+    data_dir, mode = runtime._data_dir(root)
+    assert mode == "plugin-fallback"
+    assert data_dir.is_relative_to((tmp_path / "home").resolve())
+    assert (data_dir / "runtime-state.json").is_file()
 
 
 def test_doctor_json_stdout_stays_clean_with_leftover_runtime(tmp_path: Path) -> None:
