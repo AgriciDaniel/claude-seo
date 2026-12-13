@@ -165,7 +165,7 @@ Omit empty optional Google API blocks (`psi`, `crux`, `crux_history`, `gsc`, `in
 
 ## Scoring the health score
 
-Write all seven categories into `audit-data.json` under `categories`, using a name from the table above, its `weight` from the table, and a `score` that is a JSON number from 0 to 100 (not a string such as `"80"`). When a category was not measured (PageSpeed rate-limited, a subagent that did not run), keep its row and weight and set `score` to `null`. Do not substitute 0. Do not add SXO, Maps, or backlink scores here; those are separate rubrics, and an unknown name makes the script exit 2.
+Write all seven categories into `audit-data.json` under `categories`, using a name from the table above, its `weight` from the table, and a `score` that is a JSON number from 0 to 100 (not a string such as `"80"`). When a category was not measured (PageSpeed rate-limited, a subagent that did not run, or Schema / Structured Data left unverified by crawler gating), keep its row and weight and set `score` to `null`. Do not substitute 0. For the crawler-gated Schema case, the evidence rules and the "Unverified (crawler-gated)" label are in `references/audit-deliverables.md`. Do not add SXO, Maps, or backlink scores here; those are separate rubrics, and an unknown name makes the script exit 2.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run audit_score.py --data {domain}-audit/audit-data.json --write --json
@@ -185,6 +185,8 @@ Use the JSON, not your own arithmetic:
 Follow the full templates in `references/audit-deliverables.md`:
 - **`FULL-AUDIT-REPORT.md`**: Answer-first Executive Verdict, upfront Coverage & Data Limitations table, Weighted Score Breakdown, Keyword Opportunities & PAA, Competitor Snapshot & Content Gap Matrix, AI/Agentic Readiness + Search & Entity Grounding Check (WebSearch Proxy) / Live Assistant Visibility Snapshot + Off-Site Entity Consistency, Top 3-5 Inline Copy-Paste Fixes (linking to `{domain}-audit/fixes/`), and evidence-backed Category Findings (Technical, Content, On-Page, Schema, Performance, Images, AI Search, plus Supplementary Backlinks/SXO/Visual).
 - **`ACTION-PLAN.md`**: Quick Wins (Days 1-7) vs Strategic Investments (Weeks 2-8), tagged with Priority, Surface (`Codebase/CMS` vs `Off-Site Accounts` vs `Hosting/DNS`), Effort, Unblocks/Depends On, Verify/Falsify Check, Leading Indicator, and a 30-Day Recheck Protocol.
+
+In the Images findings, report content-image alt gaps (`images-missing-alt` / `images_summary.content`), interactive control images missing alt (`control-images-missing-alt` / `images_summary.control`, accessibility finding), and unmarked decorative/UI images missing `alt=""` (`decorative-images-missing-alt`, Low severity; tracking pixels excluded) as separate findings so decorative icons and tracking pixels do not distort the content-image alt ratio.
 
 ## Priority Definitions
 

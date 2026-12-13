@@ -32,7 +32,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import math
 import os
 import re
 import shlex
@@ -415,7 +414,20 @@ def _load_dataforseo_costs_module() -> Any:
     return module
 
 
-def _fallback_check_without_lock(mod: Any, endpoint: str, count: int = 1) -> dict[str, Any]:
+def _estimate_call_cost(mod: Any, endpoint: str, count: int, items: int | None) -> float | None:
+    """USD estimate for `count` calls, or None when the endpoint is not priced.
+
+    COST_TABLE is keyed on v3 paths with per-task, per-item and per-block
+    prices, so the cost module's own estimate_cost() resolves the 2.8.10 tool
+    name and does the arithmetic.
+    """
+    _, cost = mod.estimate_cost(endpoint, count=count, items=items)
+    return None if cost is None else float(cost)
+
+
+def _fallback_check_without_lock(
+    mod: Any, endpoint: str, count: int = 1, items: int | None = None
+) -> dict[str, Any]:
     """Compute a conservative check result when the config dir is unwritable."""
     cfg = dict(mod.DEFAULT_CONFIG)
     if mod.CONFIG_FILE.exists():
@@ -427,8 +439,8 @@ def _fallback_check_without_lock(mod: Any, endpoint: str, count: int = 1) -> dic
             pass
     daily_limit = float(cfg.get("daily_limit", 10.00))
     qty = max(1, int(count))
-    unit_cost = mod.COST_TABLE.get(endpoint)
-    if unit_cost is None:
+    priced = _estimate_call_cost(mod, endpoint, qty, items)
+    if priced is None:
         estimated_cost = float(getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)) * qty
         if daily_limit <= 0.0 or estimated_cost > daily_limit:
             return {
@@ -453,7 +465,7 @@ def _fallback_check_without_lock(mod: Any, endpoint: str, count: int = 1) -> dic
                 "Requires explicit approval."
             ),
         }
-    total_cost = float(unit_cost) * qty
+    total_cost = priced
     if daily_limit <= 0.0 or total_cost > daily_limit:
         return {
             "status": "blocked",
@@ -495,16 +507,68 @@ def _extract_actual_response_cost(tool_response: Any) -> float | None:
     return None
 
 
+def _positive_int(value: Any) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+# Largest result count a single DataForSEO call can bill for: SERP and merchant
+# `depth` tops out at 700, and the per-row endpoints cap `limit`, `keywords` and
+# `targets` at 1,000. A size parameter that is present but not a positive int
+# (a float such as 100.0, a string, a bool, zero) is priced at this ceiling, so
+# a malformed request is never estimated below what it could cost.
+_MAX_DEPTH = 700
+_MAX_ROWS = 1000
+
+
+def _size_param(tool_input: dict[str, Any], key: str, ceiling: int) -> int | None:
+    """Read a size parameter, or the ceiling when it is present but unusable."""
+    if key not in tool_input or tool_input[key] is None:
+        return None
+    value = _positive_int(tool_input[key])
+    return ceiling if value is None else value
+
+
 def _estimate_dataforseo_count(endpoint: str, tool_input: dict[str, Any]) -> int:
-    """Estimate billable unit count from tool_input without over-charging bulk keyword POSTs."""
-    if endpoint.startswith("serp_"):
-        depth = tool_input.get("depth")
-        if isinstance(depth, int) and not isinstance(depth, bool) and depth > 0:
-            return max(1, math.ceil(depth / 100))
+    """Estimate the number of billed tasks without over-charging bulk keyword POSTs."""
     tasks = tool_input.get("tasks")
     if isinstance(tasks, list) and len(tasks) > 0:
         return len(tasks)
     return 1
+
+
+def _estimate_dataforseo_items(
+    endpoint: str, tool_input: dict[str, Any], default_items: int = 100
+) -> int | None:
+    """Results or rows billed per call, never below what the request can cost.
+
+    SERP and merchant tools bill per started block of `depth` results. The
+    per-row tools bill per returned row: `limit` for list endpoints, and one
+    row per submitted keyword or target for the bulk ones (Labs search_intent,
+    bulk_keyword_difficulty, keyword_overview, historical_keyword_data,
+    bulk_traffic_estimation and every backlinks_bulk_* tool take a `keywords`
+    or `targets` list and no `limit`). The estimate is the largest of `limit`
+    (or the cost module's default when `limit` is absent) and the length of
+    those lists. None means "no size given": the cost module then assumes one
+    SERP block or its per-row default.
+    """
+    if endpoint.startswith(("serp_", "merchant_")):
+        sizes = [
+            _size_param(tool_input, "depth", _MAX_DEPTH),
+            _size_param(tool_input, "limit", _MAX_DEPTH),
+        ]
+        sizes = [n for n in sizes if n is not None]
+        return max(sizes) if sizes else None
+    default_items = _positive_int(default_items) or 100
+    limit = _size_param(tool_input, "limit", _MAX_ROWS)
+    submitted = max(
+        (len(tool_input[key]) for key in ("keywords", "targets") if isinstance(tool_input.get(key), list)),
+        default=0,
+    )
+    if limit is None and submitted <= default_items:
+        return None
+    return max(limit if limit is not None else default_items, submitted)
 
 
 def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: Any) -> int:
@@ -526,11 +590,15 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
     if actual_cost is not None:
         est_cost = round(actual_cost, 4)
     else:
-        count = _estimate_dataforseo_count(endpoint, tool_input) if isinstance(tool_input, dict) else 1
-        unit_cost = mod.COST_TABLE.get(endpoint)
-        if unit_cost is None:
-            unit_cost = getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)
-        est_cost = round(float(unit_cost) * count, 4)
+        if isinstance(tool_input, dict):
+            count = _estimate_dataforseo_count(endpoint, tool_input)
+            items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
+        else:
+            count, items = 1, None
+        priced = _estimate_call_cost(mod, endpoint, count, items)
+        if priced is None:
+            priced = float(getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)) * count
+        est_cost = round(priced, 4)
     if est_cost <= 0:
         return 0
     buf = io.StringIO()
@@ -567,11 +635,12 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
         )
 
     count = _estimate_dataforseo_count(endpoint, tool_input)
+    items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
     result: dict[str, Any]
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            mod.cmd_check(SimpleNamespace(endpoint=endpoint, count=count))
+            mod.cmd_check(SimpleNamespace(endpoint=endpoint, count=count, items=items))
         result = json.loads(buf.getvalue())
     except mod.LedgerError as exc:
         return (
@@ -585,7 +654,7 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
                 f"DataForSEO budget state could not be read safely ({exc}). "
                 "Inspect ~/.config/claude-seo/ before running paid calls.",
             )
-        result = _fallback_check_without_lock(mod, endpoint, count=count)
+        result = _fallback_check_without_lock(mod, endpoint, count=count, items=items)
 
     if not isinstance(result, dict):
         return "block", "DataForSEO budget check returned a malformed response (failing closed)."
