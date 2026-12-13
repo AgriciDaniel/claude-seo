@@ -102,9 +102,9 @@ Live competitive analysis from Google Shopping results.
 
 ### Cost Guardrail (MANDATORY)
 
-Before EVERY Merchant API call:
+Before EVERY Merchant API call (`--items` is the `--depth` you will pass, 100 by default):
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_google_products_search
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_google_products_search --items 100
 ```
 
 - `"status": "approved"` -- proceed
@@ -160,7 +160,7 @@ Cross-marketplace intelligence comparing Google Shopping and Amazon.
 ### Cost Guardrail (MANDATORY)
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_amazon_products_search
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check merchant_amazon_products_search --items 100
 ```
 
 Amazon endpoints are in the `warn_endpoints` set -- always requires user approval.
