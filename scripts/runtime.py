@@ -106,8 +106,105 @@ def _requirements_hash(root: Path) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _own_plugin_data() -> str | None:
+    """Return CLAUDE_PLUGIN_DATA only when Claude Code scoped it to this plugin.
+
+    Claude Code names a plugin's data directory after its id, ``claude-seo@<marketplace>``
+    with other characters replaced by ``-``. Another plugin's SessionStart hook can export its
+    own directory to every shell of the session (openai/codex-plugin-cc#562); that value is
+    ignored so the runtime is not installed into the other plugin's data.
+    """
+    raw = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not raw:
+        return None
+    name = Path(raw).name
+    return raw if name == "claude-seo" or name.startswith("claude-seo-") else None
+
+
+# What ``setup`` writes into its data directory. Used only to recognise a runtime
+# that an older claude-seo left in another plugin's data directory (issue #578).
+_RUNTIME_ENTRIES = (".venv", ".venv.previous", "ms-playwright", "runtime-state.json", ".runtime-state.next", ".setup.lock")
+_STATE_MAX_BYTES = 64 * 1024
+
+
+def _looks_like_runtime_state(path: Path) -> bool:
+    """True when ``path`` is a runtime-state.json that this runtime's setup wrote."""
+    try:
+        if not path.is_file() or path.stat().st_size > _STATE_MAX_BYTES:
+            return False
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(value, dict):
+        return False
+    digest = value.get("requirements_sha256")
+    python = value.get("python")
+    return (
+        isinstance(value.get("runtime_schema"), int)
+        and isinstance(digest, str)
+        and (digest == "missing" or re.fullmatch(r"[0-9a-f]{64}", digest) is not None)
+        and isinstance(python, str)
+        and re.fullmatch(r"\d+\.\d+", python) is not None
+        and "plugin_version" in value
+    )
+
+
+def _leftover_runtime(data_dir: Path) -> tuple[Path, list[str]] | None:
+    """Find a runtime an older claude-seo installed into another plugin's data directory.
+
+    Before the fix for issue #578 the runtime trusted any CLAUDE_PLUGIN_DATA, so
+    ``setup`` could put its .venv and Chromium (about 1.3 GB) in, for example, the
+    Codex plugin's directory. That directory is now ignored, and nothing used the
+    copy left there. Returns the directory and the claude-seo entries found in it,
+    or None. It only reads: the directory belongs to the other plugin and is never
+    changed from here.
+    """
+    raw = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not raw or _own_plugin_data():
+        return None
+    try:
+        foreign = Path(raw).expanduser().resolve()
+        if foreign == data_dir.resolve():
+            return None  # CLAUDE_SEO_DATA_DIR points here on purpose: it is in use.
+        if not _looks_like_runtime_state(foreign / "runtime-state.json"):
+            return None
+        entries = [name for name in _RUNTIME_ENTRIES if (foreign / name).exists()]
+        entries += sorted(child.name for child in foreign.glob(".venv.next-*"))
+    except (OSError, RuntimeError):
+        return None
+    return foreign, entries
+
+
+def _display_path(path: Path) -> str:
+    """Show ``path`` with the home directory as ``~``, or in full when it lies outside home."""
+    try:
+        return str(Path("~") / path.relative_to(Path.home().resolve()))
+    except (RuntimeError, ValueError):
+        return str(path)
+
+
+def _leftover_notice(status: dict[str, Any]) -> str | None:
+    """Build the one-line leftover runtime notice from ``_status()``, or None when nothing was found."""
+    found = status.get("leftover_runtime")
+    if not found:
+        return None
+    foreign, entries = found
+    return (
+        f"Claude SEO: {_display_path(foreign)} holds a runtime left by an older Claude SEO "
+        f"({', '.join(entries)}). Claude SEO no longer uses it; you can delete those entries by hand "
+        "to free the space. Leave the directory itself, it belongs to another plugin."
+    )
+
+
+def _print_leftover_notice(status: dict[str, Any]) -> None:
+    """Print the leftover runtime notice on stderr, so JSON on stdout stays clean."""
+    notice = _leftover_notice(status)
+    if notice:
+        print(notice, file=sys.stderr, flush=True)
+
+
 def _is_plugin(root: Path) -> bool:
-    if os.environ.get("CLAUDE_PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_ROOT"):
+    if _own_plugin_data() or os.environ.get("CLAUDE_PLUGIN_ROOT"):
         return True
     return (root / ".claude-plugin" / "plugin.json").is_file() and not (root / ".git").exists()
 
@@ -129,7 +226,7 @@ def _data_dir(root: Path) -> tuple[Path, str]:
     override = os.environ.get("CLAUDE_SEO_DATA_DIR")
     if override:
         return _configured_data_dir(override), "override"
-    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    plugin_data = _own_plugin_data()
     if plugin_data:
         return _configured_data_dir(plugin_data), "plugin"
     if _is_plugin(root):
@@ -215,6 +312,7 @@ def _status(root: Path) -> dict[str, Any]:
         "python_path": python,
         "state": state,
         "expected": expected,
+        "leftover_runtime": _leftover_runtime(data_dir),
     }
 
 
@@ -348,6 +446,7 @@ def command_setup(args: argparse.Namespace) -> int:
         return 2
     root = _root()
     status = _status(root)
+    _print_leftover_notice(status)
     data_dir: Path = status["data_dir"]
     final_venv: Path = status["venv"]
     staged = data_dir / f".venv.next-{os.getpid()}"
@@ -460,6 +559,7 @@ def command_run(args: argparse.Namespace) -> int:
     status = _status(root)
     if not status["ready"]:
         print("Claude SEO runtime is not ready. Run `/seo setup` and retry.", file=sys.stderr)
+        _print_leftover_notice(status)
         return 3
     result = subprocess.run(
         [str(status["python_path"]), str(script), *args.script_args],
@@ -481,6 +581,10 @@ def command_doctor(args: argparse.Namespace) -> int:
         "browser_ready": status["browser_ready"],
         "reasons": status["reasons"],
     }
+    if status["leftover_runtime"]:
+        # A flag only: the JSON stays free of paths, and the notice on stderr names the directory.
+        public["leftover_runtime"] = True
+    _print_leftover_notice(status)
     if args.json:
         print(json.dumps(public, indent=2, sort_keys=True))
     else:

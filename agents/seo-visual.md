@@ -20,6 +20,11 @@ If Playwright or Chromium is unavailable, do NOT run `pip install` or
 `playwright install` yourself. Report the visual/screenshot limitation clearly
 and instruct the user to run `/seo setup`.
 
+If doctor shows `"leftover_runtime": true`, mention once in your report that an
+older Claude SEO left a runtime in another plugin's data directory and that
+`/seo doctor` names it. It does not affect readiness. Never delete or change
+those files yourself.
+
 ## When Analyzing Pages
 
 1. Capture desktop screenshot (1920x1080)

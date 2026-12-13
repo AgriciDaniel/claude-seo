@@ -39,7 +39,9 @@ the same setup automatically. It never installs packages globally.
 ### `/seo doctor`
 
 Check runtime, dependency, and Chromium readiness without changing the system.
-Diagnostic output omits absolute paths and environment values.
+Diagnostic output omits absolute paths and environment values. The one exception is a stderr
+notice naming a runtime an older Claude SEO left in another plugin's data directory (see
+docs/TROUBLESHOOTING.md).
 
 ### `/seo audit <url>`
 

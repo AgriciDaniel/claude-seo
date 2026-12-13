@@ -75,10 +75,15 @@ to repair dependencies. Execute
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" setup`, report core and Chromium
 status separately, and do not fall back to global or user package installation.
 For diagnosis, execute
-`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" doctor --json`; its output
+`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" doctor --json`; its JSON on stdout
 intentionally omits absolute paths and environment values. If any
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run` command reports that setup is
 required, suggest `/seo setup` and do not improvise a `pip install`.
+If doctor shows `"leftover_runtime": true`, or setup, doctor or run prints a
+stderr line saying a directory "holds a runtime left by an older Claude SEO",
+pass that line on to the user once and point to docs/TROUBLESHOOTING.md. It does
+not affect readiness. Never delete, move or change those files yourself: the
+directory belongs to another plugin, and removing them is the user's choice.
 
 ## Orchestration Logic
 
