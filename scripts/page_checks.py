@@ -2,7 +2,7 @@
 """
 Deterministic single-page on-page checks.
 
-Runs 47 mechanical checks on one HTML document: title and description
+Runs 49 mechanical checks on one HTML document: title and description
 lengths, heading structure, canonical and robots signals, document basics,
 images, links, URL hygiene, page size, social tags, JSON-LD syntax and
 title/description relevance. Every finding is an observation of the HTML (and
@@ -44,7 +44,7 @@ Output (JSON on stdout)::
       "not_checked": [{"id": "noindex-header", "reason": "..."}],
       "thresholds": {"title_max_chars": 60, ...},
       "summary": {"Critical": 0, "High": 0, "Medium": 1, "Low": 0,
-                  "total": 1, "checks_run": 46}
+                  "total": 1, "checks_run": 48}
     }
 
 ``evidence`` and the text values in ``facts`` quote the page. They are
@@ -85,6 +85,15 @@ except ImportError:
     _HTML_PARSER = "html.parser"
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from parse_html import (  # noqa: E402
+    NON_ACTIONABLE_DECORATIVE_REASONS,
+    classify_image,
+    control_has_own_label,
+    control_image_has_accessible_name,
+    select_image_src,
+)
 
 # ---------------------------------------------------------------------------
 # Thresholds: one table. A value documented in this repository wins over the
@@ -160,6 +169,7 @@ SEVERITY_OVERRIDES = {
     "missing-og-image": "Low",
     "missing-doctype": "Low",
     "deprecated-html-tags": "Low",
+    "decorative-images-missing-alt": "Low",
     "generic-anchor-text": "Low",
     "links-to-http": "Low",
     "url-too-long": "Low",
@@ -200,7 +210,9 @@ CHECKS: dict[str, tuple[str, str]] = {
     "uses-frames": ("attention", "The page uses frames. Content inside frames is hard for search engines to attribute to this URL."),
     "deprecated-html-tags": ("review", "The page uses HTML tags that are obsolete, such as <center> or <font>."),
     "placeholder-text": ("attention", "Placeholder text such as lorem ipsum was found in the visible content."),
-    "images-missing-alt": ("review", "Some images have no alt attribute. Screen readers and image search rely on alt text. An empty alt is correct for decorative images."),
+    "images-missing-alt": ("review", "Some content images have no alt attribute. Screen readers and image search rely on alt text. An empty alt is correct for decorative images."),
+    "control-images-missing-alt": ("review", "Some interactive images or images inside buttons, links or other controls provide no accessible name or alt text. A control image is functional, not decorative, unless an enclosing control already has its own accessible label and the image sets alt=\"\"."),
+    "decorative-images-missing-alt": ("review", "Some decorative or UI images omit the alt attribute instead of setting alt=\"\". Without alt=\"\", assistive technology may read the image file name aloud."),
     "images-missing-dimensions": ("review", "Some images have no width and height attributes, which lets the layout shift while they load."),
     "first-image-lazy-loaded": ("review", "The first image in the main content is lazy loaded. It is often the largest paint, and lazy loading delays it."),
     "links-without-text": ("review", "Some links have no accessible text: no link text, no label and no image alt text."),
@@ -225,7 +237,7 @@ CHECKS: dict[str, tuple[str, str]] = {
 }
 
 # Security / integrity checks emitted when triggered, kept separate from the
-# 47 baseline SEO checks in CHECKS so summary["checks_run"] stays aligned with
+# 49 baseline SEO checks in CHECKS so summary["checks_run"] stays aligned with
 # the SEO check catalogue.
 SECURITY_CHECKS: dict[str, tuple[str, str]] = {
     "ai-directive-text": (
@@ -270,8 +282,6 @@ _CHROME_TAGS = ("nav", "header", "footer", "aside")
 _CHROME_ROLES = ("navigation", "banner", "contentinfo", "complementary", "menubar")
 _CHROME_MARKERS = ("navbar", "topbar", "top-bar", "site-header", "site-footer", "main-nav", "footer-nav",
                    "mega-menu", "breadcrumb", "cookie-banner", "sidebar-nav")
-_LAZY_SRC_ATTRS = ("data-perfmatters-src", "data-ewww-src", "data-src", "data-lazy-src", "data-original",
-                   "data-full-url")
 _MIXED_CONTENT_TAGS = ("img", "script", "iframe", "source", "video", "audio", "embed")
 _SKIPPED_LINK_SCHEMES = ("#", "javascript:", "data:", "mailto:", "tel:", "sms:")
 _ROBOTS_META_NAMES = ("robots", "googlebot")
@@ -594,19 +604,6 @@ def _has_aria_hidden(node) -> bool:
     return False
 
 
-def _is_decorative(img) -> bool:
-    """True when the image or an ancestor is hidden from assistive technology or presentational."""
-    node = img
-    while node is not None and getattr(node, "attrs", None) is not None:
-        if _attr(node, "aria-hidden").lower() == "true":
-            return True
-        roles = set(_attr(node, "role").lower().split())
-        if "presentation" in roles or "none" in roles:
-            return True
-        node = node.parent
-    return False
-
-
 def _in_chrome_zone(tag) -> bool:
     """True inside site-wide navigation, header, footer, breadcrumb or aside."""
     curr = tag.parent
@@ -622,16 +619,7 @@ def _in_chrome_zone(tag) -> bool:
 
 def _image_src(img) -> str:
     """The real source of an image, looking past lazy-loading placeholders."""
-    for attr in (*_LAZY_SRC_ATTRS, "src"):
-        value = _attr(img, attr)
-        if value and not value.startswith("data:"):
-            return value
-    for attr in ("data-srcset", "srcset"):
-        for candidate in _attr(img, attr).split(","):
-            url = candidate.strip().split(" ")[0]
-            if url and not url.startswith(("data:", "blob:")):
-                return url
-    return ""
+    return select_image_src(img)
 
 
 def _is_collapsed_panel(tag: Tag, controlled_ids: set[str]) -> bool:
@@ -862,14 +850,22 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
     """H1 texts, level skips inside the main content, and skips in template regions.
 
     Skips are judged inside the main content when the page has one. Headings in
-    site-wide regions (header, nav, footer, aside) are counted apart, so a
-    footer widget cannot flag every page.
+    nav, footer and aside, and outside the main content (such as the site
+    header), are counted apart, so a footer widget cannot flag every page.
+    Without a main content root, header headings stay in the content sequence.
+    The first content heading is still compared with a nav, aside or footer
+    heading in the content scope just before it, so a page whose only H1 sits
+    in a nav and whose content starts at H3 still reports the skip.
     """
     h1: list[str] = []
     content_skips = template_skips = 0
     main_root = soup.find("main") or soup.find(attrs={"role": "main"}) or soup.find("article")
     prev_level: Optional[int] = None
     prev_template_level: Optional[int] = None
+    # Level of the last nav/aside/footer heading inside the content scope seen
+    # before any content heading. Only the first content heading is compared
+    # with it; after that the two sequences stay apart.
+    lead_in_level: Optional[int] = None
     for h in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
         if _attr(h, "aria-hidden").lower() == "true":
             continue
@@ -877,18 +873,28 @@ def _heading_skips(soup) -> tuple[list[str], int, int]:
         if not text:
             continue
         level = int(h.name[1])
-        in_template = h.find_parent(list(_CHROME_TAGS)) is not None
         in_main = main_root is not None and any(p is main_root for p in h.parents)
-        if main_root is not None and not in_main:
+        # Navigation, sidebars and footers can also be nested in <main>.
+        # Their levels belong to the template sequence, so they must not
+        # bridge a skip in the content or reset its previous level. A header
+        # inside the content root introduces that content, not the site.
+        # Without a content root a <header> may hold the page title, so its
+        # headings stay in the content sequence and an H1 -> H3 jump after
+        # it is still reported.
+        in_template = (
+            h.find_parent(["nav", "footer", "aside"]) is not None
+            or (main_root is not None and not in_main)
+        )
+        if in_template:
             if prev_template_level is not None and level > prev_template_level + 1:
                 template_skips += 1
             prev_template_level = level
+            if prev_level is None and (main_root is None or in_main):
+                lead_in_level = level
         else:
-            if prev_level is not None and level > prev_level + 1:
-                if in_template:
-                    template_skips += 1
-                else:
-                    content_skips += 1
+            baseline = prev_level if prev_level is not None else lead_in_level
+            if baseline is not None and level > baseline + 1:
+                content_skips += 1
             prev_level = level
         if level == 1:
             h1.append(text)
@@ -1120,28 +1126,77 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         )
 
     # --- Images ---------------------------------------------------------
+    id_map: dict[str, Tag] = {}
+    for el in soup.find_all(id=True):
+        el_id = _attr(el, "id")
+        if el_id and el_id not in id_map:
+            id_map[el_id] = el
+
     images_total = images_empty_alt = 0
+    content_total = control_total = decorative_total = 0
     missing_alt: list[str] = []
+    control_missing_alt: list[str] = []
+    decorative_missing_alt: list[str] = []
     missing_dimensions: list[str] = []
     for img in soup.find_all("img"):
-        if _attr(img, "aria-hidden").lower() == "true":
-            continue
         src = _image_src(img)
         if not src:
             continue
+        is_data_uri = src.lower().startswith("data:")
+        effective_src = (
+            src
+            if is_data_uri
+            else (select_image_src(img, base_url) or _join(base_url, src) or src)
+        )
+        image_class, reason = classify_image(img, effective_src, id_map=id_map)
+        if (
+            image_class == "decorative"
+            and reason == "aria-hidden"
+            and _attr(img, "aria-hidden").lower() == "true"
+        ):
+            continue
         images_total += 1
         alt = img.get("alt")
-        if alt is None:
-            if not _is_decorative(img):
+        has_alt = bool(_attr(img, "alt"))
+        if image_class == "decorative":
+            decorative_total += 1
+            if alt is None and reason not in NON_ACTIONABLE_DECORATIVE_REASONS:
+                decorative_missing_alt.append(src)
+            elif alt is not None and not has_alt and reason not in (
+                "aria-hidden",
+                "role-presentation",
+                "hidden-control",
+            ):
+                # An empty alt is valid for decorative images. Counted as a fact, never a finding.
+                images_empty_alt += 1
+        elif image_class == "control":
+            control_total += 1
+            if not control_image_has_accessible_name(img, id_map=id_map):
+                control_missing_alt.append(src)
+        else:
+            content_total += 1
+            if alt is None:
                 missing_alt.append(src)
-        elif not _attr(img, "alt") and not _is_decorative(img):
-            # An empty alt is valid for decorative images. Counted as a fact, never a finding.
-            images_empty_alt += 1
-        if (not _attr(img, "width") or not _attr(img, "height")) and not _has_aria_hidden(img):
+            elif not has_alt:
+                # An empty alt is valid for decorative images. Counted as a fact, never a finding.
+                images_empty_alt += 1
+        if (
+            not is_data_uri
+            and (not _attr(img, "width") or not _attr(img, "height"))
+            and not _has_aria_hidden(img)
+        ):
             missing_dimensions.append(src)
     if missing_alt:
-        add("images-missing-alt", f"{len(missing_alt)} of {images_total} images: {_sample(missing_alt)}",
+        add("images-missing-alt", f"{len(missing_alt)} of {content_total} content images: {_sample(missing_alt)}",
             len(missing_alt))
+    if control_missing_alt:
+        add("control-images-missing-alt",
+            f"{len(control_missing_alt)} control image(s): {_sample(control_missing_alt)}",
+            len(control_missing_alt))
+    if decorative_missing_alt:
+        add("decorative-images-missing-alt",
+            f"{len(decorative_missing_alt)} of {decorative_total} decorative image(s): {_sample(decorative_missing_alt)}",
+            len(decorative_missing_alt))
     if missing_dimensions:
         add("images-missing-dimensions",
             f"{len(missing_dimensions)} of {images_total} images: {_sample(missing_dimensions)}",
@@ -1160,9 +1215,7 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
     for a in soup.find_all("a", href=True):
         href = _attr(a, "href")
         anchor = _text(a)
-        named = bool(anchor or _attr(a, "aria-label") or _attr(a, "aria-labelledby") or _attr(a, "title")
-                     or any(_attr(img, "alt") for img in a.find_all("img"))
-                     or any(svg.find("title") is not None for svg in a.find_all("svg")))
+        named = control_has_own_label(a, target_img=None, id_map=id_map)
         if not named:
             links_without_text.append(href or "(empty href)")
         if not href or href.lower().startswith(_SKIPPED_LINK_SCHEMES):
@@ -1306,8 +1359,12 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         "meta_charset": _trim(meta_charset, 40) or None,
         "header_charset": _trim(header_charset, 40) or None,
         "has_viewport": has_viewport,
-        "images": {"total": images_total, "missing_alt": len(missing_alt), "empty_alt": images_empty_alt,
-                   "missing_dimensions": len(missing_dimensions), "first_image_lazy": first_image_lazy},
+        "images": {"total": images_total, "content_total": content_total, "control_total": control_total,
+                   "decorative_total": decorative_total, "missing_alt": len(missing_alt),
+                   "control_missing_alt": len(control_missing_alt),
+                   "decorative_missing_alt": len(decorative_missing_alt),
+                   "empty_alt": images_empty_alt, "missing_dimensions": len(missing_dimensions),
+                   "first_image_lazy": first_image_lazy},
         "links": {"total": links_total, "without_text": len(links_without_text),
                   "generic_anchor": len(generic_anchors), "http_on_https": len(insecure_links)},
         "mixed_content": len(mixed),

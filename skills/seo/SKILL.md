@@ -91,7 +91,7 @@ When the user invokes `/seo audit`, run Stage 0 fetch-once corpus sharing (`{dom
 4. Spawn conditional subagents when applicable:
    - `seo-google` when Google API credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check`)
    - `seo-matomo` when Matomo credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check`)
-   - `seo-posthog` when the PostHog MCP `exec` tool is available (`mcp__posthog__exec` or `mcp__PostHog__exec`)
+   - `seo-posthog` when the PostHog MCP `exec` tool is available (`mcp__posthog__exec` or `mcp__PostHog__exec`; `posthog-exec` under GitHub Copilot CLI)
    - `seo-local` when local business detected; plus `seo-maps` when local business detected AND DataForSEO MCP available (`seo-maps` has no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used)
    - `seo-ecommerce` when e-commerce detected
    - `seo-drift` when a drift baseline exists (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_history.py <url>`)
@@ -231,6 +231,8 @@ Weighted aggregate of all categories:
 | Performance (CWV) | 10% |
 | AI Search Readiness | 10% |
 | Images | 5% |
+
+If crawler gating leaves Schema / Structured Data unverified, it is left unscored and its weight re-spread across the other categories, as the seo-audit skill's deliverables reference describes.
 
 ### Priority Levels
 - **Critical**: Blocks indexing or causes penalties (immediate fix required)
