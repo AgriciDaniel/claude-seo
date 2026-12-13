@@ -227,6 +227,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is left in place. A failed download now shows git's error and changes nothing.
   `install.ps1` and `uninstall.ps1` are unchanged. (#549, itsme-akay)
 
+- **`seo-agentic` mirrors Lighthouse 13.8.0 for `llms-txt` and `ard-schema`, and the pinned
+  local Lighthouse moves from 13.5.0 to 13.8.0.** `lighthouse_agentic.py --local` now runs
+  `lighthouse@13.8.0` (new explicit `LOCAL_LIGHTHOUSE_PIN`; Node 22.19+ as before), and
+  `VERIFIED_LIGHTHOUSE` is 13.8.0. `llms-txt`: HTTP 429 and a body-less 200 score 0 (13.6.0);
+  the H1 and Markdown link must each sit on one line (13.7.0); an HTML page, such as a soft 404
+  or a bot challenge, fails (13.8.0). `ard-schema`: the manifest is found through robots.txt
+  `Agentmap:`, `rel="ard"` or `/.well-known/ard.json`, the `ai-catalog` names are a legacy
+  location that scores 0.9, a 5xx or failed probe fails, and only the first link of each kind is
+  fetched (at most seven fetches), as Lighthouse does. The ARD semantic checks follow the ARD
+  0.91 conformance tester Lighthouse 13.8.0 ships: no root `specVersion` needed,
+  `urn:air:<publisher>:<name>[:<kind>]` identifiers, media types graded as standard,
+  deprecated, extension or unknown, and a top-level `collections` as a warning. `auditRefs`,
+  the 33 axe rules and the fraction calculation are unchanged. Which Lighthouse version PSI
+  serves was not verified. (#551 by @pinewhite, part of #550)
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror
