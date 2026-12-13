@@ -48,12 +48,55 @@ Read `../seo/references/schema-types.md` for the full list. Key rules:
 ### ACTIVE (recommend freely):
 Organization, LocalBusiness, SoftwareApplication, WebApplication, Product (with Certification markup as of April 2025), ProductGroup, Offer, Service, Article, BlogPosting, NewsArticle, Review, AggregateRating, BreadcrumbList, WebSite, WebPage, Person, ProfilePage, ContactPage, VideoObject, ImageObject, Event, JobPosting, Course, DiscussionForumPosting
 
+> **Jurisdiction exception:** `Review` and `AggregateRating` are freely recommendable in most
+> markets, but some regulated verticals prohibit them outright. See "RESTRICTED BY JURISDICTION"
+> below before recommending, generating or keeping either.
+
 ### VIDEO & SPECIALIZED (recommend freely):
 BroadcastEvent, Clip, SeekToAction, SoftwareSourceCode
 
 See `schema/templates.json` for ready-to-use JSON-LD templates for these types.
 
 > **JSON-LD and JavaScript rendering:** Google supports structured data generated with JavaScript, but its "Generate structured data with JavaScript" guide (last updated 2025-12-10) warns that dynamically generated Product markup can make Shopping crawls less frequent and less reliable for fast-changing price and availability. For time-sensitive markup (especially Product, Offer), include JSON-LD in the initial server-rendered HTML.
+
+### RESTRICTED BY JURISDICTION (regulated verticals):
+
+Self-published ratings are usually treated as a rich-results eligibility question. In some markets
+they are a regulated-advertising question, where publishing them is prohibited regardless of whether
+Google would show stars. Healthcare is the common case.
+
+**Worked example, Singapore.** Under the Healthcare Services (Advertisement) Regulations 2021,
+reg 2 (as amended by S 404/2023) defines a review to include "an opinion, expressed using a
+numerical or other system of rating"; reg 14(1) prohibits displaying, publishing or disseminating
+reviews. The reg 14(2) website carve-out requires the review be given by the patient directly to the
+licensee and not reproduced, which structured data surfaced in SERPs does not satisfy. Reg 18(4)
+extends liability to an agency acting on the provider's authority.
+
+Other markets differ. Treat this as a prompt to check the market's rules, not a global rule.
+
+**When a market restricts it:**
+- Do not generate `Review` or `AggregateRating`, and do not report either as a missing opportunity.
+- Flag rating markup already on the page for removal rather than offering a tidied-up version.
+- Report findings as flagged for the client's compliance review, not as legal advice.
+
+**Check the parent type, not just the obvious case.** A rating can be attached to a type that is
+neither `LocalBusiness` nor `Organization`, which places it outside the types Google's self-serving
+review rule names but not outside a prohibition on publishing ratings. This pattern appears in the
+wild:
+
+```json
+{ "@type": "CreativeWorkSeries", "name": "[Business Name]",
+  "aggregateRating": { "ratingValue": "[Rating]", "ratingCount": "[Count]" } }
+```
+
+So treat `aggregateRating` or `review` on any parent type as in scope, including
+`CreativeWorkSeries`, `Product`, `Service` and `CreativeWork`.
+
+**Google's own rule, which applies everywhere and is separate from the above:** "If the entity
+that's being reviewed controls the reviews about itself, their pages that use LocalBusiness or any
+other type of Organization structured data are ineligible for star review feature", and "Ratings
+must be sourced directly from users."
+Source: https://developers.google.com/search/docs/appearance/structured-data/review-snippet
 
 ### NO RICH RESULTS, KEEP IF USEFUL:
 - **FAQPage**: Google retired FAQ rich results for ALL sites on May 7, 2026 (supersedes the Aug 2023 gov/health restriction). No Google SERP rich-result benefit; flag existing FAQPage at Info (not Critical) rather than removal. For genuine user Q&A pages, use **QAPage**.
