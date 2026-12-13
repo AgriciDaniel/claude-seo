@@ -42,7 +42,7 @@ Markdown templates for `FULL-AUDIT-REPORT.md` and `ACTION-PLAN.md`.
    - `seo-maps` -- Geo-grid rank tracking, GBP audit, review intelligence, competitor radius mapping (spawn when Local Service detected AND DataForSEO MCP available. seo-maps has no MCP tools: first get the DataForSEO maps data through the `seo-dataforseo` agent or your own DataForSEO MCP tools, then pass it in the seo-maps prompt; without it seo-maps runs the free tier. The report must say which tier was used)
    - `seo-google` -- CWV field data (CrUX), URL indexation (GSC), organic traffic (GA4) (spawn when Google API credentials detected via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check`)
    - `seo-matomo` -- Matomo Reporting API: organic traffic, landing pages, device / country splits, referrer analysis (spawn when Matomo credentials detected via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check`; runs alongside `seo-google` when both are configured, or as a GA4 alternative when GA4 is not)
-   - `seo-posthog` -- PostHog analytics via read-only HogQL (spawn when PostHog MCP `exec` tool `mcp__posthog__exec` or `mcp__PostHog__exec` is available; runs alongside `seo-google` or as a GA4 alternative)
+   - `seo-posthog` -- PostHog analytics via read-only HogQL (spawn when PostHog MCP `exec` tool `mcp__posthog__exec` or `mcp__PostHog__exec`, or `posthog-exec` under GitHub Copilot CLI, is available; runs alongside `seo-google` or as a GA4 alternative)
    - `seo-drift` -- Drift analysis: compare against stored baseline (spawn when drift baseline exists for the URL via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_history.py <url>`)
    - `seo-ecommerce` -- Product schema, marketplace intelligence (spawn when E-commerce industry detected)
 4. **Build Ready-to-Paste Fix Kit (`{domain}-audit/fixes/`)**:
@@ -161,11 +161,15 @@ Omit empty optional Google API blocks (`psi`, `crux`, `crux_history`, `gsc`, `in
 | AI Search Readiness | 10% |
 | Images | 5% |
 
+If crawler gating leaves Schema / Structured Data unverified, drop it and re-spread its weight (see `references/audit-deliverables.md`).
+
 ## Report Structure
 
 Follow the full templates in `references/audit-deliverables.md`:
 - **`FULL-AUDIT-REPORT.md`**: Answer-first Executive Verdict, upfront Coverage & Data Limitations table, Weighted Score Breakdown, Keyword Opportunities & PAA, Competitor Snapshot & Content Gap Matrix, AI/Agentic Readiness + Search & Entity Grounding Check (WebSearch Proxy) / Live Assistant Visibility Snapshot + Off-Site Entity Consistency, Top 3-5 Inline Copy-Paste Fixes (linking to `{domain}-audit/fixes/`), and evidence-backed Category Findings (Technical, Content, On-Page, Schema, Performance, Images, AI Search, plus Supplementary Backlinks/SXO/Visual).
 - **`ACTION-PLAN.md`**: Quick Wins (Days 1-7) vs Strategic Investments (Weeks 2-8), tagged with Priority, Surface (`Codebase/CMS` vs `Off-Site Accounts` vs `Hosting/DNS`), Effort, Unblocks/Depends On, Verify/Falsify Check, Leading Indicator, and a 30-Day Recheck Protocol.
+
+In the Images findings, report content-image alt gaps (`images-missing-alt` / `images_summary.content`), interactive control images missing alt (`control-images-missing-alt` / `images_summary.control`, accessibility finding), and unmarked decorative/UI images missing `alt=""` (`decorative-images-missing-alt`, Low severity; tracking pixels excluded) as separate findings so decorative icons and tracking pixels do not distort the content-image alt ratio.
 
 ## Priority Definitions
 
@@ -188,7 +192,7 @@ If Matomo credentials are configured (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo
 
 ## PostHog Integration (Optional)
 
-If PostHog MCP tools (`mcp__posthog__exec` or `mcp__PostHog__exec`) are available, spawn the `seo-posthog` agent to enrich the audit with read-only HogQL analytics: organic sessions, top landing pages, conversion trends, and Core Web Vitals telemetry. Works alongside `seo-google` or as a GA4 alternative, and is constrained to read-only queries by `hooks/pretool-guard.py` on plugin installs.
+If PostHog MCP tools (`mcp__posthog__exec` or `mcp__PostHog__exec`, or `posthog-exec` under GitHub Copilot CLI) are available, spawn the `seo-posthog` agent to enrich the audit with read-only HogQL analytics: organic sessions, top landing pages, conversion trends, and Core Web Vitals telemetry. Works alongside `seo-google` or as a GA4 alternative, and is constrained to read-only queries by `hooks/pretool-guard.py` on plugin installs.
 
 ## Google Update Correlation
 

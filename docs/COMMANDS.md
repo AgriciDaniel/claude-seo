@@ -146,6 +146,30 @@ Generate a detailed SEO content brief: target keywords, search intent, heading o
 
 ---
 
+### `/seo publish <article-file> [site-repo-dir]`
+
+The last step for an article that already exists as a Markdown or MDX file. It runs the pre-publish SEO and MDX checks this plugin owns, places the file in your Git-backed site (Next.js, Astro, Hugo, Jekyll, Docusaurus) using your repo's own frontmatter fields, and commits it on a new `seo/<slug>` branch cut from the default branch. It does not write or rewrite articles: use [Claude Blog](https://github.com/AgriciDaniel/claude-blog) (`/blog write`, `/blog rewrite`) for that, or write the file yourself.
+
+**Example:**
+```
+/seo publish drafts/flat-feet-running-shoes.md ~/sites/my-blog
+/seo publish C:/Users/me/drafts/flat-feet-running-shoes.md C:/Users/me/sites/my-blog
+```
+
+**Paths:** the skill expands a leading `~` to your home directory and turns every path into an absolute one before it checks it, because the shell does not expand `~` inside quotes. Paths may contain letters, digits, spaces, `.`, `_`, `-` and `/` (ASCII only, so a folder such as `C:/Users/José` must be renamed); rename a file that uses other characters. On Windows, run Claude Code with Git Bash and write paths with forward slashes (`C:/Users/me/...`, not `C:\Users\me\...`).
+
+**What it does:**
+- Refuses to run on a working tree with uncommitted changes
+- Checks the slug, YAML quoting, duplicate H1, MDX escaping, title and meta description length, links, `TODO` markers and missing images
+- Reads the default branch from `origin`, checks its name, and checks for an existing post with the same slug there
+- Writes the post and copies only image files that sit inside the article's folder or the site repo (no `..`, no symlinks out), each with its own name, stages exactly those files, and commits with a message file
+- Never writes outside the site repo or over an existing file, ignored files included: target folders that are symlinks and targets that already exist are refused before anything is written
+- Needs a remote named `origin`; asks before pushing the branch or opening a Pull Request, names the GitHub repository (`owner/name`, read from `origin`) in that question and opens the PR there; never pushes to the default branch
+- Leaves your repository on the new `seo/<slug>` branch and tells you how to switch back
+- Publishes to a CMS only when you ask and have a CMS tool connected (off by default, draft first)
+
+---
+
 ### `/seo schema <url>`
 
 Schema markup detection, validation, and generation.
@@ -470,7 +494,7 @@ SEO drift monitoring. Captures baselines of SEO-critical page elements and compa
 
 ### `/seo ecommerce <url>`
 
-E-commerce SEO covering product schema, marketplace intelligence, and pricing gap analysis. Subcommands: `products <keyword>` (Google Shopping competitive analysis), `gaps <domain>` (organic-vs-Shopping visibility gap), `schema <url>` (product schema validation + enhancement).
+E-commerce SEO covering product schema, marketplace intelligence, and pricing gap analysis. Subcommands: `products <keyword>` (Google Shopping competitive analysis), `gaps <domain>` (organic-vs-Shopping visibility gap), `schema <url>` (product schema validation + enhancement), `matrix <files>` (product comparison table and optional ItemList JSON-LD for GEO, built only from a CSV/JSON spec list and page JSON-LD you supply; unknown values stay "Unknown").
 
 **Examples:**
 ```
@@ -478,6 +502,7 @@ E-commerce SEO covering product schema, marketplace intelligence, and pricing ga
 /seo ecommerce products "running shoes"
 /seo ecommerce gaps shop.example.com
 /seo ecommerce schema https://shop.example.com/product/x
+/seo ecommerce matrix specs.csv page-a.json
 ```
 
 **What it analyzes:**
@@ -799,6 +824,7 @@ Uncapped, sitemap-complete crawl of a Shopify store you administer, signed with 
 | `/seo technical <url>` | Technical SEO across 9 categories |
 | `/seo content <url>` | E-E-A-T and content quality |
 | `/seo content-brief <topic>` | Detailed content brief: keywords, outline, internal links |
+| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (asks before push) |
 | `/seo schema <url>` | Schema markup detection, validation, generation |
 | `/seo sitemap <url>` | Sitemap validation |
 | `/seo sitemap generate` | Create new sitemap with industry templates |
