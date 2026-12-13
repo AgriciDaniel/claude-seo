@@ -90,7 +90,7 @@ Run the steps in this order and keep every tool's JSON for the report.
 | P2 | API Catalog, OAuth metadata (only if you run APIs) | `well-known:api-catalog`, `well-known:oauth-*` |
 | P3 | A2A agent card, UCP profile (only if you run them) | `well-known:agent-card.json`, `well-known:ucp` |
 | P3 | Declarative WebMCP form attributes (Chrome only) | `webmcp-form-annotations` (static); Lighthouse `webmcp-form-coverage` |
-| P3 (P1 when a catalog URL fails, including a catch-all 200 at the well-known path) | ai-catalog.json (only if you have agent resources) | `ard-catalog` |
+| P3 (P1 when a manifest URL fails, including a catch-all 200 at the well-known path) | ARD manifest at `/.well-known/ard.json` (or `rel="ard"`); only if you have agent resources | `ard-catalog` |
 | P1 | Unknown URLs return a real 404 (a catch-all 200 fails llms-txt and ard-schema in Lighthouse) | `http-404` |
 
 Fix in order P0, then P1. Do not recommend lower priorities while a measured P0
@@ -186,7 +186,7 @@ version changes, and the `CHECKED_ON` constant in `agentic_check.py` together.
 
 | Scenario | Action |
 |---|---|
-| PSI quota exceeded or no key | Say so, suggest configuring a Google API key (`/seo google setup`), and continue with steps 2 and 3. Offer a local run through the guarded bundled script (pins `lighthouse@13.5.0` and routes Chromium through `url_safety.py` and `browser_proxy.py`): `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run lighthouse_agentic.py <url> --local`. |
+| PSI quota exceeded or no key | Say so, suggest configuring a Google API key (`/seo google setup`), and continue with steps 2 and 3. Offer a local run through the guarded bundled script (pins `lighthouse@13.8.0` and routes Chromium through `url_safety.py` and `browser_proxy.py`): `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run lighthouse_agentic.py <url> --local`. |
 | Agent-UX `score_status: unavailable` (no Chromium) | Report the heuristic as unavailable and rely on Lighthouse `agent-accessibility-tree` for the tree. Use `html_findings` (when `html_only_fallback` is true) only if `server-rendered` passed; on a client-rendered page they describe the empty app shell. Suggest `/seo setup` for Chromium. |
 | Static WebMCP count differs from Lighthouse | `registerTool_call_sites` counts call sites, not tools. Report the Lighthouse `webmcp-registered-tools` list as the tool count. |
 | No agentic-browsing category in a saved report | The report predates Lighthouse 13.2; rerun with a current version. |

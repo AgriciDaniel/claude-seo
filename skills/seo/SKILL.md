@@ -232,6 +232,8 @@ Weighted aggregate of all categories:
 | AI Search Readiness | 10% |
 | Images | 5% |
 
+If crawler gating leaves Schema / Structured Data unverified, it is left unscored and its weight re-spread across the other categories, as the seo-audit skill's deliverables reference describes.
+
 ### Priority Levels
 - **Critical**: Blocks indexing or causes penalties (immediate fix required)
 - **High**: Significantly impacts rankings (fix within 1 week)
