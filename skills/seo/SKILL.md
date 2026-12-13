@@ -98,7 +98,7 @@ When the user invokes `/seo audit`, run Stage 0 fetch-once corpus sharing (`{dom
    - If Firecrawl MCP is available, use `firecrawl_map` to discover all site URLs before analysis
 5. Assemble the Ready-to-Paste Fix Kit under `{domain}-audit/fixes/` (verified facts only; list unconfirmed items under `TO CONFIRM`)
 6. **Synthesize via the 10-principle framework** (see "Synthesis Methodology" below), walk PERCEIVE -> ANALYZE -> VALIDATE -> ACT before bucketing findings into Critical / High / Medium / Low
-7. Write `{domain}-audit/FULL-AUDIT-REPORT.md`, `{domain}-audit/ACTION-PLAN.md` (Quick Wins vs Strategic Investments, Surface, Effort, Unblocks/Depends On, Verify/Falsify, Leading Indicator, 30-Day Recheck), and `{domain}-audit/audit-data.json`, then validate the envelope with `validate_audit_data.py`
+7. Write `{domain}-audit/FULL-AUDIT-REPORT.md`, `{domain}-audit/ACTION-PLAN.md` (Quick Wins vs Strategic Investments, Surface, Effort, Unblocks/Depends On, Verify/Falsify, Leading Indicator, 30-Day Recheck), and `{domain}-audit/audit-data.json`, score it with `audit_score.py` (see seo-audit's "Scoring the health score"; do not compute the weighted score yourself), then validate the envelope with `validate_audit_data.py`
 8. **Offer A4 PDF and Interactive HTML Workbench**: run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py --type full --data {domain}-audit/audit-data.json --domain <domain> --output-dir {domain}-audit/ --format pdf` (or `--format html` / `--format both` / `--format all` for the interactive HTML workbench with one-click Copy buttons, severity filters, and checklist tracking)
 
 For individual commands, load the relevant sub-skill directly.
@@ -232,7 +232,7 @@ Weighted aggregate of all categories:
 | AI Search Readiness | 10% |
 | Images | 5% |
 
-If crawler gating leaves Schema / Structured Data unverified, it is left unscored and its weight re-spread across the other categories, as the seo-audit skill's deliverables reference describes.
+`audit_score.py` applies this table. Do not recompute it. A category that was not measured keeps its row and weight with `score: null`; it is dropped and the score is rescaled over the weight that was measured, marked `partial`, and the report must say that share. `validate_audit_data.py` checks the same rule. Schema / Structured Data left unverified by crawler gating is such a category: `score: null`, never 0, reported as "Unverified (crawler-gated)" (see the seo-audit skill's deliverables reference). The command and the `complete` / `partial` / `insufficient` rules are in seo-audit's "Scoring the health score" section.
 
 ### Priority Levels
 - **Critical**: Blocks indexing or causes penalties (immediate fix required)

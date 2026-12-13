@@ -39,7 +39,7 @@ MANUAL_EXTENSION_SKILLS = {
 }
 ALLOWED_CORE_SCRIPTS = frozenset(
     {
-        "agent_ux_check.py", "agentic_check.py", "agentic_fix.py", "analyze_visual.py", "backlinks_auth.py",
+        "agent_ux_check.py", "agentic_check.py", "agentic_fix.py", "analyze_visual.py", "audit_score.py", "backlinks_auth.py",
         "bing_webmaster.py", "capture_screenshot.py", "commoncrawl_graph.py",
         "content_humanize.py", "content_quality.py", "content_verify.py",
         "crawl_site.py", "crux_history.py", "dataforseo_costs.py", "dataforseo_merchant.py",

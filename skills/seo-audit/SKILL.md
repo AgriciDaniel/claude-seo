@@ -48,8 +48,8 @@ Markdown templates for `FULL-AUDIT-REPORT.md` and `ACTION-PLAN.md`.
 4. **Build Ready-to-Paste Fix Kit (`{domain}-audit/fixes/`)**:
    - Assemble standalone deployable files using `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_generate.py`, `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run agentic_fix.py`, schema files from `seo-schema`, metadata CSV rows from `seo-content`, and copy/off-site bio edits from `seo-geo`/`seo-content`.
    - Enforce the **Verified-Facts / `TO CONFIRM` Honesty Gate** (see `references/audit-deliverables.md`): never invent unconfirmed prices, credentials, ratings, counts, or Clip timestamps inside live JSON-LD or copy.
-5. **Score & synthesize** -- aggregate into SEO Health Score (0-100) using the weighted table below, apply the 10-principle synthesis framework, and verify every finding cites observed evidence.
-6. **Persist and validate audit artifacts** -- write all outputs under `{domain}-audit/`, then validate the envelope before reporting with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run validate_audit_data.py {domain}-audit/audit-data.json --output-dir {domain}-audit/ --json` (checks weighted score math, strict `null` precision for unmeasured keyword fields, and fix-kit placeholders; `google_report.py` also runs this check automatically). Numeric keyword metrics pass only when the keyword `data_source` names a measured tool: `gsc`, `google search console`, `search console`, `dataforseo`, `ahrefs`, `semrush`, `moz`, `se ranking`, `seranking`, `majestic`, `sistrix`, `google ads`, `keyword planner`, `bing webmaster`, `ga4` or `google analytics`. With any other source, leave the numeric fields `null`. `summary.health_score` must be a number or `"N/A"`.
+5. **Score & synthesize** -- write the category scores into `audit-data.json` and run the command in "Scoring the health score". Do not weight, round, or fill the SEO Health Score yourself. Then apply the 10-principle synthesis framework and verify every finding cites observed evidence.
+6. **Persist and validate audit artifacts** -- write all outputs under `{domain}-audit/`, then validate the envelope before reporting with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run validate_audit_data.py {domain}-audit/audit-data.json --output-dir {domain}-audit/ --json` (checks weighted score math, strict `null` precision for unmeasured keyword fields, and fix-kit placeholders; `google_report.py` also runs this check automatically). Numeric keyword metrics pass only when the keyword `data_source` names a measured tool: `gsc`, `google search console`, `search console`, `dataforseo`, `ahrefs`, `semrush`, `moz`, `se ranking`, `seranking`, `majestic`, `sistrix`, `google ads`, `keyword planner`, `bing webmaster`, `ga4` or `google analytics`. With any other source, leave the numeric fields `null`. `summary.health_score` must be a number or `"N/A"`; with a category scored `null` it must be the `audit_score.py` result marked `partial` (see "Scoring the health score").
 7. **Report** -- generate `FULL-AUDIT-REPORT.md`, `ACTION-PLAN.md`, `audit-data.json`, and offer A4 PDF, Interactive HTML Workbench, and multi-sheet XLSX generation (including embedded desktop/mobile ATF screenshots from `{domain}-audit/screenshots/` and the 2x2 Effort-vs-Impact SVG quadrant).
 
 ## Crawl Configuration
@@ -161,7 +161,24 @@ Omit empty optional Google API blocks (`psi`, `crux`, `crux_history`, `gsc`, `in
 | AI Search Readiness | 10% |
 | Images | 5% |
 
-If crawler gating leaves Schema / Structured Data unverified, drop it and re-spread its weight (see `references/audit-deliverables.md`).
+`audit_score.py` is the only calculator for this table. A test fails if the table and the script disagree.
+
+## Scoring the health score
+
+Write all seven categories into `audit-data.json` under `categories`, using a name from the table above, its `weight` from the table, and a `score` that is a JSON number from 0 to 100 (not a string such as `"80"`). When a category was not measured (PageSpeed rate-limited, a subagent that did not run, or Schema / Structured Data left unverified by crawler gating), keep its row and weight and set `score` to `null`. Do not substitute 0. For the crawler-gated Schema case, the evidence rules and the "Unverified (crawler-gated)" label are in `references/audit-deliverables.md`. Do not add SXO, Maps, or backlink scores here; those are separate rubrics, and an unknown name makes the script exit 2.
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run audit_score.py --data {domain}-audit/audit-data.json --write --json
+```
+
+Use the JSON, not your own arithmetic:
+
+- `complete`: all seven categories were measured. Report `health_score` as the SEO Health Score.
+- `partial`: report `health_score`, say it covers `coverage_percent`% of the weight, and name every category in `omitted`. Do not present it as a full-audit score.
+- `insufficient`: do not print a number. Say no category score was measured.
+- exit 2: fix the names or scores and run the command again.
+
+`--write` stores `summary.health_score`, `health_score_status`, `health_score_coverage` and `health_score_omitted` for `google_report.py`, which labels a partial score as partial. `validate_audit_data.py` applies the same rule: a null category counts toward the weight sum but not the score, the score must match the mean over the measured weight, and a numeric score with any null category must carry `health_score_status: "partial"`.
 
 ## Report Structure
 

@@ -108,8 +108,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `seo-ecommerce` and `seo-audit` report the markup as "not visible to non-crawler fetches;
   unverified for crawlers" until `gsc_inspect.py` or the Rich Results Test confirms it. A normal
   200 page without schema is still reported as missing. In a full audit, a fully unverified
-  `Schema / Structured Data` category is left out of `audit-data.json` `categories` and its 10%
-  weight is spread over the other six, so `validate_audit_data.py` accepts the envelope.
+  `Schema / Structured Data` category is an unmeasured category: it keeps its row and 10% weight
+  in `audit-data.json` with `score: null`, `audit_score.py` scores the other six and marks the
+  result `partial` with Schema in `health_score_omitted`, and the report labels it
+  "Unverified (crawler-gated)". It is never scored 0.
 
 - **The missing-alt ratio counts content images only** (#521 by @flipcyde101, issue #517 by
   @alexeyoh). `page_checks.py` and `parse_html.py` sort each image into content, control or
@@ -154,6 +156,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `partial`. This does not search Google's image index. `/seo images` runs the
   script instead of judging duplicates by eye. (#525, Vivek-Chaudhari30; part
   of #255)
+- **`audit_score.py`: SEO Health Score from category scores.** Applies the
+  published weights (Technical 22, Content 23, On-Page 20, Schema 10,
+  Performance 10, AI Search 10, Images 5) and rescales over the categories
+  that were actually measured. A category that was not measured, such as
+  PageSpeed when it is rate-limited, keeps its row and weight with
+  `score: null` and is left out instead of counted as 0. The JSON reports
+  coverage and the omitted categories. `--write` stores the score, its
+  `health_score_status` (`complete`, `partial`, `insufficient`) and coverage on
+  `summary` for `google_report.py`, which labels a partial score as partial.
+  `/seo audit` runs the script instead of asking the model to weight the total.
+  `validate_audit_data.py` now applies the same rule, so a partial audit no
+  longer fails the gate: a `null` or `"N/A"` category counts toward the weight
+  sum but not the score, the score must match the mean over the measured
+  weight, and a numeric score with an unmeasured category must be marked
+  `partial`. `partial` with every category measured is rejected, and
+  `health_score_omitted`, which the report prints, must name exactly the
+  categories that were not measured. Category scores must be JSON numbers in
+  both. (#526,
+  Vivek-Chaudhari30; part of #321)
 
 ### Documentation
 

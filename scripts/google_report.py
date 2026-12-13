@@ -4014,6 +4014,63 @@ def _build_audit_action_plan(data, section_num=5):
     return "\n".join(lines)
 
 
+def _visible_health_score(summary):
+    """Score to print. Insufficient means there is no number to show.
+
+    A missing status keeps the previous behavior: print summary.health_score.
+    """
+    if not isinstance(summary, dict):
+        return None
+    if summary.get("health_score_status") == "insufficient":
+        return None
+    return summary.get("health_score")
+
+
+def _health_score_coverage_text(summary):
+    """Coverage percent as display text, or None when it is not a usable number."""
+    coverage = summary.get("health_score_coverage") if isinstance(summary, dict) else None
+    if isinstance(coverage, bool) or not isinstance(coverage, (int, float)):
+        return None
+    if not math.isfinite(coverage):
+        return None
+    return f"{coverage:g}"
+
+
+def _health_score_label(summary):
+    """Card label. A partial score must not look like a full audit."""
+    if not isinstance(summary, dict) or summary.get("health_score_status") != "partial":
+        return "SEO Health Score"
+    shown = _health_score_coverage_text(summary)
+    if shown is None:
+        return "SEO Health Score (partial)"
+    return f"SEO Health Score (partial, {shown}% of weight)"
+
+
+def _health_score_note(summary):
+    """One sentence under the summary when the score is not a full audit."""
+    if not isinstance(summary, dict):
+        return ""
+    status = summary.get("health_score_status")
+    if status == "insufficient":
+        return (
+            "  <p>No SEO Health Score was calculated because no category "
+            "score was measured.</p>"
+        )
+    if status != "partial":
+        return ""
+    shown = _health_score_coverage_text(summary)
+    cover = "part of the category weight" if shown is None else f"{shown}% of category weight"
+    omitted = summary.get("health_score_omitted")
+    if isinstance(omitted, (list, tuple)) and omitted:
+        names = ", ".join(escape(str(name)) for name in omitted)
+    else:
+        names = "one or more categories"
+    return (
+        f"  <p>The SEO Health Score covers {cover}. "
+        f"Not measured: {names}. It is not a full-audit score.</p>"
+    )
+
+
 def _build_executive_summary(
     domain, timestamp, data, report_type, accent_color="#1e3a5f", skip_validation: bool = False
 ):
@@ -4066,14 +4123,19 @@ def _build_executive_summary(
         lines.append('  </div>')
         lines.append('')
 
+    note = _health_score_note(summary)
+    if note:
+        lines.append(note)
+        lines.append('')
+
     # Metric cards row
     cards = []
 
-    health_score = summary.get("health_score")
+    health_score = _visible_health_score(summary)
     if health_score is not None:
         health_num = _to_number(health_score)
         health_disp = f"{health_num:g}/100" if health_num is not None else str(health_score)
-        cards.append(("health", health_disp, "SEO Health Score", _audit_score_color(health_num)))
+        cards.append(("health", health_disp, _health_score_label(summary), _audit_score_color(health_num)))
 
     mobile = _mobile_pagespeed(data)
     mobile_scores = _as_dict(mobile.get("lighthouse_scores"))
@@ -7433,7 +7495,7 @@ def generate_report(
         mobile = _mobile_pagespeed(data)
         perf_score = _as_dict(mobile.get("lighthouse_scores")).get("performance")
         summary = _as_dict(data.get("summary"))
-        health_score = summary.get("health_score")
+        health_score = _visible_health_score(summary)
         display_score = health_score if health_score is not None else perf_score
         has_audit_schema = _has_audit_schema(data)
         psi_dict = _as_dict(data.get("psi"))
@@ -7448,7 +7510,7 @@ def generate_report(
             "Comprehensive SEO Audit & Remediation Plan" if has_audit_schema else "Comprehensive Google SEO Analysis",
             score=display_score,
             score_label=(
-                "SEO Health Score" if health_score is not None
+                _health_score_label(summary) if health_score is not None
                 else ("Lighthouse Performance Score" if perf_score is not None else None)
             ),
             meta_items=[cover_date, "Full Audit"],
@@ -8223,8 +8285,8 @@ def generate_xlsx(
         _xlsx_append_row(ws, ["Client", resolved_client_name])
     summary = _as_dict(data.get("summary"))
     if is_audit and summary:
-        if summary.get("health_score") is not None:
-            _xlsx_append_row(ws, ["SEO Health Score", summary.get("health_score")])
+        if _visible_health_score(summary) is not None:
+            _xlsx_append_row(ws, [_health_score_label(summary), summary.get("health_score")])
         if summary.get("business_type"):
             _xlsx_append_row(ws, ["Business Type", summary.get("business_type")])
     ws.append([])

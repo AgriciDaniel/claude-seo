@@ -94,7 +94,7 @@ claude-seo/
     seo-flow.md                  # FLOW framework integration
   hooks/                           # Quality gate hooks
     hooks.json                   # PreToolUse guard (pretool-guard.py) and PostToolUse schema validation (validate-schema.py)
-  scripts/                         # 71 Python execution scripts
+  scripts/                         # 72 Python execution scripts
     google_auth.py               # Credential management (OAuth, SA, API key, 4-tier detection)
     google_properties.py         # Picks the GSC/GA4 property for the audited domain, fails closed on a mismatch
     profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
@@ -122,6 +122,7 @@ claude-seo/
     parse_html.py                # HTML parser for SEO elements
     image_duplicates.py          # Exact and near-duplicate image groups (SHA-256 and dHash)
     page_checks.py               # Deterministic single-page on-page checker (49 checks, JSON findings)
+    audit_score.py               # SEO Health Score from category scores (rescales unmeasured categories)
     transport_check.py           # TLS certificate, security header and HTTPS redirect checker
     capture_screenshot.py        # Playwright screenshots
     analyze_visual.py            # Visual analysis helper

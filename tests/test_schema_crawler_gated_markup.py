@@ -12,8 +12,9 @@ or stripped responses, not a normal 200 page without schema), invoke
 gsc_inspect.py via the portable claude-seo launcher as the automated check when
 Search Console is configured and the Rich Results Test as the manual check,
 preserve normal missing-schema handling on hosted stores without gating
-evidence, clarify score renormalization when schema is unverified, and note
-that user-agent spoofing is not a substitute.
+evidence, clarify how the score treats unverified schema (seo-ecommerce
+renormalizes its Overall Score; a full audit keeps the Schema row with a
+null score for audit_score.py), and note that user-agent spoofing is not a substitute.
 """
 
 from __future__ import annotations
@@ -129,6 +130,10 @@ _BLANKET_HOSTED_EXEMPTION_RE = re.compile(
 )
 _RENORMALIZE_SCORE_RE = re.compile(
     r"\brenormaliz\w+ (?:its \d+% weight|overall score) across (?:the )?verified categories\b"
+)
+_UNMEASURED_SCHEMA_RE = re.compile(
+    r"\bunverified, it is an unmeasured category: keep its row in `categories` "
+    r"with weight 10 and `score: null` \(never `0`\)"
 )
 _HEADING_OR_TABLE_RE = re.compile(r"^#{1,6}\s|^\|")
 _BLOCK_START_RE = re.compile(r"^#{1,6}\s|^(?:[-*+>]|\d+\.)\s|^\|")
@@ -248,7 +253,9 @@ def test_seo_audit_schema_category_mirrors_crawler_gated_caveat() -> None:
     )
     _assert_crawler_gating_guidance(schema_section)
     assert "score visible non-gated schema normally" in schema_section
-    assert _RENORMALIZE_SCORE_RE.search(schema_section)
+    # In a full audit an unverified Schema category is an unmeasured category:
+    # its row stays with score null and audit_score.py rescales over the rest.
+    assert _UNMEASURED_SCHEMA_RE.search(schema_section)
 
 
 def test_seo_ecommerce_schema_scoring_mirrors_crawler_gated_caveat() -> None:
