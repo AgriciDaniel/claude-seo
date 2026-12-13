@@ -335,6 +335,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `README.md` Install section has a Codex part that lists what does not run under Codex
   (sub-agents, guard hooks) and the `CLAUDE_PLUGIN_ROOT` workaround for the bundled tools. (#567)
+- **Community integrations:** `docs/COMMUNITY-INTEGRATIONS.md` lists claude-seo-specstream
+  (issue #572, Specstreamai) and keyword-research-skill (issue #560, aitorsm).
 - `CLAUDE.md` describes a single public repository; the private mirror
   `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
   historical.
