@@ -25,7 +25,7 @@ directory because hosted marketplaces reject one. Repository users run
 with a bare Python interpreter.
 
 Comprehensive SEO analysis across all industries (SaaS, local services,
-e-commerce, publishers, agencies). Orchestrates 28 sub-skills (22 core + 1 framework
+e-commerce, publishers, agencies). Orchestrates 29 sub-skills (23 core + 1 framework
 integration + 5 extension mirrors) and 20 sub-agents. A separate optional Firecrawl
 extension is also installable (see "Optional Extensions" below).
 
@@ -41,6 +41,7 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
 | `/seo content <url>` | E-E-A-T and content quality analysis |
 | `/seo content-brief <topic or url>` | Generate detailed SEO content brief with target keywords, outline, internal links |
+| `/seo publish <article-file> [repo]` | Pre-publish checks on an existing article file, then a Git branch and PR in your site repo (asks before push) |
 | `/seo geo <url>` | AI Overviews / Generative Engine Optimization |
 | `/seo agentic [audit\|fix\|lighthouse\|refresh] <url>` | Agent readiness: Lighthouse Agentic Browsing X/N, accessibility tree, AI agent access, llms.txt, Markdown, WebMCP |
 | `/seo plan <business-type>` | Strategic SEO planning |
@@ -95,7 +96,7 @@ When the user invokes `/seo audit`, run Stage 0 fetch-once corpus sharing (`{dom
 4. Spawn conditional subagents when applicable:
    - `seo-google` when Google API credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check`)
    - `seo-matomo` when Matomo credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check`)
-   - `seo-posthog` when the PostHog MCP `exec` tool is available (`mcp__posthog__exec` or `mcp__PostHog__exec`)
+   - `seo-posthog` when the PostHog MCP `exec` tool is available (`mcp__posthog__exec` or `mcp__PostHog__exec`; `posthog-exec` under GitHub Copilot CLI)
    - `seo-local` when local business detected; plus `seo-maps` when local business detected AND DataForSEO MCP available (`seo-maps` has no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used)
    - `seo-ecommerce` when e-commerce detected
    - `seo-drift` when a drift baseline exists (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_history.py <url>`)
@@ -236,6 +237,8 @@ Weighted aggregate of all categories:
 | AI Search Readiness | 10% |
 | Images | 5% |
 
+If crawler gating leaves Schema / Structured Data unverified, it is left unscored and its weight re-spread across the other categories, as the seo-audit skill's deliverables reference describes.
+
 ### Priority Levels
 - **Critical**: Blocks indexing or causes penalties (immediate fix required)
 - **High**: Significantly impacts rankings (fix within 1 week)
@@ -244,7 +247,7 @@ Weighted aggregate of all categories:
 
 ## Sub-Skills
 
-This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integration + 5 extension mirrors; `seo` is the 29th skill in `skills/`):
+This skill orchestrates 29 specialized sub-skills (23 core + 1 framework integration + 5 extension mirrors; `seo` is the 30th skill in `skills/`):
 
 1. **seo-audit** - Full website audit with parallel subagents
 2. **seo-page** - Deep single-page analysis
@@ -268,12 +271,13 @@ This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integra
 20. **seo-sxo** - Search Experience Optimization
 21. **seo-drift** - SEO drift monitoring
 22. **seo-ecommerce** - E-commerce SEO
-23. **seo-flow** - FLOW framework integration
-24. **seo-dataforseo** - Live SERP and keyword data via DataForSEO MCP (extension mirror)
-25. **seo-image-gen** - AI image generation for SEO assets (extension mirror)
-26. **seo-bing** - Bing Webmaster Tools and IndexNow (extension mirror)
-27. **seo-shopify** - Shopify Crawler Access signed crawl (extension mirror)
-28. **seo-posthog** - PostHog analytics via MCP (extension mirror)
+23. **seo-publish** - Pre-publish checks on an existing article file, then a Git branch and PR (writing lives in Claude Blog)
+24. **seo-flow** - FLOW framework integration
+25. **seo-dataforseo** - Live SERP and keyword data via DataForSEO MCP (extension mirror)
+26. **seo-image-gen** - AI image generation for SEO assets (extension mirror)
+27. **seo-bing** - Bing Webmaster Tools and IndexNow (extension mirror)
+28. **seo-shopify** - Shopify Crawler Access signed crawl (extension mirror)
+29. **seo-posthog** - PostHog analytics via MCP (extension mirror)
 
 ### Optional Extensions
 

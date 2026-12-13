@@ -12,7 +12,7 @@ sure Claude reads what is wrong:
   additionalContext JSON on stdout, which Claude reads without an error
   notice (exit 1 would show them to the user only).
 
-Hook configuration in ~/.claude/settings.json:
+Hook configuration (the Claude Code part of this handler in hooks/hooks.json):
 {
   "hooks": {
     "PostToolUse": [
@@ -34,10 +34,18 @@ Hook configuration in ~/.claude/settings.json:
   }
 }
 
+Claude Code runs this exec form (no shell). Its hooks reference lists no
+"${tool_input.file_path}" placeholder for args; when the argument arrives
+unsubstituted, the launcher and this script read the edited path from the
+stdin event. GitHub Copilot CLI ignores args and runs the handler's "bash"
+(macOS, Linux) or "powershell" (Windows) field instead, which starts the same
+two files with the plugin root read from the environment and passes no file
+argument.
+
 Note: matcher filters by tool name only (Edit, Write). run-python-hook.js
-exits before starting Python when the edited file's extension is not in
-valid_extensions below, and the script itself checks if the file contains
-schema markup before validating.
+exits before starting Python when it is given a file path whose extension is
+not in valid_extensions below, and the script itself checks if the file
+contains schema markup before validating.
 """
 
 import json
