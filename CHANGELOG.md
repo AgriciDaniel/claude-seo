@@ -267,9 +267,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (both `<server>-<tool>` and `<server>/<tool>`), so those calls are budget-checked,
   spend-logged and write-blocked exactly as under Claude Code, and `SECURITY.md` lists them as
   gated. The `/seo` and `/seo audit` orchestrators also look for `posthog-exec` when deciding
-  whether to spawn `seo-posthog`. Claude Code behaviour is unchanged. Until Copilot can start
-  the plugin's hooks (#564), Copilot denies these calls, as it already denies file tools,
-  because the guard fails closed. (issue #565, reported by chrisballam)
+  whether to spawn `seo-posthog`. Claude Code behaviour is unchanged. Copilot runs these hooks
+  from 1.0.26 on (#564); on an older Copilot the guard cannot start and fails closed, so these
+  calls are denied as the file tools are. (issue #565, reported by chrisballam)
 
 ### Documentation
 

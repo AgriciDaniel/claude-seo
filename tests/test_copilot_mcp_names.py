@@ -195,7 +195,8 @@ def test_dataforseo_copilot_name_spend_is_logged_after_the_call(tmp_path: Path) 
         )
         assert post.returncode == 0, post.stderr
     ledger = json.loads((tmp_path / "dataforseo-ledger.json").read_text(encoding="utf-8"))
-    assert [e["endpoint"] for e in ledger["entries"]] == ["backlinks_summary"] * 3
+    # The ledger records the resolved v3 path (#585), as it does for the Claude Code name.
+    assert [e["endpoint"] for e in ledger["entries"]] == ["/v3/backlinks/summary/live"] * 3
     nxt = _run_guard(
         {"hook_event_name": "PreToolUse", "tool_name": "dataforseo-backlinks_summary",
          "tool_input": {"target": "example.com"}},
