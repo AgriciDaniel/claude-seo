@@ -102,7 +102,8 @@ Third-party studies report that **most AI Overview citations come from top-10 ra
 - Clean H1->H2->H3 heading hierarchy
 - Question-based headings (matches query patterns)
 - Short paragraphs (2-4 sentences)
-- Tables for comparative data
+- Tables for comparative data (for product comparisons, build them from real
+  specs with `/seo ecommerce matrix`, see `seo-ecommerce`)
 - Ordered/unordered lists for step-by-step or multi-item content
 - FAQ sections with clear Q&A format
 

@@ -494,7 +494,7 @@ SEO drift monitoring. Captures baselines of SEO-critical page elements and compa
 
 ### `/seo ecommerce <url>`
 
-E-commerce SEO covering product schema, marketplace intelligence, and pricing gap analysis. Subcommands: `products <keyword>` (Google Shopping competitive analysis), `gaps <domain>` (organic-vs-Shopping visibility gap), `schema <url>` (product schema validation + enhancement).
+E-commerce SEO covering product schema, marketplace intelligence, and pricing gap analysis. Subcommands: `products <keyword>` (Google Shopping competitive analysis), `gaps <domain>` (organic-vs-Shopping visibility gap), `schema <url>` (product schema validation + enhancement), `matrix <files>` (product comparison table and optional ItemList JSON-LD for GEO, built only from a CSV/JSON spec list and page JSON-LD you supply; unknown values stay "Unknown").
 
 **Examples:**
 ```
@@ -502,6 +502,7 @@ E-commerce SEO covering product schema, marketplace intelligence, and pricing ga
 /seo ecommerce products "running shoes"
 /seo ecommerce gaps shop.example.com
 /seo ecommerce schema https://shop.example.com/product/x
+/seo ecommerce matrix specs.csv page-a.json
 ```
 
 **What it analyzes:**

@@ -296,6 +296,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OpenAI accepts for a public submission, and a test keeps them a subset within that limit.
   (#567 by @GamerDubz)
 
+- `scripts/product_matrix.py` and `/seo ecommerce matrix`: a product comparison matrix for GEO
+  (issue #363 by @principisimone-sys). It reads a CSV or JSON spec list and the Product JSON-LD
+  of pages already fetched with `parse_html.py` or `render_page.py` (or a saved HTML file), with
+  no network call and no new API. It prints the matrix as JSON, a Markdown or HTML table (one
+  header row, units in the headers, one product per row or per column) and optional `ItemList`
+  JSON-LD. A value the source does not state stays `null` and shows as "Unknown", every cell
+  keeps its source (file plus CSV row and column, or a JSON pointer), units and currencies are
+  never converted, and the JSON-LD carries known values only. A value is split into a number and
+  a unit only for a known unit or currency (or the unit the column states), so `4WD`, `4x4` and
+  `4K` stay text. A short unit glued to a number (`5g`) is read only when the header or the
+  value states it, or a value in the same column writes it with a space (`10 g`), so codes such
+  as `5A`/`7A` or `5s`/`6s` stay text; ordinals (`1st`) and leading-zero codes (`0420`) stay text
+  too. A header bracket that is not a unit (`Range (WLTP)`) stays part of the header. `Price`,
+  `Price (MSRP)` and `Price (sale)` stay separate columns, and only the plain or current selling
+  price becomes `Offer.price` (an MSRP or list price is left out with a note). A selling price
+  that cannot be read (`29,90`, `$30`) gives no Offer and no other price column stands in for it
+  (`price_unreadable`), and a JSON-LD `priceSpecification` typed `StrikethroughPrice` or
+  `ListPrice` is never read as the price. A JSON file is read as JSON-LD only when its top level
+  is JSON-LD, so a plain product list never loses rows. The product list must be at the top
+  level (a list, or under `products`, `items` or `itemListElement`); any other wrapper exits 2
+  and lists the candidate paths, and `--path data.products` reads exactly that list, so a
+  breadcrumb or filter list never becomes product rows. A JSON-LD top level with no Product node
+  falls back only to a plain `products` list, so an untyped `BreadcrumbList` or `ItemList` exits
+  2 with its path as a candidate instead of becoming rows. A CSV row whose cell count differs
+  from the header (an unquoted `Price (MSRP, EUR)` header or `1,299` cell) is skipped with a
+  `row_length` warning, never shifted, and a CSV with no matching row exits 2; a header or cell
+  that holds the delimiter must be quoted. A CSV with no `name` or `product` column may use
+  `Model`. `1,598` and `1.299` stay text with an
+  `ambiguous_number` warning unless `--decimal point` or `--decimal comma` says which. A Product
+  nested inside a product (`model`, `isSimilarTo`, `offers.itemOffered`) is an attribute, not an
+  extra row. Input is decoded strictly (BOM or UTF-8, or `--encoding`), the CSV delimiter is
+  detected, warnings are capped per kind with counts, and unreadable input (or no product read)
+  returns `{"ok": false, "error": ...}` with exit code 2. Documented in
+  `skills/seo-ecommerce/references/product-comparison-matrix.md`. Part of #363.
+
 ### Documentation
 
 - `README.md` Install section has a Codex part that lists what does not run under Codex

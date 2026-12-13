@@ -29,6 +29,7 @@ DataForSEO Merchant API for live Google Shopping and Amazon data.
 | `/seo ecommerce products <keyword>` | Google Shopping competitive analysis | Required |
 | `/seo ecommerce gaps <domain>` | Keyword gap: organic vs Shopping visibility | Required |
 | `/seo ecommerce schema <url>` | Product schema validation and enhancement | No |
+| `/seo ecommerce matrix <files>` | Product comparison matrix for GEO from your own data | No |
 
 ---
 
@@ -293,11 +294,42 @@ Confirmed required fields are `name`, `image`, and `offers`; use `Offer`, not `A
 
 ---
 
+## 6. Product Comparison Matrix (GEO, No DataForSEO Needed)
+
+AI search engines compare options when they answer, so a side-by-side table
+of real specs (trims, models, direct competitors) makes a product or category
+page easier to extract and cite. Build it from data the user already has: a
+CSV or JSON spec list, and the Product JSON-LD of pages fetched with
+`parse_html.py` or `render_page.py`. The script makes no network call.
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run product_matrix.py specs.csv page-a.json --format markdown --as-of <date>
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run product_matrix.py specs.csv --format jsonld --output matrix.jsonld
+```
+
+It never invents a value: a value the source does not state is shown as
+"Unknown", every cell keeps its source, units are never converted, and the
+optional `ItemList` JSON-LD carries known values only. Report its warnings
+(`unit_mismatch`, `mixed_units`, `ambiguous_number`, `glued_unit`,
+`nested_product_skipped`, `mixed_input`, `wrapped_input`, `list_price_skipped`, `row_length`,
+`name_column`, `duplicate_product`)
+and its `jsonld_notes` (`list_price_not_emitted`, `price_qualifier_not_selling`, `price_unreadable`,
+`price_ambiguous`) to the user; for `ambiguous_number`, ask which decimal separator the sheet uses and
+rerun with `--decimal point` or `--decimal comma`. When a JSON file's product list is not at the top
+level, the script exits 2 and lists `candidates`; ask which one holds the products and rerun with
+`--path <candidate>`, never pick one yourself. A CSV header or cell that holds the delimiter must be
+quoted (`"Price (MSRP, EUR)"`); a row with the wrong cell count is skipped (`row_length`). Inputs,
+rules, output formats and the JSON-LD caveat: `references/product-comparison-matrix.md`.
+Page layout and copy for "X vs Y" pages stay with `seo-competitor-pages`.
+
+---
+
 ## Cross-Skill Integration
 
 | Skill | Integration Point |
 |-------|------------------|
 | **seo-schema** | Delegates Product schema generation; reuses validation logic |
+| **seo-geo** / **seo-competitor-pages** | Comparison tables for AI citation: `product_matrix.py` supplies the product data, `seo-competitor-pages` the page layout |
 | **seo-images** | Product image audit (alt text, format, dimensions), plus `DigitalSourceType: TrainedAlgorithmicMedia` IPTC label for AI-generated product images (Merchant Center requirement) |
 | **seo-content** | Product description E-E-A-T and uniqueness analysis |
 | **seo-dataforseo** | Organic keyword rankings for gap analysis |
