@@ -75,3 +75,110 @@ def test_registration_inside_an_event_handler_is_still_detected():
     result = analyse('''<button onclick="window.addEventListener('unload', cleanup)">Save</button>''')
 
     assert result["bfcache_signals"]["unload_listener"] is True
+
+
+@pytest.mark.parametrize(
+    ("code", "event"),
+    [
+        ("window.onunload = cleanup;", "unload"),
+        ("window.onbeforeunload = function () { return 'Leave?'; };", "beforeunload"),
+        ("self.onunload=cleanup", "unload"),
+        ("document.body.onunload = cleanup;", "unload"),
+        ("globalThis.onbeforeunload = () => true;", "beforeunload"),
+        ("window\n  .onunload\n  = cleanup;", "unload"),
+        ("window['onunload'] = cleanup;", "unload"),
+        ("window[`onbeforeunload`] = cleanup;", "beforeunload"),
+        ("window.onunload ||= cleanup;", "unload"),
+        ("onunload = cleanup;", "unload"),
+        ("init(); onbeforeunload = cleanup;", "beforeunload"),
+        ("var pattern = /'/g; window.onunload = cleanup;", "unload"),
+        ('var half = width / 2; var path = "a/b"; window.onunload = cleanup;', "unload"),
+        ("window.onunload = nullHandler;", "unload"),
+    ],
+)
+def test_handler_property_assignments_are_detected(code, event):
+    other = "beforeunload" if event == "unload" else "unload"
+    result = analyse(f"<script>{code}</script>")
+
+    assert result["bfcache_signals"][f"{event}_listener"] is True
+    assert result["bfcache_signals"][f"{other}_listener"] is False
+    expected = analyse("")["score"] - (25 if event == "unload" else 0)
+    assert result["score"] == expected
+
+
+@pytest.mark.parametrize("event", ["unload", "beforeunload"])
+def test_template_literal_event_names_are_detected(event):
+    result = analyse(f"<script>window.addEventListener(`{event}`, cleanup);</script>")
+
+    assert result["bfcache_signals"][f"{event}_listener"] is True
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "window.onpagehide = cleanup;",
+        "window.onpageshow = restore;",
+        "onunloadCount = 1;",
+        "x.onunloaded = true;",
+        "x.myonunload = cleanup;",
+        "window.onunloadHandler = cleanup;",
+        "window.onBeforeUnload = cleanup;",
+        "if (window.onunload == null) { init(); }",
+        "if (window.onbeforeunload === cleanup) { init(); }",
+        "if (window.onunload != null) { init(); }",
+        "var saved = window.onunload;",
+        "let onunload = 1;",
+        "var note = 'window.onunload = cleanup';",
+        "var tip = `set window.onbeforeunload = ${handler}`;",
+        "// window.onunload = cleanup;",
+        "/* window.onbeforeunload = cleanup; */",
+        "window.onunload = null;",
+        "window.onbeforeunload = undefined;",
+        "window.onunload = void 0;",
+        "window.onbeforeunload = window.onunload = null;",
+        "window.addEventListener(`unloading`, cleanup);",
+    ],
+)
+def test_lookalikes_comparisons_and_cleared_handlers_are_not_signals(code):
+    result = analyse(f"<script>{code}</script>")
+
+    assert result["bfcache_signals"]["unload_listener"] is False
+    assert result["bfcache_signals"]["beforeunload_listener"] is False
+    assert result["score"] == analyse("")["score"]
+
+
+@pytest.mark.parametrize("event", ["unload", "beforeunload"])
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        "<p>{code}</p>",
+        "<pre><code>{code}</code></pre>",
+        "<!-- {code} -->",
+        '<script type="application/json">{code}</script>',
+        '<script type="text/plain">{code}</script>',
+        '<script src="/app.js">{code}</script>',
+        "<template><script>{code}</script></template>",
+        "<noscript><script>{code}</script></noscript>",
+        "<textarea><script>{code}</script></textarea>",
+        "<title>{code}</title>",
+    ],
+)
+def test_handler_assignments_outside_executable_scripts_are_ignored(event, wrapper):
+    result = analyse(wrapper.format(code=f"window.on{event} = cleanup;"))
+
+    assert result["bfcache_signals"][f"{event}_listener"] is False
+    assert result["score"] == analyse("")["score"]
+
+
+@pytest.mark.parametrize("event", ["unload", "beforeunload"])
+def test_handler_assignment_inside_an_event_attribute_is_detected(event):
+    result = analyse(f'<button onclick="window.on{event} = cleanup">Edit</button>')
+
+    assert result["bfcache_signals"][f"{event}_listener"] is True
+
+
+@pytest.mark.parametrize("attrs", ['type="module"', 'language="javascript"'])
+def test_handler_assignment_in_module_and_language_scripts_is_detected(attrs):
+    result = analyse(f"<script {attrs}>window.onunload = cleanup;</script>")
+
+    assert result["bfcache_signals"]["unload_listener"] is True
