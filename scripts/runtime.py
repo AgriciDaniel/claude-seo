@@ -135,10 +135,16 @@ def _looks_like_runtime_state(path: Path) -> bool:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    if not isinstance(value, dict):
+        return False
+    digest = value.get("requirements_sha256")
+    python = value.get("python")
     return (
-        isinstance(value, dict)
-        and isinstance(value.get("runtime_schema"), int)
-        and isinstance(value.get("requirements_sha256"), str)
+        isinstance(value.get("runtime_schema"), int)
+        and isinstance(digest, str)
+        and (digest == "missing" or re.fullmatch(r"[0-9a-f]{64}", digest) is not None)
+        and isinstance(python, str)
+        and re.fullmatch(r"\d+\.\d+", python) is not None
         and "plugin_version" in value
     )
 
@@ -170,6 +176,7 @@ def _leftover_runtime(data_dir: Path) -> tuple[Path, list[str]] | None:
 
 
 def _display_path(path: Path) -> str:
+    """Show ``path`` with the home directory as ``~``, or in full when it lies outside home."""
     try:
         return str(Path("~") / path.relative_to(Path.home().resolve()))
     except (RuntimeError, ValueError):
@@ -177,6 +184,7 @@ def _display_path(path: Path) -> str:
 
 
 def _leftover_notice(status: dict[str, Any]) -> str | None:
+    """Build the one-line leftover runtime notice from ``_status()``, or None when nothing was found."""
     found = status.get("leftover_runtime")
     if not found:
         return None
@@ -189,6 +197,7 @@ def _leftover_notice(status: dict[str, Any]) -> str | None:
 
 
 def _print_leftover_notice(status: dict[str, Any]) -> None:
+    """Print the leftover runtime notice on stderr, so JSON on stdout stays clean."""
     notice = _leftover_notice(status)
     if notice:
         print(notice, file=sys.stderr, flush=True)

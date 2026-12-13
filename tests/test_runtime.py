@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -575,6 +576,31 @@ def test_no_leftover_notice_without_claude_seo_footprint(
     captured = capsys.readouterr()
     assert "leftover_runtime" not in json.loads(captured.out)
     assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"requirements_sha256": "abc"},
+        {"requirements_sha256": "A" * 64},
+        {"python": "3"},
+        {"python": 3.12},
+        {"python": None},
+        {"runtime_schema": "1"},
+    ],
+)
+def test_leftover_footprint_needs_every_state_field_in_setup_form(tmp_path: Path, change: dict[str, Any]) -> None:
+    root = _fixture_root(tmp_path)
+    state = tmp_path / "runtime-state.json"
+    good = runtime._expected(root)
+    state.write_text(json.dumps(good), encoding="utf-8")
+    assert runtime._looks_like_runtime_state(state)
+    state.write_text(json.dumps({**good, "requirements_sha256": "missing"}), encoding="utf-8")
+    assert runtime._looks_like_runtime_state(state)
+    state.write_text(json.dumps({**good, **change}), encoding="utf-8")
+    assert not runtime._looks_like_runtime_state(state)
+    state.write_text(json.dumps({k: v for k, v in good.items() if k != "python"}), encoding="utf-8")
+    assert not runtime._looks_like_runtime_state(state)
 
 
 def test_no_leftover_notice_for_own_or_configured_data_dir(
