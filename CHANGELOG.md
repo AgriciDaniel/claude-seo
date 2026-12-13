@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checkout ran in `plugin` mode instead of `manual`. `scripts/runtime.py` now uses
   `CLAUDE_PLUGIN_DATA` only when the directory is named after this plugin's id
   (`claude-seo-<marketplace>`), and otherwise falls back as if it were unset.
+- **A runtime left in another plugin's data directory is now reported, never deleted.** Users
+  hit by the bug above still have the old `.venv` and Chromium there. When `CLAUDE_PLUGIN_DATA`
+  is ignored and that directory holds a `runtime-state.json` written by claude-seo's `setup`,
+  `setup`, `doctor`, and a `run` that stops because setup is required print one line on stderr
+  naming the directory and the claude-seo entries in it, which can be removed by hand.
+  `doctor --json` adds `"leftover_runtime": true` and still prints no paths. Nothing inside the
+  other plugin's directory is written, moved, or deleted. `docs/TROUBLESHOOTING.md` has the
+  cleanup step. (issue #578, reported by agerescue; builds on #579)
 
 ### Documentation
 

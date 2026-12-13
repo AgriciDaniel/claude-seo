@@ -8,6 +8,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -501,3 +502,163 @@ def test_browser_setup_warning_is_redacted(
     captured = capsys.readouterr()
     assert str(fake_home) not in captured.err
     assert "<home>" in captured.err
+
+
+# Issue #578: a runtime that an older claude-seo installed into another plugin's
+# CLAUDE_PLUGIN_DATA is reported on stderr and never touched.
+
+
+def _foreign_with_old_runtime(tmp_path: Path, root: Path) -> Path:
+    foreign = tmp_path / "home" / ".claude" / "plugins" / "data" / "codex-openai-codex"
+    python = foreign / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    python.parent.mkdir(parents=True)
+    python.write_text("old", encoding="utf-8")
+    (foreign / "ms-playwright" / "chromium-1200").mkdir(parents=True)
+    (foreign / "runtime-state.json").write_text(
+        json.dumps({**runtime._expected(root), "browser_ready": True}), encoding="utf-8"
+    )
+    (foreign / "codex-own-state.json").write_text("{}", encoding="utf-8")
+    return foreign
+
+
+def _tree_snapshot(directory: Path) -> dict[str, tuple[bool, bytes, int]]:
+    snapshot = {".": (True, b"", directory.stat().st_mtime_ns)}
+    for path in sorted(directory.rglob("*")):
+        stat = path.stat()
+        content = path.read_bytes() if path.is_file() else b""
+        snapshot[path.relative_to(directory).as_posix()] = (path.is_dir(), content, stat.st_mtime_ns)
+    return snapshot
+
+
+def _foreign_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, footprint: bool = True
+) -> tuple[Path, Path]:
+    _isolate_platform_data_dir(tmp_path, monkeypatch)
+    root = _fixture_root(tmp_path)
+    monkeypatch.setattr(runtime, "_root", lambda: root)
+    if footprint:
+        foreign = _foreign_with_old_runtime(tmp_path, root)
+    else:
+        foreign = tmp_path / "home" / ".claude" / "plugins" / "data" / "codex-openai-codex"
+        (foreign / ".venv" / "bin").mkdir(parents=True)
+        (foreign / "ms-playwright").mkdir()
+        (foreign / "runtime-state.json").write_text('{"session": "codex"}', encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(foreign))
+    return root, foreign
+
+
+def test_doctor_reports_leftover_runtime_in_foreign_plugin_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _root, foreign = _foreign_case(tmp_path, monkeypatch)
+    before = _tree_snapshot(foreign)
+    rc = runtime.command_doctor(SimpleNamespace(json=True))
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert rc == 3
+    assert payload["leftover_runtime"] is True
+    assert str(foreign) not in captured.out
+    notice = [line for line in captured.err.splitlines() if line.strip()]
+    assert len(notice) == 1
+    assert "~/.claude/plugins/data/codex-openai-codex" in notice[0].replace("\\", "/")
+    assert ".venv, ms-playwright, runtime-state.json" in notice[0]
+    assert "codex-own-state.json" not in notice[0]
+    assert _tree_snapshot(foreign) == before
+
+
+def test_no_leftover_notice_without_claude_seo_footprint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A bare .venv, a browser folder and an unrelated runtime-state.json are not enough.
+    _foreign_case(tmp_path, monkeypatch, footprint=False)
+    runtime.command_doctor(SimpleNamespace(json=True))
+    captured = capsys.readouterr()
+    assert "leftover_runtime" not in json.loads(captured.out)
+    assert captured.err == ""
+
+
+def test_no_leftover_notice_for_own_or_configured_data_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, foreign = _foreign_case(tmp_path, monkeypatch)
+    # CLAUDE_SEO_DATA_DIR pointing at the same directory means it is in use.
+    monkeypatch.setenv("CLAUDE_SEO_DATA_DIR", str(foreign))
+    runtime.command_doctor(SimpleNamespace(json=True))
+    captured = capsys.readouterr()
+    assert "leftover_runtime" not in json.loads(captured.out)
+    assert captured.err == ""
+    monkeypatch.delenv("CLAUDE_SEO_DATA_DIR")
+    own = tmp_path / "plugins" / "data" / "claude-seo-agricidaniel-claude-seo"
+    own.mkdir(parents=True)
+    (own / "runtime-state.json").write_text(json.dumps(runtime._expected(root)), encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(own))
+    runtime.command_doctor(SimpleNamespace(json=True))
+    assert capsys.readouterr().err == ""
+
+
+def test_run_reports_leftover_runtime_only_when_setup_is_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _root, foreign = _foreign_case(tmp_path, monkeypatch)
+    before = _tree_snapshot(foreign)
+    rc = runtime.command_run(SimpleNamespace(script="render_page.py", extension=None, script_args=[]))
+    captured = capsys.readouterr()
+    assert rc == 3
+    assert captured.out == ""
+    assert "runtime left by an older Claude SEO" in captured.err
+    assert _tree_snapshot(foreign) == before
+
+    # A ready runtime runs scripts quietly: no notice on every call.
+    real_status = runtime._status
+    monkeypatch.setattr(runtime, "_status", lambda root: {**real_status(root), "ready": True})
+    monkeypatch.setattr(
+        runtime.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "", "")
+    )
+    assert runtime.command_run(SimpleNamespace(script="render_page.py", extension=None, script_args=[])) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_setup_reports_leftover_runtime_and_installs_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _root, foreign = _foreign_case(tmp_path, monkeypatch)
+    before = _tree_snapshot(foreign)
+
+    def fake_checked(argv: list[str], *, env: dict[str, str], stage: str) -> subprocess.CompletedProcess[str]:
+        if stage == "virtual environment creation":
+            staged_python = runtime._venv_python(Path(argv[-1]))
+            staged_python.parent.mkdir(parents=True)
+            staged_python.write_text("new", encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runtime, "_run_checked", fake_checked)
+    rc = runtime.command_setup(SimpleNamespace(skip_browser=True))
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.err.count("runtime left by an older Claude SEO") == 1
+    assert _tree_snapshot(foreign) == before
+    assert (tmp_path / "home" / "share" / "claude-seo" / "runtime-state.json").is_file()
+
+
+def test_doctor_json_stdout_stays_clean_with_leftover_runtime(tmp_path: Path) -> None:
+    # End to end through the real entry point: the notice goes to stderr only.
+    foreign = _foreign_with_old_runtime(tmp_path, ROOT)
+    home = tmp_path / "home"
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"CLAUDE_PLUGIN_ROOT", "CLAUDE_SEO_DATA_DIR"}
+    }
+    env.update(
+        CLAUDE_PLUGIN_DATA=str(foreign), HOME=str(home), USERPROFILE=str(home),
+        XDG_DATA_HOME=str(home / "share"), LOCALAPPDATA=str(home / "local"),
+    )
+    before = _tree_snapshot(foreign)
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "runtime.py"), "doctor", "--json"],
+        env=env, capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    payload = json.loads(result.stdout)
+    assert payload["leftover_runtime"] is True
+    assert "runtime left by an older Claude SEO" in result.stderr
+    assert _tree_snapshot(foreign) == before

@@ -112,6 +112,25 @@ interpreter and persistent browser directory:
 
 ---
 
+### Leftover Runtime in Another Plugin's Data Directory
+
+**Symptom:** `setup`, `doctor`, or a `run` that needs setup prints
+`Claude SEO: <path> holds a runtime left by an older Claude SEO`.
+
+**Cause:** before the fix for issue #578, claude-seo used any `CLAUDE_PLUGIN_DATA`, including
+one that another plugin exported to the whole session (the Codex plugin does). Its `.venv` and
+Chromium (about 1.3 GB) then went into that plugin's data directory. Claude SEO now ignores that
+directory, so the copy there is unused. `doctor --json` also shows `"leftover_runtime": true`.
+
+**Solution:** claude-seo never deletes it for you. Remove only the entries the notice lists, not
+the directory, which belongs to the other plugin. For the Codex case:
+```bash
+cd ~/.claude/plugins/data/codex-openai-codex && rm -rf .venv .venv.previous .venv.next-* ms-playwright runtime-state.json .runtime-state.next .setup.lock
+```
+Then run `/seo doctor`, and `/seo setup` if it says setup is required.
+
+---
+
 ### Chromium Sandbox Warning
 
 **Symptom:** rendering, screenshots or visual analysis work, but stderr shows
