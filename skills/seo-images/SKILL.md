@@ -188,6 +188,20 @@ Add `decoding="async"` to non-LCP images to prevent image decoding from blocking
 - Recommend CDN for image-heavy sites
 - Check for edge caching headers
 
+### Duplicate content
+
+Do not decide that two images are duplicates by looking at them. Run:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run image_duplicates.py --url <url> --json
+```
+
+- `exact_duplicates`: the same bytes at more than one URL. Keep one URL.
+- `near_duplicates`: different bytes whose difference hash is within `near_distance` (6). Say they look alike. Do not call them identical.
+- A group can chain (A looks like B, B like C); `max_distance` is its widest pair. If `near_status` is `not_checked`, only exact duplicates were compared; if it is `partial`, the images in `not_hashed` (with their reason) were left out of the near-duplicate check.
+- Decorative images and tracking pixels are listed under `skipped` and are not duplicates.
+- `indexed_image_search` is `not performed`. Do not claim the image was checked against Google's index.
+
 ## Output
 
 ### Image Audit Summary
@@ -203,6 +217,7 @@ Add `decoding="async"` to non-LCP images to prevent image decoding from blocking
 | Wrong Format | ⚠️ | XX |
 | No Dimensions | ⚠️ | XX |
 | Not Lazy Loaded | ⚠️ | XX |
+| Exact duplicate groups | ⚠️ | XX |
 
 ### Prioritized Optimization List
 
