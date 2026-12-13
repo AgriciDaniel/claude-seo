@@ -69,6 +69,10 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo setup` | Explicitly create or refresh the isolated Python runtime and Chromium |
 | `/seo doctor` | Check runtime readiness without changing the system |
 
+A staging or beta site behind an access header the user gave you: pass it on to
+the sub-skill (`--header 'Name: Value'`, raw HTTP only, see seo-technical,
+"Behind an Access Header"). Never repeat the header's value.
+
 ## Runtime Setup
 
 Run setup only when the user explicitly invokes `/seo setup` or explicitly asks

@@ -339,6 +339,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns `{"ok": false, "error": ...}` with exit code 2. Documented in
   `skills/seo-ecommerce/references/product-comparison-matrix.md`. Part of #363.
 
+- **Custom request headers for staging sites.** `fetch_page.py` and `render_page.py` take
+  `--header 'Name: Value'` (`-H`, repeatable), so a staging or beta site behind an access header
+  can be fetched. The headers go only to the URL's origin and are dropped on a redirect to any
+  other origin. They are sent on the raw HTTP path only: `fetch_page.py --render auto|always`
+  and `render_page.py` in any mode but `--mode never` refuse them (a JSON `error` with
+  `--json`), as the headless browser could only send them by fetching from outside its egress
+  guard. `Host`, the framing, connection and proxy headers, names that are not HTTP tokens, and
+  values with CR, LF or other control characters are refused. An internationalised host is
+  compared in its punycode form, so the headers reach `https://bücher.example/`. A
+  `-H 'User-Agent: ...'` wins over `--user-agent` and `--googlebot` on the origin (#397 by
+  @Anmolop97, issue #338).
+
 ### Documentation
 
 - `README.md` Install section has a Codex part that lists what does not run under Codex
