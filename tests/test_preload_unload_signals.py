@@ -1,6 +1,7 @@
 """Unload signals must come from executable markup, not examples or data."""
 
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -94,6 +95,14 @@ def test_registration_inside_an_event_handler_is_still_detected():
         ("var pattern = /'/g; window.onunload = cleanup;", "unload"),
         ('var half = width / 2; var path = "a/b"; window.onunload = cleanup;', "unload"),
         ("window.onunload = nullHandler;", "unload"),
+        # Postfix ++/-- before a slash is a division, not a regex literal.
+        ("x = i++ / 2; window.onunload = f; y = j / 3;", "unload"),
+        ("x=a--/2;window.onunload=f;y=b/3", "unload"),
+        # A regex after a plain operator is still masked, quote and all.
+        ("x = a + /'/.source; window.onunload = f;", "unload"),
+        # A regex literal with no closing slash on its line falls back to division.
+        ("x = {a: 1} / 2; window.onunload = f;", "unload"),
+        ("(/[; window.onbeforeunload = f;", "beforeunload"),
     ],
 )
 def test_handler_property_assignments_are_detected(code, event):
@@ -182,3 +191,26 @@ def test_handler_assignment_in_module_and_language_scripts_is_detected(attrs):
     result = analyse(f"<script {attrs}>window.onunload = cleanup;</script>")
 
     assert result["bfcache_signals"]["unload_listener"] is True
+
+
+# Each hostile input below was quadratic in an earlier draft (tens of seconds
+# at this size). The scan is linear, so a few hundred KB finishes in a
+# fraction of a second; the bound is loose to stay stable on slow CI runners.
+@pytest.mark.parametrize(
+    "html",
+    [
+        pytest.param("<script>" + "(/[" * 100_000 + "</script>", id="unclosed-regex-class"),
+        pytest.param('<p onclick="' + "(/[" * 100_000 + '">x</p>', id="unclosed-regex-class-attribute"),
+        pytest.param("<script>" + "x.onunload=" * 30_000 + "null</script>", id="long-cleared-chain"),
+        pytest.param("<script>" + "onunload=\n" * 30_000 + "null</script>", id="long-bare-chain"),
+        pytest.param("<script>" + "x.onunload=null[" * 20_000 + "</script>", id="unclosed-brackets"),
+    ],
+)
+def test_hostile_scripts_scan_in_linear_time(html):
+    assert len(html) > 300_000
+    started = time.perf_counter()
+    result = analyse(html)
+    elapsed = time.perf_counter() - started
+
+    assert elapsed < 2.0
+    assert result["bfcache_signals"]["unload_listener"] is False
