@@ -18,6 +18,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_JSON = REPO_ROOT / ".claude-plugin" / "plugin.json"
 MARKETPLACE_JSON = REPO_ROOT / ".claude-plugin" / "marketplace.json"
 CITATION_CFF = REPO_ROOT / "CITATION.cff"
+CODEX_PLUGIN_JSON = REPO_ROOT / ".codex-plugin" / "plugin.json"
+AGENTS_MARKETPLACE_JSON = REPO_ROOT / ".agents" / "plugins" / "marketplace.json"
 
 
 def _count_skill_dirs() -> int:
@@ -152,6 +154,22 @@ def test_pyproject_version_matches_plugin_json():
     assert plugin_version == pyproject_version, (
         f"plugin.json version is {plugin_version} but pyproject.toml has "
         f"{pyproject_version}. Bump pyproject.toml on every release."
+    )
+
+
+def test_codex_manifest_version_matches_plugin_json():
+    """.codex-plugin/plugin.json version must equal .claude-plugin/plugin.json.
+
+    The Codex manifest (#567) is a second copy of the release version. Codex
+    caches installs per version, so a missed bump would serve Codex users a
+    stale label. This guard makes every release bump it with the others.
+    """
+    plugin = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
+    codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
+    assert codex.get("version") == plugin["version"], (
+        f".codex-plugin/plugin.json version is {codex.get('version')!r} but "
+        f".claude-plugin/plugin.json is {plugin['version']!r}. Bump "
+        f".codex-plugin/plugin.json on every release."
     )
 
 
@@ -500,3 +518,146 @@ def test_seo_cockpit_installs_from_a_pinned_branch():
     assert source["path"] == "plugins/seo-cockpit"
     assert source["ref"] == "seo-cockpit"
     assert re.fullmatch(r"[0-9a-f]{40}", source["sha"]), source.get("sha")
+
+
+def test_codex_manifest_identity_matches_plugin_json():
+    """The Codex listing shows the same public identity as the Claude manifest.
+
+    name, author (no email), homepage, repository and license are published
+    under the owner's name in a second ecosystem, so they must not drift from
+    .claude-plugin/plugin.json. Keywords may be a shorter list: OpenAI's
+    submission page (developers.openai.com/plugins/deploy/submission) allows
+    at most 25 keywords for public distribution, so the Codex list must be a
+    subset of the Claude list, without duplicates, and within that limit.
+    """
+    plugin = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
+    codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
+    keywords = codex.get("keywords")
+    assert isinstance(keywords, list) and keywords, "Codex keywords are missing"
+    assert len(keywords) <= 25, (
+        f".codex-plugin/plugin.json has {len(keywords)} keywords; "
+        "OpenAI allows at most 25 for public submissions"
+    )
+    assert len(set(keywords)) == len(keywords), "duplicate Codex keywords"
+    extra = sorted(set(keywords) - set(plugin["keywords"]))
+    assert not extra, (
+        f".codex-plugin/plugin.json keywords not in .claude-plugin/plugin.json: {extra}"
+    )
+    for field in ("name", "homepage", "repository", "license"):
+        assert codex.get(field) == plugin.get(field), (
+            f".codex-plugin/plugin.json {field} {codex.get(field)!r} != "
+            f".claude-plugin/plugin.json {field} {plugin.get(field)!r}"
+        )
+    assert codex.get("author") == plugin["author"], (
+        f".codex-plugin/plugin.json author {codex.get('author')!r} != "
+        f".claude-plugin/plugin.json author {plugin['author']!r}"
+    )
+    assert "email" not in codex["author"]
+    assert codex["interface"]["developerName"] == plugin["author"]["name"]
+
+
+def test_codex_manifest_counts_match_plugin_json():
+    """Every skill or agent count in the Codex text matches plugin.json.
+
+    Catches "29 sub-skills", "29 skills", "20 sub-agents", "20 subagents" and
+    "20 specialist agents" style wording alike.
+    """
+    plugin = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
+    codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
+    want = {
+        "sub-skills": _extract_count(plugin["description"], "sub-skills"),
+        "sub-agents": _extract_count(plugin["description"], "sub-agents"),
+    }
+    texts = {
+        "description": codex["description"],
+        "interface.longDescription": codex["interface"]["longDescription"],
+    }
+    found = 0
+    for where, text in texts.items():
+        for n, kind in re.findall(
+            r"(\d+)\s+(?:specialist\s+)?(?:sub-?)?(skills|agents)\b", text, re.IGNORECASE
+        ):
+            found += 1
+            unit = "sub-" + kind.lower()
+            assert int(n) == want[unit], (
+                f".codex-plugin/plugin.json {where} claims {n} {unit}, "
+                f"plugin.json says {want[unit]}"
+            )
+    assert found, ".codex-plugin/plugin.json makes no count claim to check"
+
+
+def test_codex_manifest_listing_fields_are_publishable():
+    """Listing fields stay within OpenAI's documented limits and carry no placeholders.
+
+    Limits from developers.openai.com/plugins/deploy/submission: displayName and
+    shortDescription at most 30 characters, longDescription at most 4000,
+    at most three defaultPrompt entries of at most 128 characters, https URLs,
+    square icons of at least 48 px in PNG, JPEG, WebP or SVG.
+    """
+    codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
+    iface = codex["interface"]
+    for field in ("displayName", "shortDescription", "longDescription",
+                  "developerName", "category", "capabilities",
+                  "composerIcon", "logo"):
+        assert iface.get(field), f"interface.{field} is required for Codex"
+    assert len(iface["displayName"]) <= 30
+    assert len(iface["shortDescription"]) <= 30
+    assert len(iface["longDescription"]) <= 4000
+    assert len(iface["developerName"]) <= 80
+    prompts = iface.get("defaultPrompt", [])
+    assert len(prompts) <= 3 and all(len(p) <= 128 for p in prompts)
+    assert re.fullmatch(r"#[0-9A-Fa-f]{6}", iface.get("brandColor", "#000000"))
+
+    blob = json.dumps(codex)
+    placeholders = re.findall(r"example\.(?:com|org|net)|\.test\b|localhost", blob)
+    assert not placeholders, f"placeholder hosts in the Codex listing: {placeholders}"
+    urls = re.findall(r"https?://[^\s\"]+", blob)
+    assert urls and all(u.startswith("https://") for u in urls), urls
+
+    for field in ("composerIcon", "logo"):
+        rel = iface[field]
+        assert rel.startswith("./"), f"interface.{field} must be a ./ path"
+        path = (REPO_ROOT / rel).resolve()
+        assert path.is_relative_to(REPO_ROOT.resolve()) and path.is_file(), rel
+        data = path.read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n", f"{rel} is not a PNG"
+        width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        assert width == height and width >= 48, f"{rel} is {width}x{height}"
+        assert data.endswith(b"IEND\xaeB`\x82"), f"{rel} has data after IEND"
+
+
+def test_codex_manifest_does_not_load_claude_code_hooks():
+    """Codex must not pick up hooks/hooks.json.
+
+    Codex discovers hooks/hooks.json unless the manifest sets ``hooks``. Ours
+    is written for Claude Code (tool-name matchers, exec-form ``args``), so the
+    Codex manifest overrides discovery with an empty object and the README says
+    the guards do not run under Codex.
+    """
+    codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
+    assert codex.get("hooks") == {}, codex.get("hooks")
+    assert codex.get("skills") == "./skills/"
+    assert "mcpServers" not in codex and "apps" not in codex
+
+
+def test_agents_marketplace_matches_claude_marketplace():
+    """.agents/plugins/marketplace.json lists claude-seo from the repository root.
+
+    It must use the same marketplace and plugin names as the Claude marketplace,
+    so ``claude-seo@agricidaniel-claude-seo`` means the same thing everywhere,
+    and carry the fields the Codex docs require on every entry.
+    """
+    claude_mp = json.loads(MARKETPLACE_JSON.read_text(encoding="utf-8"))
+    agents_mp = json.loads(AGENTS_MARKETPLACE_JSON.read_text(encoding="utf-8"))
+    codex = json.loads(CODEX_PLUGIN_JSON.read_text(encoding="utf-8"))
+    assert agents_mp["name"] == claude_mp["name"]
+    assert agents_mp["interface"]["displayName"] == codex["interface"]["displayName"]
+    entries = {e["name"]: e for e in agents_mp["plugins"]}
+    assert set(entries) == {"claude-seo"}, sorted(entries)
+    entry = entries["claude-seo"]
+    assert entry["source"] == {"source": "local", "path": "./"}
+    assert entry["policy"]["installation"] in {"AVAILABLE", "INSTALLED_BY_DEFAULT", "NOT_AVAILABLE"}
+    assert entry["policy"]["authentication"] in {"ON_INSTALL", "ON_USE"}
+    assert entry["category"] == codex["interface"]["category"]
+    claude_entry = next(e for e in claude_mp["plugins"] if e["name"] == "claude-seo")
+    assert claude_entry.get("displayName") == codex["interface"]["displayName"]

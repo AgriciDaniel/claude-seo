@@ -38,7 +38,7 @@ VENDOR_RE = re.compile(
 )
 
 # Paths scanned: everything that runs, installs or instructs an agent.
-SCANNED_DIRS = ("scripts", "extensions", "agents", "hooks", ".claude-plugin")
+SCANNED_DIRS = ("scripts", "extensions", "agents", "hooks", ".claude-plugin", ".codex-plugin", ".agents")
 SCANNED_FILES = ("install.sh", "install.ps1", "uninstall.sh", "uninstall.ps1")
 SCANNED_SUFFIXES = {".py", ".sh", ".ps1", ".js", ".json", ".md", ".toml", ".yml", ".yaml"}
 
@@ -49,6 +49,21 @@ ALLOWED_LINES = {
     ("scripts/validate_audit_data.py", '"no ahrefs",'),
     ("scripts/validate_audit_data.py", '"no semrush",'),
 }
+
+# Known neutral line prefixes: (relative path, start of the stripped line).
+ALLOWED_PREFIXES = (
+    # Names of skills that releases up to v2.7.1 installed. The installers need
+    # the removed names here to clean them out of an old manual install.
+    ("install.sh", 'LEGACY_SKILLS="'),
+    ("uninstall.sh", 'LEGACY_SKILLS="'),
+)
+
+
+def _allowed(rel: str, stripped: str) -> bool:
+    if (rel, stripped) in ALLOWED_LINES:
+        return True
+    return any(rel == path and stripped.startswith(prefix) for path, prefix in ALLOWED_PREFIXES)
+
 
 REMOVED_COMMANDS_RE = re.compile(r"/seo (ahrefs|seranking|profound|moz)\b", re.IGNORECASE)
 
@@ -82,7 +97,7 @@ def test_no_removed_or_listed_vendor_in_code_agents_or_installers():
         rel = path.relative_to(REPO_ROOT).as_posix()
         text = path.read_text(encoding="utf-8", errors="replace")
         for lineno, line in enumerate(text.splitlines(), 1):
-            if VENDOR_RE.search(line) and (rel, line.strip()) not in ALLOWED_LINES:
+            if VENDOR_RE.search(line) and not _allowed(rel, line.strip()):
                 hits.append(f"{rel}:{lineno}: {line.strip()[:120]}")
     assert not hits, "Vendor names found where integrations would live:\n" + "\n".join(hits)
 

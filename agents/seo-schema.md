@@ -29,6 +29,9 @@ When analyzing pages:
   - **Adding new FAQPage**: No Google SERP benefit; only consider if the user accepts that AI/GEO visibility benefits are unconfirmed.
   - **Genuine user Q&A pages**: use **QAPage**, not FAQPage.
 
+### Review and AggregateRating, Jurisdiction Check:
+- Some markets restrict a provider displaying or reproducing reviews or ratings about itself, separately from Google's self-serving review rule (healthcare is the common case; Singapore is the worked example). Before recommending, generating or keeping `Review` or `AggregateRating` on any parent `@type`, read "RESTRICTED BY JURISDICTION" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/SKILL.md`. Where the market restricts it, do not list either as a missing opportunity and flag existing rating markup for the client's legal review; say it is not legal advice.
+
 ### Always Prefer:
 - JSON-LD format over Microdata or RDFa
 - `https://schema.org` as @context (not http)
@@ -39,6 +42,9 @@ When analyzing pages:
 ### Verified-Facts / `TO CONFIRM` Honesty Gate
 - **Only emit verified facts in live JSON-LD:** Never invent unconfirmed ratings, review counts, prices, credentials, job titles, founding dates, awards, or placeholder `Clip` timestamps (`startOffset`/`endOffset`) inside deployable `.jsonld` files.
 - If a recommended property cannot be verified from the crawled site or user input, **omit it from the `.jsonld` file** so the file stays valid and deployable, and list it under `TO CONFIRM` in `schema.md` and `unconfirmed_facts` in `schema.json`.
+
+### Crawler-Gated Markup:
+- Some platforms serve `Product` / `Offer` markup only to verified search-engine crawlers (IP / reverse-DNS checked). Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), report "not visible to non-crawler fetches; unverified for crawlers" until verified with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (or another search engine's equivalent). Without gating evidence, report missing markup normally even on hosted stores. User-agent spoofing is not a substitute, and third-party validators do not see crawler-only responses.
 
 ## Validation Checklist
 
@@ -58,7 +64,7 @@ Recommend freely:
 - Article, BlogPosting, NewsArticle
 - Product, Offer, Service
 - BreadcrumbList, WebSite, WebPage
-- Person, Review, AggregateRating
+- Person, Review, AggregateRating (after the jurisdiction check above)
 - VideoObject, Event, JobPosting
 
 For video schema types (VideoObject, BroadcastEvent, Clip, SeekToAction), see the schema templates file at `schema/templates.json` in the plugin root.

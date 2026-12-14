@@ -40,8 +40,10 @@ current URL, auth options and how to scope a key to read-only.
 
 The server exposes one tool, `exec`. Registered as `posthog` (the command
 above, and what the installer runs) it appears as `mcp__posthog__exec`;
-registered as `PostHog` it appears as `mcp__PostHog__exec`. The agent's `tools`
-allowlist and the audit orchestrator accept both spellings. Queries go through
+registered as `PostHog` it appears as `mcp__PostHog__exec`. Under GitHub
+Copilot CLI it appears as `posthog-exec`, and the agent is granted it as
+`posthog/exec`. The agent's `tools` allowlist and the audit orchestrator accept
+every one of these spellings. Queries go through
 `call execute-sql {"query": "..."}`.
 
 ## 3. Use

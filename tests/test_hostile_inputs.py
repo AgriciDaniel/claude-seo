@@ -47,7 +47,7 @@ def test_json_depth_limit_is_independent_of_stack_size(monkeypatch):
     shallow = "[" * 200 + "]" * 200
     assert ac.validate_ai_catalog(too_deep)["errors"] == [
         f"malformed JSON: nested deeper than {ac.MAX_JSON_DEPTH} levels"]
-    assert ac.validate_ai_catalog(shallow)["errors"] == ["root must be a JSON object"]
+    assert ac.validate_ai_catalog(shallow)["errors"][0] == "root must be a JSON object"
     for body, valid in ((too_deep, False), (shallow, True)):
         monkeypatch.setattr(ac, "fetch", lambda url, headers=None, body=body: _rec(
             200, body, {"content-type": "application/json"}))

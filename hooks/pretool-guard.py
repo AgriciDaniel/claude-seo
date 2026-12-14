@@ -3,12 +3,14 @@
 
 Enforces three deterministic security gates before protected tool calls run:
 
-1. PostHog Read-Only Gate (mcp__PostHog__exec / mcp__posthog__exec):
+1. PostHog Read-Only Gate (mcp__PostHog__exec / mcp__posthog__exec, or
+   posthog-exec under GitHub Copilot CLI):
    Allows only read-only metadata commands (learn, info, switch-project,
    call switch-project, call project-get, call read-data-schema) and
    read-only HogQL/SQL queries (call execute-sql starting with SELECT or WITH,
    with no stacked statements or mutating keywords).
-2. DataForSEO Cost & Budget Gate (mcp__dataforseo__*):
+2. DataForSEO Cost & Budget Gate (mcp__dataforseo__*, or dataforseo-* under
+   GitHub Copilot CLI):
    Checks scripts/dataforseo_costs.py before live calls. Hard-blocks (exit 2)
    when the daily budget limit is exceeded or the spend ledger is corrupt.
    Emits Claude Code's native PreToolUse permissionDecision "ask" JSON (exit 0)
@@ -32,7 +34,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import math
 import os
 import re
 import shlex
@@ -45,8 +46,33 @@ MAX_STDIN_BYTES = 16 * 1024 * 1024
 
 POSTHOG_TOOL_LOWER = "mcp__posthog__exec"
 DATAFORSEO_PREFIX_LOWER = "mcp__dataforseo__"
+# GitHub Copilot CLI names an MCP tool "<server>-<tool>" in hook payloads, not
+# "mcp__<server>__<tool>", so the same servers also arrive as these names. Its
+# agent profiles spell the same tool "<server>/<tool>", so that form is
+# accepted too in case a payload ever carries it.
+COPILOT_POSTHOG_TOOLS_LOWER = ("posthog-exec", "posthog/exec")
+COPILOT_DATAFORSEO_PREFIXES_LOWER = ("dataforseo-", "dataforseo/")
 FILE_TOOLS = frozenset({"Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Grep", "Glob"})
 SEARCH_TOOLS = frozenset({"Grep", "Glob"})
+
+
+def _is_posthog_tool(tool_name: str) -> bool:
+    """True for the PostHog exec tool under Claude Code or Copilot CLI naming."""
+    return tool_name.lower() in (POSTHOG_TOOL_LOWER, *COPILOT_POSTHOG_TOOLS_LOWER)
+
+
+def _dataforseo_endpoint(tool_name: str) -> str | None:
+    """Endpoint of a DataForSEO MCP tool name, or None for any other tool.
+
+    Accepts mcp__dataforseo__<endpoint> (Claude Code) and dataforseo-<endpoint>
+    or dataforseo/<endpoint> (GitHub Copilot CLI), in any case. An empty
+    endpoint is returned as "".
+    """
+    lower = tool_name.lower()
+    for prefix in (DATAFORSEO_PREFIX_LOWER, *COPILOT_DATAFORSEO_PREFIXES_LOWER):
+        if lower.startswith(prefix):
+            return lower[len(prefix):].strip()
+    return None
 
 _MUTATING_KEYWORDS = (
     r"(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|ATTACH|DETACH"
@@ -415,7 +441,20 @@ def _load_dataforseo_costs_module() -> Any:
     return module
 
 
-def _fallback_check_without_lock(mod: Any, endpoint: str, count: int = 1) -> dict[str, Any]:
+def _estimate_call_cost(mod: Any, endpoint: str, count: int, items: int | None) -> float | None:
+    """USD estimate for `count` calls, or None when the endpoint is not priced.
+
+    COST_TABLE is keyed on v3 paths with per-task, per-item and per-block
+    prices, so the cost module's own estimate_cost() resolves the 2.8.10 tool
+    name and does the arithmetic.
+    """
+    _, cost = mod.estimate_cost(endpoint, count=count, items=items)
+    return None if cost is None else float(cost)
+
+
+def _fallback_check_without_lock(
+    mod: Any, endpoint: str, count: int = 1, items: int | None = None
+) -> dict[str, Any]:
     """Compute a conservative check result when the config dir is unwritable."""
     cfg = dict(mod.DEFAULT_CONFIG)
     if mod.CONFIG_FILE.exists():
@@ -427,8 +466,8 @@ def _fallback_check_without_lock(mod: Any, endpoint: str, count: int = 1) -> dic
             pass
     daily_limit = float(cfg.get("daily_limit", 10.00))
     qty = max(1, int(count))
-    unit_cost = mod.COST_TABLE.get(endpoint)
-    if unit_cost is None:
+    priced = _estimate_call_cost(mod, endpoint, qty, items)
+    if priced is None:
         estimated_cost = float(getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)) * qty
         if daily_limit <= 0.0 or estimated_cost > daily_limit:
             return {
@@ -453,7 +492,7 @@ def _fallback_check_without_lock(mod: Any, endpoint: str, count: int = 1) -> dic
                 "Requires explicit approval."
             ),
         }
-    total_cost = float(unit_cost) * qty
+    total_cost = priced
     if daily_limit <= 0.0 or total_cost > daily_limit:
         return {
             "status": "blocked",
@@ -495,16 +534,68 @@ def _extract_actual_response_cost(tool_response: Any) -> float | None:
     return None
 
 
+def _positive_int(value: Any) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+# Largest result count a single DataForSEO call can bill for: SERP and merchant
+# `depth` tops out at 700, and the per-row endpoints cap `limit`, `keywords` and
+# `targets` at 1,000. A size parameter that is present but not a positive int
+# (a float such as 100.0, a string, a bool, zero) is priced at this ceiling, so
+# a malformed request is never estimated below what it could cost.
+_MAX_DEPTH = 700
+_MAX_ROWS = 1000
+
+
+def _size_param(tool_input: dict[str, Any], key: str, ceiling: int) -> int | None:
+    """Read a size parameter, or the ceiling when it is present but unusable."""
+    if key not in tool_input or tool_input[key] is None:
+        return None
+    value = _positive_int(tool_input[key])
+    return ceiling if value is None else value
+
+
 def _estimate_dataforseo_count(endpoint: str, tool_input: dict[str, Any]) -> int:
-    """Estimate billable unit count from tool_input without over-charging bulk keyword POSTs."""
-    if endpoint.startswith("serp_"):
-        depth = tool_input.get("depth")
-        if isinstance(depth, int) and not isinstance(depth, bool) and depth > 0:
-            return max(1, math.ceil(depth / 100))
+    """Estimate the number of billed tasks without over-charging bulk keyword POSTs."""
     tasks = tool_input.get("tasks")
     if isinstance(tasks, list) and len(tasks) > 0:
         return len(tasks)
     return 1
+
+
+def _estimate_dataforseo_items(
+    endpoint: str, tool_input: dict[str, Any], default_items: int = 100
+) -> int | None:
+    """Results or rows billed per call, never below what the request can cost.
+
+    SERP and merchant tools bill per started block of `depth` results. The
+    per-row tools bill per returned row: `limit` for list endpoints, and one
+    row per submitted keyword or target for the bulk ones (Labs search_intent,
+    bulk_keyword_difficulty, keyword_overview, historical_keyword_data,
+    bulk_traffic_estimation and every backlinks_bulk_* tool take a `keywords`
+    or `targets` list and no `limit`). The estimate is the largest of `limit`
+    (or the cost module's default when `limit` is absent) and the length of
+    those lists. None means "no size given": the cost module then assumes one
+    SERP block or its per-row default.
+    """
+    if endpoint.startswith(("serp_", "merchant_")):
+        sizes = [
+            _size_param(tool_input, "depth", _MAX_DEPTH),
+            _size_param(tool_input, "limit", _MAX_DEPTH),
+        ]
+        sizes = [n for n in sizes if n is not None]
+        return max(sizes) if sizes else None
+    default_items = _positive_int(default_items) or 100
+    limit = _size_param(tool_input, "limit", _MAX_ROWS)
+    submitted = max(
+        (len(tool_input[key]) for key in ("keywords", "targets") if isinstance(tool_input.get(key), list)),
+        default=0,
+    )
+    if limit is None and submitted <= default_items:
+        return None
+    return max(limit if limit is not None else default_items, submitted)
 
 
 def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: Any) -> int:
@@ -512,7 +603,7 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
     if isinstance(tool_response, dict):
         if tool_response.get("is_error") or tool_response.get("isError") or tool_response.get("error"):
             return 0
-    endpoint = tool_name[len(DATAFORSEO_PREFIX_LOWER):].strip().lower()
+    endpoint = _dataforseo_endpoint(tool_name)
     if not endpoint:
         return 0
     try:
@@ -526,11 +617,15 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
     if actual_cost is not None:
         est_cost = round(actual_cost, 4)
     else:
-        count = _estimate_dataforseo_count(endpoint, tool_input) if isinstance(tool_input, dict) else 1
-        unit_cost = mod.COST_TABLE.get(endpoint)
-        if unit_cost is None:
-            unit_cost = getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)
-        est_cost = round(float(unit_cost) * count, 4)
+        if isinstance(tool_input, dict):
+            count = _estimate_dataforseo_count(endpoint, tool_input)
+            items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
+        else:
+            count, items = 1, None
+        priced = _estimate_call_cost(mod, endpoint, count, items)
+        if priced is None:
+            priced = float(getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)) * count
+        est_cost = round(priced, 4)
     if est_cost <= 0:
         return 0
     buf = io.StringIO()
@@ -548,7 +643,7 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
     if not isinstance(tool_input, dict):
         return "block", "DataForSEO tool payload is malformed (tool_input must be an object)."
 
-    endpoint = tool_name[len(DATAFORSEO_PREFIX_LOWER):].strip().lower()
+    endpoint = _dataforseo_endpoint(tool_name)
     if not endpoint:
         return "block", "DataForSEO tool name is missing an endpoint identifier."
 
@@ -567,11 +662,12 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
         )
 
     count = _estimate_dataforseo_count(endpoint, tool_input)
+    items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
     result: dict[str, Any]
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            mod.cmd_check(SimpleNamespace(endpoint=endpoint, count=count))
+            mod.cmd_check(SimpleNamespace(endpoint=endpoint, count=count, items=items))
         result = json.loads(buf.getvalue())
     except mod.LedgerError as exc:
         return (
@@ -585,7 +681,7 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
                 f"DataForSEO budget state could not be read safely ({exc}). "
                 "Inspect ~/.config/claude-seo/ before running paid calls.",
             )
-        result = _fallback_check_without_lock(mod, endpoint, count=count)
+        result = _fallback_check_without_lock(mod, endpoint, count=count, items=items)
 
     if not isinstance(result, dict):
         return "block", "DataForSEO budget check returned a malformed response (failing closed)."
@@ -844,11 +940,10 @@ def evaluate_event(event: Any) -> tuple[str, str]:
         return "block", "Malformed PreToolUse event: tool_name must be a non-empty string."
 
     tool_input = event.get("tool_input")
-    tool_lower = tool_name.lower()
 
-    if tool_lower == POSTHOG_TOOL_LOWER:
+    if _is_posthog_tool(tool_name):
         return check_posthog(tool_input)
-    if tool_lower.startswith(DATAFORSEO_PREFIX_LOWER):
+    if _dataforseo_endpoint(tool_name) is not None:
         return check_dataforseo(tool_name, tool_input)
     if tool_name in FILE_TOOLS:
         return check_credential_store(tool_name, tool_input)
@@ -878,7 +973,7 @@ def main() -> int:
 
     if isinstance(event, dict) and event.get("hook_event_name") == "PostToolUse":
         tool_name = event.get("tool_name")
-        if isinstance(tool_name, str) and tool_name.lower().startswith(DATAFORSEO_PREFIX_LOWER):
+        if isinstance(tool_name, str) and _dataforseo_endpoint(tool_name) is not None:
             return _log_dataforseo_post_tool(
                 tool_name, event.get("tool_input"), event.get("tool_response")
             )
