@@ -49,8 +49,9 @@ through the MCP `exec` tool (`call execute-sql`). Options: days (default 28) and
 During `/seo audit`, the orchestrator spawns the `seo-posthog` agent when
 the PostHog MCP `exec` tool is available: `mcp__posthog__exec` when the server
 is registered in lowercase, as this extension's installer does, or
-`mcp__PostHog__exec` otherwise. Either spelling counts. It can run alongside
-`seo-google` and `seo-matomo`.
+`mcp__PostHog__exec` otherwise, or `posthog-exec` under GitHub Copilot CLI.
+Any of these spellings counts. It can run alongside `seo-google` and
+`seo-matomo`.
 
 ## Error Handling
 

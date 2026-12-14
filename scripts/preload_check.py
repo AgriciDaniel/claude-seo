@@ -72,11 +72,199 @@ if _SCRIPTS_DIR not in sys.path:
 from url_safety import URLSafetyError, decode_response_text, safe_requests_get  # noqa: E402
 
 _UNLOAD_LISTENER_RE = re.compile(
-    r'\b(?:addEventListener|on)\s*\(\s*["\']?unload["\']?', re.IGNORECASE,
+    r'\b(?:addEventListener|on)\s*\(\s*(["\'`])unload\1\s*,',
 )
 _BEFOREUNLOAD_LISTENER_RE = re.compile(
-    r'\b(?:addEventListener|on)\s*\(\s*["\']?beforeunload["\']?', re.IGNORECASE,
+    r'\b(?:addEventListener|on)\s*\(\s*(["\'`])beforeunload\1\s*,',
 )
+
+
+def _handler_assignment_re(prop: str) -> re.Pattern[str]:
+    """Match ``x.onunload =``, ``x["onunload"] =`` or a statement-start ``onunload =``.
+
+    Comparisons (``==``, ``===``), arrow parameters and longer names such as
+    ``onunloadCount`` or ``x.onunloaded`` do not match.
+    """
+    return re.compile(
+        r'(?:\.\s*' + prop + r'|\[\s*(["\'`])' + prop + r'\1\s*\]'
+        r'|(?:^|(?<=[;{}\n]))[ \t]*' + prop + r')'
+        r'(?![\w$])\s*(?:\|\||&&|\?\?)?=(?![=>])'
+    )
+
+
+_UNLOAD_ASSIGNMENT_RE = _handler_assignment_re("onunload")
+_BEFOREUNLOAD_ASSIGNMENT_RE = _handler_assignment_re("onbeforeunload")
+# ``a.onunload = b.onbeforeunload = null`` clears both handlers: skip chained
+# assignment targets before deciding whether the assigned value clears one.
+# A bracket holds no ``[`` so a scan from one ``[`` stops at the next one; with
+# the skip in ``_assigns_handler`` this keeps the walk linear on hostile input.
+_CHAINED_TARGETS_RE = re.compile(
+    r'(?:\s*[\w$]+(?:\s*(?:\.\s*[\w$]+|\[[^\]\[\n]*\]))*\s*(?:\|\||&&|\?\?)?=(?![=>]))*\s*'
+)
+_CLEARING_VALUE_RE = re.compile(r'(?:null|undefined|void\s*\(?\s*0)(?![\w$])')
+_HANDLER_PROPS = {"onunload", "onbeforeunload"}
+_JS_LITERAL_START_RE = re.compile(r'["\'`/]')
+_JS_STRING_RES = {
+    '"': re.compile(r'"(?:[^"\\\n]|\\[\s\S])*"?'),
+    "'": re.compile(r"'(?:[^'\\\n]|\\[\s\S])*'?"),
+    "`": re.compile(r"`(?:[^`\\]|\\[\s\S])*`?"),
+}
+_JS_COMMENT_RE = re.compile(r'//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)')
+# Scans a regex literal body to its closing ``/`` (group 1) or, when there is
+# none, to the end of the line. The pattern always matches and never backtracks.
+_JS_REGEX_SCAN_RE = re.compile(r'/(?:[^/\\\[\n]|\\.?|\[(?:[^\]\\\n]|\\.?)*\]?)*(/)?')
+_REGEX_AFTER_CHARS = set("(,=:[!&|?{};+-*%<>~^}")
+_REGEX_AFTER_WORDS = {
+    "return", "typeof", "case", "do", "else", "in", "of", "void", "yield",
+    "await", "delete", "instanceof", "new", "throw",
+}
+_JAVASCRIPT_TYPES = {
+    "application/ecmascript", "application/javascript",
+    "application/x-ecmascript", "application/x-javascript",
+    "text/ecmascript", "text/javascript", "text/javascript1.0",
+    "text/javascript1.1", "text/javascript1.2", "text/javascript1.3",
+    "text/javascript1.4", "text/javascript1.5", "text/jscript",
+    "text/livescript", "text/x-ecmascript", "text/x-javascript",
+}
+
+
+def _regex_literal_allowed(source: str, index: int) -> bool:
+    """Guess whether a ``/`` at ``index`` starts a regex literal, not a division."""
+    j = index - 1
+    while j >= 0 and source[j].isspace():
+        j -= 1
+    if j < 0:
+        return True
+    if source[j] in "+-" and j > 0 and source[j - 1] == source[j]:
+        return False  # postfix ``i++ / 2`` is a division
+    if source[j] in _REGEX_AFTER_CHARS:
+        return True
+    end = j + 1
+    while j >= 0 and (source[j].isalnum() or source[j] in "_$"):
+        j -= 1
+    return source[j + 1:end] in _REGEX_AFTER_WORDS
+
+
+def _mask_js_literals(source: str) -> str:
+    """Blank out JavaScript comments, strings and regex literals.
+
+    Strings become empty quotes, except a literal that is exactly a handler
+    property name, so ``window["onunload"] = f`` keeps its target.
+
+    One left-to-right pass, linear in the input length: every literal is
+    consumed once, and a regex literal with no closing ``/`` on its line is
+    read as division and bars further regex attempts on the text it scanned.
+
+    This is a lexical approximation. A ``/`` is read as a regex after an
+    operator, an opening bracket, ``;``, ``}`` or a keyword such as
+    ``return``, and as division after an identifier, a number, ``)``, ``]``
+    or a postfix ``++``/``--``. So a regex literal after ``)`` (as in
+    ``if (x) /re/.test(y)``) is read as division and left unmasked, and a
+    division right after an object literal's ``}`` (``{a: 1} / 2``) is read
+    as a regex that masks the text up to the next ``/`` on that line.
+    """
+    out: list[str] = []
+    pos = 0
+    regex_from = 0  # no regex literal starts before this index
+    while (start := _JS_LITERAL_START_RE.search(source, pos)) is not None:
+        i = start.start()
+        char = source[i]
+        if char == "/":
+            literal = _JS_COMMENT_RE.match(source, i)
+            if literal is None and i >= regex_from and _regex_literal_allowed(source, i):
+                literal = _JS_REGEX_SCAN_RE.match(source, i)
+                if literal.group(1) is None:
+                    # Unterminated: read the slash as division, and do not try
+                    # another regex literal on the text this scan covered.
+                    regex_from = literal.end()
+                    literal = None
+            if literal is None:
+                out.append(source[pos:i + 1])
+                pos = i + 1
+                continue
+            replacement = " "
+        else:
+            literal = _JS_STRING_RES[char].match(source, i)
+            text = literal.group()
+            inner = text[1:-1] if len(text) > 1 and text[-1] == char else text[1:]
+            replacement = text if inner in _HANDLER_PROPS else char * 2
+        out.append(source[pos:i])
+        out.append(replacement)
+        pos = literal.end()
+    out.append(source[pos:])
+    return "".join(out)
+
+
+def _assigns_handler(code: str, pattern: re.Pattern[str]) -> bool:
+    """True when ``code`` assigns a handler property a value other than null.
+
+    A match inside a chain already judged (``a.onunload = b.onunload = null``)
+    is skipped, so each chain is walked once and the scan stays linear.
+    """
+    judged_to = -1
+    for match in pattern.finditer(code):
+        if match.start() < judged_to:
+            continue
+        value_at = _CHAINED_TARGETS_RE.match(code, match.end()).end()
+        if not _CLEARING_VALUE_RE.match(code, value_at):
+            return True
+        judged_to = value_at
+    return False
+
+
+def _javascript_signals(code: str) -> tuple[bool, bool]:
+    """Listener registrations and handler assignments in one piece of JavaScript."""
+    masked = _mask_js_literals(code)
+    return (
+        bool(_UNLOAD_LISTENER_RE.search(code)) or _assigns_handler(masked, _UNLOAD_ASSIGNMENT_RE),
+        bool(_BEFOREUNLOAD_LISTENER_RE.search(code))
+        or _assigns_handler(masked, _BEFOREUNLOAD_ASSIGNMENT_RE),
+    )
+
+
+def _unload_signals(soup: BeautifulSoup) -> tuple[bool, bool]:
+    """Inspect inline scripts and Window event attributes for static signals.
+
+    Signals are ``addEventListener``/``on`` registrations with an exact quoted
+    event name, and assignments such as ``window.onunload = fn`` (any receiver,
+    a bracketed name, or a bare global at the start of a statement). Assigning
+    ``null`` or ``undefined`` clears a handler and is not a signal. Any receiver
+    counts, and the bare form also matches a class field, a destructuring
+    default or a local variable named ``onunload``; those are rare false
+    positives. The bare form after ``if (x)``, ``else``, ``case 1:`` or
+    ``return``, and ``var onunload = f``, are not recognized.
+
+    This is not JavaScript execution or a syntax-tree analysis: external scripts,
+    indirect registrations (aliases, ``Object.defineProperty``, computed names),
+    and registration calls inside JavaScript strings or comments still need
+    browser verification. Page prose and non-executable data are not scripts.
+    """
+    has_unload = False
+    has_beforeunload = False
+    for element in soup.find_all(True):
+        if element.find_parent(["template", "noscript", "textarea", "title"]) is not None:
+            continue
+        for name, value in element.attrs.items():
+            if name.startswith("on") and isinstance(value, str):
+                unload, beforeunload = _javascript_signals(value)
+                has_unload |= unload
+                has_beforeunload |= beforeunload
+        if element.name != "script":
+            if element.name in {"body", "frameset"}:
+                has_unload |= element.has_attr("onunload")
+                has_beforeunload |= element.has_attr("onbeforeunload")
+            continue
+        if element.has_attr("src"):
+            continue
+        script_type = (element.get("type") or "").strip().lower()
+        if not element.has_attr("type") and element.get("language"):
+            script_type = "text/" + element["language"].strip().lower()
+        if script_type not in {"", "module"} and script_type not in _JAVASCRIPT_TYPES:
+            continue
+        unload, beforeunload = _javascript_signals(element.string or "")
+        has_unload |= unload
+        has_beforeunload |= beforeunload
+    return has_unload, has_beforeunload
 
 
 def _extract_speculation_actions(body: str) -> list[str]:
@@ -114,10 +302,20 @@ def analyse(html: str, headers: Optional[dict] = None) -> dict:
                  for link in soup.find_all("link")]
     preload_count = sum("preload" in rels for rels in link_rels)
     prerender_count = sum("prerender" in rels for rels in link_rels)
-    high_priority = [element for element in soup.find_all(attrs={"fetchpriority": True})
-                     if element["fetchpriority"].lower() == "high"]
+    high_priority = [
+        element for element in soup.find_all(["img", "link", "script"], attrs={"fetchpriority": True})
+        if element["fetchpriority"].lower() == "high"
+    ]
     fetchpriority_count = len(high_priority)
-    lcp_img_hint = any(element.name in {"img", "video", "source"} for element in high_priority)
+    lcp_img_hint = any(
+        element.name == "img" or (
+            element.name == "link"
+            and "preload" in {rel.lower() for rel in element.get("rel", [])}
+            and (element.get("as") or "").lower() == "image"
+            and any((element.get(attr) or "").strip() for attr in ("href", "imagesrcset"))
+        )
+        for element in high_priority
+    )
 
     cc_value = ""
     for key, value in headers.items():
@@ -126,8 +324,7 @@ def analyse(html: str, headers: Optional[dict] = None) -> dict:
             break
     cache_control_no_store = "no-store" in cc_value.lower()
 
-    has_unload = bool(_UNLOAD_LISTENER_RE.search(html))
-    has_beforeunload = bool(_BEFOREUNLOAD_LISTENER_RE.search(html))
+    has_unload, has_beforeunload = _unload_signals(soup)
 
     # Score: 25 pts each for speculation rules, preload-with-LCP hint,
     # absence of bfcache-killers, and the absence of deprecated prerender.
@@ -145,8 +342,8 @@ def analyse(html: str, headers: Optional[dict] = None) -> dict:
         score += 25
     else:
         recs.append(
-            "Mark the LCP hero image with fetchpriority=\"high\" so the "
-            "browser preloads it ahead of other resources."
+            "Prioritize the LCP image with fetchpriority=\"high\" on its "
+            "<img> or <link rel=\"preload\" as=\"image\"> element."
         )
 
     if not cache_control_no_store and not has_unload:

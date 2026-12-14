@@ -181,7 +181,9 @@ def test_crawl_site_bfs_robots_duplicates_broken_links_svg_title_and_sitemap() -
     home = pages_by_url["https://example.com/"]
     assert home["title"] == "Shared Title"
     assert home["images_total"] == 2
+    assert home["images_content_total"] == 2
     assert home["images_missing_alt"] == 1
+    assert home["images_control_missing_alt"] == 0
     assert home["schema_types"] == ["Organization"]
     assert home["redirect_hops"] == 1
     assert pages_by_url["https://www.example.com/about"]["ai_directives_count"] == 1
@@ -601,3 +603,32 @@ def test_crawl_site_429_does_not_mark_broken_link_or_verified_orphans() -> None:
     assert result["summary"]["orphan_urls"] == []
     assert "https://example.com/blog/post-1" in result["summary"]["unverified_orphan_candidates"]
     assert all(item["status"] != 429 for item in result["summary"]["broken_internal_links"])
+
+
+def test_crawl_site_counts_missing_alt_over_content_images_like_page_checks() -> None:
+    """Issue #517: pixels and UI icons stay out of the crawl's alt ratio, and
+    control images are counted apart, matching page_checks.py."""
+    page = """
+        <html><head><title>Catalog</title></head><body>
+          <h1>Catalog</h1>
+          <img src="/products/mug.webp" alt="Ceramic mug" width="600" height="600">
+          <img src="/products/plate.webp" width="600" height="600">
+          <img src="/products/bowl.webp" alt="" width="600" height="600">
+          <img src="/assets/icons/shipping.svg" width="24" height="24">
+          <img src="https://www.facebook.com/tr?id=1&ev=PageView" width="1" height="1">
+          <button type="button"><img src="/ui/close.svg" width="16" height="16"></button>
+        </body></html>
+    """
+
+    def mock_fetcher(url: str) -> dict:
+        if url == "https://example.com/":
+            return _html_resp(page, url)
+        return _html_resp("<html><body>404</body></html>", url, status=404)
+
+    result = cs.crawl_site("https://example.com/", max_pages=1, include_sitemap=False, fetcher=mock_fetcher)
+    home = {p["url"]: p for p in result["pages"]}["https://example.com/"]
+    assert home["images_total"] == 6
+    assert home["images_content_total"] == 3
+    # Only the plate lacks an alt attribute; alt="" on the bowl is a choice, not a gap.
+    assert home["images_missing_alt"] == 1
+    assert home["images_control_missing_alt"] == 1

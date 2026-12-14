@@ -946,7 +946,9 @@ def crawl_site(
         word_count = 0
         canonical: Optional[str] = None
         images_total = 0
+        images_content_total = 0
         images_missing_alt = 0
+        images_control_missing_alt = 0
         schema_types: list[str] = []
         ai_directives_count = 0
         outlink_targets: set[str] = set()
@@ -994,12 +996,16 @@ def crawl_site(
 
                 images = parsed.get("images") or []
                 images_total = len(images)
-                images_missing_alt = sum(
-                    1
-                    for img in images
-                    if not img.get("decorative")
-                    and (img.get("alt") is None or not str(img.get("alt")).strip())
-                )
+                # Count alt gaps the way page_checks.py does: content images with no
+                # alt attribute, over content images only, with control images (whose
+                # name can also come from a label) reported apart. Tracking pixels and
+                # UI icons no longer sit in the numerator or the ratio's denominator.
+                images_summary = parsed.get("images_summary") or {}
+                content_images = images_summary.get("content") or {}
+                control_images = images_summary.get("control") or {}
+                images_content_total = int(content_images.get("total") or 0)
+                images_missing_alt = int(content_images.get("missing_alt") or 0)
+                images_control_missing_alt = int(control_images.get("missing_alt") or 0)
                 schema_types = _extract_schema_types(parsed.get("schema") or [])
                 ai_directives_count = len((parsed.get("hidden_text") or {}).get("ai_directives") or [])
 
@@ -1058,7 +1064,9 @@ def crawl_site(
             "inlinks": 0,
             "outlinks": len(outlink_targets),
             "images_total": images_total,
+            "images_content_total": images_content_total,
             "images_missing_alt": images_missing_alt,
+            "images_control_missing_alt": images_control_missing_alt,
             "schema_types": schema_types,
             "ai_directives_count": ai_directives_count,
             "_is_html": is_html,

@@ -280,17 +280,34 @@ def test_a_full_size_hostile_file_is_read_in_linear_time(prefix, unit):
     assert HOSTILE_CHARS >= ac.MAX_BODY
 
 
-def _lighthouse_reference(content):
-    """The verdict as first written, with the Lighthouse 13.5.0 regexes verbatim.
+# JavaScript's \s and line terminators, written out so the reference regexes
+# below read exactly like Lighthouse's JavaScript ones.
+_JS_WS = "\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+_JS_WS_NO_CRLF = "\t\v\f \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+_JS_LINE_END = "\n\r\u2028\u2029"
 
+
+def _lighthouse_reference(content, content_type=""):
+    r"""The Lighthouse 13.8.0 verdict with its regexes transliterated one to one.
+
+    ``/^[^\S\r\n]*#[^\S\r\n]+.+/m``: ``^`` with the m flag also matches after
+    \r, U+2028 and U+2029, and ``.`` stops at all four line terminators.
     Quadratic on hostile input, so only ever given short strings here.
     """
+    html_doc = re.match(rf"[{_JS_WS}]*<(?:!doctype[{_JS_WS}]+html|html)(?![A-Za-z0-9_])",
+                        content, re.I | re.A)
+    html_tag = re.match(rf"[{_JS_WS}]*<(?:!doctype|html|head|body|meta|title|script|style|link)"
+                        r"(?![A-Za-z0-9_])", content, re.I | re.A)
+    if html_doc or ("html" in content_type.lower() and html_tag):
+        return {"lighthouse": "fail", "errors": [ac.LLMS_HTML_ERROR],
+                "notes": ["served HTML, not Markdown (likely a soft 404 or a bot challenge)"]}
     errors = []
-    if not re.search(r"^\s*#\s+.+", content, re.M):
+    if not re.search(rf"(?:\A|(?<=[{_JS_LINE_END}]))[{_JS_WS_NO_CRLF}]*#[{_JS_WS_NO_CRLF}]+"
+                     rf"[^{_JS_LINE_END}]", content):
         errors.append('missing an H1 header ("# Title")')
-    if not re.search(r"\[.+\]\(.+\)", content):
+    if not re.search(r"\[[^\[\]\r\n]+\]\([^)\r\n]+\)", content):
         errors.append("contains no Markdown links")
-    if len(content) < 50:
+    if len(content.encode("utf-16-le", "surrogatepass")) // 2 < 50:
         errors.append("shorter than 50 characters")
     notes_ = []
     lines = [ln for ln in content.splitlines() if ln.strip()]
@@ -300,21 +317,23 @@ def _lighthouse_reference(content):
         notes_.append("no blockquote summary ('> ...') as llmstxt.org recommends")
     if not re.search(r"^\s*##\s+\S", content, re.M):
         notes_.append("no H2 sections grouping the links")
-    if re.search(r"^\s*<(!doctype|html)", content, re.I):
-        notes_.append("served HTML, not Markdown (likely a soft 404); not a Lighthouse rule")
     return {"lighthouse": "pass" if not errors else "fail", "errors": errors, "notes": notes_}
 
 
 def test_linear_verdict_agrees_with_the_original_regexes_on_random_files():
     pieces = ["#", "##", " ", "  ", "\n", "\n\n", "\r", "\r\n", "\t", "\x0b", "\x0c", "\x1c",
-              "\x85", "\xa0", LINE_SEPARATOR, "[", "]", "(", ")", "](", ">", "<", "a", "Title",
-              "<!DOCTYPE", "<html", "- ", "x" * 50]
+              "\x85", "\xa0", "\ufeff", "\u3000", LINE_SEPARATOR, chr(0x2029), "[", "]", "(", ")",
+              "](", ">", "<", "a", "Title", "<!DOCTYPE", "<!doctype html", "<html", "<head", "<HTML>",
+              "<htmlx", "- ", "x" * 50, chr(0x1F600)]
     rng = random.Random(260)
     for _ in range(30_000):
         text = "".join(rng.choice(pieces) for _ in range(rng.randint(0, 14)))
-        assert ac._lighthouse_llms_txt(200, text) == _lighthouse_reference(text), repr(text)
+        for ctype in ("", "text/html"):
+            assert (ac._lighthouse_llms_txt(200, text, ctype)
+                    == _lighthouse_reference(text, ctype)), repr(text)
     for text in (SPEC_SHAPED, MALFORMED, "", "#", "# ", "#  ", "# \n", "#\n\nx", " # x", "x # y",
-                 "[a](b)", "[](b)", "[a]()", "[a]\n(b)", "[a](b\n)", "x[[a](b))", "\n\n<html>"):
+                 "[a](b)", "[](b)", "[a]()", "[a]\n(b)", "[a](b\n)", "x[[a](b))", "\n\n<html>",
+                 "#\u2028x", "# \u2028\n", "[a](b\r)", "[a\rb](c)", "[[a]](b)", "[a](b)c" + "\u2028"):
         assert ac._lighthouse_llms_txt(200, text) == _lighthouse_reference(text), repr(text)
 
 
