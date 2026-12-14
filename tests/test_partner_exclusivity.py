@@ -115,3 +115,17 @@ def test_removed_commands_are_not_advertised(rel):
         pytest.skip(f"{rel} not present")
     matches = REMOVED_COMMANDS_RE.findall(path.read_text(encoding="utf-8"))
     assert not matches, f"{rel} still advertises removed commands: {sorted(set(matches))}"
+
+
+def test_community_page_lists_no_paid_data_provider():
+    text = (REPO_ROOT / "docs" / "COMMUNITY-INTEGRATIONS.md").read_text(encoding="utf-8")
+    listed = text.split("## Listed", 1)[1].split("## Getting listed", 1)[0]
+    rows = [
+        line for line in listed.splitlines()
+        if line.startswith("|") and not line.startswith("|---") and "Integration" not in line
+    ]
+    paid = [row[:120] for row in rows if re.search(r"\bpaid\b|\bcredits?\b|\$\d", row, re.IGNORECASE)]
+    assert not paid, (
+        "DataForSEO is the only paid data provider Claude SEO integrates or lists. "
+        "Remove these community listings:\n" + "\n".join(paid)
+    )

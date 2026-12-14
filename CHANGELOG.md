@@ -24,6 +24,10 @@ DataForSEO is now the only paid SEO data provider. Without DataForSEO, `/seo bac
   Keyword Planner, Bing Webmaster, GA4 and the ChatGPT and Perplexity assistant sources still
   count as measured.
 - The Ahrefs, Semrush, kwrds.ai and SEO Review Tools rows in `docs/MCP-INTEGRATION.md`.
+- The community listings for paid data providers in `docs/COMMUNITY-INTEGRATIONS.md`
+  (claude-seo-proxlane, claude-seo-cloro, claude-seo-goanyapi, claude-seo-specstream and
+  keyword-research-skill). Those repositories are unchanged and still work; they are only no
+  longer listed here. The page now lists no integration that connects a paid data provider.
 
 ### Clean up an existing install
 
@@ -388,8 +392,6 @@ remove them by hand if you installed any of them:
 
 - `README.md` Install section has a Codex part that lists what does not run under Codex
   (sub-agents, guard hooks) and the `CLAUDE_PLUGIN_ROOT` workaround for the bundled tools. (#567)
-- **Community integrations:** `docs/COMMUNITY-INTEGRATIONS.md` lists claude-seo-specstream
-  (issue #572, Specstreamai) and keyword-research-skill (issue #560, aitorsm).
 - `CLAUDE.md` describes a single public repository; the private mirror
   `AI-Marketing-Hub/claude-seo` is archived. `docs/WORKFLOW-public-private.md` is marked
   historical.
