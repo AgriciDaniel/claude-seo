@@ -127,13 +127,15 @@ Find:
 
 **Bing Webmaster:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run bing_webmaster.py compare <url1> <url2> --json`
 only when both properties are registered and accessible to the same Bing API
-account. For arbitrary competitors, use DataForSEO or Common Crawl.
+account. For arbitrary competitors, use DataForSEO. Without DataForSEO, report this
+section as Not assessed: Common Crawl gives domain-level metrics only, not
+referring-domain lists.
 
 Output:
 - Domains linking to competitor but NOT to target = link building opportunities
 - Domains linking to both = validate existing relationships
 - Domains linking only to target = competitive advantage
-- Top 20 link building opportunities with domain authority
+- Top 20 link building opportunities, ranked by DataForSEO domain rank
 
 ### 7. New and Lost Backlinks
 

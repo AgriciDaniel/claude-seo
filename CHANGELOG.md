@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-DataForSEO is now the single paid data provider.
+DataForSEO is now the only paid SEO data provider. Without DataForSEO, `/seo backlinks` on a free setup (Common Crawl, verification crawler, Bing) more often reports INSUFFICIENT DATA instead of a backlink health score, because Moz supplied 4 of the 7 scoring factors.
 
 - The Ahrefs, SE Ranking and Profound extensions (`extensions/ahrefs/`, `extensions/seranking/`,
   `extensions/profound/`) and their `/seo ahrefs`, `/seo seranking` and `/seo profound`

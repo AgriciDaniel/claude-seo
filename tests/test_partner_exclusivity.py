@@ -1,0 +1,98 @@
+"""
+Guards that keep removed third-party SEO data integrations from coming back.
+
+DataForSEO is the only paid SEO data provider integrated in Claude SEO. The
+Ahrefs, SE Ranking and Profound extensions and the Moz and Keywords
+Everywhere clients were removed. These tests fail if a new extension folder
+appears without being added here on purpose, or if code, agents, hooks,
+installers or manifests start naming a removed or listed vendor again.
+
+Neutral citations of published studies in skill reference files are allowed
+and are not scanned here.
+"""
+import re
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+EXPECTED_EXTENSIONS = {
+    "banana",
+    "bing-webmaster",
+    "dataforseo",
+    "firecrawl",
+    "matomo",
+    "posthog",
+    "shopify",
+    "unlighthouse",
+}
+
+VENDOR_RE = re.compile(
+    r"\b("
+    r"serpapi|bright ?data|oxylabs|zenserp|serpstack|traject|valueserp|scaleserp|"
+    r"ahrefs|similar ?web|semrush|se ?ranking|profound|moz|"
+    r"keywords ?everywhere|keywordseverywhere|kwrds|majestic|sistrix"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Paths scanned: everything that runs, installs or instructs an agent.
+SCANNED_DIRS = ("scripts", "extensions", "agents", "hooks", ".claude-plugin")
+SCANNED_FILES = ("install.sh", "install.ps1", "uninstall.sh", "uninstall.ps1")
+SCANNED_SUFFIXES = {".py", ".sh", ".ps1", ".js", ".json", ".md", ".toml", ".yml", ".yaml"}
+
+# Known neutral hits: (relative path, exact line content after strip).
+ALLOWED_LINES = {
+    # Unmeasured-data disclaimer markers: a label saying the data did NOT
+    # come from these tools.
+    ("scripts/validate_audit_data.py", '"no ahrefs",'),
+    ("scripts/validate_audit_data.py", '"no semrush",'),
+}
+
+REMOVED_COMMANDS_RE = re.compile(r"/seo (ahrefs|seranking|profound|moz)\b", re.IGNORECASE)
+
+
+def _scanned_paths():
+    for name in SCANNED_FILES:
+        path = REPO_ROOT / name
+        if path.is_file():
+            yield path
+    for directory in SCANNED_DIRS:
+        root = REPO_ROOT / directory
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix in SCANNED_SUFFIXES and "__pycache__" not in path.parts:
+                yield path
+
+
+def test_extension_folders_are_the_expected_set():
+    found = {p.name for p in (REPO_ROOT / "extensions").iterdir() if p.is_dir()}
+    assert found == EXPECTED_EXTENSIONS, (
+        "extensions/ changed. A new data provider must not be added without "
+        f"checking the DataForSEO partnership terms. Unexpected: {sorted(found - EXPECTED_EXTENSIONS)}, "
+        f"missing: {sorted(EXPECTED_EXTENSIONS - found)}"
+    )
+
+
+def test_no_removed_or_listed_vendor_in_code_agents_or_installers():
+    hits = []
+    for path in _scanned_paths():
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if VENDOR_RE.search(line) and (rel, line.strip()) not in ALLOWED_LINES:
+                hits.append(f"{rel}:{lineno}: {line.strip()[:120]}")
+    assert not hits, "Vendor names found where integrations would live:\n" + "\n".join(hits)
+
+
+@pytest.mark.parametrize(
+    "rel", ["README.md", "skills/seo/SKILL.md", "docs/COMMANDS.md", "AGENTS.md", "CLAUDE.md"]
+)
+def test_removed_commands_are_not_advertised(rel):
+    path = REPO_ROOT / rel
+    if not path.is_file():
+        pytest.skip(f"{rel} not present")
+    matches = REMOVED_COMMANDS_RE.findall(path.read_text(encoding="utf-8"))
+    assert not matches, f"{rel} still advertises removed commands: {sorted(set(matches))}"
