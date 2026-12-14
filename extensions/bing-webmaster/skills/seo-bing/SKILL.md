@@ -46,14 +46,14 @@ specifically for **Amazon/Bing/Naver/Seznam.cz/Yandex/Yep indexing** and
 - The user wants to nudge Amazon/Bing/Naver/Seznam.cz/Yandex/Yep indexing for fresh
   URLs.
 - The user manages both properties and wants to compare their Bing link data.
-  For an arbitrary competitor, route to DataForSEO, Moz, or Common Crawl.
+  For an arbitrary competitor, route to DataForSEO (without it, the comparison is Not assessed).
 
 ## Cross-skill delegation
 
 - For Google indexing (very different model, sitemap-driven, no
   IndexNow), use `seo-google indexing`.
 - For multi-source backlink confidence weighting, fall back to
-  `seo-backlinks` which already integrates Bing + Moz + CC.
+  `seo-backlinks` which already integrates Bing + CC + DataForSEO.
 
 ## Security
 

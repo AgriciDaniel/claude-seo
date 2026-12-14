@@ -359,14 +359,6 @@ def test_assistant_visibility_method_allowlist_proxy_rejection_and_shapes() -> N
     for tool in (
         "DataForSEO",
         "DataForSEO Search",
-        "SE Ranking",
-        "seranking",
-        "Profound",
-        "Ahrefs",
-        "Semrush",
-        "BrightEdge",
-        "Peec",
-        "Otterly",
         "ChatGPT Scraper",
         "chatgpt_scraper",
         "Perplexity API",
@@ -470,7 +462,7 @@ def test_paa_word_boundaries_unavailable_serp_tool_and_crux_ga4_warnings() -> No
     no_fp = {
         "meta": {"unavailable": ["HIPAA audit", "Serpstat"]},
         "paa_and_questions": {
-            "data_source": "SerpAPI",
+            "data_source": "DataForSEO SERP API",
             "questions": [{"question": "What is SEO?", "source_type": "live_serp_paa"}],
         },
     }
@@ -684,9 +676,9 @@ def test_meta_unavailable_disclaimers_and_unmeasured_source_classification() -> 
 
     # 3. Assistant visibility measurement_tool disclaimer naming unavailable tools passes.
     av_disclaimer = {
-        "meta": {"unavailable": ["DataForSEO", "Profound"]},
+        "meta": {"unavailable": ["DataForSEO", "Perplexity API"]},
         "assistant_visibility": {
-            "measurement_tool": "None (DataForSEO/Profound unavailable)",
+            "measurement_tool": "None (DataForSEO/Perplexity API unavailable)",
             "visibility_score": None,
             "platform_scores": {},
         },
@@ -766,7 +758,7 @@ def test_v270_blocker_regressions_jsonld_csv_and_honesty_gates() -> None:
     # 5. Mislabeled "Live Assistant Visibility Snapshot" without allowlisted live scraper must FAIL.
     res_av = vad.validate_audit_data(
         {
-            "meta": {"data_sources": ["WebSearch"], "unavailable": ["DataForSEO", "Profound", "SE Ranking"]},
+            "meta": {"data_sources": ["WebSearch"], "unavailable": ["DataForSEO", "Perplexity API", "ChatGPT Scraper"]},
             "assistant_visibility": {
                 "method": "Live Assistant Visibility Snapshot",
                 "queries": [{"query": "best seo tool", "appeared": True, "domain_cited": False}],

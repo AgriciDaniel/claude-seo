@@ -51,7 +51,7 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo maps [command] [args]` | Maps intelligence (geo-grid, GBP audit, reviews, competitors) |
 | `/seo hreflang [url]` | Hreflang/i18n SEO audit and generation |
 | `/seo google [command] [url]` | Google SEO APIs (GSC, PageSpeed, CrUX, Indexing, GA4) |
-| `/seo backlinks <url>` | Backlink profile analysis (free: Moz, Bing, CC; premium: DataForSEO) |
+| `/seo backlinks <url>` | Backlink profile analysis (free: Bing, CC; premium: DataForSEO) |
 | `/seo cluster <seed-keyword>` | SERP-based semantic clustering and content architecture |
 | `/seo sxo <url>` | Search Experience Optimization: page-type analysis, user stories, personas |
 | `/seo drift baseline <url>` | Capture SEO baseline for change monitoring |
@@ -92,7 +92,7 @@ When the user invokes `/seo audit`, run Stage 0 fetch-once corpus sharing (`{dom
 2. Spawn core subagents in parallel (passing `output_dir={domain}-audit` so each reuses `raw/` and writes `findings/<name>.md` + `findings/<name>.json`): `seo-technical`, `seo-content`, `seo-schema`, `seo-sitemap`, `seo-performance`, `seo-visual`, `seo-geo`, `seo-agentic`, `seo-sxo`, `seo-cluster`
    - `seo-cluster` always runs in Audit Mode (15-25 row Keyword Opportunity Table with zero-paid-tool WebSearch fallback, PAA/Questions, 2-3 Competitor Snapshot, Content Gap Matrix) on every site, adding hub-and-spoke clustering when blog/pillar signals exist
    - `seo-geo` includes the 5-6 query Search & Entity Grounding Check (WebSearch Proxy) (or Live Assistant Visibility Snapshot when paid scraper data is available), 30-day recheck, and Off-Site Entity Consistency Matrix
-3. Spawn `seo-backlinks` for Common Crawl domain-level metrics, adding Moz and Bing data when credentials are detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run backlinks_auth.py --check`)
+3. Spawn `seo-backlinks` for Common Crawl domain-level metrics, adding Bing data when credentials are detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run backlinks_auth.py --check`)
 4. Spawn conditional subagents when applicable:
    - `seo-google` when Google API credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check`)
    - `seo-matomo` when Matomo credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check`)
@@ -285,9 +285,8 @@ The following ship in `extensions/` rather than `skills/` and require a separate
 installer to activate (see each extension's `install.sh`/`install.ps1`):
 
 All optional extensions are reachable through `/seo` subcommands once
-installed: firecrawl, dataforseo, and image-gen, plus `/seo ahrefs`,
-`/seo bing`, `/seo matomo`, `/seo posthog`, `/seo profound`, `/seo seranking`,
-`/seo shopify`, and `/seo unlighthouse`. Each installs as its own sub-skill,
+installed: firecrawl, dataforseo, and image-gen, plus `/seo bing`,
+`/seo matomo`, `/seo posthog`, `/seo shopify`, and `/seo unlighthouse`. Each installs as its own sub-skill,
 so the model also auto-routes to their descriptions without the `/seo` prefix.
 The seo-dataforseo, seo-image-gen, seo-bing, seo-shopify and seo-posthog skills
 already ship in `skills/` as mirrors; their installers only add what the skill
@@ -317,7 +316,7 @@ For parallel analysis during audits:
 - `seo-local` -- GBP signals, NAP consistency, reviews, local schema, industry-specific local factors (conditional: spawned when Local Service detected)
 - `seo-maps` -- Geo-grid rank tracking, GBP audit, review intelligence, competitor radius mapping (conditional: spawned when Local Service detected AND DataForSEO MCP available; it has no MCP tools, so pass the DataForSEO maps data in its prompt or it runs the free tier)
 - `seo-google` -- CWV field data, URL indexation status, organic traffic trends (conditional: spawned when Google API credentials detected)
-- `seo-backlinks` -- Backlink profile data: DA/PA, referring domains, anchor text, toxic links (always in full audits for Common Crawl domain-level metrics; adds Moz and Bing data when API keys are detected)
+- `seo-backlinks` -- Backlink profile data: referring domains, anchor text, toxic links (always in full audits for Common Crawl domain-level metrics; adds Bing data when API keys are detected)
 - `seo-cluster` -- Always in full audits in Audit Mode (keyword opportunities, PAA/questions, 2-3 competitor snapshot, content gap matrix; plus hub-and-spoke clustering when content strategy detected)
 - `seo-sxo` -- Page-type mismatch, SERP features & question signals, user stories, persona scoring (always in full audits)
 - `seo-drift` -- Baseline comparison (conditional: drift baseline exists for URL)

@@ -28,9 +28,6 @@ INSTALLERS = {
     "extensions/dataforseo/install.sh": (["field.json"], "CLAUDE_SEO_SECRET"),
     "extensions/firecrawl/install.sh": ([], "CLAUDE_SEO_SECRET"),
     "extensions/banana/install.sh": ([], "CLAUDE_SEO_SECRET"),
-    "extensions/ahrefs/install.sh": ([], "CLAUDE_SEO_SECRET"),
-    "extensions/profound/install.sh": ([], "CLAUDE_SEO_SECRET"),
-    "extensions/seranking/install.sh": ([], "CLAUDE_SEO_SECRET"),
     "extensions/bing-webmaster/install.sh": (["https://e.test/key.txt"], "CLAUDE_SEO_SECRET"),
 }
 BASE_ENV = {"CLAUDE_SEO_USERNAME": "user", "CLAUDE_SEO_INDEXNOW_KEY": "idx"}
@@ -103,8 +100,6 @@ def test_no_installer_passes_a_secret_on_the_command_line(rel: Path) -> None:
 
 # PowerShell installers that feed a Python writer through a here-string.
 PS1_WRITERS = {
-    "extensions/profound/install.ps1": ([], "CLAUDE_SEO_SECRET"),
-    "extensions/seranking/install.ps1": ([], "CLAUDE_SEO_SECRET"),
     "extensions/bing-webmaster/install.ps1": (["https://e.test/key.txt"], "CLAUDE_SEO_SECRET"),
 }
 
