@@ -32,7 +32,8 @@ VENDOR_RE = re.compile(
     r"\b("
     r"serpapi|bright ?data|oxylabs|zenserp|serpstack|traject|valueserp|scaleserp|"
     r"ahrefs|similar ?web|semrush|se ?ranking|profound|moz|"
-    r"keywords ?everywhere|keywordseverywhere|kwrds|majestic|sistrix"
+    r"keywords ?everywhere|keywordseverywhere|kwrds|majestic|sistrix|"
+    r"seo ?review ?tools|seoreviewtools"
     r")\b",
     re.IGNORECASE,
 )
@@ -50,19 +51,22 @@ ALLOWED_LINES = {
     ("scripts/validate_audit_data.py", '"no semrush",'),
 }
 
-# Known neutral line prefixes: (relative path, start of the stripped line).
-ALLOWED_PREFIXES = (
-    # Names of skills that releases up to v2.7.1 installed. The installers need
-    # the removed names here to clean them out of an old manual install.
-    ("install.sh", 'LEGACY_SKILLS="'),
-    ("uninstall.sh", 'LEGACY_SKILLS="'),
-)
+# The installers list the skill names that releases up to v2.7.1 installed, so
+# an old manual install can be cleaned. Only these removed names may appear,
+# and only on the LEGACY_SKILLS line of these two files.
+LEGACY_SKILL_FILES = ("install.sh", "uninstall.sh")
+LEGACY_SKILL_NAMES = ("seo-ahrefs", "seo-profound", "seo-seranking")
 
 
 def _allowed(rel: str, stripped: str) -> bool:
     if (rel, stripped) in ALLOWED_LINES:
         return True
-    return any(rel == path and stripped.startswith(prefix) for path, prefix in ALLOWED_PREFIXES)
+    if rel in LEGACY_SKILL_FILES and stripped.startswith('LEGACY_SKILLS="'):
+        rest = stripped
+        for name in LEGACY_SKILL_NAMES:
+            rest = rest.replace(f" {name} ", " ")
+        return not VENDOR_RE.search(rest)
+    return False
 
 
 REMOVED_COMMANDS_RE = re.compile(r"/seo (ahrefs|seranking|profound|moz)\b", re.IGNORECASE)
