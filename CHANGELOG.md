@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-15
+
+Major release with breaking changes. It removes the Ahrefs, SE Ranking and Profound extensions
+with their `/seo ahrefs`, `/seo seranking` and `/seo profound` commands, and the Moz and Keywords
+Everywhere backlink clients; read "Removed" and "Clean up an existing install" before updating.
+It also adds `/seo publish`, a limited Codex install and GitHub Copilot CLI hook support.
+
 ### Removed
 
 DataForSEO is now the only paid SEO data provider. Without DataForSEO, `/seo backlinks` on a free setup (Common Crawl, verification crawler, Bing) more often reports INSUFFICIENT DATA instead of a backlink health score, because Moz supplied 4 of the 7 scoring factors.

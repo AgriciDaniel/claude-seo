@@ -251,7 +251,7 @@ The clone is there so you can read `install.sh` first. The script does not insta
 Download, review, then run (curl):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v2.7.1/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v3.0.0/install.sh > install.sh
 cat install.sh        # review before running
 bash install.sh
 rm install.sh
