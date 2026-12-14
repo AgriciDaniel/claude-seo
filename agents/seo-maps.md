@@ -49,7 +49,7 @@ Each item below is available only for the DataForSEO data the orchestrator passe
 | GBP Profile Completeness | 20% | DataForSEO My Business Info (Tier 1) or manual checklist (Tier 0) |
 | Review Health | 20% | DataForSEO Reviews (Tier 1) or visible review signals (Tier 0) |
 | Cross-Platform Presence | 15% | WebFetch checks for Bing, Apple, OSM listings |
-| Competitor Position | 10% | Overpass/DataForSEO competitor count and relative rating |
+| Competitor Position | 10% | Overpass competitor count (Tier 0); DataForSEO count and relative rating (Tier 1) |
 | Schema & AI Readiness | 10% | Schema detection + AI citation signal check |
 
 **Tier 0 weight redistribution:** When geo-grid is unavailable, redistribute its 25% across GBP (+10%), Review Health (+10%), Cross-Platform (+5%).

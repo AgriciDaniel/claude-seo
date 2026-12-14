@@ -8,8 +8,8 @@ tests fail if a new extension folder appears without being added here on
 purpose, or if code, agents, hooks, installers or manifests start naming a
 removed or listed vendor again.
 
-Neutral citations of published studies in skill reference files are allowed
-and are not scanned here.
+Neutral citations of published studies in skill and doc text are allowed;
+that text gets the narrower check at the end of this file.
 """
 import re
 from pathlib import Path
@@ -30,12 +30,12 @@ EXPECTED_EXTENSIONS = {
 }
 
 VENDOR_RE = re.compile(
-    r"\b("
-    r"serpapi|bright ?data|oxylabs|zenserp|serpstack|traject|valueserp|scaleserp|"
-    r"ahrefs|similar ?web|semrush|se ?ranking|profound|moz|"
+    r"(?<![a-z0-9])("
+    r"serpapi|bright[ _-]?data|oxylabs|zenserp|serpstack|traject|valueserp|scaleserp|"
+    r"ahrefs|similar[ _-]?web|semrush|se[ _-]?ranking|profound|moz|seomoz|"
     r"keywords ?everywhere|keywordseverywhere|kwrds|majestic|sistrix|"
     r"seo ?review ?tools|seoreviewtools|geoapify"
-    r")\b",
+    r")(?![a-z0-9])",
     re.IGNORECASE,
 )
 
@@ -129,9 +129,19 @@ def test_community_page_lists_no_paid_data_provider():
     text = (REPO_ROOT / "docs" / "COMMUNITY-INTEGRATIONS.md").read_text(encoding="utf-8")
     assert "## Listed" in text and "## Getting listed" in text, "page headings changed"
     listed = text.split("## Listed", 1)[1].split("## Getting listed", 1)[0]
+    if not APPROVED_COMMUNITY_LISTINGS:
+        assert listed.strip() == "No integrations are listed at the moment.", (
+            "The Listed section must stay empty until a listing is approved in "
+            "APPROVED_COMMUNITY_LISTINGS."
+        )
     links = {
         u.rstrip(".,")
-        for u in re.findall(r"(?:https?://|www\.|github\.com/)[^\s)>\]]+", listed)
+        for u in re.findall(
+            r"(?:https?://|//|www\.|(?:github|gitlab|codeberg|bitbucket)\.(?:com|org)/)"
+            r"[^\s)>\]\"']+",
+            text,
+            re.IGNORECASE,
+        )
     }
     unapproved = sorted(links - APPROVED_COMMUNITY_LISTINGS)
     assert not unapproved, (
@@ -151,19 +161,27 @@ def test_community_page_lists_no_paid_data_provider():
 # providers that are never cited as a study source must not appear at all, and
 # no vendor may appear next to integration wording (API, MCP, key, extension).
 DOC_DIRS = ("skills", "docs")
-DOC_FILES = ("README.md",)
+DOC_FILES = ("README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")
+_L = r"(?<![a-z0-9])"  # like \b, but "_" and "-" count as separators
+_R = r"(?![a-z0-9])"
+_S = r"[ _-]?"
 NEVER_CITED_RE = re.compile(
-    r"\b("
-    r"serpapi|bright ?data|oxylabs|zenserp|serpstack|traject|valueserp|scaleserp|"
-    r"keywords ?everywhere|keywordseverywhere|kwrds|majestic|sistrix|"
-    r"seo ?review ?tools|seoreviewtools|geoapify"
-    r")\b",
+    rf"{_L}(?:"
+    r"serpapi|oxylabs|zenserp|serpstack|traject|valueserp|scaleserp|kwrds|majestic|sistrix|"
+    r"geoapify|seomoz|spyfu|serpstat|mangools|ubersuggest|scrapingbee|zenrows|scraperapi|zyte|apify|"
+    rf"bright{_S}data|keywords{_S}everywhere|seo{_S}review{_S}tools"
+    rf"){_R}",
     re.IGNORECASE,
 )
-_CITED = r"(?:ahrefs|semrush|moz|similar ?web|profound|se ?ranking)"
-_WIRING = r"(?:api|mcp|key|token|extension|credentials?)"
+_CITED = rf"(?:ahrefs|semrush|moz|similar{_S}web|profound|se{_S}ranking)"
+_WIRING = (
+    rf"(?:api|apikey|mcp|sdk|plugin|connector|extension|credentials?|integration|"
+    rf"(?:api|access|secret|auth){_S}(?:key|token))"
+)
 INTEGRATION_WORDING_RE = re.compile(
-    rf"\b{_CITED}\b[\w ]{{0,12}}\b{_WIRING}\b|\b(?:api|mcp)\.{_CITED}\b",
+    rf"{_L}{_CITED}(?:'s)?[\w '-]{{0,12}}?{_L}{_WIRING}{_R}"
+    rf"|{_L}(?:api\w*|mcp)\.{_CITED}{_R}"
+    rf"|{_L}{_CITED}_\w*(?:key|token|secret|id){_R}",
     re.IGNORECASE,
 )
 

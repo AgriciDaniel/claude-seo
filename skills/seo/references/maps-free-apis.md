@@ -1,4 +1,4 @@
-<!-- Updated: 2026-03-23 -->
+<!-- Updated: 2026-12-14 -->
 # Free Maps APIs for claude-seo
 
 ## Source Key
@@ -26,7 +26,7 @@
 **Restaurants within 5km radius:**
 ```bash
 curl -s "https://overpass-api.de/api/interpreter" \
-  --data-urlencode 'data=[out:json][timeout:25];(node["amenity"="restaurant"](around:5000,LAT,LNG);way["amenity"="restaurant"](around:5000,LAT,LNG););out body;>;out skel qt;'
+  --data-urlencode 'data=[out:json][timeout:25];(node["amenity"="restaurant"](around:5000,LAT,LNG);way["amenity"="restaurant"](around:5000,LAT,LNG););out center tags;'
 ```
 
 **All businesses on a street:**
@@ -38,7 +38,7 @@ curl -s "https://overpass-api.de/api/interpreter" \
 **Competitor POIs by category in bounding box:**
 ```bash
 curl -s "https://overpass-api.de/api/interpreter" \
-  --data-urlencode 'data=[out:json][timeout:25];(node["amenity"="dentist"](SOUTH,WEST,NORTH,EAST);way["amenity"="dentist"](SOUTH,WEST,NORTH,EAST););out body;>;out skel qt;'
+  --data-urlencode 'data=[out:json][timeout:25];(node["amenity"="dentist"](SOUTH,WEST,NORTH,EAST);way["amenity"="dentist"](SOUTH,WEST,NORTH,EAST););out center tags;'
 ```
 
 ### Key OSM Tags for Local SEO
@@ -56,7 +56,7 @@ curl -s "https://overpass-api.de/api/interpreter" \
 
 ### Response Fields
 
-Each element returns: `id`, `lat`, `lon`, `tags` object containing `name`, `phone`, `website`, `opening_hours`, `addr:street`, `addr:housenumber`, `addr:city`, `addr:postcode`, `cuisine`, `brand`, etc.
+Each element returns: `id`, `lat`/`lon` (nodes) or a `center` object (ways, with `out center`), `tags` object containing `name`, `phone`, `website`, `opening_hours`, `addr:street`, `addr:housenumber`, `addr:city`, `addr:postcode`, `cuisine`, `brand`, etc.
 
 ### Limitations
 
@@ -74,6 +74,7 @@ Each element returns: `id`, `lat`, `lon`, `tags` object containing `name`, `phon
 **Base URL:** `https://nominatim.openstreetmap.org`
 **Docs:** https://nominatim.org/release-docs/latest/api/Overview/
 **Policy:** https://operations.osmfoundation.org/policies/nominatim/
+**License:** ODbL (attribution required: "Data from OpenStreetMap")
 
 ### Rate Limits (STRICT)
 
@@ -119,8 +120,7 @@ for addr in "${addresses[@]}"; do
   sleep 1.1
 done
 
-# Overpass: no explicit rate limit, but use reasonable timeouts
-# If HTTP 429 returned, implement exponential backoff
+# Overpass: slot-based (~2 concurrent queries per IP); on HTTP 429 or 504, back off exponentially
 ```
 
 ---
