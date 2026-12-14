@@ -7,10 +7,11 @@ cannot support them. Read an integration's code and install script before you
 run it, the same as for any third-party tool, and send questions and bug
 reports to its own repository.
 
-DataForSEO is the only paid data provider that Claude SEO integrates or lists.
-An integration that connects a different paid data provider (search results,
-keywords, backlinks, traffic estimates, AI visibility or scraping) is not
-listed here.
+DataForSEO is the only paid SEO data provider that Claude SEO integrates or
+lists. An integration that connects a different paid provider of search
+results, keyword, backlink, traffic or AI visibility data, or a paid scraping
+service, is not listed here. The Firecrawl crawling extension that ships with
+Claude SEO is the one deliberate exception.
 
 ## Listed
 
@@ -30,12 +31,13 @@ Open an issue with a link to the repository. An integration is listed when it:
    does not change Claude SEO's files or dependencies.
 6. Keeps credentials out of the repository and out of command output.
 7. Treats fetched page content as untrusted data in its skill instructions.
-8. Does not connect to a paid data provider (search results, keywords,
-   backlinks, traffic estimates, AI visibility or scraping), whether the
-   maintainer sells it or not.
+8. Does not connect to a paid SEO data provider other than DataForSEO (search
+   results, keywords, backlinks, traffic estimates or AI visibility) or to a
+   paid scraping service, whether the maintainer sells it or not.
 
 A listing is removed if the repository is archived, stops meeting these
 points, or is reported for behaviour its README does not disclose.
 
 "Official SEO MCP Servers" in `docs/MCP-INTEGRATION.md` is a different list:
-it holds servers published by the data provider itself.
+it covers MCP servers for Google data sources and the DataForSEO extension
+that ships with Claude SEO.

@@ -117,15 +117,26 @@ def test_removed_commands_are_not_advertised(rel):
     assert not matches, f"{rel} still advertises removed commands: {sorted(set(matches))}"
 
 
+# Repositories the owner approved for docs/COMMUNITY-INTEGRATIONS.md. Add a URL
+# only after checking it connects no paid SEO data provider other than
+# DataForSEO and no paid scraping service.
+APPROVED_COMMUNITY_LISTINGS: set[str] = set()
+REMOVED_LISTING_RE = re.compile(r"\b(proxlane|cloro|goanyapi|specstream|apify)\b", re.IGNORECASE)
+
+
 def test_community_page_lists_no_paid_data_provider():
     text = (REPO_ROOT / "docs" / "COMMUNITY-INTEGRATIONS.md").read_text(encoding="utf-8")
+    assert "## Listed" in text and "## Getting listed" in text, "page headings changed"
     listed = text.split("## Listed", 1)[1].split("## Getting listed", 1)[0]
-    rows = [
-        line for line in listed.splitlines()
-        if line.startswith("|") and not line.startswith("|---") and "Integration" not in line
-    ]
-    paid = [row[:120] for row in rows if re.search(r"\bpaid\b|\bcredits?\b|\$\d", row, re.IGNORECASE)]
-    assert not paid, (
-        "DataForSEO is the only paid data provider Claude SEO integrates or lists. "
-        "Remove these community listings:\n" + "\n".join(paid)
+    links = {u.rstrip(".,") for u in re.findall(r"https?://[^\s)>\]]+", listed)}
+    unapproved = sorted(links - APPROVED_COMMUNITY_LISTINGS)
+    assert not unapproved, (
+        "DataForSEO is the only paid SEO data provider Claude SEO integrates or lists. "
+        "Approve these listings in APPROVED_COMMUNITY_LISTINGS or remove them:\n"
+        + "\n".join(unapproved)
     )
+    vendors = sorted(
+        {m.group(0) for m in VENDOR_RE.finditer(text)}
+        | {m.group(0) for m in REMOVED_LISTING_RE.finditer(text)}
+    )
+    assert not vendors, f"community page names a removed or listed vendor: {vendors}"

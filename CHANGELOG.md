@@ -26,8 +26,8 @@ DataForSEO is now the only paid SEO data provider. Without DataForSEO, `/seo bac
 - The Ahrefs, Semrush, kwrds.ai and SEO Review Tools rows in `docs/MCP-INTEGRATION.md`.
 - The community listings for paid data providers in `docs/COMMUNITY-INTEGRATIONS.md`
   (claude-seo-proxlane, claude-seo-cloro, claude-seo-goanyapi, claude-seo-specstream and
-  keyword-research-skill). Those repositories are unchanged and still work; they are only no
-  longer listed here. The page now lists no integration that connects a paid data provider.
+  keyword-research-skill). Those repositories are unchanged; they are only no
+  longer listed here. The page now lists no integration that connects another paid SEO data provider or a paid scraping service.
 
 ### Clean up an existing install
 
