@@ -14,7 +14,7 @@ license: MIT
 metadata:
   author: jeremy665
   original_author: jeremy665
-  version: "2.7.1"
+  version: "3.0.0"
   category: seo
 ---
 

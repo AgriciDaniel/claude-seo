@@ -11,7 +11,7 @@ license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Lutfiya Miller (Pro Hub Challenge Winner)"
-  version: "2.7.1"
+  version: "3.0.0"
   category: seo
 ---
 
