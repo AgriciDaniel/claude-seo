@@ -2,10 +2,11 @@
 Guards that keep removed third-party SEO data integrations from coming back.
 
 DataForSEO is the only paid SEO data provider integrated in Claude SEO. The
-Ahrefs, SE Ranking and Profound extensions and the Moz and Keywords
-Everywhere clients were removed. These tests fail if a new extension folder
-appears without being added here on purpose, or if code, agents, hooks,
-installers or manifests start naming a removed or listed vendor again.
+Ahrefs, SE Ranking and Profound extensions, the Moz and Keywords
+Everywhere clients and the Geoapify places queries were removed. These
+tests fail if a new extension folder appears without being added here on
+purpose, or if code, agents, hooks, installers or manifests start naming a
+removed or listed vendor again.
 
 Neutral citations of published studies in skill reference files are allowed
 and are not scanned here.
@@ -33,7 +34,7 @@ VENDOR_RE = re.compile(
     r"serpapi|bright ?data|oxylabs|zenserp|serpstack|traject|valueserp|scaleserp|"
     r"ahrefs|similar ?web|semrush|se ?ranking|profound|moz|"
     r"keywords ?everywhere|keywordseverywhere|kwrds|majestic|sistrix|"
-    r"seo ?review ?tools|seoreviewtools"
+    r"seo ?review ?tools|seoreviewtools|geoapify"
     r")\b",
     re.IGNORECASE,
 )

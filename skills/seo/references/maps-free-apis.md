@@ -64,43 +64,8 @@ Each element returns: `id`, `lat`, `lon`, `tags` object containing `name`, `phon
 - No GBP-specific information
 - Data quality varies by region (excellent in Europe, inconsistent elsewhere)
 - Volunteer-contributed data; may be outdated
+- OpenStreetMap is the only business listing source in the free tier: no aggregated POI dataset, place details or formatted addresses beyond the OSM `addr:*` tags
 - Interactive tester: https://overpass-turbo.eu/
-
----
-
-## Geoapify Places API (Structured POI Search)
-
-**Base URL:** `https://api.geoapify.com/v2/places`
-**Docs:** https://apidocs.geoapify.com/docs/places/
-**Pricing:** https://www.geoapify.com/pricing
-
-### Free Tier
-
-- **3,000 credits/day** (1 credit = 20 places returned)
-- 5 requests/second
-- Requires API key (free registration, no credit card)
-- **Caching and storage explicitly permitted** (unlike Google)
-
-### Query Template
-
-```bash
-curl -s "https://api.geoapify.com/v2/places?categories=catering.restaurant&filter=circle:LNG,LAT,5000&limit=20&apiKey=YOUR_KEY"
-```
-
-### Category Hierarchy
-
-Uses dot-separated categories: `catering.restaurant`, `commercial.supermarket`, `healthcare.dentist`, `service.financial.accounting`, `commercial.vehicle.car_dealer`
-
-### Response Format
-
-GeoJSON FeatureCollection. Each feature has `properties`: `name`, `city`, `state`, `postcode`, `country`, `street`, `housenumber`, `phone`, `website`, `categories`, `lat`, `lon`, `place_id`, `formatted` (full address string)
-
-### Advantages Over Raw Overpass
-
-- Cleaner, structured responses
-- Aggregated data (OSM + OpenAddresses + WhosOnFirst + GeoNames)
-- Hierarchical category taxonomy
-- No rate limit surprises (clear credit system)
 
 ---
 
@@ -140,7 +105,7 @@ curl -s "https://nominatim.openstreetmap.org/reverse?lat=40.7128&lon=-74.0060&fo
 
 - Address-to-coordinates conversion for geo-grid center point
 - Reverse geocoding to validate business addresses
-- **NOT suitable** for business listing discovery (use Overpass or Geoapify)
+- **NOT suitable** for business listing discovery (use Overpass)
 
 ---
 
@@ -156,21 +121,19 @@ done
 
 # Overpass: no explicit rate limit, but use reasonable timeouts
 # If HTTP 429 returned, implement exponential backoff
-
-# Geoapify: 5 req/sec on free tier, no explicit enforcement needed
 ```
 
 ---
 
 ## Comparison Table
 
-| Feature | Overpass | Geoapify | Nominatim |
-|---------|---------|----------|-----------|
-| Business discovery | Yes (tags) | Yes (categories) | Limited |
-| Reviews/ratings | No | No | No |
-| Geocoding | No | Yes | **Best** |
-| Rate limit | ~10k/day | 3k credits/day | 1 req/sec |
-| Auth required | No | API key | No |
-| Caching allowed | Yes | **Explicitly** | **Required** |
-| Data quality | Regional | Aggregated | Regional |
-| Best for | Radius competitor search | Structured POI search | Address resolution |
+| Feature | Overpass | Nominatim |
+|---------|---------|-----------|
+| Business discovery | Yes (tags) | Limited |
+| Reviews/ratings | No | No |
+| Geocoding | No | **Best** |
+| Rate limit | ~10k/day | 1 req/sec |
+| Auth required | No | No |
+| Caching allowed | Yes | **Required** |
+| Data quality | Regional | Regional |
+| Best for | Radius competitor search | Address resolution |

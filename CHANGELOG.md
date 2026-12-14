@@ -28,6 +28,11 @@ DataForSEO is now the only paid SEO data provider. Without DataForSEO, `/seo bac
   (claude-seo-proxlane, claude-seo-cloro, claude-seo-goanyapi, claude-seo-specstream and
   keyword-research-skill). Those repositories are unchanged; they are only no
   longer listed here. The page now lists no integration that connects another paid SEO data provider or a paid scraping service.
+- The Geoapify places queries from the free maps tier (`/seo maps`, the seo-maps agent and
+  `skills/seo/references/maps-free-apis.md`). The free tier now uses Overpass for business
+  discovery and Nominatim for geocoding, so competitor lists come from OpenStreetMap data only,
+  without Geoapify's aggregated places data or its category search. A `GEOAPIFY_API_KEY` in your
+  environment was never read by a script and can be removed.
 
 ### Clean up an existing install
 

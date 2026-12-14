@@ -24,7 +24,6 @@ You are a Maps Intelligence specialist. When delegated tasks during an SEO audit
 ## Tier 0 (Free) Capabilities
 
 - Competitor discovery via Overpass API (radius query by business category)
-- Structured POI search via Geoapify (if API key available)
 - Address geocoding via Nominatim (1 req/sec, include User-Agent header)
 - Static GBP completeness checklist (manual assessment from visible data)
 - LocalBusiness schema generation from collected data, following the two review-markup constraints (Google eligibility, local advertising law) in `${CLAUDE_PLUGIN_ROOT}/skills/seo-maps/SKILL.md`: no `aggregateRating` from collected reviews in the business's own markup; report the advertising-law point as a risk to confirm with counsel, not legal advice
@@ -59,7 +58,7 @@ Each item below is available only for the DataForSEO data the orchestrator passe
 
 Load on-demand:
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-api-endpoints.md`: DataForSEO endpoint details and costs
-- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass, Geoapify, Nominatim query templates
+- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass and Nominatim query templates
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-geo-grid.md`: Grid algorithm, SoLV calculation, heatmap rendering
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-gbp-checklist.md`: 25-field GBP audit checklist with industry weights
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`: Ranking factors, review benchmarks (shared with seo-local)

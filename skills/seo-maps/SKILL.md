@@ -4,7 +4,7 @@ description: >
   Maps intelligence for local SEO: geo-grid rank tracking, GBP profile
   auditing via API, review intelligence across Google/Tripadvisor/Trustpilot,
   cross-platform NAP verification, competitor radius mapping, and
-  LocalBusiness schema generation. Three tiers: free (Overpass + Geoapify),
+  LocalBusiness schema generation. Three tiers: free (Overpass + Nominatim),
   DataForSEO, and DataForSEO + Google. Use when user says "maps", "geo-grid",
   "rank tracking", "GBP audit", "review velocity", "competitor radius", or
   "SoLV".
@@ -50,7 +50,7 @@ Before any analysis, detect the available capability tier:
 
 ### Tier 0 (Free)
 **Detection:** DataForSEO MCP tools NOT available.
-**Capabilities:** Overpass API competitor discovery, Geoapify POI search, Nominatim geocoding, static GBP checklist, schema generation, cross-platform NAP guidance.
+**Capabilities:** Overpass API competitor discovery, Nominatim geocoding, static GBP checklist, schema generation, cross-platform NAP guidance.
 **Load:** `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`
 
 ### Tier 1 (DataForSEO)
@@ -241,7 +241,7 @@ Generate LocalBusiness JSON-LD markup from collected data.
 
 Load on-demand as needed (do NOT load all at startup):
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-api-endpoints.md`: DataForSEO endpoint details, params, costs
-- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass, Geoapify, Nominatim query templates
+- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass and Nominatim query templates
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-geo-grid.md`: Grid algorithm, SoLV formula, heatmap rendering
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-gbp-checklist.md`: 25-field GBP audit with industry weights
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`: Ranking factors, review benchmarks (shared)
