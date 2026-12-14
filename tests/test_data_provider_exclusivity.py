@@ -90,7 +90,7 @@ def test_extension_folders_are_the_expected_set():
     found = {p.name for p in (REPO_ROOT / "extensions").iterdir() if p.is_dir()}
     assert found == EXPECTED_EXTENSIONS, (
         "extensions/ changed. A new data provider must not be added without "
-        f"checking the DataForSEO partnership terms. Unexpected: {sorted(found - EXPECTED_EXTENSIONS)}, "
+        f"an owner decision. Unexpected: {sorted(found - EXPECTED_EXTENSIONS)}, "
         f"missing: {sorted(EXPECTED_EXTENSIONS - found)}"
     )
 
@@ -128,7 +128,10 @@ def test_community_page_lists_no_paid_data_provider():
     text = (REPO_ROOT / "docs" / "COMMUNITY-INTEGRATIONS.md").read_text(encoding="utf-8")
     assert "## Listed" in text and "## Getting listed" in text, "page headings changed"
     listed = text.split("## Listed", 1)[1].split("## Getting listed", 1)[0]
-    links = {u.rstrip(".,") for u in re.findall(r"https?://[^\s)>\]]+", listed)}
+    links = {
+        u.rstrip(".,")
+        for u in re.findall(r"(?:https?://|www\.|github\.com/)[^\s)>\]]+", listed)
+    }
     unapproved = sorted(links - APPROVED_COMMUNITY_LISTINGS)
     assert not unapproved, (
         "DataForSEO is the only paid SEO data provider Claude SEO integrates or lists. "
