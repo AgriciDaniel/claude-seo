@@ -374,8 +374,11 @@ Uninstalling removes the skills and agents only. Credentials and DataForSEO spen
 Optional add-ons that bring in more data. Claude SEO works fully without them.
 
 - **Banana:** AI images for SEO, from social previews to blog heroes ([Claude Banana](https://github.com/AgriciDaniel/banana-claude))
+- **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account
+- **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account
 - **Bing Webmaster:** Bing data plus instant IndexNow submission
 - **Unlighthouse:** Lighthouse scores for every page of your site
+- **PostHog** and **Matomo:** traffic from your own analytics next to the SEO findings
 - **Shopify Crawler Access:** a complete, sitemap-driven crawl of a Shopify store you
   administer, signed with the store's own Crawler Access signature
 
