@@ -7,7 +7,7 @@ const BAND = {
   plugin: 'seo-cockpit',
   component: 'AbovePrompt' as const,
   viewport: { columns: 140, rows: 40 },
-  props: { hasSurvey: false, isWorking: true, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: true, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 }
 const prompt = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
 // The kit's inputs for these events carry engine fields a test does not need; the casts keep the tests readable.

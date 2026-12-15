@@ -1,6 +1,6 @@
 {
   "name": "seo-cockpit",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Mods companion for claude-seo: a spend guard on paid SEO APIs, a live audit band with a receipt, an economy mode, a visual cockpit (Search Console, rankings, Core Web Vitals, audit, Maps, spend) and zero-token commands",
   "author": {
     "name": "AgriciDaniel",
@@ -24,7 +24,7 @@
     "spendGuard": {
       "type": "boolean",
       "title": "Spend guard",
-      "description": "Hold paid SEO API calls (DataForSEO, Ahrefs, Firecrawl, image generation, Moz, and others; see the README) against the claude-seo budget before they run.",
+      "description": "Hold paid SEO API calls (DataForSEO, Firecrawl, image generation and others; see the README) against the claude-seo budget before they run.",
       "default": true
     },
     "auditBand": {

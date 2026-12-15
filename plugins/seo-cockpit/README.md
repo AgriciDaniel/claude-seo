@@ -1,10 +1,10 @@
 # seo-cockpit
 
-An optional mods companion for [claude-seo](../../README.md). It runs inside Claude Code as a mod (a function-hook plugin), so it can enforce things a skill can only ask for.
+An optional mods companion for [claude-seo](https://github.com/AgriciDaniel/claude-seo). It runs inside Claude Code as a mod (a function-hook plugin), so it can enforce things a skill can only ask for.
 
 Tested on Claude Code 2.1.288 and 2.1.289. Mods need Claude Code 2.1.287 or newer; on older builds, install claude-seo alone.
 
-## What it does (0.3.4)
+## What it does (0.3.5)
 
 **Spend guard.** Before a paid SEO API call runs, seo-cockpit checks it against the claude-seo DataForSEO budget (`scripts/dataforseo_costs.py`):
 
@@ -14,7 +14,7 @@ Tested on Claude Code 2.1.288 and 2.1.289. Mods need Claude Code 2.1.287 or newe
 | DataForSEO, budget says needs approval (warn endpoint, unknown endpoint, above threshold) | You are asked, with the price and today's spend |
 | DataForSEO, daily cap would be exceeded | Held. Claude gets the reason |
 | Free DataForSEO lookups (locations, languages, filters, categories, model lists) | Run, with no check and nothing logged |
-| Ahrefs, Firecrawl, image generation (MCP or script), Moz, Keywords Everywhere, Google Cloud NLP, Indexing API, and curl or WebFetch calls to SE Ranking, Profound or the DataForSEO API | You are asked: hold, run once, or allow until reload |
+| Firecrawl, image generation (MCP or script), Google Cloud NLP, Indexing API, direct curl or WebFetch calls to the DataForSEO API, and other paid SEO data tools it recognises | You are asked: hold, run once, or allow until reload |
 | Anything goes wrong (claude-seo not found, Python missing, unreadable ledger) | Held, with the fix in the message |
 
 The guard fails closed: if it cannot check a paid call before it runs, the call does not run. A call that already ran keeps its real result.
@@ -118,7 +118,7 @@ Auto-update is off by default for third-party marketplaces. Run `claude plugin u
 
 ## Status
 
-Verified on Claude Code 2.1.289, 2026-10-04:
+0.3.5 changes only text and one test fixture. Its kit tests and `claude plugin validate --strict` pass on Claude Code 2.1.347, 2026-12-15. The checks below were run on 0.3.4 with Claude Code 2.1.289, 2026-10-04:
 
 - `claude plugin test`: 85 of 85 kit tests pass (spend guard, Google settings, commands, audit band and receipt, economy mode, compaction, the cockpit Overview and details, site choice, export, and the pure logic)
 - type-check (`tsc`, strict) and `claude plugin validate --strict`
