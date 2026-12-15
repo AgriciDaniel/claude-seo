@@ -13,9 +13,9 @@ Reference protocol for `seo-geo` (standalone and inside `/seo audit`).
 
 Label every visibility check honestly by its actual data source:
 - **Search & Entity Grounding Check (WebSearch Proxy):** Use this label whenever the 5-6 queries are executed through WebSearch alone (no paid assistant scraper).
-- **Live Assistant Visibility Snapshot:** Reserve this label strictly for real assistant scraper outputs passed in from DataForSEO, SE Ranking, or Profound.
+- **Live Assistant Visibility Snapshot:** Reserve this label strictly for real assistant scraper outputs passed in from DataForSEO (AI Optimization).
 
-Run a directional check using 5-6 real queries (via WebSearch for the WebSearch Proxy, or via orchestrator-passed DataForSEO/SE Ranking/Profound data for a Live Assistant Visibility Snapshot).
+Run a directional check using 5-6 real queries (via WebSearch for the WebSearch Proxy, or via orchestrator-passed DataForSEO data for a Live Assistant Visibility Snapshot).
 
 ### Query Mix (5-6 Queries Total)
 1. **Brand / Name (1-2 queries):** Exact brand or person name, plus `"[Brand] review"` or `"who is [Person/Brand]"`.
@@ -35,7 +35,7 @@ Log every query without embellishing or rounding away misses:
 | `factual_errors` | Verbatim discrepancies (wrong role, outdated pricing, confused namesake, stale counts) or `"None observed"` |
 
 ### Hard Honesty Rules
-- **No fabricated numeric visibility scores:** Never invent scores like `"ChatGPT: 68/100"` or `"Perplexity: 45/100"` unless a live paid measurement tool (for example DataForSEO AI Optimization, SE Ranking, or Profound) actually measured them and returned numeric outputs. Without a measurement tool, report qualitative readiness + this verbatim **Search & Entity Grounding Check (WebSearch Proxy)** (never call a WebSearch-only check a Live Assistant Visibility Snapshot).
+- **No fabricated numeric visibility scores:** Never invent scores like `"ChatGPT: 68/100"` or `"Perplexity: 45/100"` unless a live paid measurement tool (for example DataForSEO AI Optimization) actually measured them and returned numeric outputs. Without a measurement tool, report qualitative readiness + this verbatim **Search & Entity Grounding Check (WebSearch Proxy)** (never call a WebSearch-only check a Live Assistant Visibility Snapshot).
 - **Point-in-time disclaimer (mandatory):** Always state that LLM and AI-search responses are non-deterministic, model-dependent, and vary by geography and session; a 5-6 query snapshot is directional evidence, not a fixed ranking metric.
 - **30-day recheck schedule:** Record `tested_date` (today, ISO 8601) and `recheck_date` (+30 days). After shipping schema, copy, and off-site entity fixes, re-run the **exact same 5-6 queries** to measure changes in `appeared`, `domain_cited`, and `factual_errors`.
 

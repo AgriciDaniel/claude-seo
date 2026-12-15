@@ -4,7 +4,7 @@ description: >
   Maps intelligence for local SEO: geo-grid rank tracking, GBP profile
   auditing via API, review intelligence across Google/Tripadvisor/Trustpilot,
   cross-platform NAP verification, competitor radius mapping, and
-  LocalBusiness schema generation. Three tiers: free (Overpass + Geoapify),
+  LocalBusiness schema generation. Three tiers: free (Overpass + Nominatim),
   DataForSEO, and DataForSEO + Google. Use when user says "maps", "geo-grid",
   "rank tracking", "GBP audit", "review velocity", "competitor radius", or
   "SoLV".
@@ -14,7 +14,7 @@ license: MIT
 compatibility: "DataForSEO MCP for Tier 1+, Google Maps API for Tier 2"
 metadata:
   author: AgriciDaniel
-  version: "2.7.1"
+  version: "3.0.0"
   category: seo
 ---
 
@@ -50,7 +50,7 @@ Before any analysis, detect the available capability tier:
 
 ### Tier 0 (Free)
 **Detection:** DataForSEO MCP tools NOT available.
-**Capabilities:** Overpass API competitor discovery, Geoapify POI search, Nominatim geocoding, static GBP checklist, schema generation, cross-platform NAP guidance.
+**Capabilities:** Overpass API competitor discovery, Nominatim geocoding, static GBP checklist, schema generation, cross-platform NAP guidance.
 **Load:** `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`
 
 ### Tier 1 (DataForSEO)
@@ -217,10 +217,23 @@ Generate LocalBusiness JSON-LD markup from collected data.
 2. Populate required properties: `@type`, `name`, `address`, `image`
 3. Add recommended properties: `telephone`, `url`, `geo`, `openingHoursSpecification`, `priceRange`
 4. Add strategic properties for multi-location: `branchOf`, `areaServed`, `sameAs`
-5. Add `aggregateRating` if review data available
+5. Add `aggregateRating` only if review data is available **and** both constraints in the note below are met (for markup on the business's own site, constraint 1 means omit it)
 6. Output valid JSON-LD block ready for implementation
 
-**Do NOT generate self-serving review markup** -- Google ignores LocalBusiness review markup from the business itself. Only mark up third-party reviews visible on the page.
+**Two separate constraints on review markup, and the second is not solved by the first.**
+
+1. **Google eligibility.** Do NOT generate self-serving review markup. Google treats reviews about a
+   business placed on its own site, directly in structured data or "through an embedded third-party
+   widget" (such as Google Business reviews), as controlled by the business, so its LocalBusiness
+   pages are "ineligible for star review feature". Report review data in the findings instead.
+2. **Local advertising law.** Some healthcare advertising regimes restrict a provider reproducing or
+   displaying reviews or ratings about itself, so passing (1) does not clear it. Singapore is one:
+   under the Healthcare Services (Advertisement) Regulations 2021 (reg 14, with reg 2 counting a
+   numerical rating as a review), a licensee may show on its own premises, site or social media
+   only unpaid reviews that a patient (or their next of kin or carer) gave directly to it, not
+   reproduced ones. Where that applies, omit `aggregateRating` and flag any already on the page for
+   the client's legal review (likely removal). This is a risk flag, not legal advice: tell the user to confirm with counsel. See
+   `seo-schema` "RESTRICTED BY JURISDICTION".
 
 ---
 
@@ -228,7 +241,7 @@ Generate LocalBusiness JSON-LD markup from collected data.
 
 Load on-demand as needed (do NOT load all at startup):
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-api-endpoints.md`: DataForSEO endpoint details, params, costs
-- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass, Geoapify, Nominatim query templates
+- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass and Nominatim query templates
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-geo-grid.md`: Grid algorithm, SoLV formula, heatmap rendering
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-gbp-checklist.md`: 25-field GBP audit with industry weights
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`: Ranking factors, review benchmarks (shared)

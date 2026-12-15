@@ -333,9 +333,9 @@ def test_run_propagates_child_signal(tmp_path: Path, monkeypatch: pytest.MonkeyP
 # Scripts run without an --extension flag are dispatched straight from the
 # core scripts/ directory, so they must be listed in ALLOWED_CORE_SCRIPTS or
 # `claude-seo run` refuses them at runtime, even though the SKILL.md/agent
-# instructions look correct. This regression was caught by hand for
-# keywordseverywhere_api.py (SKILL.md wired it up, ALLOWED_CORE_SCRIPTS did
-# not list it) -- this test makes sure the next one doesn't ship silently.
+# instructions look correct. This regression was once caught by hand for a
+# core script (SKILL.md wired it up, ALLOWED_CORE_SCRIPTS did not list it)
+# -- this test makes sure the next one doesn't ship silently.
 _RUN_INVOCATION = re.compile(r'run\s+([A-Za-z0-9_]+\.py)(?!["\']?\s*--extension)')
 _EXTENSION_FLAG = re.compile(r'run\s+[A-Za-z0-9_]+\.py[^\n]*--extension\b')
 

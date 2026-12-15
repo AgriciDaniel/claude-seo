@@ -5651,14 +5651,6 @@ def _build_competitive_and_gaps_section(data, section_num):
 
 _FALLBACK_LIVE_ASSISTANT_SCRAPERS = (
     "dataforseo",
-    "se ranking",
-    "seranking",
-    "profound",
-    "ahrefs",
-    "semrush",
-    "brightedge",
-    "peec",
-    "otterly",
     "chatgpt scraper",
     "chatgpt_scraper",
     "perplexity api",

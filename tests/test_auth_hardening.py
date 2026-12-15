@@ -3,8 +3,7 @@
 Covers:
 - Google OAuth endpoint allowlist enforcement and exception redaction (A2, SEC-5)
 - Windows NTFS SID-based icacls before os.replace/Move-Item (A3)
-- Bing/IndexNow, Profound, SE Ranking config migration out of settings.json (AG4, SEC-1)
-- Profound & SE Ranking auth status scripts (never echoing keys)
+- Bing/IndexNow config migration out of settings.json (AG4, SEC-1)
 - Node 22+ LTS checks & pinned banana MCP check (DEP-3, DEP-4)
 - No residual curl|bash or irm|iex hints; dataforseo uninstall.ps1 sys.argv[1] (TI-1, TI-2, AI1)
 - setup_mcp.py getpass + --key-stdin + --api-key argv deprecation warnings (SEC-3)
@@ -185,7 +184,6 @@ def test_google_auth_write_private_json_applies_windows_sid_acl_before_replace(t
 @pytest.mark.parametrize(
     "rel,temp_var",
     [
-        ("extensions/ahrefs/install.ps1", "$TempConfigJson"),
         ("extensions/dataforseo/install.ps1", "$TempConfigFile"),
         ("extensions/firecrawl/install.ps1", "$TempConfigFile"),
     ],
@@ -201,7 +199,7 @@ def test_ps1_mcp_installers_apply_sid_icacls_to_temp_before_move(rel, temp_var):
 
 
 # ---------------------------------------------------------------------------
-# AG4 + SEC-1: Bing/IndexNow, Profound, SE Ranking config migration
+# AG4 + SEC-1: Bing/IndexNow config migration
 # ---------------------------------------------------------------------------
 
 
@@ -210,10 +208,6 @@ def test_ps1_mcp_installers_apply_sid_icacls_to_temp_before_move(rel, temp_var):
     [
         ("extensions/bing-webmaster/install.sh", "bing-webmaster.json"),
         ("extensions/bing-webmaster/install.ps1", "bing-webmaster.json"),
-        ("extensions/profound/install.sh", "profound.json"),
-        ("extensions/profound/install.ps1", "profound.json"),
-        ("extensions/seranking/install.sh", "seranking.json"),
-        ("extensions/seranking/install.ps1", "seranking.json"),
     ],
 )
 def test_migrated_installers_do_not_write_keys_to_settings_json(rel, expected_file):
@@ -224,12 +218,6 @@ def test_migrated_installers_do_not_write_keys_to_settings_json(rel, expected_fi
     assert ".claude/settings.json" not in text or "never into ~/.claude/settings.json" in text or "rather than ~/.claude/settings.json" in text or "kept out of ~/.claude/settings.json" in text
     assert 'setdefault("env"' not in text
     assert "setdefault('env'" not in text
-
-
-def test_profound_install_ps1_rejects_empty_api_key():
-    text = (ROOT / "extensions/profound/install.ps1").read_text(encoding="utf-8")
-    assert "IsNullOrWhiteSpace($Plain)" in text
-    assert 'throw "No key provided."' in text
 
 
 def test_bing_webmaster_resolves_env_then_config_file(tmp_path, monkeypatch):
@@ -269,59 +257,6 @@ def test_indexnow_resolves_cli_then_env_then_config_file(tmp_path, monkeypatch):
     monkeypatch.setenv("INDEXNOW_KEY", "env-indexnow-key-1234567890")
     assert indexnow_submit.resolve_indexnow_credentials()[0] == "env-indexnow-key-1234567890"
     assert indexnow_submit.resolve_indexnow_credentials(cli_key="cli-key-1234")[0] == "cli-key-1234"
-
-
-@pytest.mark.parametrize(
-    "rel_script,env_var,filename",
-    [
-        ("extensions/profound/scripts/profound_auth.py", "PROFOUND_API_KEY", "profound.json"),
-        ("extensions/seranking/scripts/seranking_auth.py", "SERANKING_API_KEY", "seranking.json"),
-    ],
-)
-def test_extension_auth_status_scripts_never_echo_keys(tmp_path, monkeypatch, capsys, rel_script, env_var, filename):
-    mod = _load_module(f"auth_{filename.split('.')[0]}", rel_script)
-    secret_env = "SUPER_SECRET_ENV_KEY_98765"
-    secret_cfg = "SUPER_SECRET_CFG_KEY_12345"
-
-    monkeypatch.setenv("CLAUDE_SEO_PROFILE_DIR", str(tmp_path))
-    monkeypatch.delenv(env_var, raising=False)
-
-    # 1. Unconfigured
-    monkeypatch.setattr(sys, "argv", [rel_script, "--status"])
-    assert mod.main() == 0
-    out = capsys.readouterr().out
-    assert json.loads(out) == {"configured": False, "source": "none"}
-
-    # 2. Config file
-    cfg_path = tmp_path / filename
-    cfg_path.write_text(json.dumps({env_var: secret_cfg}))
-    assert mod.main() == 0
-    out = capsys.readouterr().out
-    assert json.loads(out) == {"configured": True, "source": "config"}
-    assert secret_cfg not in out
-
-    # 3. Environment overrides config
-    monkeypatch.setenv(env_var, secret_env)
-    assert mod.main() == 0
-    out = capsys.readouterr().out
-    assert json.loads(out) == {"configured": True, "source": "env"}
-    assert secret_env not in out
-    assert secret_cfg not in out
-
-
-@pytest.mark.parametrize(
-    "rel_script,mod_name",
-    [
-        ("extensions/profound/scripts/profound_auth.py", "profound_auth_rel"),
-        ("extensions/seranking/scripts/seranking_auth.py", "seranking_auth_rel"),
-    ],
-)
-def test_extension_auth_rejects_relative_profile_dir(monkeypatch, rel_script, mod_name):
-    mod = _load_module(mod_name, rel_script)
-    for bad in ("rel_profile", "./local-creds", "~root/creds"):
-        monkeypatch.setenv("CLAUDE_SEO_PROFILE_DIR", bad)
-        with pytest.raises(ValueError):
-            mod.get_config_path()
 
 
 # ---------------------------------------------------------------------------
@@ -485,8 +420,6 @@ def test_dataforseo_uninstall_ps1_uses_sys_argv_and_atomic_replace(tmp_path):
 @pytest.mark.parametrize(
     "rel",
     [
-        "extensions/ahrefs/install.sh",
-        "extensions/ahrefs/install.ps1",
         "extensions/unlighthouse/install.sh",
         "extensions/unlighthouse/install.ps1",
         "extensions/banana/install.sh",
@@ -508,157 +441,13 @@ def test_extension_installers_enforce_node_22_and_no_pipe_to_shell_hints(rel):
 
 
 # ---------------------------------------------------------------------------
-# Wave C3 (Blocker #5): runtime MANUAL_EXTENSION_SKILLS, installers & uninstallers
+# Wave C3 (Blocker #5): extension uninstallers
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "ext,skill_dir,script_name",
-    [
-        ("profound", "seo-profound", "profound_auth.py"),
-        ("seranking", "seo-seranking", "seranking_auth.py"),
-    ],
-)
-def test_runtime_resolves_profound_and_seranking_in_plugin_and_manual_layouts(
-    tmp_path: Path, ext: str, skill_dir: str, script_name: str
-) -> None:
-    runtime = _load_module("claude_seo_runtime_c3", "scripts/runtime.py")
-    assert runtime.MANUAL_EXTENSION_SKILLS[ext] == skill_dir
-
-    # 1. Plugin layout (real repository root)
-    resolved_plugin = runtime._resolve_script(ROOT, script_name, ext)
-    assert resolved_plugin == (ROOT / "extensions" / ext / "scripts" / script_name).resolve()
-
-    # 2. Manual layout via MANUAL_EXTENSION_SKILLS fallback
-    manual_root = tmp_path / "skills" / "seo"
-    manual_root.mkdir(parents=True)
-    manual_scripts = tmp_path / "skills" / skill_dir / "scripts"
-    manual_scripts.mkdir(parents=True)
-    target = manual_scripts / script_name
-    target.write_text("print('ok')\n", encoding="utf-8")
-
-    resolved_manual = runtime._resolve_script(manual_root, script_name, ext)
-    assert resolved_manual == target.resolve()
-
-
-@pytest.mark.parametrize(
-    "ext,skill_dir,auth_script,cfg_file,env_key",
-    [
-        ("profound", "seo-profound", "profound_auth.py", "profound.json", "PROFOUND_API_KEY"),
-        ("seranking", "seo-seranking", "seranking_auth.py", "seranking.json", "SERANKING_API_KEY"),
-    ],
-)
-@pytest.mark.skipif(os.name != "posix", reason="bash installer execution test requires POSIX")
-def test_profound_and_seranking_install_sh_support_plugin_and_manual_modes(
-    tmp_path: Path, ext: str, skill_dir: str, auth_script: str, cfg_file: str, env_key: str
-) -> None:
-    installer = ROOT / "extensions" / ext / "install.sh"
-
-    # 1. Plugin mode: NO ~/.claude/skills/seo; must NOT hard-fail, stores key 0600,
-    #    and installs personal skill rewritten to the detected plugin root because
-    #    neither seo-profound nor seo-seranking is mirrored into top-level skills/.
-    #    v2.7.1: the installed plugin (newest cache version, compared numerically)
-    #    wins over the checkout the installer runs from. The old assertion expected
-    #    the checkout path, which gave plugin users a skill pointing at a clone
-    #    with no runtime.
-    plugin_home = tmp_path / f"plugin_home_{ext}"
-    plugin_home.mkdir()
-    cache = plugin_home / ".claude" / "plugins" / "cache" / "some-marketplace" / "claude-seo"
-    for version in ("2.9.0", "2.10.0"):
-        (cache / version / "skills" / "seo").mkdir(parents=True)
-    env_plugin = os.environ.copy()
-    env_plugin["HOME"] = str(plugin_home)
-    env_plugin.pop("CLAUDE_SEO_PROFILE_DIR", None)
-    env_plugin.pop("CLAUDE_PLUGIN_ROOT", None)
-
-    res_plugin = subprocess.run(
-        ["bash", str(installer)],
-        input=f"test-{ext}-plugin-key\n",
-        text=True,
-        capture_output=True,
-        env=env_plugin,
-        timeout=30,
-    )
-    assert res_plugin.returncode == 0, res_plugin.stdout + res_plugin.stderr
-    cfg_plugin = plugin_home / ".config" / "claude-seo" / cfg_file
-    assert cfg_plugin.is_file()
-    assert stat.S_IMODE(cfg_plugin.stat().st_mode) == 0o600
-    assert json.loads(cfg_plugin.read_text(encoding="utf-8"))[env_key] == f"test-{ext}-plugin-key"
-    plugin_skill = plugin_home / ".claude" / "skills" / skill_dir / "SKILL.md"
-    assert plugin_skill.is_file()
-    plugin_skill_text = plugin_skill.read_text(encoding="utf-8")
-    assert "${CLAUDE_PLUGIN_ROOT}" not in plugin_skill_text
-    assert f'"{cache / "2.10.0"}/scripts/claude-seo"' in plugin_skill_text
-    assert str(ROOT) not in plugin_skill_text
-    plugin_scripts = plugin_home / ".claude" / "skills" / skill_dir / "scripts"
-    assert (plugin_scripts / auth_script).is_file()
-    assert (plugin_scripts / auth_script.replace("_auth.py", "_api.py")).is_file()
-
-    # 2. Manual mode: ~/.claude/skills/seo exists; rewrites ${CLAUDE_PLUGIN_ROOT} and copies auth script.
-    manual_home = tmp_path / f"manual_home_{ext}"
-    (manual_home / ".claude" / "skills" / "seo").mkdir(parents=True)
-    env_manual = os.environ.copy()
-    env_manual["HOME"] = str(manual_home)
-    env_manual.pop("CLAUDE_SEO_PROFILE_DIR", None)
-    env_manual.pop("CLAUDE_PLUGIN_ROOT", None)
-
-    res_manual = subprocess.run(
-        ["bash", str(installer)],
-        input=f"test-{ext}-manual-key\n",
-        text=True,
-        capture_output=True,
-        env=env_manual,
-        timeout=30,
-    )
-    assert res_manual.returncode == 0, res_manual.stdout + res_manual.stderr
-
-    installed_skill = manual_home / ".claude" / "skills" / skill_dir / "SKILL.md"
-    assert installed_skill.is_file()
-    skill_text = installed_skill.read_text(encoding="utf-8")
-    assert "${CLAUDE_PLUGIN_ROOT}" not in skill_text
-    assert '"$HOME/.claude/skills/seo/scripts/claude-seo"' in skill_text
-
-    manual_auth = manual_home / ".claude" / "skills" / skill_dir / "scripts" / auth_script
-    ext_auth = manual_home / ".claude" / "skills" / "seo" / "extensions" / ext / "scripts" / auth_script
-    assert manual_auth.is_file()
-    assert ext_auth.is_file()
-    assert manual_auth.with_name(auth_script.replace("_auth.py", "_api.py")).is_file()
-    assert ext_auth.with_name(auth_script.replace("_auth.py", "_api.py")).is_file()
-
-    cfg_manual = manual_home / ".config" / "claude-seo" / cfg_file
-    assert cfg_manual.is_file()
-    assert json.loads(cfg_manual.read_text(encoding="utf-8"))[env_key] == f"test-{ext}-manual-key"
-
-
-@pytest.mark.parametrize(
-    "ext,skill_dir,auth_script",
-    [
-        ("profound", "seo-profound", "profound_auth.py"),
-        ("seranking", "seo-seranking", "seranking_auth.py"),
-    ],
-)
-def test_profound_and_seranking_install_ps1_support_plugin_rewrite_and_auth_copy(
-    ext: str, skill_dir: str, auth_script: str
-) -> None:
-    text = (ROOT / "extensions" / ext / "install.ps1").read_text(encoding="utf-8")
-    assert '$InstallMode = "plugin"' in text
-    assert '$InstallMode = "manual"' in text
-    assert '"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"' in text
-    assert '"$HOME/.claude/skills/seo/scripts/claude-seo"' in text
-    assert "$PluginLauncher" in text
-    assert '"/scripts/claude-seo"' in text
-    assert f"scripts/{auth_script}" in text
-    assert f"seo/extensions/{ext}/scripts" in text
-    assert skill_dir in text
-    assert "WindowsIdentity]::GetCurrent().User.Value" in text
-    assert "icacls" in text
 
 
 @pytest.mark.parametrize(
     "ext,skill_dir,cfg_file,legacy_keys",
     [
-        ("profound", "seo-profound", "profound.json", ("PROFOUND_API_KEY",)),
-        ("seranking", "seo-seranking", "seranking.json", ("SERANKING_API_KEY",)),
         (
             "bing-webmaster",
             "seo-bing",

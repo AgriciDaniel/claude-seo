@@ -933,3 +933,63 @@ def test_render_in_strict_mode_reports_the_sandbox_failure(monkeypatch) -> None:
     assert result["raw_fallback_available"] is True
     assert result["sandbox"] is None  # no browser was launched
     assert page.goto_options is None  # the browser never started
+
+
+def test_render_page_cli_rejects_invalid_headers(capsys, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "argv", [
+        "render_page.py", "https://example.com", "-H", "Host: evil.com"
+    ])
+    with pytest.raises(SystemExit) as exc:
+        render_page._cli()
+    assert exc.value.code == 2
+    assert "Custom 'Host' header is not allowed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("mode", ["auto", "always"])
+def test_render_page_refuses_headers_when_the_browser_may_run(mode) -> None:
+    with patch.object(render_page, "safe_requests_get") as get, patch.object(
+        render_page, "validate_url_strict"
+    ) as validate:
+        result = render_page.render_page(
+            "https://staging.example.com/", mode=mode, extra_headers={"X-Access": "t"}
+        )
+    assert result["error"] == render_page.HEADERS_NEED_RAW_MODE
+    assert result["mode_used"] is None
+    get.assert_not_called()
+    validate.assert_not_called()
+
+
+def test_render_page_never_mode_sends_headers_on_the_raw_fetch() -> None:
+    with patch.object(render_page, "validate_url_strict", _mock_validate_strict), patch.object(
+        render_page, "safe_requests_get", return_value=_fake_response("<html><body>ok</body></html>")
+    ) as get:
+        result = render_page.render_page(
+            "https://staging.example.com/",
+            mode="never",
+            extra_headers={"X-Access": "token"},
+            extract_content=False,
+        )
+    assert result["error"] is None
+    assert result["mode_used"] == "raw"
+    assert get.call_args.kwargs["extra_headers"] == {"X-Access": "token"}
+
+
+def test_render_page_invalid_header_is_an_error_not_an_exception() -> None:
+    result = render_page.render_page(
+        "https://staging.example.com/",
+        mode="never",
+        extra_headers={"Transfer-Encoding": "chunked"},
+    )
+    assert result["error"].startswith("invalid header:")
+
+
+def test_render_page_cli_refuses_headers_in_auto_mode_as_json(capsys, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "argv", [
+        "render_page.py", "https://staging.example.com", "-H", "X-Access: t", "--json",
+    ])
+    with patch.object(render_page, "safe_requests_get") as get:
+        with pytest.raises(SystemExit) as exc:
+            render_page._cli()
+    assert exc.value.code == 1
+    assert json.loads(capsys.readouterr().out)["error"] == render_page.HEADERS_NEED_RAW_MODE
+    get.assert_not_called()

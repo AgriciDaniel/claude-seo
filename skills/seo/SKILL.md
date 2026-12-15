@@ -6,7 +6,7 @@ argument-hint: "[command] [url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "2.7.1"
+  version: "3.0.0"
   category: seo
 ---
 
@@ -25,7 +25,7 @@ directory because hosted marketplaces reject one. Repository users run
 with a bare Python interpreter.
 
 Comprehensive SEO analysis across all industries (SaaS, local services,
-e-commerce, publishers, agencies). Orchestrates 28 sub-skills (22 core + 1 framework
+e-commerce, publishers, agencies). Orchestrates 29 sub-skills (23 core + 1 framework
 integration + 5 extension mirrors) and 20 sub-agents. A separate optional Firecrawl
 extension is also installable (see "Optional Extensions" below).
 
@@ -41,6 +41,7 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
 | `/seo content <url>` | E-E-A-T and content quality analysis |
 | `/seo content-brief <topic or url>` | Generate detailed SEO content brief with target keywords, outline, internal links |
+| `/seo publish <article-file> [repo]` | Pre-publish checks on an existing article file, then a Git branch and PR in your site repo (asks before push) |
 | `/seo geo <url>` | AI Overviews / Generative Engine Optimization |
 | `/seo agentic [audit\|fix\|lighthouse\|refresh] <url>` | Agent readiness: Lighthouse Agentic Browsing X/N, accessibility tree, AI agent access, llms.txt, Markdown, WebMCP |
 | `/seo plan <business-type>` | Strategic SEO planning |
@@ -50,7 +51,7 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo maps [command] [args]` | Maps intelligence (geo-grid, GBP audit, reviews, competitors) |
 | `/seo hreflang [url]` | Hreflang/i18n SEO audit and generation |
 | `/seo google [command] [url]` | Google SEO APIs (GSC, PageSpeed, CrUX, Indexing, GA4) |
-| `/seo backlinks <url>` | Backlink profile analysis (free: Moz, Bing, CC; premium: DataForSEO) |
+| `/seo backlinks <url>` | Backlink profile analysis (free: Bing, CC; premium: DataForSEO) |
 | `/seo cluster <seed-keyword>` | SERP-based semantic clustering and content architecture |
 | `/seo sxo <url>` | Search Experience Optimization: page-type analysis, user stories, personas |
 | `/seo drift baseline <url>` | Capture SEO baseline for change monitoring |
@@ -67,6 +68,10 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo flow [stage] [url\|topic]` | FLOW framework: evidence-led prompts for Find, Leverage, Optimize, Win, or Local stages |
 | `/seo setup` | Explicitly create or refresh the isolated Python runtime and Chromium |
 | `/seo doctor` | Check runtime readiness without changing the system |
+
+A staging or beta site behind an access header the user gave you: pass it on to
+the sub-skill (`--header 'Name: Value'`, raw HTTP only, see seo-technical,
+"Behind an Access Header"). Never repeat the header's value.
 
 ## Runtime Setup
 
@@ -87,11 +92,11 @@ When the user invokes `/seo audit`, run Stage 0 fetch-once corpus sharing (`{dom
 2. Spawn core subagents in parallel (passing `output_dir={domain}-audit` so each reuses `raw/` and writes `findings/<name>.md` + `findings/<name>.json`): `seo-technical`, `seo-content`, `seo-schema`, `seo-sitemap`, `seo-performance`, `seo-visual`, `seo-geo`, `seo-agentic`, `seo-sxo`, `seo-cluster`
    - `seo-cluster` always runs in Audit Mode (15-25 row Keyword Opportunity Table with zero-paid-tool WebSearch fallback, PAA/Questions, 2-3 Competitor Snapshot, Content Gap Matrix) on every site, adding hub-and-spoke clustering when blog/pillar signals exist
    - `seo-geo` includes the 5-6 query Search & Entity Grounding Check (WebSearch Proxy) (or Live Assistant Visibility Snapshot when paid scraper data is available), 30-day recheck, and Off-Site Entity Consistency Matrix
-3. Spawn `seo-backlinks` for Common Crawl domain-level metrics, adding Moz and Bing data when credentials are detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run backlinks_auth.py --check`)
+3. Spawn `seo-backlinks` for Common Crawl domain-level metrics, adding Bing data when credentials are detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run backlinks_auth.py --check`)
 4. Spawn conditional subagents when applicable:
    - `seo-google` when Google API credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check`)
    - `seo-matomo` when Matomo credentials detected (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check`)
-   - `seo-posthog` when the PostHog MCP `exec` tool is available (`mcp__posthog__exec` or `mcp__PostHog__exec`)
+   - `seo-posthog` when the PostHog MCP `exec` tool is available (`mcp__posthog__exec` or `mcp__PostHog__exec`; `posthog-exec` under GitHub Copilot CLI)
    - `seo-local` when local business detected; plus `seo-maps` when local business detected AND DataForSEO MCP available (`seo-maps` has no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used)
    - `seo-ecommerce` when e-commerce detected
    - `seo-drift` when a drift baseline exists (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_history.py <url>`)
@@ -232,6 +237,8 @@ Weighted aggregate of all categories:
 | AI Search Readiness | 10% |
 | Images | 5% |
 
+If crawler gating leaves Schema / Structured Data unverified, it is left unscored and its weight re-spread across the other categories, as the seo-audit skill's deliverables reference describes.
+
 ### Priority Levels
 - **Critical**: Blocks indexing or causes penalties (immediate fix required)
 - **High**: Significantly impacts rankings (fix within 1 week)
@@ -240,7 +247,7 @@ Weighted aggregate of all categories:
 
 ## Sub-Skills
 
-This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integration + 5 extension mirrors; `seo` is the 29th skill in `skills/`):
+This skill orchestrates 29 specialized sub-skills (23 core + 1 framework integration + 5 extension mirrors; `seo` is the 30th skill in `skills/`):
 
 1. **seo-audit** - Full website audit with parallel subagents
 2. **seo-page** - Deep single-page analysis
@@ -264,12 +271,13 @@ This skill orchestrates 28 specialized sub-skills (22 core + 1 framework integra
 20. **seo-sxo** - Search Experience Optimization
 21. **seo-drift** - SEO drift monitoring
 22. **seo-ecommerce** - E-commerce SEO
-23. **seo-flow** - FLOW framework integration
-24. **seo-dataforseo** - Live SERP and keyword data via DataForSEO MCP (extension mirror)
-25. **seo-image-gen** - AI image generation for SEO assets (extension mirror)
-26. **seo-bing** - Bing Webmaster Tools and IndexNow (extension mirror)
-27. **seo-shopify** - Shopify Crawler Access signed crawl (extension mirror)
-28. **seo-posthog** - PostHog analytics via MCP (extension mirror)
+23. **seo-publish** - Pre-publish checks on an existing article file, then a Git branch and PR (writing lives in Claude Blog)
+24. **seo-flow** - FLOW framework integration
+25. **seo-dataforseo** - Live SERP and keyword data via DataForSEO MCP (extension mirror)
+26. **seo-image-gen** - AI image generation for SEO assets (extension mirror)
+27. **seo-bing** - Bing Webmaster Tools and IndexNow (extension mirror)
+28. **seo-shopify** - Shopify Crawler Access signed crawl (extension mirror)
+29. **seo-posthog** - PostHog analytics via MCP (extension mirror)
 
 ### Optional Extensions
 
@@ -277,9 +285,8 @@ The following ship in `extensions/` rather than `skills/` and require a separate
 installer to activate (see each extension's `install.sh`/`install.ps1`):
 
 All optional extensions are reachable through `/seo` subcommands once
-installed: firecrawl, dataforseo, and image-gen, plus `/seo ahrefs`,
-`/seo bing`, `/seo matomo`, `/seo posthog`, `/seo profound`, `/seo seranking`,
-`/seo shopify`, and `/seo unlighthouse`. Each installs as its own sub-skill,
+installed: firecrawl, dataforseo, and image-gen, plus `/seo bing`,
+`/seo matomo`, `/seo posthog`, `/seo shopify`, and `/seo unlighthouse`. Each installs as its own sub-skill,
 so the model also auto-routes to their descriptions without the `/seo` prefix.
 The seo-dataforseo, seo-image-gen, seo-bing, seo-shopify and seo-posthog skills
 already ship in `skills/` as mirrors; their installers only add what the skill
@@ -309,7 +316,7 @@ For parallel analysis during audits:
 - `seo-local` -- GBP signals, NAP consistency, reviews, local schema, industry-specific local factors (conditional: spawned when Local Service detected)
 - `seo-maps` -- Geo-grid rank tracking, GBP audit, review intelligence, competitor radius mapping (conditional: spawned when Local Service detected AND DataForSEO MCP available; it has no MCP tools, so pass the DataForSEO maps data in its prompt or it runs the free tier)
 - `seo-google` -- CWV field data, URL indexation status, organic traffic trends (conditional: spawned when Google API credentials detected)
-- `seo-backlinks` -- Backlink profile data: DA/PA, referring domains, anchor text, toxic links (always in full audits for Common Crawl domain-level metrics; adds Moz and Bing data when API keys are detected)
+- `seo-backlinks` -- Backlink profile data: referring domains, anchor text, toxic links (always in full audits for Common Crawl domain-level metrics; adds Bing data when API keys are detected)
 - `seo-cluster` -- Always in full audits in Audit Mode (keyword opportunities, PAA/questions, 2-3 competitor snapshot, content gap matrix; plus hub-and-spoke clustering when content strategy detected)
 - `seo-sxo` -- Page-type mismatch, SERP features & question signals, user stories, persona scoring (always in full audits)
 - `seo-drift` -- Baseline comparison (conditional: drift baseline exists for URL)

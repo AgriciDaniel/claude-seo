@@ -35,8 +35,8 @@ if _SCRIPTS_DIR not in sys.path:
 
 DISCOVERY_NOTE = (
     "Free discovery (on-site n-grams + optional autocomplete). "
-    "Search volume and difficulty are unmeasured; connect GSC, DataForSEO, "
-    "or Ahrefs for measured metrics."
+    "Search volume and difficulty are unmeasured; connect GSC or "
+    "DataForSEO for measured metrics."
 )
 
 AUTOCOMPLETE_ALLOWED_HOSTS = frozenset(
