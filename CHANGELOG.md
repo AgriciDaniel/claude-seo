@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
+  claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
+
 ## [3.0.0] - 2026-12-15
 
 Major release with breaking changes. It removes the Ahrefs, SE Ranking and Profound extensions
