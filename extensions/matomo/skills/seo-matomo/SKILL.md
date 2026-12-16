@@ -107,6 +107,11 @@ the allowlist is the supported route. Details in
   surfaced from Matomo data.
 - Always label the data source as "Matomo Reporting API (live)" to
   distinguish from GA4, CrUX, or static crawl analysis.
+- `unique_visitors: null` means Matomo has no distinct count for the period (the
+  default for date ranges). Report it as unavailable and quote
+  `unique_visitors_note`. Never add up the daily values, and never present
+  `sum_daily_unique_visitors` as unique visitors: it counts a returning visitor
+  once per day.
 - For organic keywords, surface the `anonymized_share_pct` prominently.
   Many keywords will be "(not provided)" due to browser privacy and
   Matomo's anonymization rules; this is normal, not a data bug.
