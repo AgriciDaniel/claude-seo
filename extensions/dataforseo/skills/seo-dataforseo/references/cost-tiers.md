@@ -10,7 +10,7 @@ the pricing pages do not list them, so that figure is not verified.
 
 | Category | v3 path | 2.8.10 tool name | Price | Notes |
 |----------|---------|------------------|-------|-------|
-| **SERP** | `/v3/serp/google/organic/live/advanced`, `.../regular` | `serp_organic_live_*` | $0.002 per 10 results | `depth` rounded up to the next ten: depth 100 = $0.02 |
+| **SERP** | `/v3/serp/google/organic/live/advanced`, `.../regular` | `serp_organic_live_*` | $0.002 per started page of 10 results | Depth 10 goes from $0.002 to $0.004 on 2026-12-21 |
 | **SERP Images** | `/v3/serp/google/images/live/advanced` | (no tool on 2.8.10) | $0.002 per 100 results | No `live/regular` endpoint in v3 |
 | **YouTube** | `/v3/serp/youtube/organic/live/advanced`, `.../video_comments/...` | `serp_youtube_*` | $0.002 per 20 results | `video_info`, `video_subtitles`: $0.006 per task |
 | **Keywords** | `/v3/keywords_data/google_ads/search_volume/live` | `kw_data_google_ads_search_volume` | $0.09 per task | Up to 1,000 keywords per task |
@@ -27,13 +27,22 @@ the pricing pages do not list them, so that figure is not verified.
 | **Business** | `/v3/business_data/business_listings/search/live` | `business_data_business_listings_search` | $0.012 + $0.00036 per item | |
 | **AI/GEO** | `/v3/ai_optimization/llm_mentions/*/live` | `ai_opt_llm_ment_*` | $0.1 + $0.001 per row | 100 rows = $0.20 |
 | **AI/GEO** | `/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced` | `ai_optimization_chat_gpt_scraper` | $0.004 per result page | |
-| **AI/GEO** | `/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live` | `ai_optimization_keyword_data_search_volume` | $0.01 + $0.0001 per row | $0.02 + $0.0002 from 2027-01-13 (announced) |
+| **AI/GEO** | `/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live` | `ai_optimization_keyword_data_search_volume` | $0.01 per task + $0.0001 per keyword | $0.02 per task + $0.0002 per keyword from 2027-01-13 UTC |
 | **AI/GEO** | `/v3/ai_optimization/{llm}/llm_responses/live` | `ai_optimization_llm_response` | $0.0006 + the LLM's own charge | The LLM's charge is not published; the script's $0.05 per task is an unverified estimate, so these calls always need approval |
 | **Merchant** | `/v3/merchant/google/products/task_post` | `merchant_google_products_search` | $0.001 per 40 products | Standard queue |
 | **Merchant** | `/v3/merchant/google/sellers/task_post` | `merchant_google_sellers_search` | $0.001 per 10 sellers | Standard queue |
 | **Merchant** | `/v3/merchant/amazon/products/task_post` | `merchant_amazon_products_search` | $0.0015 per 100 results | Standard queue |
 | **Domain** | `/v3/domain_analytics/whois/overview/live` | `domain_analytics_whois_overview` | $0.12 + $0.0012 per item | |
 | **Domain** | `/v3/domain_analytics/technologies/domain_technologies/live` | `domain_analytics_technologies_domain_technologies` | $0.012 per task | |
+
+From 2026-12-21 UTC, Google Organic alone enables `resolve_poisoned_results` by default.
+Every task costs one extra page of 10 results, even for clean results. Live depth 100
+goes from $0.020 to $0.022. At depth 10, Standard normal goes from $0.0006 to
+$0.0012 and Standard high from $0.0012 to $0.0024. Send `"resolve_poisoned_results": false`
+to keep the old price. DataForSEO recommends leaving it on for rank tracking because
+poisoned results can show other sites.
+
+The CLI assumes the default charge even if you opt out.
 
 Not modelled by the cost script: search operators (5x), pixel rankings or AI
 Overview (+1 base) and `people_also_ask_click_depth` (extra per click) on SERP,
@@ -57,7 +66,7 @@ Configure with: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs
 - Set `depth` on SERP calls to what you need: each further 10 results costs another base price
 - Set `limit` on Labs, Backlinks and LLM Mentions calls: these bill per returned item or row
 - Batch keywords into single `search_volume` calls (up to 1,000 per task) instead of individual SERP lookups
-- Use the standard task queue instead of live for non-urgent analysis (SERP: $0.0006 instead of $0.002 per 10 results)
+- Use the standard task queue instead of live for non-urgent analysis
 - Avoid search operators such as `site:` and `filetype:` in SERP queries (5x cost multiplier)
 - Cache session results: don't re-fetch the same keyword/domain within a session
 

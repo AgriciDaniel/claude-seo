@@ -95,7 +95,7 @@ This saves 60-80% compared to live endpoints.
 
 ## Rate Limits
 
-- Max 2000 tasks per minute (across all endpoints)
+- General limit of 10,000 API calls per minute. Standard POST requests accept up to 100 tasks. Endpoint limits also apply.
 - Max 30,000 tasks per day on standard plans
 - Backoff on HTTP 429: wait 60 seconds, then retry
 

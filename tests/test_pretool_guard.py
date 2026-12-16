@@ -8,7 +8,7 @@ import shutil
 import stat
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -885,7 +885,8 @@ def test_dataforseo_corrupt_config_malformed_ledger_and_posttooluse_auto_logging
         env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(depth_dir)},
     )
     out_depth = _parse_ask_decision(res_depth)
-    assert "0.1400" in out_depth["permissionDecisionReason"]
+    expected = "0.1420" if datetime.now(timezone.utc).date() >= date(2026, 12, 21) else "0.1400"
+    assert expected in out_depth["permissionDecisionReason"]
 
 
 def test_dataforseo_hook_prices_v2_tool_names_from_the_v3_table(tmp_path) -> None:
@@ -1328,7 +1329,8 @@ def test_dataforseo_hook_uses_the_larger_of_limit_and_submitted_list(tmp_path: P
 def test_dataforseo_hook_prices_an_unparseable_serp_depth_at_the_maximum(tmp_path: Path, bad) -> None:
     # 700 results is 70 SERPs of 10 at $0.002 each.
     reason = _ask_reason_with_threshold(tmp_path, "serp_organic_live_advanced", {"keyword": "seo", "depth": bad})
-    assert "0.1400" in reason
+    expected = "0.1420" if datetime.now(timezone.utc).date() >= date(2026, 12, 21) else "0.1400"
+    assert expected in reason
 
 
 @pytest.mark.parametrize("bad", [100.0, "100", True, 0])

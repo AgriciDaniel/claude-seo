@@ -106,7 +106,7 @@ narrower.
 
 **One task per request:** this is a Live endpoint, and Live endpoints accept
 exactly one task per POST. A 7x7 grid is 49 separate requests. They may run in
-parallel, within the documented rate limit of 2,000 API calls per minute.
+parallel, within the general limit of 10,000 API calls per minute and any endpoint limits.
 
 ---
 
