@@ -206,6 +206,11 @@ remove them by hand if you installed any of them:
     already did.
 ### Added
 
+- `scripts/crawl_site.py --user-agent <string>` sets the User-Agent header on every Stage 0
+  request (robots.txt, sitemaps and pages). Sites that serve prerendered HTML only to an
+  allowlist of bot user agents, such as Salesforce Experience Cloud, otherwise return an empty
+  client-side shell to the default browser UA. The default UA is unchanged, and robots.txt rules
+  are still matched as `ClaudeSEO` (#571).
 - **`image_duplicates.py`: exact and near-duplicate images.** Hashes each
   content image (SHA-256) and groups URLs that serve the same bytes. A
   difference hash (Pillow, already installed) groups look-alike files that
