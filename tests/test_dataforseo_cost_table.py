@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -130,7 +131,7 @@ def test_unknown_names_are_returned_unchanged() -> None:
     ("/v3/merchant/google/products/task_post", 120, 0.003),
 ])
 def test_call_cost(endpoint: str, items, expected: float) -> None:
-    cost, _ = costs.call_cost(endpoint, items)
+    cost, _ = costs.call_cost(endpoint, items, as_of=date(2026, 12, 20))
     assert cost == pytest.approx(expected)
 
 
@@ -155,6 +156,33 @@ def test_per_item_endpoints_assume_default_items_when_not_given() -> None:
     assert cost == pytest.approx(0.1 + 0.001 * costs.DEFAULT_ITEMS)
 
 
+@pytest.mark.parametrize("tool", ["serp_organic_live_advanced", "serp_organic_live_regular"])
+@pytest.mark.parametrize("depth, old, new", [(10, 0.002, 0.004), (15, 0.004, 0.006), (100, 0.02, 0.022)])
+def test_google_organic_one_extra_page_per_task(tool, depth, old, new):
+    start = date(2026, 12, 21)
+    assert costs.estimate_cost(tool, 2, depth, as_of=start)[1] == pytest.approx(2 * new)
+    assert costs.estimate_cost(tool, items=depth, as_of=date(2026, 12, 20))[1] == pytest.approx(old)
+    for flag in (True, "false", 0, False):
+        _, cost = costs.estimate_cost(tool, items=depth, as_of=start, resolve_poisoned_results=flag)
+        assert cost == pytest.approx(old if flag is False else new)
+
+
+@pytest.mark.parametrize("day", [date(2026, 12, 20), date(2026, 12, 21), date(2027, 1, 13)])
+def test_youtube_keeps_twenty_result_blocks(day):
+    tool = "serp_youtube_organic_live_advanced"
+    assert costs.estimate_cost(tool, items=10, as_of=day)[1] == pytest.approx(0.002)
+    assert costs.estimate_cost(tool, items=100, as_of=day)[1] == pytest.approx(0.01)
+
+
+@pytest.mark.parametrize("n", [0, 10, 100])
+def test_ai_keyword_task_and_keyword_fees(n):
+    tool = "ai_optimization_keyword_data_search_volume"
+    before = costs.estimate_cost(tool, items=n, as_of=date(2027, 1, 12))[1]
+    after = costs.estimate_cost(tool, items=n, as_of=date(2027, 1, 13))[1]
+    assert before == pytest.approx(0.01 + 0.0001 * n)
+    assert after == pytest.approx(0.02 + 0.0002 * n)
+
+
 # --- CLI ----------------------------------------------------------------------
 
 
@@ -167,7 +195,7 @@ def test_check_with_v2_name_and_path_agree(tmp_path) -> None:
 
 
 def test_check_multiplies_by_count(tmp_path) -> None:
-    out = _run(tmp_path, "check", "serp_organic_live_advanced", "--count", "50")
+    out = _run(tmp_path, "check", "serp_youtube_organic_live_advanced", "--count", "50")
     assert out["status"] == "approved"
     assert out["total_cost_usd"] == pytest.approx(0.1)
 
@@ -216,7 +244,7 @@ def test_check_works_without_an_items_attribute(tmp_path, monkeypatch, capsys) -
     costs.cmd_check(SimpleNamespace(endpoint="serp_organic_live_advanced", count=1))
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "approved"
-    assert out["total_cost_usd"] == pytest.approx(0.002)
+    assert out["total_cost_usd"] == costs.estimate_cost("serp_organic_live_advanced")[1]
 
 
 def test_negative_items_are_rejected(tmp_path) -> None:

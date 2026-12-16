@@ -33,7 +33,7 @@ DataForSEO uses a credit-based system:
 
 | Endpoint Type | Approximate Cost |
 |--------------|-----------------|
-| SERP (single query) | $0.001-0.003 |
+| Google Organic Live (10 results) | $0.002, then $0.004 from 2026-12-21 unless you send `"resolve_poisoned_results": false` |
 | Keyword volume (per keyword) | $0.0005-0.002 |
 | Backlink summary | $0.002-0.005 |
 | Backlink list | $0.005-0.01 |
