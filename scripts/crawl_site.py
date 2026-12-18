@@ -892,6 +892,9 @@ def crawl_site(
     depth_limited = False
     timed_out = bool(first_res and first_res.get("error") == "crawl timeout exceeded")
 
+    def _robots_allowed(fetch_url: str, norm_url: str) -> bool:
+        return rp.can_fetch(ROBOTS_USER_AGENT, fetch_url) and rp.can_fetch(ROBOTS_USER_AGENT, norm_url)
+
     def _record_and_expand(page_url: str, depth: int, res: dict[str, Any]) -> None:
         nonlocal errors_count, queue_capped, depth_limited, robots_skipped
         visited.add(page_url)
@@ -1015,15 +1018,12 @@ def crawl_site(
                 if not already_seen_final:
                     for target_norm in sorted(outlink_targets):
                         if target_norm not in queued and target_norm not in visited:
-                            target_fetch = outlink_fetch_urls[target_norm]
-                            if not rp.can_fetch(ROBOTS_USER_AGENT, target_fetch) or not rp.can_fetch(
-                                ROBOTS_USER_AGENT, target_norm
-                            ):
-                                # Blocked links never take a queue slot.
-                                robots_skipped += 1
-                                visited.add(target_norm)
-                            elif depth + 1 <= bounded_max_depth:
-                                if len(queued) < max_queue_size:
+                            if depth + 1 <= bounded_max_depth:
+                                if not _robots_allowed(outlink_fetch_urls[target_norm], target_norm):
+                                    # Blocked links never take a queue slot.
+                                    robots_skipped += 1
+                                    visited.add(target_norm)
+                                elif len(queued) < max_queue_size:
                                     queued.add(target_norm)
                                     queue.append((target_norm, outlink_fetch_urls[target_norm], depth + 1))
                                 else:
@@ -1089,9 +1089,7 @@ def crawl_site(
         next_norm, next_fetch, depth = queue.popleft()
         if next_norm in visited:
             continue
-        if not rp.can_fetch(ROBOTS_USER_AGENT, next_fetch) or not rp.can_fetch(
-            ROBOTS_USER_AGENT, next_norm
-        ):
+        if not _robots_allowed(next_fetch, next_norm):
             robots_skipped += 1
             visited.add(next_norm)
             continue

@@ -594,3 +594,33 @@ def test_robots_blocked_links_do_not_consume_queue_capacity() -> None:
     assert all(f"https://example.com/zpage-{i}" in crawled for i in range(5))
     assert result["meta"]["robots_skipped"] == 1200
     assert result["meta"]["truncated"] is False
+
+
+def test_robots_blocked_links_shared_across_pages_count_once_and_redirect_target_is_checked() -> None:
+    robots = {
+        "status": 200,
+        "headers": {"Content-Type": "text/plain"},
+        "body": b"User-agent: *\nDisallow: /photo/\n",
+        "url": "https://example.com/robots.txt",
+    }
+    responses = {
+        "https://example.com/robots.txt": robots,
+        "https://example.com/": _html_resp(
+            '<html><body><a href="/photo/1">a</a><a href="/a">a</a><a href="/go">g</a></body></html>',
+            "https://example.com/",
+        ),
+        "https://example.com/a": _html_resp(
+            '<html><body><a href="/photo/1">a</a></body></html>', "https://example.com/a"
+        ),
+        "https://example.com/go": _redirect_resp("/photo/2", "https://example.com/go"),
+    }
+
+    def _fetcher(url: str) -> dict:
+        return responses.get(url, _html_resp("Not Found", url, status=404))
+
+    result = cs.crawl_site("https://example.com/", max_pages=10, include_sitemap=False, fetcher=_fetcher)
+    crawled = {p["url"] for p in result["pages"]}
+    assert not any("/photo/" in u for u in crawled)
+    assert "https://example.com/a" in crawled
+    # /photo/1 is counted once even though two pages link to it.
+    assert 1 <= result["meta"]["robots_skipped"] <= 2
