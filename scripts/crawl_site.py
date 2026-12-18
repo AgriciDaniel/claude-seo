@@ -893,7 +893,7 @@ def crawl_site(
     timed_out = bool(first_res and first_res.get("error") == "crawl timeout exceeded")
 
     def _record_and_expand(page_url: str, depth: int, res: dict[str, Any]) -> None:
-        nonlocal errors_count, queue_capped, depth_limited
+        nonlocal errors_count, queue_capped, depth_limited, robots_skipped
         visited.add(page_url)
         final_norm = normalize_url(res["final_url"]) or page_url
         already_seen_final = final_norm in visited and final_norm != page_url
@@ -1015,7 +1015,14 @@ def crawl_site(
                 if not already_seen_final:
                     for target_norm in sorted(outlink_targets):
                         if target_norm not in queued and target_norm not in visited:
-                            if depth + 1 <= bounded_max_depth:
+                            target_fetch = outlink_fetch_urls[target_norm]
+                            if not rp.can_fetch(ROBOTS_USER_AGENT, target_fetch) or not rp.can_fetch(
+                                ROBOTS_USER_AGENT, target_norm
+                            ):
+                                # Blocked links never take a queue slot.
+                                robots_skipped += 1
+                                visited.add(target_norm)
+                            elif depth + 1 <= bounded_max_depth:
                                 if len(queued) < max_queue_size:
                                     queued.add(target_norm)
                                     queue.append((target_norm, outlink_fetch_urls[target_norm], depth + 1))

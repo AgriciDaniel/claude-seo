@@ -564,3 +564,33 @@ def test_crawl_site_counts_missing_alt_over_content_images_like_page_checks() ->
     # Only the plate lacks an alt attribute; alt="" on the bowl is a choice, not a gap.
     assert home["images_missing_alt"] == 1
     assert home["images_control_missing_alt"] == 1
+
+
+def test_robots_blocked_links_do_not_consume_queue_capacity() -> None:
+    blocked = "".join(f'<a href="/photo/{i}">p{i}</a>' for i in range(1200))
+    # Allowed pages are linked after the blocked ones (sorted order puts /photo first).
+    allowed = "".join(f'<a href="/zpage-{i}">q{i}</a>' for i in range(5))
+    responses = {
+        "https://example.com/robots.txt": {
+            "status": 200,
+            "headers": {"Content-Type": "text/plain"},
+            "body": b"User-agent: *\nDisallow: /photo/\n",
+            "url": "https://example.com/robots.txt",
+        },
+        "https://example.com/": _html_resp(
+            f"<html><head><title>Home</title></head><body>{blocked}{allowed}</body></html>",
+            "https://example.com/",
+        ),
+    }
+    for i in range(5):
+        u = f"https://example.com/zpage-{i}"
+        responses[u] = _html_resp(f"<html><head><title>P{i}</title></head><body>x</body></html>", u)
+
+    def _fetcher(url: str) -> dict:
+        return responses.get(url, _html_resp("Not Found", url, status=404))
+
+    result = cs.crawl_site("https://example.com/", max_pages=10, include_sitemap=False, fetcher=_fetcher)
+    crawled = {p["url"] for p in result["pages"]}
+    assert all(f"https://example.com/zpage-{i}" in crawled for i in range(5))
+    assert result["meta"]["robots_skipped"] == 1200
+    assert result["meta"]["truncated"] is False
