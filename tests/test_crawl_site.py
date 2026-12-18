@@ -596,7 +596,7 @@ def test_robots_blocked_links_do_not_consume_queue_capacity() -> None:
     assert result["meta"]["truncated"] is False
 
 
-def test_robots_blocked_links_shared_across_pages_count_once_and_redirect_target_is_checked() -> None:
+def test_robots_blocked_shared_link_counts_once_and_redirect_target_is_skipped() -> None:
     robots = {
         "status": 200,
         "headers": {"Content-Type": "text/plain"},
@@ -622,5 +622,5 @@ def test_robots_blocked_links_shared_across_pages_count_once_and_redirect_target
     crawled = {p["url"] for p in result["pages"]}
     assert not any("/photo/" in u for u in crawled)
     assert "https://example.com/a" in crawled
-    # /photo/1 is counted once even though two pages link to it.
-    assert 1 <= result["meta"]["robots_skipped"] <= 2
+    # /photo/1 is counted once despite two linking pages; /photo/2 is caught at dequeue.
+    assert result["meta"]["robots_skipped"] == 2
