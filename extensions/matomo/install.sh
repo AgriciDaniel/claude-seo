@@ -101,8 +101,8 @@ PY
 
     echo
     echo "Done. Verify with:"
-    echo "  \"\${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run matomo_auth.py --check"
-    echo "  \"\${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run matomo_report.py check --json"
+    echo "  \"\$HOME/.claude/skills/seo/scripts/claude-seo\" run matomo_auth.py --check"
+    echo "  \"\$HOME/.claude/skills/seo/scripts/claude-seo\" run matomo_report.py check --json"
     echo "MATOMO_URL / MATOMO_API_TOKEN / MATOMO_SITE_ID still override the file."
     echo "Full docs: extensions/matomo/docs/MATOMO-SETUP.md"
 }

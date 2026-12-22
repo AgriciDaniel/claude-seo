@@ -455,6 +455,13 @@ def test_script_install_requirement_is_stated(ext: str) -> None:
     assert "needs a script install of Claude SEO" in setup
 
 
+def test_matomo_installer_prints_commands_that_work_on_a_script_install() -> None:
+    printed = [line for line in (EXT / "matomo" / "install.sh").read_text(encoding="utf-8").splitlines()
+               if "echo" in line and " run matomo_" in line]
+    assert len(printed) == 2
+    assert all(r"\"\$HOME/.claude/skills/seo/scripts/claude-seo\"" in line for line in printed), printed
+
+
 @pytest.mark.parametrize("ext", MCP)
 def test_windows_scripts_check_the_mcp_entry_before_changing_it(ext: str) -> None:
     install, uninstall = _ps1(f"{ext}/install.ps1"), _ps1(f"{ext}/uninstall.ps1")
