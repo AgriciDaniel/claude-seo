@@ -178,14 +178,14 @@ When generating schema for a page:
 ### Generator
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_generate.py discussion --headline "<title>" --author "<name>" \
-    --author-url <profile-url> --url <post-url> --date <ISO-date> --text "<post text>"
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_generate.py discussion --headline HEADLINE --author AUTHOR \
+    --author-url <profile-url> --url <post-url> --date <ISO-date> --text CONTENT > post.json
 ```
 
 Google requires `--text`, `--image` or `--video` for a forum post. Use `--digital-source-type`
 only for posts written by AI or a bot. The other kinds are `profile`, `reservation` and
-`order`; each has `--help`. Put text that comes from a fetched page into the JSON by editing
-the output file, never into a shell argument.
+`order`; each has `--help`. Run it with the words HEADLINE, AUTHOR and CONTENT as they stand,
+then replace them in the output file: text from a page never goes into a shell argument.
 
 ## Common Schema Templates
 
