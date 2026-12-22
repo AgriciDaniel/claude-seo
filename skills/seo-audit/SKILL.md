@@ -61,7 +61,9 @@ Read `references/audit-deliverables.md` before writing final outputs: it holds t
 Read these `meta` fields before anything else:
 
 - `crawl_blocked_reason` set: no page was crawled. Stop, give the user the reason, and do not score the site or call it empty.
-- `truncated` true or `crawl_complete` false: the crawl was partial. Say so with `pages_crawled` and `errors_count`, name the limit (`queue_capped`, `outlinks_capped`, `depth_limited`, `rate_limited`, page cap or time), and treat site-wide counts as lower bounds.
+- `truncated` true or `crawl_complete` false: the crawl was partial. Say so with `pages_crawled` and `errors_count`, name the limit (`queue_capped`, `outlinks_capped`, `depth_limited`, `rate_limited`, `sitemap_capped`, page cap or time), and treat site-wide counts as lower bounds.
+- `sitemap_status` `failed` or `partial`: a sitemap the site names was not read. List the addresses and reasons from `sitemap_errors`, and never call the crawl complete. `not_found` means the site has no sitemap: report that as a finding, not as a failed crawl.
+- `summary.orphans_verified` false: do not report orphan pages as a finding. `unverified_orphan_candidates` only lists pages to check.
 - `empty_shell_warning` set: most pages have no title, H1 or text in the raw HTML. Do not report missing titles or thin pages from the crawl. Render a few pages with `render_page.py` first and say in the report which pages were rendered.
 - A page with `truncated_fields` had its text capped; `title_len`, `desc_len` and `h1_count` keep the real sizes.
 
