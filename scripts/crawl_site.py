@@ -1508,6 +1508,13 @@ def crawl_site(
             "Per RFC 9309 the crawler assumed complete disallow and crawled no pages. "
             "This is a blocked crawl, not an empty site."
         )
+    elif not sorted_pages and robots_blocked:
+        crawler = ROBOTS_USER_AGENT + (" (or a name in the custom User-Agent)" if custom_user_agent else "")
+        crawl_blocked_reason = (
+            f"robots.txt was read and does not allow {crawler} to fetch the start page or the "
+            "page it redirects to, so no page was crawled. This is a blocked crawl, not an empty site. "
+            "Rules for other crawlers, such as Googlebot, can differ: check them in robots.txt."
+        )
 
     return {
         "meta": {

@@ -209,3 +209,20 @@ def test_cli_passes_the_user_agent_and_states_the_rule(monkeypatch: pytest.Monke
     text = " ".join(capsys.readouterr().out.split())
     assert "you are authorised to audit; never use it to get past a block" in text
     assert "googlebot" not in text.lower()
+
+
+@pytest.mark.parametrize("redirects", [None, {"/": "/home"}], ids=["blocked", "redirect-to-blocked"])
+def test_a_robots_txt_that_blocks_the_start_page_is_a_blocked_crawl(redirects) -> None:
+    robots = "User-agent: *\nDisallow: /home\n" if redirects else "User-agent: *\nDisallow: /\n"
+    result, fetched = _crawl({"/": _page("text")}, robots, redirects=redirects)
+    meta = result["meta"]
+    assert meta["pages_crawled"] == 0 and meta["crawl_complete"] is False
+    assert meta["robots_status"] == "ok"
+    assert "robots.txt" in meta["crawl_blocked_reason"]
+    assert "blocked crawl, not an empty site" in meta["crawl_blocked_reason"]
+    assert "/home" not in fetched
+
+
+def test_a_partly_blocked_site_has_no_blocked_reason() -> None:
+    result, _ = _crawl({"/": _page(_links(["/private/x"]))}, "User-agent: *\nDisallow: /private/\n")
+    assert result["meta"]["crawl_blocked_reason"] is None
