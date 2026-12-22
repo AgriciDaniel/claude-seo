@@ -166,6 +166,7 @@ Geo-Grid Scan Estimate:
   Grid: 7x7 (49 points)
   Keywords: 3
   API calls: 147
-  Estimated cost: $<calls x price per live call>
-  Proceed? [DataForSEO credits will be consumed]
+  Estimated cost: $<calls x price per live call>, paid from your DataForSEO credits
 ```
+
+This shows the price. The approval follows the cost rules at the top of `seo-maps`.

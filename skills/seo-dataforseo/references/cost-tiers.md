@@ -8,7 +8,7 @@ The cost script `dataforseo_costs.py` holds the same figures, keyed on the v3 pa
 2.8.10 tool names in the third column are accepted as aliases. Lookup endpoints
 (`*_locations`, `*_available_filters`, LLM models, Google Trends categories) are priced at $0:
 the pricing pages do not list them, so that figure is not verified.
-Rows marked "(no tool on 2.8.10)" need a direct API call or the 3.x server's `api_request`. For a
+Rows marked "(no tool on 2.8.10)" need the 3.x server's `api_request`. For a
 path the cost script does not know, `check` asks for approval.
 
 | Category | v3 path | 2.8.10 tool name | Price | Notes |
@@ -51,8 +51,8 @@ Since 2026-12-21, Google Organic checks every task for poisoned results by defau
 the results are clean. At depth 10, the Standard queue costs $0.0012 and Priority $0.0024.
 
 Users of our install cannot switch this off: server 2.8.10 has no such parameter and
-drops it without a message. `"resolve_poisoned_results": false` works only in a direct
-API call or through the 3.x server's `api_request`. Leave it on for rank tracking,
+drops it without a message. `"resolve_poisoned_results": false` works only
+through the 3.x server's `api_request`. Leave it on for rank tracking,
 because poisoned results show unrelated sites.
 Source: https://dataforseo.com/pricing/google-serp/google-organic-serp-api (checked 2026-12-22).
 

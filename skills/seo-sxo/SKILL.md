@@ -178,7 +178,9 @@ Read `references/wireframe-templates.md` for templates.
 
 If DataForSEO MCP tools are available:
 
-1. **Before any API call**, run cost estimate and confirm with user
+1. **Before any API call**, follow "Cost Guardrails" in
+   `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's
+   own prompt or through an approved budget; a yes in the chat is not an approval
 2. Use `serp_organic_live_advanced` for precise SERP data (positions, features, snippets)
 3. Use `kw_data_google_ads_search_volume` for search volume and competition metrics
 4. Fall back to WebSearch if DataForSEO unavailable -- note reduced precision in output

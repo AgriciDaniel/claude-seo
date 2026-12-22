@@ -407,7 +407,7 @@ Local SEO analysis covering Google Business Profile, citations, reviews, and the
 
 ### `/seo maps [command] [args]`
 
-Maps intelligence: geo-grid rank tracking, GBP profile audits, review intelligence, cross-platform NAP verification, competitor radius mapping.
+Maps intelligence: geo-grid rank tracking, GBP profile audits, review intelligence, cross-platform NAP verification, competitor radius mapping. The geo-grid, live profile and reviews need DataForSEO server 3.x, which you install yourself; the extension here installs 2.8.10, which has only business listings.
 
 **Examples:**
 ```

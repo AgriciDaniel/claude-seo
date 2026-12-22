@@ -9,9 +9,9 @@
 
 ---
 
-## Authentication & Limits
+## Access and Limits
 
-- HTTP Basic Auth (login:password)
+- Call these paths only with the `api_request` tool of DataForSEO server 3.x, where the plugin checks price and budget. Server 2.8.10 has a tool only for the business listings search. Never call the API directly
 - Rate limit: **10,000 API calls/minute** overall. Endpoint limits also apply.
 - Live endpoints (every `/live/` path in this file, including the Maps SERP geo-grid endpoint) take **one task per request**; send parallel requests within the rate limit instead of batching
 - Standard endpoints (`/task_post`) accept up to **100 tasks** in a single POST
@@ -21,7 +21,7 @@
 
 ## Google Maps SERP API (Geo-Grid Backbone)
 
-**Endpoint:** `POST https://api.dataforseo.com/v3/serp/google/maps/live/advanced`
+**Path for `api_request`:** `POST /v3/serp/google/maps/live/advanced`
 **Docs:** https://docs.dataforseo.com/v3/serp/google/maps/live/advanced/
 
 ### Request Parameters
@@ -49,7 +49,7 @@ Not on this endpoint: attributes, popular times and business links. They come fr
 
 ## Google My Business Info API (Single Business Deep-Dive)
 
-**Endpoint:** `POST https://api.dataforseo.com/v3/business_data/google/my_business_info/live`
+**Path for `api_request`:** `POST /v3/business_data/google/my_business_info/live`
 **Docs:** https://docs.dataforseo.com/v3/business_data/google/my_business_info/live/
 
 ### Input Options
@@ -70,7 +70,7 @@ There is no `contact_info` or `photos_count` field here. Reading them makes phon
 
 ## Google Reviews API (Sentiment & Velocity)
 
-**Endpoint:** `POST https://api.dataforseo.com/v3/business_data/google/reviews/task_post`
+**Path for `api_request`:** `POST /v3/business_data/google/reviews/task_post`
 **Docs:** https://docs.dataforseo.com/v3/business_data/google/reviews/task_post/
 
 ### Parameters
@@ -89,7 +89,7 @@ There is no `contact_info` or `photos_count` field here. Reading them makes phon
 
 ## Google Q&A API
 
-**Endpoint:** `POST https://api.dataforseo.com/v3/business_data/google/questions_and_answers/live`
+**Path for `api_request`:** `POST /v3/business_data/google/questions_and_answers/live`
 
 Returns questions, answers, upvotes, dates, answer sources. Live and standard methods available.
 
@@ -101,7 +101,7 @@ Returns questions, answers, upvotes, dates, answer sources. Live and standard me
 
 ## Business Listings Search (Pre-Indexed Database)
 
-**Endpoint:** `POST https://api.dataforseo.com/v3/business_data/business_listings/search/live`
+**Path for `api_request`:** `POST /v3/business_data/business_listings/search/live`
 
 Queries DataForSEO's pre-indexed database (not live Google). Faster for bulk category-based queries. Up to 700+ results per query.
 

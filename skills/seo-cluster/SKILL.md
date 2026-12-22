@@ -135,8 +135,9 @@ in that proposed post.
 
 **DataForSEO integration:** If DataForSEO MCP is available, use `serp_organic_live_advanced`
 instead of WebSearch for SERP data. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check serp_organic_live_advanced --count N`
-before each batch. If `"status": "needs_approval"`, show cost estimate and ask user.
-If `"status": "blocked"`, fall back to WebSearch.
+before each batch and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`:
+the user approves in Claude Code's own prompt or through an approved budget; a yes
+in the chat is not an approval. If `"status": "blocked"`, fall back to WebSearch.
 
 ### Step 3: Intent Classification
 
