@@ -289,6 +289,21 @@ def test_installers_find_a_plugin_install(sandbox, tmp_path: Path, ext: str, whe
 
 
 @needs_bash
+@pytest.mark.parametrize("ext", EXTENSIONS)
+def test_installed_docs_point_into_the_script_install(sandbox, ext: str) -> None:
+    """A script install has no ${CLAUDE_PLUGIN_ROOT}, and the Read tool expands no variables."""
+    home, env = sandbox
+    done = _run(ext, "install.sh", env, EXTENSIONS[ext][2])
+    assert done.returncode == 0, done.stdout + done.stderr
+    skill, agent = _paths(home, ext)
+    docs = {path: path.read_text(encoding="utf-8") for path in [*skill.rglob("*.md"), *([agent] if agent else [])]}
+    assert [str(path) for path, text in docs.items() if "${CLAUDE_PLUGIN_ROOT}" in text] == []
+    if ext == "bing-webmaster":
+        path = f"{home}/.claude/skills/seo-geo/references/google-and-bing-controls.md"
+        assert path in docs[skill / "SKILL.md"]
+
+
+@needs_bash
 @pytest.mark.parametrize("ext, key", [("bing-webmaster", "BING_WEBMASTER_API_KEY"), ("matomo", "MATOMO_API_TOKEN")])
 def test_uninstall_clears_an_old_key_from_a_linked_settings_file(sandbox, ext: str, key: str) -> None:
     home, env = sandbox
@@ -354,6 +369,12 @@ def test_windows_installers_protect_and_record(ext: str) -> None:
     for key in keys:
         protect = f'Protect-ExtItem "{key}" "{skill}"'
         assert text.index('"common.ps1")') < text.index(protect) < created < text.index(record)
+
+
+def test_windows_bing_installer_rewrites_reference_paths() -> None:
+    text = _ps1("bing-webmaster/install.ps1")
+    rewrite = "$Doc.Replace('${CLAUDE_PLUGIN_ROOT}/skills/', (($SkillDir -replace '\\\\', '/') + '/'))"
+    assert text.index(rewrite) < text.index("WriteAllText((Join-Path $SkillTarget")
 
 
 @pytest.mark.parametrize("ext", MCP)

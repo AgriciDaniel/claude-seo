@@ -62,6 +62,8 @@ if ($InstallMode -eq "manual") {
     # Same rewrite the main installer applies; Claude Code's Bash tool expands $HOME on Windows too.
     $Doc = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-bing/SKILL.md"))
     $Doc = $Doc.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+    # Read-tool paths need the absolute skills directory, not a variable.
+    $Doc = $Doc.Replace('${CLAUDE_PLUGIN_ROOT}/skills/', (($SkillDir -replace '\\', '/') + '/'))
     [System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $Doc, (New-Object System.Text.UTF8Encoding $false))
     Save-ExtRecord "seo-bing" @("skills/seo-bing")
     Write-Host "Installed skill: $SkillTarget"
