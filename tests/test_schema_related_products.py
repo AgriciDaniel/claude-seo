@@ -59,13 +59,18 @@ def test_vehicle_listing_is_still_a_retired_type():
     {"@context": "https://schema.org", "@graph": [full(), NAMED]},
     {"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "position": 1, "item": NAMED}]},
     {"@type": "ProductGroup", "name": "Mugs", "hasVariant": [full(), NAMED]},
-    # The only product on the page is the main one, wherever it stands.
-    {"@type": "Review", "itemReviewed": NAMED},
 ])
 def test_listed_product_is_still_judged(payload):
     found = rules(payload)
     assert found["missing-product-image"] == "High" and found["missing-product-offers"] == "High"
     assert "related-product-not-checked" not in found
+
+
+def test_a_review_page_is_not_judged_as_a_shop_listing():
+    payload = {"@type": "Review", "author": "A. Reader", "itemReviewed": NAMED}
+    assert validate(payload)["ok"] is True
+    assert rules(payload) == {"related-product-not-checked": "Info"}
+    assert rules({"@type": "WebPage"})["missing-product"] == "High"
 
 
 def test_the_main_product_is_still_judged_beside_a_related_one():

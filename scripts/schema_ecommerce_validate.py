@@ -365,7 +365,7 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
             })
 
     every_product = list(_iter_typed(payload, "Product"))
-    products = list(_iter_typed(payload, "Product", _RELATION_PROPERTIES)) or every_product
+    products = list(_iter_typed(payload, "Product", _RELATION_PROPERTIES))
     related = len(every_product) - len(products)
     if related:
         findings.append({
@@ -374,7 +374,7 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
             "message": f"{related} product(s) only named as related, similar or reviewed "
                        "items were not checked as listings.",
         })
-    if not products:
+    if not every_product:
         findings.append({
             "severity": "High",
             "rule": "missing-product",
