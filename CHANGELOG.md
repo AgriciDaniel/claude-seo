@@ -114,7 +114,7 @@ source on 2026-12-22.
 - Sign-in with gcloud counts for Search Console. Reported by divya0795 (#495).
 - Domains such as netflix.com no longer count as social media, and Matomo visitors are no longer
   added up day by day. Reported by davidcelekli (#612, #613).
-- Files saved by Excel or Windows tools (byte order mark, short rows) are read correctly. Reported by
+- Data files saved by Excel or Windows tools (byte order mark, short rows) are read correctly. Reported by
   andreumullor-lgtm (#619, #620).
 - Audits check the DataForSEO budget before they hand work to an agent, and clustering and other
   agents name the files they write. Reported by aryatafvizi (#617, #618).

@@ -9042,7 +9042,7 @@ def main():
     # Load data
     if args.data:
         try:
-            with open(args.data, "r", encoding="utf-8") as f:
+            with open(args.data, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
         except (json.JSONDecodeError, UnicodeDecodeError, RecursionError, OSError) as e:
             print(f"Error reading data file: {e}", file=sys.stderr)

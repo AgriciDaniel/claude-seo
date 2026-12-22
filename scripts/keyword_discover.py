@@ -856,7 +856,7 @@ def main() -> int:
     crawl_data: dict[str, Any] = {"pages": []}
     if args.crawl:
         try:
-            with open(os.path.realpath(args.crawl), "r", encoding="utf-8") as fh:
+            with open(os.path.realpath(args.crawl), "r", encoding="utf-8-sig") as fh:
                 crawl_data = json.load(fh)
         except (OSError, ValueError, RecursionError) as exc:
             print(f"Error loading crawl file: {exc}", file=sys.stderr)

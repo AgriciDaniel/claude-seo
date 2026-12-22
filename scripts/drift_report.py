@@ -357,7 +357,7 @@ def main():
         if not os.path.isfile(real_path):
             print(f"Error: File not found: {args.file}", file=sys.stderr)
             sys.exit(1)
-        with open(real_path, "r", encoding="utf-8") as f:
+        with open(real_path, "r", encoding="utf-8-sig") as f:
             raw = f.read()
     else:
         print("Error: Provide a JSON file path or use --stdin", file=sys.stderr)
