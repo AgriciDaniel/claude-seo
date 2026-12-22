@@ -298,7 +298,7 @@ claude                                   # start Claude Code
 
 ## Safety, costs and hosts
 
-Nothing that costs money, goes public or deletes something runs on the word of the model alone. The script stops with a plan: what it will do, where, how many items and the highest cost. You approve it in Claude Code's own prompt, or in your own terminal window with the command it prints. An approval counts once, for exactly that plan.
+No script of this plugin spends money, publishes or deletes something on the word of the model alone. It stops with a plan: what it will do, where, how many items and the highest cost. You approve it in Claude Code's own prompt, or in your own terminal window with the command it prints. An approval counts once, for exactly that plan.
 
 | Rule | Enforced by | Not covered |
 |---|---|---|
@@ -306,7 +306,7 @@ Nothing that costs money, goes public or deletes something runs on the word of t
 | DataForSEO calls over MCP ask, unless they fit a daily budget you approved | `hooks/pretool-guard.py`, `scripts/dataforseo_costs.py` | Installs without hooks (script installs, Codex), a server under another name. Prices are estimates, so set a limit in your DataForSEO account too |
 | Firecrawl calls that use credits ask | `hooks/pretool-guard.py` | A server that is not named `firecrawl` or `firecrawl-mcp`, for example a claude.ai connector |
 | PostHog is read-only | `hooks/pretool-guard.py`, and the read-only server address | A server under another name |
-| Push and Pull Request of `/seo publish` | `scripts/publish_pr.py` | A `git push` typed by hand |
+| Push and Pull Request of `/seo publish` | `scripts/publish_pr.py` | A `git push` typed by hand, and publishing through a CMS tool that you connected yourself |
 | Claude does not read your stored keys with its file tools | `hooks/pretool-guard.py` | Shell commands |
 | Our scripts do not fetch private addresses | `scripts/url_safety.py` | A command that is not one of our scripts |
 
