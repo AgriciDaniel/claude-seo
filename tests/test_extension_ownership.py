@@ -289,6 +289,43 @@ def test_installers_find_a_plugin_install(sandbox, tmp_path: Path, ext: str, whe
 
 
 @needs_bash
+def test_dataforseo_on_a_plugin_install_retires_the_copies_of_older_releases(sandbox) -> None:
+    """v3.0.0 copied its skill and agent there; they call a launcher that a plugin install lacks."""
+    home, env = sandbox
+    (home / ".claude" / "skills" / "seo").rmdir()
+    skill, agent = _paths(home, "dataforseo")
+    old = {
+        skill / "SKILL.md": "---\nname: seo-dataforseo\n---\nBefore using any DataForSEO tool, verify the MCP server\n",
+        agent: "---\nname: seo-dataforseo\n---\nFormat output to match claude-seo conventions\nmy own line\n",
+    }
+    for path, text in old.items():
+        _write(path, text)
+    done = _run("dataforseo", "install.sh", env, EXTENSIONS["dataforseo"][2])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not skill.exists() and not agent.exists()
+    # An edited copy cannot be told from an older release, so nothing is deleted.
+    saved = {p.name: p.read_text(encoding="utf-8")
+             for p in (home / ".claude").glob("claude-seo-backup-*/**/*") if p.is_file()}
+    assert saved == {path.name: text for path, text in old.items()}
+    assert done.stdout.count("Moved the copy of an older Claude SEO release") == 2
+
+
+@needs_bash
+def test_dataforseo_on_a_plugin_install_keeps_a_users_own_files(sandbox) -> None:
+    home, env = sandbox
+    (home / ".claude" / "skills" / "seo").rmdir()
+    skill, agent = _paths(home, "dataforseo")
+    mine = "---\nname: seo-dataforseo\n---\nmine\n"
+    for path in (skill / "SKILL.md", agent):
+        _write(path, mine)
+    done = _run("dataforseo", "install.sh", env, EXTENSIONS["dataforseo"][2])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [p.read_text(encoding="utf-8") for p in (skill / "SKILL.md", agent)] == [mine, mine]
+    assert done.stdout.count("Left in place (not installed by Claude SEO)") == 2
+    assert list((home / ".claude").glob("claude-seo-backup-*")) == []
+
+
+@needs_bash
 @pytest.mark.parametrize("ext", EXTENSIONS)
 def test_installed_docs_point_into_the_script_install(sandbox, ext: str) -> None:
     """A script install has no ${CLAUDE_PLUGIN_ROOT}, and the Read tool expands no variables."""
@@ -384,6 +421,14 @@ def test_windows_dataforseo_installer_copies_the_references() -> None:
     text = _ps1("dataforseo/install.ps1")
     assert r'Get-ChildItem -File -Path "$SourceDir\skills\seo-dataforseo\references"' in text
     assert text.index(r"$SkillDir\references\$($_.Name)") < text.index('Save-ExtRecord "seo-dataforseo"')
+
+
+def test_windows_dataforseo_installer_retires_old_copies_on_a_plugin_install() -> None:
+    plugin = _ps1("dataforseo/install.ps1").split("nothing to copy.", 1)[1]
+    agent = plugin.index('Move-ExtOldCopy "agents/seo-dataforseo.md" "seo-dataforseo"')
+    assert agent < plugin.index('Move-ExtOldCopy "skills/seo-dataforseo" "seo-dataforseo"')
+    helper = _ps1("common.ps1").split("function Move-ExtOldCopy", 1)[1].split("\n}\n", 1)[0]
+    assert helper.index("Test-ExtOwned $Key $Skill") < helper.index("Move-Item")
 
 
 @pytest.mark.parametrize("ext", MCP)

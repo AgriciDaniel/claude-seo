@@ -96,6 +96,23 @@ ext_claim() {
     echo "  Backed up existing ${path} to ${backup}"
 }
 
+# On a plugin install: put a copy that an older release made in the dated backup
+# folder, because the plugin brings its own. It is moved and not deleted, since
+# an edited copy looks like one from another release. Move the agent before the
+# skill: the record is inside the skill folder.
+ext_retire_copy() {
+    local path="${EXT_CLAUDE_DIR}/$1" backup
+    { [ -e "${path}" ] || [ -L "${path}" ]; } || return 0
+    if ! ext_owned "$1" "$2"; then
+        echo "  Left in place (not installed by Claude SEO): ${path}"
+        return 0
+    fi
+    backup="${EXT_CLAUDE_DIR}/claude-seo-backup-$(date +%Y%m%d-%H%M%S)/$1"
+    mkdir -p "$(dirname "${backup}")"
+    mv "${path}" "${backup}"
+    echo "  Moved the copy of an older Claude SEO release from ${path} to ${backup}"
+}
+
 # Record what was installed. $1: skill folder, then every key, the skill's too.
 ext_record() {
     local folder="${EXT_CLAUDE_DIR}/skills/$1" key

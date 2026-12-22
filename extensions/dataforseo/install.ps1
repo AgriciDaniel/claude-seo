@@ -164,6 +164,8 @@ if ($InstallMode -eq "manual") {
 } else {
     # A copy would call a launcher path that only a manual install has.
     Write-Host "[OK] claude-seo plugin detected: its own DataForSEO skill and agent are used, nothing to copy." -ForegroundColor Green
+    Move-ExtOldCopy "agents/seo-dataforseo.md" "seo-dataforseo"
+    Move-ExtOldCopy "skills/seo-dataforseo" "seo-dataforseo"
 }
 
 # Pre-warm npx package

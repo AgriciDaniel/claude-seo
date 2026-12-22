@@ -85,6 +85,23 @@ function Protect-ExtItem([string]$Key, [string]$Skill) {
     Write-Host "  Backed up existing $path to $backup"
 }
 
+# On a plugin install: put a copy that an older release made in the dated backup
+# folder, because the plugin brings its own. It is moved and not deleted, since
+# an edited copy looks like one from another release. Move the agent before the
+# skill: the record is inside the skill folder.
+function Move-ExtOldCopy([string]$Key, [string]$Skill) {
+    $path = Join-Path $ExtClaudeDir $Key
+    if (-not (Test-Path -LiteralPath $path) -and -not (Test-ExtLink $path)) { return }
+    if (-not (Test-ExtOwned $Key $Skill)) {
+        Write-Host "  Left in place (not installed by Claude SEO): $path"
+        return
+    }
+    $backup = Join-Path $ExtClaudeDir "claude-seo-backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')/$Key"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $backup) | Out-Null
+    Move-Item -LiteralPath $path -Destination $backup
+    Write-Host "  Moved the copy of an older Claude SEO release from $path to $backup"
+}
+
 function Write-ExtManifest([string]$Path, [string[]]$Keys) {
     $text = ''
     if ($Keys) { $text = ($Keys -join "`n") + "`n" }

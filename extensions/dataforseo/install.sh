@@ -182,6 +182,8 @@ PY
     else
         # A copy would call a launcher path that only a manual install has.
         echo "✓ claude-seo plugin detected: its own DataForSEO skill and agent are used, nothing to copy."
+        ext_retire_copy "agents/seo-dataforseo.md" "seo-dataforseo"
+        ext_retire_copy "skills/seo-dataforseo" "seo-dataforseo"
     fi
 
     # Pre-warm npm package without starting the MCP server binary.

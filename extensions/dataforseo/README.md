@@ -28,7 +28,7 @@ cd claude-seo
 
 The installer will:
 1. Prompt for your DataForSEO username and [API password](docs/DATAFORSEO-SETUP.md#2-find-api-credentials) (not your account password)
-2. Install the skill and agent files
+2. Install the skill and agent files on a script install. The plugin brings its own, so on a plugin install the copies that older releases made are moved to `~/.claude/claude-seo-backup-<date>-<time>/`
 3. Configure the MCP server in `~/.claude.json`
 4. Pre-download the `dataforseo-mcp-server` npm package
 
