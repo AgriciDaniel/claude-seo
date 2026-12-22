@@ -10,6 +10,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _SCRIPTS = str(REPO_ROOT / "scripts")
 if _SCRIPTS not in sys.path:
@@ -141,3 +143,37 @@ def test_no_skill_or_reference_instructs_capping_a_score_for_missing_data() -> N
             if pattern.search(path.read_text(encoding="utf-8")):
                 offenders.append(str(path.relative_to(REPO_ROOT)))
     assert not offenders, f"score-capping instruction reintroduced in: {offenders}"
+
+
+@pytest.mark.parametrize("source", ["Common Crawl", "commoncrawl", "common-crawl", "CC (0.50)",
+                                    "Common Crawl (domain-level, confidence: 0.50)"])
+@pytest.mark.parametrize("field", ["score", "health_score"])
+def test_common_crawl_finding_with_a_numeric_score_fails_validation(source, field) -> None:
+    result = vbr.validate_report({
+        "dataforseo_data": {"referring_domains": 30},
+        "findings": [{"title": "Domain quality", "source": source, field: 55}],
+    })
+
+    assert result["status"] == "FAIL"
+    assert result["data"]["issues"][0]["field"] == f"findings[0].{field}"
+
+
+def test_common_crawl_finding_may_carry_a_rank_and_other_sources_a_score() -> None:
+    """A rank is what Common Crawl does supply; the rule is about scores."""
+    result = vbr.validate_report({
+        "dataforseo_data": {"referring_domains": 30},
+        "findings": [
+            {"title": "PageRank position", "source": "Common Crawl", "value": 1234, "score": None},
+            {"title": "Anchors", "source": "DataForSEO (1.0)", "score": 70},
+            {"title": "Quality", "source": "DataForSEO, Common Crawl", "score": 70},
+            {"title": "Copy", "source": "CC-BY page", "score": 70},
+        ],
+    })
+
+    assert result["status"] == "PASS", result["data"]["issues"]
+
+
+def test_the_report_template_does_not_ask_for_a_common_crawl_score() -> None:
+    rows = [r for r in BACKLINKS_SKILL.read_text(encoding="utf-8").splitlines()
+            if r.startswith("|") and "CC (0.50)" in r]
+    assert rows and not [r for r in rows if "XX/100" in r]

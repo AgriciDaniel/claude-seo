@@ -201,6 +201,8 @@ signals only. Report low-confidence rank/presence data and the literal string
 `Not Assessed` in place of every number.
 
 **A finding written with `source: not-assessed` MUST NOT carry a numeric score.**
+A finding that rests on Common Crawl alone MUST NOT either, also when other sources
+are connected. Its `value` may hold the rank.
 
 A numeric score with fewer than 4 data sources is **misleading**: it implies poor
 health when the reality is that we simply lack data.
@@ -219,7 +221,9 @@ Write that JSON file with the Write tool. Pass the sources you actually collecte
 `source_score_consistency` check fails the report with `status: FAIL` when:
 
 - a numeric score is present but no scoreable source (Bing or DataForSEO)
-  supplied data -- i.e. the Common-Crawl-only case, and
+  supplied data -- i.e. the Common-Crawl-only case,
+- a finding whose `source` is Common Crawl alone carries a numeric `score` or
+  `health_score`, and
 - any finding marked `source: not-assessed` carries a numeric `score`, `value`,
   or `health_score`.
 
@@ -235,7 +239,8 @@ it passes.
 |---------|--------|-------|-------------|
 | Profile Overview | pass/warn/fail | XX/100 | DataForSEO (1.0) |
 | Anchor Distribution | pass/warn/fail | XX/100 | Bing (0.70) |
-| Referring Domain Quality | pass/warn/fail | XX/100 | CC (0.50) |
+| Referring Domain Quality | pass/warn/fail | XX/100 | DataForSEO (1.0) |
+| Domain Rank | info | N/A | CC (0.50) |
 | Toxic Links | pass/warn/fail | XX/100 | DataForSEO (1.0) |
 | Top Pages | info | N/A | DataForSEO (1.0) |
 | Link Velocity | pass/warn/fail | XX/100 | DataForSEO only |

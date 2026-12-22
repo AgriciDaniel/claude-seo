@@ -20,6 +20,7 @@ Input: JSON file with backlink analysis data containing keys:
 
 import argparse
 import json
+import re
 import sys
 from urllib.parse import urlparse
 
@@ -280,6 +281,9 @@ SCOREABLE_SOURCES = ("bing_data", "dataforseo_data")
 # Finding sources that mean "we did not measure this".
 UNMEASURED_SOURCES = ("not-assessed", "not_assessed")
 
+# A finding source that names Common Crawl alone, after any "(confidence)" note.
+_CC_SOURCE_RE = re.compile(r"(?:common[ _-]?crawl|cc)(?:[ _-](?:web[ _-]?)?graph|[ _-]data)?")
+
 
 def _is_numeric_score(value) -> bool:
     """True when value is a real number (bool excluded) or a numeric string."""
@@ -316,12 +320,14 @@ def _scoreable_sources_present(report_data: dict) -> list:
 def validate_source_score_consistency(report_data: dict) -> list:
     """Enforce: never emit a numeric score for data that was not measured.
 
-    Two failure modes, both observed in real audits despite the instruction
-    already existing in the skill:
+    Three failure modes, the first two observed in real audits despite the
+    instruction already existing in the skill:
 
     1. Common Crawl is the only source available, but a numeric health score is
        still produced.
     2. A finding is marked `source: not-assessed` yet carries a score.
+    3. A finding that rests on Common Crawl alone carries a score. Its `value`
+       may be a number, because a rank is what Common Crawl does supply.
     """
     issues = []
 
@@ -353,6 +359,20 @@ def validate_source_score_consistency(report_data: dict) -> list:
             if not isinstance(finding, dict):
                 continue
             source = str(finding.get("source", "")).strip().lower()
+            if _CC_SOURCE_RE.fullmatch(re.sub(r"\([^()]*\)", "", source).strip()):
+                for field in ("score", "health_score"):
+                    if _is_numeric_score(finding.get(field)):
+                        issues.append({
+                            "severity": "error",
+                            "field": f"findings[{i}].{field}",
+                            "message": (
+                                f"Finding '{finding.get('title', 'untitled')}' rests on Common Crawl "
+                                f"but carries a numeric {field} ({finding[field]}). Common Crawl "
+                                "supplies rank/presence signals only and MUST NOT be scored."
+                            ),
+                            "fix": f"Set {field} to null and report the rank or presence itself.",
+                        })
+                continue
             if source not in UNMEASURED_SOURCES:
                 continue
             for field in ("score", "value", "health_score"):
