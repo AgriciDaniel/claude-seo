@@ -283,8 +283,6 @@ This project has one live repository:
 
 The former private mirror `AI-Marketing-Hub/claude-seo` (remote name `aimh`) is
 archived and read-only. Nothing is pushed or tagged there any more.
-`docs/WORKFLOW-public-private.md` is kept as a historical record of the old
-two-remote flow.
 
 ### Workflow
 
