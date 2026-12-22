@@ -46,7 +46,6 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 | `python3 scripts/content_quality.py` | QRG-aligned filler / AI-pattern / information-density scorer |
 | `python3 scripts/content_humanize.py` | 40+ deterministic AI-phrasing replacements |
 | `python3 scripts/content_verify.py` | Claim extraction + citation-gap detection |
-| `python3 scripts/domain_history.py` | WHOIS-driven expired-domain abuse check |
 | `python3 scripts/seo_updates.py` | Primary-source Google updates changelog |
 | `data/google-updates.json` | 18 confirmed Google updates 2024-03 → 2025-12 |
 
@@ -71,7 +70,6 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 
 | New | What it does |
 |---|---|
-| `python3 scripts/parasite_risk.py` | Site-reputation-abuse risk scanner per Nov 2024 Google policy |
 | `extensions/bing-webmaster/` | Bing Webmaster + IndexNow unified |
 | `extensions/unlighthouse/` | MIT multi-page Lighthouse runner |
 | `skills/seo-geo/references/llmstxt-evidence.md` | Evidence-based reframe: llms.txt is not a citation lever |

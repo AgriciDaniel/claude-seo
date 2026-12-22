@@ -77,7 +77,6 @@ LEGACY_TEST_LINE_COUNTS = {
     "tests/test_gbp_lint_and_polish.py": 2,
     "tests/test_manifest_consistency.py": 3,
     "tests/test_metadata_template.py": 4,
-    "tests/test_parasite_risk_and_extensions.py": 1,
     "tests/test_phase_j_executable.py": 5,
     "tests/test_portability.py": 2,
     "tests/test_render_page.py": 8,

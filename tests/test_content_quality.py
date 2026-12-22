@@ -5,10 +5,6 @@ Tests for the v2 Checkpoint 2 content-quality scripts:
     scripts/content_verify.py
     scripts/seo_updates.py
     data/google-updates.json
-
-domain_history.py is covered by integration smoke (it hits the system
-``whois`` binary) and is not unit-tested here to avoid flaking when
-network or whois egress is unavailable.
 """
 
 from __future__ import annotations

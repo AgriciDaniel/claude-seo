@@ -56,7 +56,7 @@ in case a recipe needs a specific call.
 
 Claude SEO is a Tier 4 SEO analysis skill with 30 sub-skills (23 core + 1 orchestrator +
 1 framework integration + 5 extension mirrors), 20 sub-agents (16 core + 1 framework
-integration + 3 extension mirrors), and 71 Python execution scripts.
+integration + 3 extension mirrors), and Python execution scripts.
 
 ## Quick Reference
 
@@ -172,7 +172,7 @@ skills/                    # 30 sub-skills (auto-discovered)
   seo-shopify/            # Shopify Crawler Access signed crawl (extension)
   seo-posthog/            # PostHog analytics via MCP (extension)
 agents/                    # 20 subagents
-scripts/                   # 71 Python scripts, including the managed runtime
+scripts/                   # Python scripts, including the managed runtime
 schema/                    # JSON-LD templates
 extensions/                # 8 extensions. 4 MCP: DataForSEO, Firecrawl, Banana, PostHog. 4 non-MCP: Bing Webmaster, Matomo, Unlighthouse, Shopify
 ```

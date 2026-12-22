@@ -270,8 +270,8 @@ It forwards arguments without a shell, preserves child exit codes, forces UTF-8
 child streams, and uses the same persistent Playwright browser directory created
 by setup.
 
-Scripts that open a headless browser (`render_page.py`, `capture_screenshot.py`,
-`analyze_visual.py`) launch Chromium only through `scripts/browser_proxy.py`, the
+Scripts that open a headless browser (`render_page.py`,
+`capture_screenshot.py`) launch Chromium only through `scripts/browser_proxy.py`, the
 local egress guard that validates and pins every Chromium connection. It is a
 helper module like `url_safety.py`, not a command. The Unlighthouse wrapper
 `scripts/unlighthouse_run.py` runs its crawl behind the same guard and preloads

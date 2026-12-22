@@ -21,7 +21,6 @@ sys.path.insert(0, str(SCRIPTS))
 
 pytest.importorskip("requests")
 pytest.importorskip("playwright.sync_api")
-import analyze_visual  # noqa: E402
 import browser_proxy  # noqa: E402
 import capture_screenshot  # noqa: E402
 import render_page  # noqa: E402
@@ -298,7 +297,6 @@ def test_redirect_cannot_reach_internal_server(monkeypatch, tmp_path):
     monkeypatch.setattr(browser_proxy, "_destination", test_destination)
     monkeypatch.setattr(render_page, "validate_url_strict", lambda url: (url, "93.184.216.34"))
     monkeypatch.setattr(capture_screenshot, "validate_url_strict", lambda url: (url, "93.184.216.34"))
-    monkeypatch.setattr(analyze_visual, "validate_url_strict", lambda url: (url, "93.184.216.34"))
     monkeypatch.setattr(
         render_page,
         "safe_requests_get",
@@ -308,14 +306,12 @@ def test_redirect_cannot_reach_internal_server(monkeypatch, tmp_path):
     try:
         rendered = render_page.render_page(target, mode="always", timeout_ms=10000, extract_content=False)
         screenshot = capture_screenshot.capture_screenshot(target, str(tmp_path / "blocked.png"), timeout=10000)
-        visual = analyze_visual.analyze_visual(target, timeout=10000)
         assert hits["raw"] == 1
-        assert hits["browser"] >= 3
+        assert hits["browser"] >= 2
         assert hits["internal"] == 0
         assert rendered["error"] and marker not in (rendered["content"] or "")
         assert not screenshot["success"] and screenshot["error"]
         assert not (tmp_path / "blocked.png").exists()
-        assert visual["error"]
     finally:
         for server in (public, internal):
             server.shutdown()
@@ -1124,157 +1120,8 @@ def test_no_script_launches_chromium_outside_the_guard():
             if pattern.search(path.read_text(encoding="utf-8", errors="replace")):
                 offenders.append(str(path.relative_to(root)))
     assert offenders == []
-    for name in ("render_page.py", "capture_screenshot.py", "analyze_visual.py"):
+    for name in ("render_page.py", "capture_screenshot.py"):
         assert "guarded_chromium(p.chromium" in (SCRIPTS / name).read_text(encoding="utf-8")
-
-
-# ---------------------------------------------------------------------------
-# analyze_visual: the same page check, on its normal error path
-# ---------------------------------------------------------------------------
-
-
-class _VisualManager:
-    """A Playwright stand-in whose page lands on ``final_url``."""
-
-    def __init__(self, final_url):
-        self.page = SimpleNamespace(
-            url=final_url,
-            route=lambda *_a: None,
-            goto=lambda *_a, **_k: None,
-            query_selector=lambda *_a: None,
-            query_selector_all=lambda *_a: [],
-            evaluate=lambda *_a: 16,
-        )
-        context = SimpleNamespace(
-            new_page=lambda: self.page,
-            route=lambda *_a: None,
-            route_web_socket=lambda *_a: None,
-            close=lambda: None,
-        )
-        browser = SimpleNamespace(new_context=lambda **_k: context, close=lambda: None)
-        self.playwright = SimpleNamespace(chromium=SimpleNamespace(launch=lambda **_k: browser))
-
-    def __enter__(self):
-        return self.playwright
-
-    def __exit__(self, *_args):
-        return False
-
-
-@pytest.mark.parametrize(
-    "final_url,prefix",
-    [
-        ("about:blank", "Page did not load: "),
-        ("chrome-error://chromewebdata/", "Page did not load: "),
-        ("http://127.0.0.1:9000/", "url_safety: "),
-        ("data:text/html,x", "url_safety: "),
-    ],
-)
-def test_analyze_visual_reports_a_page_that_is_not_the_site(
-    monkeypatch, regular_user, final_url, prefix
-):
-    monkeypatch.setattr(analyze_visual, "validate_url_strict", lambda url: (url, "93.184.216.34"))
-    monkeypatch.setattr(analyze_visual, "sync_playwright", lambda: _VisualManager(final_url))
-    result = analyze_visual.analyze_visual("https://site.example/")
-    assert result["error"].startswith(prefix)
-    assert "Invalid URL scheme" not in result["error"]
-    assert result["mobile"]["viewport_meta"] is False
-
-
-def test_analyze_visual_runs_on_a_public_page(monkeypatch, regular_user):
-    _map_public_host(monkeypatch, 443)
-    url = f"https://{PUBLIC_HOST}/"
-    monkeypatch.setattr(analyze_visual, "validate_url_strict", lambda u: (u, "93.184.216.34"))
-    monkeypatch.setattr(analyze_visual, "sync_playwright", lambda: _VisualManager(url))
-    result = analyze_visual.analyze_visual(url)
-    assert result["error"] is None
-    assert result["fonts"]["base_size"] == 16
-    assert result["sandbox"] is True
-
-
-def _visual_manager_in_mode(url, mode, launches):
-    manager = _VisualManager(url)
-    real_launch = manager.playwright.chromium.launch
-
-    def launch(**kwargs):
-        launches.append(kwargs["chromium_sandbox"])
-        if mode == "fallback" and kwargs["chromium_sandbox"]:
-            raise RuntimeError(SANDBOX_LOG)
-        return real_launch(**kwargs)
-
-    manager.playwright.chromium.launch = launch
-    return manager
-
-
-@pytest.mark.parametrize(
-    "mode,sandbox,expected,warning",
-    [
-        ("sandboxed", True, [True], ""),
-        ("fallback", False, [True, False], "sandbox is unavailable on this system"),
-        ("opt_out", False, [False], "disabled by CLAUDE_SEO_CHROMIUM_NO_SANDBOX"),
-    ],
-)
-def test_analyze_visual_json_says_whether_chromium_was_sandboxed(
-    monkeypatch, regular_user, capsys, mode, sandbox, expected, warning
-):
-    import json
-
-    _map_public_host(monkeypatch, 443)
-    url = f"https://{PUBLIC_HOST}/"
-    if mode == "opt_out":
-        monkeypatch.setenv(browser_proxy.NO_SANDBOX_ENV, "1")
-    launches: list[bool] = []
-    monkeypatch.setattr(analyze_visual, "validate_url_strict", lambda u: (u, "93.184.216.34"))
-    monkeypatch.setattr(
-        analyze_visual, "sync_playwright", lambda: _visual_manager_in_mode(url, mode, launches)
-    )
-    monkeypatch.setattr(sys, "argv", ["analyze_visual.py", url, "--json"])
-    analyze_visual.main()
-    captured = capsys.readouterr()
-    payload = json.loads(captured.out)  # stdout is JSON only
-    assert payload["error"] is None
-    assert payload["sandbox"] is sandbox
-    assert launches == expected
-    assert (warning in captured.err) if warning else (captured.err == "")
-
-
-def test_analyze_visual_error_after_launch_keeps_the_sandbox_state(
-    monkeypatch, regular_user, capsys
-):
-    """A page error that quotes Chromium's sandbox message is not a launch
-    failure: no relaunch, no fallback, and the result still says sandboxed."""
-    url = f"https://{PUBLIC_HOST}/"
-    launches: list[bool] = []
-
-    def manager():
-        fake = _visual_manager_in_mode(url, "sandboxed", launches)
-
-        def goto(*_a, **_k):
-            raise RuntimeError("Page.goto: Target crashed\n" + SANDBOX_LOG)
-
-        fake.page.goto = goto
-        return fake
-
-    monkeypatch.setattr(analyze_visual, "validate_url_strict", lambda u: (u, "93.184.216.34"))
-    monkeypatch.setattr(analyze_visual, "sync_playwright", manager)
-    result = analyze_visual.analyze_visual(url)
-    assert result["error"].startswith("Page.goto: Target crashed")
-    assert launches == [True]
-    assert result["sandbox"] is True
-    assert capsys.readouterr().err == ""
-
-
-def test_analyze_visual_in_strict_mode_reports_the_sandbox_failure(monkeypatch):
-    monkeypatch.setenv(browser_proxy.REQUIRE_SANDBOX_ENV, "1")
-    monkeypatch.setattr(browser_proxy.os, "geteuid", lambda: 0, raising=False)
-    monkeypatch.setattr(analyze_visual, "validate_url_strict", lambda u: (u, "93.184.216.34"))
-    monkeypatch.setattr(
-        analyze_visual, "sync_playwright", lambda: _VisualManager("https://site.example/")
-    )
-    result = analyze_visual.analyze_visual("https://site.example/")
-    assert "CLAUDE_SEO_CHROMIUM_REQUIRE_SANDBOX" in result["error"]
-    assert "CLAUDE_SEO_CHROMIUM_NO_SANDBOX=1" in result["error"]
-    assert result["sandbox"] is None
 
 
 # ---------------------------------------------------------------------------

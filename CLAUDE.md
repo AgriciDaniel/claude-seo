@@ -100,7 +100,7 @@ claude-seo/
     seo-flow.md                  # FLOW framework integration
   hooks/                           # Quality gate hooks
     hooks.json                   # PreToolUse guard (pretool-guard.py) and PostToolUse schema validation (validate-schema.py)
-  scripts/                         # 71 Python execution scripts
+  scripts/                         # Python execution scripts
     google_auth.py               # Credential management (OAuth, SA, API key, 4-tier detection)
     google_properties.py         # Picks the GSC/GA4 property for the audited domain, fails closed on a mismatch
     profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
@@ -129,7 +129,6 @@ claude-seo/
     page_checks.py               # Deterministic single-page on-page checker (49 checks, JSON findings)
     transport_check.py           # TLS certificate, security header and HTTPS redirect checker
     capture_screenshot.py        # Playwright screenshots
-    analyze_visual.py            # Visual analysis helper
     drift_baseline.py            # SEO drift baseline capture (SQLite)
     drift_compare.py             # SEO drift comparison engine (17 rules)
     drift_report.py              # SEO drift HTML report generator
@@ -155,9 +154,7 @@ claude-seo/
     schema_ecommerce_validate.py # Product schema validator (merchant-listing requirements)
     product_matrix.py            # Product comparison matrix (JSON, Markdown/HTML table, ItemList JSON-LD) from CSV/JSON/page JSON-LD, never invents values
     iptc_ai_label.py             # IPTC DigitalSourceType audit/injection for AI imagery
-    parasite_risk.py             # Parasite-SEO risk scanner
     gbp_deprecation_lint.py      # GBP feature-deprecation linter
-    domain_history.py            # Expired-domain heritage check
     seo_updates.py               # Primary-source Google updates query tool
     indexnow_submit.py           # IndexNow submitter
     ucp_check.py                 # UCP (Universal Commerce Protocol) profile auditor
