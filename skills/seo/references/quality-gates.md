@@ -35,18 +35,6 @@ How to use it:
 - Padding is a fault of its own: a large amount of filler fits a Low rating in
   Google's rater guidelines (section 5.2.2).
 
------------|-----------|-----------------|-------|
-| Homepage | 500 | 100% | Must clearly communicate value proposition |
-| Service / Feature Page | 800 | 100% | Detailed explanation of offering |
-| Location (Primary) | 600 | 60%+ | City headquarters or main service area |
-| Location (Secondary) | 500 | 40%+ | Satellite locations |
-| Blog Post | 1,500 | 100% | In-depth, valuable content |
-| Product Page | 400 | 80%+ | Unique descriptions, specs |
-| Category Page | 400 | 100% | Unique intro, not just product listings |
-| About Page | 400 | 100% | Company story, team, values |
-| Landing Page | 600 | 100% | Focused conversion content |
-| FAQ Page | 800 | 100% | Comprehensive Q&A |
-
 ## Location Page Thresholds
 
 ### Warning Level (30+ pages)
