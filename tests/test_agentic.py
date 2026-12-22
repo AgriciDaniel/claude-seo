@@ -1,7 +1,7 @@
 """Tests for the seo-agentic scripts.
 
 Coverage:
-    scripts/lighthouse_agentic.py: the Lighthouse 13.8.0 fraction rules, run
+    scripts/lighthouse_agentic.py: the Lighthouse 13.9.1 fraction rules, run
         against a real PSI result (tests/fixtures) and synthetic edge cases.
     scripts/agentic_check.py: RFC 9309 group selection, Content-Signal parsing,
         Lighthouse llms-txt parity, ARD conformance, Link header parsing,
@@ -338,14 +338,16 @@ def test_catalog_errors():
     entry["representativeQueries"] = ["only one"]
     bad["collections"] = []
     result = ac.validate_ai_catalog(json.dumps(bad))
-    # Lighthouse 13.8.0: a bad identifier and url plus data are errors; one query and a
-    # top-level 'collections' are warnings (13.5.0 made 'collections' an error).
-    assert len(result["errors"]) == 2
+    # Lighthouse 13.9.1: url plus data is an error; an identifier outside urn:air, one
+    # query and a top-level 'collections' are warnings (13.8.0 made the identifier an error).
+    assert len(result["errors"]) == 1 and "both 'url' and 'data'" in result["errors"][0]
+    assert any("identifier 'docs'" in w for w in result["warnings"])
     assert any("collections" in w for w in result["warnings"])
     assert any("1 representativeQueries" in w for w in result["warnings"])
     assert ac.validate_ai_catalog("{not json")["errors"]
-    # 13.6.0 dropped the root specVersion requirement.
-    assert ac.validate_ai_catalog('{"entries": []}')["errors"] == []
+    # 13.6.0 dropped the root specVersion requirement; 13.9.0 warns when it is missing.
+    empty = ac.validate_ai_catalog('{"entries": []}')
+    assert empty["errors"] == [] and any("specVersion" in w for w in empty["warnings"])
 
 
 def test_ard_not_applicable_without_signal():
@@ -376,15 +378,16 @@ def test_ard_reads_the_well_known_ard_path_without_a_signal():
         checks, data = ac.audit_ard("https://example.com", [], {})
     assert checks[0]["status"] == "pass"
     assert data["catalog_url"] == "https://example.com/.well-known/ard.json"
-    assert data["discovery_source"] == "wellKnown" and not data["legacy"]
+    assert data["discovery_source"] == "wellKnown"
 
 
-def test_ard_legacy_well_known_location_only_warns():
+def test_ard_ai_catalog_well_known_location_passes():
+    """Lighthouse 13.9.0 removed the 0.9 score for ai-catalog.json, the name for new publishers."""
     with patch.object(ac, "fetch", side_effect=_ard_fetch({
             "/.well-known/ai-catalog.json": _rec(200, json.dumps(VALID_CATALOG))})):
         checks, data = ac.audit_ard("https://example.com", [], {})
-    assert checks[0]["status"] == "warn" and data["legacy"]
-    assert "/.well-known/ard.json" in checks[0]["fix"]
+    assert checks[0]["status"] == "pass"
+    assert data["discovery_source"] == "aiCatalogWellKnown"
 
 
 def test_ard_server_error_without_a_signal_fails():
@@ -478,7 +481,7 @@ def test_llms_draft_passes_lighthouse_rules():
 def test_ai_catalog_draft_validates():
     result = af.draft_ai_catalog("Example.com", ["Docs MCP|application/mcp-server-card+json|https://e.test/c"])
     assert result["validation"]["errors"] == []
-    assert result["catalog"]["entries"][0]["identifier"] == "urn:air:example-com:docs-mcp"
+    assert result["catalog"]["entries"][0]["identifier"] == "urn:air:example.com:docs-mcp"
 
 
 def test_webmcp_draft_binds_to_form_and_marks_consequential():
@@ -808,7 +811,7 @@ def test_the_hostile_cases_are_full_size():
     assert HOSTILE_CHARS >= ac.MAX_BODY
 
 
-# Lighthouse 13.8.0 behaviour (issue #550, PR #551)
+# Lighthouse discovery behaviour (issue #550, PR #551; order as of 13.9.1)
 
 def test_ard_fetches_only_the_first_advertised_link_per_source():
     """Lighthouse takes the first link per relation, so many links cost at most seven fetches."""

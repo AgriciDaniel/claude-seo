@@ -140,9 +140,9 @@ def test_seo_audit_error_handling_guards_against_self_triggered_403() -> None:
 def test_seo_technical_guards_against_self_triggered_403() -> None:
     skill = (REPO_ROOT / "skills" / "seo-technical" / "SKILL.md").read_text(encoding="utf-8")
     crawlability = _normalized_section(skill, "### 1. Crawlability", "#### AI Crawler Management")
-    errors = _normalized_section(skill, "## Error Handling", "## Security")
+    errors = _normalized_section(skill, "## Error Handling")  # the last section
     agent_text = (REPO_ROOT / "agents" / "seo-technical.md").read_text(encoding="utf-8")
-    fetching = _normalized_section(agent_text, "## Fetching pages", "## Security Rules")
+    fetching = _normalized_section(agent_text, "## Fetching pages", "## Persistence Contract")
 
     for block in (crawlability, errors, fetching):
         _assert_block_handling_rules(block)

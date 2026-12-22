@@ -288,7 +288,7 @@ _JS_LINE_END = "\n\r\u2028\u2029"
 
 
 def _lighthouse_reference(content, content_type=""):
-    r"""The Lighthouse 13.8.0 verdict with its regexes transliterated one to one.
+    r"""The Lighthouse 13.9.1 verdict with its regexes transliterated one to one.
 
     ``/^[^\S\r\n]*#[^\S\r\n]+.+/m``: ``^`` with the m flag also matches after
     \r, U+2028 and U+2029, and ``.`` stops at all four line terminators.

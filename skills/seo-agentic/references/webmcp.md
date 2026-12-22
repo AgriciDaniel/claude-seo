@@ -4,81 +4,91 @@ WebMCP lets a page register tools (name, description, JSON Schema input,
 handler) that an in-browser agent can call instead of driving the UI. Treat it
 as a **progressive enhancement**: useful for sites with forms or
 transactions, never a replacement for a sound accessibility tree. Facts
-checked 2026-09-23.
+checked 2026-12-22.
 
 ## Standards status
 
 | Item | Status |
 |---|---|
-| Spec | W3C Web Machine Learning Community Group draft ("not a W3C Standard nor on the Standards Track"); last spec commit 2026-09-17. Editors from Microsoft and Google. |
-| Chrome | Origin trial M149 to M156 (chromestatus 5117755740913664); dev flag `chrome://flags/#enable-webmcp-testing` (Chrome's WebMCP docs, updated 2026-08-07). No ship milestone is announced. |
-| Edge | Testing in Canary/Dev; origin trial; MicrosoftEdge/webmcp-labs samples and WebMCP Explorer. No evidence Copilot consumes tools. |
-| WebKit | Position `oppose` (standards-positions #670): prefers the accessibility tree over a parallel tool layer. Exact dates and quotes come from secondary trackers. |
-| Mozilla | Position `neutral` (#1412): interest in the imperative API, not the declarative one. |
+| Spec | W3C Web Machine Learning Community Group draft of 2026-12-18 ("not a W3C Standard nor on the Standards Track"). Editors from Microsoft and Google. |
+| Chrome, Edge | Origin trials. Milestones and the shipping plan: `vendor-matrix.md`. |
+| WebKit | Position `oppose` (standards-positions #670). |
+| Mozilla | Position `positive` since 2026-12-16 (#1412). Not shipped in Firefox. |
 
 ## Who calls WebMCP tools today
 
-| Consumer | Imperative | Declarative | Notes |
-|---|---|---|---|
-| ChatGPT desktop built-in browser ("site tools") | yes | **no** | On by default; top-level document only (no iframes); not in Enterprise/Edu; confirmation policies still apply. Docs: learn.chatgpt.com/docs/webmcp |
-| Chrome / Edge (origin trial or flag) | yes | yes | What Lighthouse and PSI see |
-| Brave Leo | experimental | ? | Nightly behind a flag |
-| Gemini in Chrome, Claude for Chrome, Perplexity Comet | no public signal | no | Rely on page text, DOM, screenshots and the accessibility tree |
+ChatGPT desktop (JavaScript tools and form attributes, iframes included) and
+Opera's built-in AI (One, GX, Air, Neon) call page tools. Brave Leo is expected
+to from 2027-01-05. Chrome and Edge expose the API in origin trials, which is
+what Lighthouse and PSI see. For Gemini in Chrome, Claude in Chrome and Comet no
+vendor states it. The dated rows are in `vendor-matrix.md`.
 
-## API surface (spec draft)
+## API surface
 
-- Entry point: **`document.modelContext`** (secure contexts). Older engines and
-  some tools used `navigator.modelContext`; feature-detect both, preferring
-  `document`. Lighthouse detects either.
+| Entry point | State | Tool shape |
+|---|---|---|
+| `window.toolManager` | current draft | nested: `name`, `execute`, `naturalLanguageProperties` |
+| `document.modelContext` | older form; still what Chrome's guide, ChatGPT and Opera document | flat: `name`, `description`, `inputSchema`, `annotations`, `execute` |
+| `navigator.modelContext` | removed in Chrome 152; do not use | n/a |
+
+Current draft (`window.toolManager`, secure contexts):
+
 - `registerTool(tool, { exposedTo, signal })` returns a Promise. There is no
   `unregisterTool`: pass an `AbortSignal` and abort it.
-- Also `getTools()`, `executeTool()`, and the events `toolchange`,
-  `toolactivated`, `toolcancel`.
-- Tool fields: `name` (required), `title`, `description` (required),
-  `inputSchema`, `execute(input, { signal })` (required), `annotations`.
+- `naturalLanguageProperties` holds `description`, `inputSchema` and
+  `outputSchema` (all three required), and optional `title` and `annotations`.
+  A tool without it is not offered to the browser's agent.
+- `waitForToolsUntil(promise)` tells the agent to wait for late tools.
+- Events `toolactivated` and `toolcancel` fire here. In the draft,
+  `document.modelContext` keeps only `getTools()` and `toolchange`.
 - Annotations: `readOnlyHint`, `untrustedContentHint`, `consequentialHint`,
   `debugging` (all default false).
 - Permissions policy feature `tools` (default `'self'`): a cross-origin iframe
   needs `allow="tools"`; `Permissions-Policy: tools=()` disables it.
 
-Declarative (explainer; the spec section is still TODO, Chrome only):
-`toolname`, `tooldescription` and `toolautosubmit` on `<form>`,
-`toolparamdescription` on controls; parameter names come from each control's
-`name`. `SubmitEvent.agentInvoked` (boolean) and `respondWith(Promise)` let the
-page tell agent submissions apart. CSS: `:tool-form-active`,
-`:tool-submit-active`.
+In Chrome's older form, `outputSchema` is optional and exists from Chrome 159.
 
-## Imperative pattern that works in Chrome and ChatGPT desktop
+Declarative form attributes: `toolname`, `tooldescription` and `toolautosubmit` on
+`<form>`, `toolparamdescription` on controls; parameter names come from each
+control's `name`. `SubmitEvent.agentInvoked` (boolean) and `respondWith(Promise)`
+let the page tell agent submissions apart.
+
+## Pattern that serves both entry points
 
 ```html
 <meta http-equiv="origin-trial" content="YOUR_CHROME_OT_TOKEN">
 <script type="module">
-const mc = document.modelContext ?? navigator.modelContext; // navigator: legacy
-if (mc?.registerTool) {
-  const controller = new AbortController();
-  await mc.registerTool({
-    name: "search_articles",
-    description: "Search published articles by keyword. Returns titles and URLs.",
-    inputSchema: {
-      type: "object",
-      properties: { query: { type: "string", description: "Keywords to search" } },
-      required: ["query"]
-    },
-    annotations: { readOnlyHint: true },
-    async execute({ query }) {
-      const r = await fetch(`/api/search?q=${encodeURIComponent(query)}`); // same endpoint as the UI
-      return { content: [{ type: "text", text: JSON.stringify(await r.json()) }] };
-    }
-  }, { signal: controller.signal });
+const name = "search_articles";
+const description = "Search published articles by keyword. Returns titles and URLs.";
+const inputSchema = {
+  type: "object",
+  properties: { query: { type: "string", description: "Keywords to search" } },
+  required: ["query"]
+};
+const outputSchema = { type: "object", properties: { results: { type: "array" } }, required: ["results"] };
+const annotations = { readOnlyHint: true, untrustedContentHint: true };
+async function execute({ query }) {
+  const r = await fetch(`/api/search?q=${encodeURIComponent(query)}`); // same endpoint as the UI
+  return { results: await r.json() };
+}
+if (window.toolManager?.registerTool) {
+  await window.toolManager.registerTool({
+    name, execute,
+    naturalLanguageProperties: { description, inputSchema, outputSchema, annotations }
+  });
+} else if (document.modelContext?.registerTool) {
+  await document.modelContext.registerTool({ name, description, inputSchema, annotations, execute });
 }
 </script>
 ```
 
-The origin-trial `<meta>` token enables the API for ordinary Chrome visitors
-during the trial; ChatGPT desktop and PSI do not need it. The return shape
-above follows the MCP content convention used in current samples; confirm it against the Chrome WebMCP docs before shipping.
-`agentic_fix.py webmcp <url>` drafts one tool per real form, bound to the
-form's own submit handler.
+The origin-trial token enables the API for ordinary Chrome visitors during the
+trial. `agentic_fix.py webmcp <url>` drafts one tool per real form in this
+pattern, bound to the form's own submit handler.
+
+`agentic_check.py` finds these entry points by scanning the page's text and its
+same-origin scripts, minified or not. It does not follow an alias
+(`const d = document`), so compare with the Lighthouse tool list.
 
 ## Safety rules for exposed tools
 
@@ -87,8 +97,8 @@ form's own submit handler.
 2. Mark purchases, sends and deletes `consequentialHint: true` **and** keep a
    human confirmation step. The hint does not replace it.
 3. Mark tools that return user- or third-party-supplied text
-   `untrustedContentHint: true`. Hidden instructions to agents are Mozilla's
-   core concern.
+   `untrustedContentHint: true`, because that text can carry hidden
+   instructions.
 4. Keep consequential tools out of cross-origin iframes; never wildcard
    `exposedTo`.
 5. Log `SubmitEvent.agentInvoked` and tool calls server-side; rate-limit them.
@@ -104,7 +114,8 @@ form's own submit handler.
 
 - Absence of WebMCP is an opportunity, not a defect.
 - Recommend imperative tools only where a form or transaction exists (P2, or
-  P1 for transactional sites); declarative attributes are P3 (Chrome only).
+  P1 for transactional sites). Declarative attributes are P3; they also reach
+  ChatGPT desktop.
 - Label every WebMCP item "W3C CG draft" with the check date.
 - Never cite "token efficiency" percentages for WebMCP: the widely repeated
   figures trace to marketing posts, not benchmarks.
@@ -115,5 +126,3 @@ form's own submit handler.
 - Vercel `agent-browser webmcp list` / `webmcp invoke` (WebMCP on by default).
 - GoogleChromeLabs/webmcp-tools and the Model Context Tool Inspector;
   MicrosoftEdge/webmcp-labs WebMCP Explorer.
-- Lightpanda still exposes only `navigator.modelContext`, so spec-following
-  pages are invisible to it.

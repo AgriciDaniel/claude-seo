@@ -1,8 +1,8 @@
-# Google AI Optimization Guide: primary-source synthesis (September 2026)
+# Google AI Optimization Guide: primary-source synthesis (checked 2026-12-22)
 
 Google published a dedicated **AI optimization guide** under Search Central
 docs (under the new "Generative AI fundamentals" section; announced via the
-Search Central blog 2026-05-15, doc last updated 2026-07-10). Its position is
+Search Central blog 2026-05-15, doc last updated 2026-12-02). Its position is
 the most-cited primary source for how AI Overviews and AI Mode interact with
 Search ranking. Every claude-seo audit that touches GEO should treat this doc
 as the canonical reference and reject community claims that contradict it.
@@ -66,6 +66,16 @@ Their example contrasts "7 Tips for First-Time Homebuyers" (commodity) with
 > [[llmstxt-evidence]] (Mueller, Illyes, SE Ranking 300k-domain study,
 > OtterlyAI server-log audit). Both files must stay aligned.
 
+## Added to the guide by 2026-12-02
+
+- **Measuring**: use the Generative AI performance report and the Insights
+  report in Search Console (CTR, pages that keep earning traffic, trending query
+  groups, impression share by topic).
+- **Identifying traffic**: Google also explains how to recognise Search traffic
+  in your own analytics and server logs.
+- **Controls**: the guide links one page with every control. The goal-to-control
+  table is in `google-and-bing-controls.md`.
+
 ## The "creating helpful content" companion guide
 
 The AI optimization guide links to Google's E-E-A-T guidance:
@@ -117,7 +127,7 @@ plus a vision model, raw HTML/DOM, and the browser accessibility tree.
 
 Full audit criteria: `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/agent-friendly-pages.md` (run `/seo agentic`).
 
-The guide itself does not mention WebMCP (checked 2026-09-23); WebMCP status,
+The guide itself does not mention WebMCP (checked 2026-12-22); WebMCP status,
 consumers and safe patterns are tracked separately in
 `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/webmcp.md`. The guide does
 name **UCP** (Universal
@@ -140,7 +150,8 @@ Google's merchant guide documents 2026-04-08). UCP audit criteria:
 
 ## Last verified
 
-2026-06-21. Re-check the source doc each quarter. Update this file whenever:
+2026-12-22 for the AI optimization guide itself. The companion pages and the UCP
+versions above were not reopened that day. Re-check the source doc each quarter. Update this file whenever:
 
 - Google publishes new myth-busting / clarification.
 - Any of the linked policy docs revise eligibility or enforcement language.

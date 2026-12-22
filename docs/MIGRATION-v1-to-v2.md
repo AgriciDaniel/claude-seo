@@ -54,7 +54,7 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 | New | What it does |
 |---|---|
 | `python3 scripts/preload_check.py` | Speculation Rules + bfcache + prerender + LCP preload audit |
-| `python3 scripts/indexnow_submit.py` | Submit up to 10k URLs to IndexNow (Bing/Yandex/Seznam/Naver) |
+| `python3 scripts/indexnow_submit.py` | Submit up to 10k URLs to IndexNow (engines: see the seo-bing skill) |
 | `python3 scripts/lcp_subparts.py` | LCP decomposition via CrUX (TTFB, load delay, load duration, render delay) |
 | `python3 scripts/unlighthouse_run.py` | Multi-page Lighthouse via the MIT Unlighthouse CLI |
 

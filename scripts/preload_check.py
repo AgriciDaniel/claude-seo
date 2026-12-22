@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """
-Speculation Rules / bfcache / prerender2 / preload detector.
+Speculation Rules / bfcache / prerender / preload detector.
 
-Per the v2 gap analysis, **LCP is the binding CWV constraint** as of
-2025: 77% of mobile pages pass INP, only 62% pass LCP, and 48% pass
-all three. The fastest large LCP win available without a content
-rewrite is to wire up **bfcache** and **Speculation Rules** so the
-next-navigation paint is effectively instant.
+Two browser features make the next page appear almost at once without a
+content change: the back/forward cache (bfcache) and Speculation Rules.
+This script reads a page's HTML and response headers for the signals that
+turn them on or off, plus the hints that help the LCP image. Browser facts
+checked 2026-12-22 (developer.chrome.com, MDN browser-compat-data):
 
-This script audits a page's HTML and response headers for the four
-preload mechanisms Google rewards in 2025-2026:
-
-  - ``<script type="speculationrules">`` blocks  (Chrome 121+)
-  - ``Speculation-Rules`` HTTP response header   (Chrome 122+)
-  - ``<link rel="preload" as="…">``               (legacy but still useful for LCP)
-  - ``<link rel="prerender" href="…">``           (deprecated; flag for migration)
-  - bfcache hints: ``Cache-Control: no-store`` removed, no
-    ``unload`` listeners, no permission-prompting APIs.
+  - ``<script type="speculationrules">`` blocks: Chrome 109+, Safari 27.3+
+    for prefetch only (Safari does not prerender)
+  - ``Speculation-Rules`` HTTP response header: Chrome 121+, Safari 27.3+
+  - ``<link rel="preload" as="...">``: still useful for the LCP image
+  - ``<link rel="prerender" href="...">``: does not prerender. Chrome keeps it
+    for NoState Prefetch and plans to retire it.
+  - bfcache: ``Cache-Control: no-store`` blocks it in some browsers and limits
+    it in Chrome; an ``unload`` listener blocks it in desktop Firefox, and
+    Chrome no longer runs that listener by default.
 
 The script does NOT measure bfcache eligibility from JS; that requires
 a headless browser run with the ``NotRestoredReasons`` API. Instead,
@@ -327,15 +327,17 @@ def analyse(html: str, headers: Optional[dict] = None) -> dict:
     has_unload, has_beforeunload = _unload_signals(soup)
 
     # Score: 25 pts each for speculation rules, preload-with-LCP hint,
-    # absence of bfcache-killers, and the absence of deprecated prerender.
+    # absence of bfcache blockers, and the absence of deprecated prerender.
     score = 0
     recs: list[str] = []
     if actions or speculation_header:
         score += 25
     else:
         recs.append(
-            "Add <script type=\"speculationrules\"> for prefetch+prerender on "
-            "top user-paths. Saves entire next-navigation paint cost."
+            "Add <script type=\"speculationrules\"> for the links visitors follow "
+            "most. Prefetch works in Chrome 110+ and Safari 27.3+; prerender works "
+            "in Chromium browsers only. Leave out URLs that change state, such as "
+            "logout or add to cart."
         )
 
     if lcp_img_hint:
@@ -351,13 +353,17 @@ def analyse(html: str, headers: Optional[dict] = None) -> dict:
     else:
         if cache_control_no_store:
             recs.append(
-                "Cache-Control: no-store disqualifies the page from bfcache. "
-                "Remove it or scope it to authenticated routes only."
+                "Cache-Control: no-store can keep the page out of bfcache. Chrome "
+                "allows it with limits (evicted when cookies change, a shorter "
+                "timeout, no WebSocket or WebRTC); other browsers may still block "
+                "it. Keep no-store for pages with private data only."
             )
         if has_unload:
             recs.append(
-                "An unload listener disqualifies the page from bfcache. "
-                "Switch to pagehide or visibilitychange."
+                "The page has an unload listener. Chrome no longer fires unload by "
+                "default (complete in Chrome 155), so this code may never run, and "
+                "the listener still keeps the page out of bfcache in desktop "
+                "Firefox. Switch to pagehide or visibilitychange."
             )
 
     if prerender_count == 0:
@@ -365,7 +371,8 @@ def analyse(html: str, headers: Optional[dict] = None) -> dict:
     else:
         recs.append(
             f"Found {prerender_count} <link rel=\"prerender\"> (deprecated). "
-            "Migrate to speculation rules (rel=prerender was sunset in Chrome 120)."
+            "It does not prerender: Chrome only prefetches its resources and plans "
+            "to retire it. Use speculation rules instead."
         )
 
     return {
@@ -433,7 +440,7 @@ def main() -> int:
         print(f"  Preload hints:        {result['preload_hints']}")
         print(f"  Deprecated prerender: {result['prerender_links']}")
         bf = result["bfcache_signals"]
-        print(f"  bfcache killers:      no-store={bf['cache_control_no_store']} "
+        print(f"  bfcache signals:      no-store={bf['cache_control_no_store']} "
               f"unload={bf['unload_listener']} "
               f"beforeunload={bf['beforeunload_listener']}")
         lr = result["lcp_resource_hints"]

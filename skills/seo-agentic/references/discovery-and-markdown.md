@@ -1,7 +1,7 @@
 # Discovery files and Markdown delivery
 
 What agents and agent registries can fetch without rendering the page. Facts
-checked 2026-09-23. None of these files affects Google Search ranking.
+checked 2026-12-22, unless a line gives another date. None of these files affects Google Search ranking.
 
 ## llms.txt
 
@@ -15,7 +15,7 @@ H2 sections that each hold a list of `[name](url)` links with optional
 `: notes`. An `## Optional` section marks links an agent may skip. The file
 may live at `/llms.txt` or on a subpath.
 
-Lighthouse `llms-txt` rules (13.8.0): 4xx other than 429 is N/A; 429, 5xx or
+Lighthouse `llms-txt` rules (13.9.1): 4xx other than 429 is N/A; 429, 5xx or
 fetch error fails; an HTML page fails (a soft 404 or a bot challenge: a body
 that starts like an HTML document, or an HTML start tag served as
 `text/html`); otherwise an H1, one Markdown link, and 50+ characters, each
@@ -85,17 +85,19 @@ curl -sI -H "Accept: text/markdown" https://example.com/pricing | grep -iE "cont
 curl -sI https://example.com/pricing | grep -i vary
 ```
 
-## Agentic Resource Discovery: ard.json
+## Agentic Resource Discovery: ai-catalog.json
 
 ARD (agenticresourcediscovery.org/spec; ards-project/ard-spec) lists a
 site's agent-facing resources: MCP server cards, A2A agent cards, agent skills,
-nested catalogs. Lighthouse 13.8.0 validates it against ARD 0.91
-(`ard-schema`) and fetches only the first link of each kind. Serve the
-manifest at `/.well-known/ard.json` or link it with `<link rel="ard">` / `Link
-...; rel="ard"`; robots.txt `Agentmap: <url>` also works. The predecessor
-`/.well-known/ai-catalog.json` and `rel="ai-catalog"` are still read, but a
-manifest found only there scores 0.9, not a pass, because ARD consumers are not
-required to check that location.
+nested catalogs. Lighthouse 13.9.1 validates it against ARD 0.91 (`ard-schema`).
+
+- **New publishers:** serve `/.well-known/ai-catalog.json` and link it with
+  `rel="ai-catalog"` (a `<link>` or an HTTP `Link` header). robots.txt
+  `Agentmap: <url>` also works.
+- **Already on `/.well-known/ard.json` or `rel="ard"`:** nothing to change. ARD
+  consumers must read both paths and honour both relations.
+- **Serving both paths:** serve the same content at both. Different manifests are a
+  warning in Lighthouse and confuse readers.
 
 ```json
 {
@@ -112,13 +114,13 @@ required to check that location.
 }
 ```
 
-Rules: only `entries` is required (`specVersion` is ignored); `identifier`
-matches `urn:air:<publisher>:<name>[:<kind>]`; exactly one of `url` or
-`data`; 2 to 5 `representativeQueries`; a top-level `collections` is a
-warning. Publish only when there is a real resource to list. An
-invalid or unreachable signalled catalog adds a **counted failure** to the
-Lighthouse fraction. Draft with `agentic_fix.py ai-catalog` and serve the
-result at `/.well-known/ard.json` (or link it with `rel="ard"`).
+Rules: `entries` is required and `specVersion` is recommended; `<publisher>` in the
+identifier is the site's full domain, dots included (`urn:air:example.com:docs-mcp`);
+exactly one of `url` or `data`; 2 to 5 `representativeQueries`. The full list is in
+`lighthouse-agentic-category.md`. Publish only when there is a real resource to
+list. An invalid or unreachable catalog that you advertise adds a **counted
+failure** to the Lighthouse fraction. Draft with
+`agentic_fix.py ai-catalog --publisher example.com`.
 
 ## /.well-known documents (only if you run the service)
 
@@ -130,7 +132,7 @@ result at `/.well-known/ard.json` (or link it with `rel="ard"`).
 | `/.well-known/agent-card.json` | A2A protocol | JSON | You run an A2A agent |
 | `/.well-known/ucp` | UCP (Google + Shopify) | JSON | Agentic checkout; audit with `ucp_check.py` via `seo-ecommerce` |
 
-MCP Server Cards (SEP-2127) are still an unmerged proposal: a card at
+MCP Server Cards (SEP-2127, Final since 2026-10-06): a card at
 `<mcp-endpoint>/server-card`, discovered through `ai-catalog.json`. The older
 `/.well-known/mcp.json` proposal (SEP-1649) was closed. Do not recommend a
 `/.well-known/mcp/...` path as a standard.
@@ -143,7 +145,10 @@ discovery clients; return a real 404.
 | Protocol | Backers | Site-owner action |
 |---|---|---|
 | UCP | Google + Shopify and retailers | Shopify: mostly platform-handled. Others: Merchant Center, `/.well-known/ucp` |
-| ACP | OpenAI + Stripe | Stripe Agentic Commerce Suite, or implement the checkout endpoints |
+| ChatGPT shopping | OpenAI | A product feed, and a checkout page the ChatGPT browser can reach. ChatGPT Wallet pays on the existing page without an integration |
+| ACP | OpenAI + Stripe | Optional beta protocol (latest version 2026-04-17); not needed for the row above |
 | x402 | Coinbase-originated consortium | Only for pay-per-request APIs or content |
 
-Commerce audits belong to `seo-ecommerce`; this skill only flags presence.
+Firewall rules for UCP traffic are in `access-policy.md`. Commerce audits belong to
+`seo-ecommerce`; this skill only flags presence. The UCP and x402 rows were last
+checked 2026-09-23.

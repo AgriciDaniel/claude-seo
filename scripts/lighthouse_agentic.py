@@ -8,7 +8,7 @@ the Lighthouse report renderer computes it.
 
 The category uses ``categoryScoreDisplayMode: "fraction"``: the report shows
 "X of N passed", not a 0-100 score. The fraction below reproduces
-``ReportUtils.calculateCategoryFraction`` from Lighthouse 13.8.0
+``ReportUtils.calculateCategoryFraction`` from Lighthouse 13.9.1
 (report/renderer/report-utils.js, unchanged since 13.5.0):
 
 - ``notApplicable``, ``manual`` and hidden-group audits are skipped.
@@ -17,14 +17,14 @@ The category uses ``categoryScoreDisplayMode: "fraction"``: the report shows
 - Every other audit (``binary``, ``numeric``, ``error``) counts toward N and
   passes when its score is at least 0.9.
 
-Category audits in Lighthouse 13.8.0 (core/config/default-config.js):
+Category audits in Lighthouse 13.9.1 (core/config/default-config.js):
 ``agent-accessibility-tree``, ``webmcp-form-coverage``,
 ``webmcp-registered-tools``, ``webmcp-schema-validity``,
 ``cumulative-layout-shift``, ``llms-txt``, ``ard-schema``. The script never
 assumes that list: it reads ``auditRefs`` from the result, so a renamed or new
 audit is reported rather than dropped.
 
-Source-verified behaviour the explanations rely on (Lighthouse 13.8.0):
+Source-verified behaviour the explanations rely on (Lighthouse 13.9.1):
 
 - ``webmcp-form-coverage`` is informative while any form lacks both
   ``toolname`` and ``tooldescription``, and becomes a counted binary pass once
@@ -36,11 +36,12 @@ Source-verified behaviour the explanations rely on (Lighthouse 13.8.0):
   body-less response or a fetch error, fails an HTML page (13.8.0: a body that
   starts like an HTML document, or an HTML start tag served as text/html), and
   otherwise needs an H1, at least one Markdown link, and 50 or more characters.
-- ``ard-schema`` tries explicit ARD signals first (robots.txt ``Agentmap:``,
-  ``<link rel="ard">``, an HTTP ``Link`` header), then
-  ``/.well-known/ard.json``. Only the first link of each kind is fetched. The predecessor ``ai-catalog`` locations are read
-  last and only score 0.9. A 4xx with no explicit signal is N/A; a 5xx or
-  failed fetch is a failure.
+- ``ard-schema`` tries advertised locations first (robots.txt ``Agentmap:``,
+  then an HTTP ``Link`` header, then ``<link>``; in each, ``ai-catalog`` before
+  ``ard``, and only the first link of each kind). If none loads it reads both
+  ``/.well-known/ai-catalog.json`` and ``/.well-known/ard.json``. Neither name
+  costs points since 13.9.0; two different manifests there score 0.9. A 4xx
+  with no explicit signal is N/A; a 5xx or failed fetch is a failure.
 
 CLI
 ===
@@ -70,11 +71,11 @@ CATEGORY_ID = "agentic-browsing"
 PSI_ENDPOINT = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
 PASS_MIN_SCORE = 0.9  # RATINGS.PASS.minScore in the Lighthouse report renderer
 # The release whose source the notes and the agentic_check.py ports were checked
-# against (npm package, read 2026-12-12).
-VERIFIED_LIGHTHOUSE = "13.8.0"
+# against (source tag, read 2026-12-22).
+VERIFIED_LIGHTHOUSE = "13.9.1"
 # The exact version ``--local`` runs. Kept as its own literal so that moving the
 # pin is a visible change, never a side effect of re-verifying the notes.
-LOCAL_LIGHTHOUSE_PIN = "13.8.0"
+LOCAL_LIGHTHOUSE_PIN = "13.9.1"
 MIN_NODE_MAJOR = 22
 _CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9-]+$")
 
@@ -106,10 +107,11 @@ AUDIT_NOTES = {
         "fetch error or an HTML page (a soft 404 or bot challenge) fails it."
     ),
     "ard-schema": (
-        "Validates the Agentic Resource Discovery manifest. Explicit ARD "
-        "signals are tried first (only the first link of each kind), then "
-        "/.well-known/ard.json; the legacy ai-catalog locations and failed "
-        "signals only score 0.9. A 4xx with no signal is N/A."
+        "Validates the Agentic Resource Discovery manifest. Advertised "
+        "locations are tried first (only the first link of each kind), then "
+        "/.well-known/ai-catalog.json and /.well-known/ard.json. Warnings, "
+        "failed signals and different content at the two paths score 0.9, "
+        "which passes. A 4xx with no signal is N/A."
     ),
 }
 
@@ -269,7 +271,7 @@ def denominator_paths(rows: list) -> list:
             "change": "adds one counted audit",
             "how": "Give every <form> a toolname or tooldescription attribute. "
                    "Only annotate forms whose submission is safe for an agent to "
-                   "trigger; this is a Chrome-only declarative API in origin trial. "
+                   "trigger; the declarative API is a draft (Chrome trial, ChatGPT desktop). "
                    "Annotated forms become tools, so webmcp-schema-validity may start "
                    "counting too, and it fails if any parameter lacks a description.",
         })

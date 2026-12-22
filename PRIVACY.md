@@ -41,7 +41,7 @@ These scripts transmit data to third-party services. The Bing and IndexNow scrip
 | Script | Service | Data Sent | Privacy Policy |
 |--------|---------|-----------|---------------|
 | `bing_webmaster.py` | Bing Webmaster Tools API | Domains you analyze | [Microsoft Privacy](https://privacy.microsoft.com/) |
-| `indexnow_submit.py` | IndexNow endpoints (Bing / Yandex / Seznam / Naver) | URLs submitted and key-verification URL data | Endpoint provider policies |
+| `indexnow_submit.py` | IndexNow endpoints (Amazon / Bing / Internet Archive / Naver / Seznam / Yandex / Yep) | URLs submitted and key-verification URL data | Endpoint provider policies |
 | `commoncrawl_graph.py` | Common Crawl | No credentials needed and no domain sent: the public web-graph files are downloaded and filtered locally | [Common Crawl Terms](https://commoncrawl.org/terms-of-use) |
 | `verify_backlinks.py` | Target URLs directly | URLs to verify backlink existence | N/A (direct HTTP requests) |
 

@@ -14,7 +14,7 @@ Covers:
     severity and coerces/escapes summary counts.
   - A1 + DEP-4: browser_proxy refuses forwarding authenticated upstream creds without local auth
     unless explicitly opted in; unlighthouse_run enforces Node 22+; preload supports proxy auth.
-  - AG5 + SEC-3: lighthouse_agentic --local uses pinned lighthouse@13.8.0 behind guarded_proxy
+  - AG5 + SEC-3: lighthouse_agentic --local uses pinned lighthouse@13.9.1 behind guarded_proxy
     and Node 22+ check; --api-key warns on stderr; --api-key-stdin reads key safely.
 """
 
@@ -521,7 +521,7 @@ def test_ag5_lighthouse_agentic_local_mode_pinned_and_guarded(
     with pytest.raises(RuntimeError, match="22\\+"):
         la.run_local("https://example.com/")
 
-    # Guarded local run uses pinned lighthouse@13.8.0 and passes active --proxy-server.
+    # Guarded local run uses pinned lighthouse@13.9.1 and passes active --proxy-server.
     captured_cmd: list[str] = []
 
     def fake_run(cmd, **kwargs):
@@ -549,7 +549,7 @@ def test_ag5_lighthouse_agentic_local_mode_pinned_and_guarded(
 
     monkeypatch.setattr(la.subprocess, "run", fake_run)
     lhr = la.run_local("https://example.com/", strategy="desktop", categories=["performance", "seo"])
-    assert "lighthouse@13.8.0" in captured_cmd and la.LOCAL_LIGHTHOUSE_PIN == "13.8.0"
+    assert "lighthouse@13.9.1" in captured_cmd and la.LOCAL_LIGHTHOUSE_PIN == "13.9.1"
     assert "--only-categories=performance,seo" in captured_cmd
     assert "--preset=desktop" in captured_cmd
     chrome_arg = next(a for a in captured_cmd if a.startswith("--chrome-flags="))

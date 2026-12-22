@@ -7,7 +7,8 @@ so they can be verified without a browser:
 
 1. robots.txt groups for AI crawlers and user-triggered agents, evaluated with
    RFC 9309 group selection (a named group replaces ``*``; nothing inherits),
-   plus ``Content-Signal`` lines and the ``Agentmap:`` directive. User-agent
+   plus ``Content-Signal`` lines, the shared ``__usage_ai-training`` preference
+   token (never matched by ``*``) and the ``Agentmap:`` directive. User-agent
    lines are matched by product token (case-insensitive, compared whole). A
    429 on robots.txt is reported as inconclusive, not as "no robots.txt".
 2. ``/llms.txt`` against the Lighthouse ``llms-txt`` rules (the headline
@@ -15,16 +16,17 @@ so they can be verified without a browser:
 3. Markdown delivery: ``Accept: text/markdown`` negotiation (``Vary: Accept``),
    ``rel="alternate" type="text/markdown"`` links, and ``.md`` siblings.
 4. Agentic Resource Discovery: manifest discovery in the same order and with
-   the same one-link-per-source rule as Lighthouse 13.8.0 (robots
-   ``Agentmap``, ``rel="ard"`` in HTML and in the ``Link`` header,
-   ``/.well-known/ard.json``, then the legacy ``ai-catalog`` locations) and
-   the ARD 0.91 semantic rules Lighthouse runs.
+   the same one-link-per-source rule as Lighthouse 13.9.1 (robots
+   ``Agentmap``, then ``rel="ai-catalog"`` and ``rel="ard"`` in the ``Link``
+   header and in HTML, then ``/.well-known/ai-catalog.json`` and
+   ``/.well-known/ard.json``) and the ARD 0.91 semantic rules Lighthouse runs.
 5. ``/.well-known`` discovery documents: RFC 9727 API Catalog, RFC 9728 and
    RFC 8414 OAuth metadata, and the A2A agent card. MCP Server Cards are found
-   through the ARD manifest (step 4), per the SEP-2127 proposal.
+   through the ARD manifest (step 4), as SEP-2127 (Final) describes.
 6. Server-rendered content: visible words in the raw HTML and JS-shell markers.
-7. WebMCP hints in markup: declarative form attributes and imperative
-   ``modelContext.registerTool`` calls in same-origin scripts.
+7. WebMCP hints in markup: declarative form attributes, imperative
+   ``registerTool`` calls and the entry point they use (``window.toolManager``
+   or the older ``document.modelContext``) in same-origin scripts.
 8. Optional (``--ua-matrix``): how the site answers requests that carry each
    AI agent's user-agent token, compared with a browser user agent.
 
@@ -76,12 +78,13 @@ from url_safety import (  # noqa: E402
     safe_requests_get,
 )
 
-CHECKED_ON = "2026-09-23"
+CHECKED_ON = "2026-12-22"
 # The Lighthouse audits this script mirrors (llms-txt, ard-schema) were read from
-# the npm package of this version on this date. CHECKED_ON above covers the
-# vendor, WebMCP and draft facts in references/vendor-matrix.md.
-LIGHTHOUSE_PORT_VERSION = "13.8.0"
-LIGHTHOUSE_CHECKED_ON = "2026-12-12"
+# the source tag of this version on this date. CHECKED_ON above covers the
+# vendor, WebMCP and draft facts in references/vendor-matrix.md; a row there that
+# could not be reopened on that date carries its own older date.
+LIGHTHOUSE_PORT_VERSION = "13.9.1"
+LIGHTHOUSE_CHECKED_ON = "2026-12-22"
 MAX_BODY = 2_000_000
 MAX_SCRIPTS = 8
 BROWSER_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -89,6 +92,8 @@ BROWSER_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like G
 
 # token, vendor, role, robots behaviour documented by the vendor.
 # role: training | search | user (user-triggered fetch or agent) | control (robots token only)
+# | ads | other. The dated table with sources is
+# skills/seo-geo/references/ai-crawlers.md; keep the two in step.
 AI_AGENTS = [
     ("GPTBot", "OpenAI", "training", "honours"),
     ("OAI-SearchBot", "OpenAI", "search", "honours"),
@@ -97,19 +102,39 @@ AI_AGENTS = [
     ("ClaudeBot", "Anthropic", "training", "honours"),
     ("Claude-SearchBot", "Anthropic", "search", "honours"),
     ("Claude-User", "Anthropic", "user", "honours"),
+    ("Claude-Agent", "Anthropic", "user", "not documented"),
     ("PerplexityBot", "Perplexity", "search", "honours"),
     ("Perplexity-User", "Perplexity", "user", "generally ignores"),
     ("Google-Extended", "Google", "control", "honours"),
     ("Google-Agent", "Google", "user", "generally ignores"),
+    ("GoogleOther", "Google", "other", "honours"),
     ("Applebot-Extended", "Apple", "control", "honours"),
     ("CCBot", "Common Crawl", "training", "honours"),
+    ("meta-webindexer", "Meta", "search", "honours"),
+    ("meta-externalagent", "Meta", "training", "honours"),
+    ("meta-externalfetcher", "Meta", "user", "may bypass"),
+    ("Amazonbot", "Amazon", "training", "honours"),
+    ("Amzn-SearchBot", "Amazon", "search",
+     "honours; without its own group it follows the rules given to other search bots"),
+    ("Amzn-User", "Amazon", "user", "may not follow all directives"),
+    ("MistralAI-Training", "Mistral", "training", "honours"),
+    ("MistralAI-Index", "Mistral", "search", "honours"),
+    ("MistralAI-User", "Mistral", "user", "honours"),
+    ("Bytespider", "ByteDance", "training", "no vendor documentation found"),
 ]
+# The shared training preference: a robots.txt group that states a usage
+# preference and is not a crawler. draft-kelley-aipref-training-preference-signal-00,
+# section 4.2: "wildcard groups (i.e., User-Agent: *) MUST NOT be interpreted as
+# matching the policy token". Section 4.4: it "is not a directive for crawling
+# behavior".
+TRAINING_PREFERENCE_TOKEN = "__usage_ai-training"
 ROLE_MEANING = {
     "training": "model training",
     "search": "AI search indexing and citation",
     "user": "fetches and actions a person asked for",
     "control": "a robots.txt control token (no separate crawler)",
     "ads": "ad landing-page checks",
+    "other": "crawling for uses other than Search",
 }
 # Representative user-agent strings containing each documented product token.
 # Only the token matters for robots.txt matching and most WAF rules.
@@ -132,8 +157,8 @@ CHALLENGE_MARKERS = (
     "just a moment...", "cf-chl", "cf_chl", "px-captcha", "_incapsula_resource",
     "datadome", "verify you are human",
 )
-# Lighthouse 13.8.0 third-party/ard/ard.js (ARD conformance rules 0.91,
-# upstream commit 03063a3): the standard discovery media types, the renamed
+# Lighthouse 13.9.1 third-party/ard/ard.js (ARD conformance rules 0.91,
+# upstream commit ed38eb8): the standard discovery media types, the renamed
 # ones, and the AI Catalog identifier grammar urn:air:<publisher>:<name>[:<kind>].
 ARD_MEDIA_TYPES = (
     "application/ai-catalog+json", "application/agent-card+json",
@@ -145,6 +170,21 @@ ARD_MEDIA_TYPES = (
     "application/ai-registry+json",
 )
 ARD_DEPRECATED_MEDIA_TYPES = {"application/mcp-server+json": "application/mcp-server-card+json"}
+# The artifact names itself, so a missing displayName is a note, not a warning.
+ARD_SELF_DESCRIBING_TYPES = {
+    "application/ai-catalog+json", "application/agent-card+json",
+    "application/a2a-agent-card+json", "application/mcp-server-card+json",
+    "application/agent-skills+json", "application/ai-registry+json",
+}
+_SEMVER_NUMBER = r"(?:0|[1-9][0-9]*)"
+_SEMVER_PRERELEASE = r"(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+ARD_SEMVER = re.compile(
+    rf"\A{_SEMVER_NUMBER}\.{_SEMVER_NUMBER}\.{_SEMVER_NUMBER}"
+    rf"(?:-{_SEMVER_PRERELEASE}(?:\.{_SEMVER_PRERELEASE})*)?"
+    r"(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?\Z")
+ARD_TIMESTAMP = re.compile(
+    r"\A([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})"
+    r"(?:\.([0-9]+))?(?:[Zz]|([+-])([0-9]{2}):([0-9]{2}))\Z")
 _ARD_URN_COMPONENT = r"(?:[a-zA-Z0-9._~!$&'()*+,;=@/-]|%[0-9a-fA-F]{2})+"
 ARD_URN = re.compile(rf"\Aurn:air:(?P<publisher>[a-zA-Z0-9.-]+):(?P<name>{_ARD_URN_COMPONENT})"
                      rf"(?::(?P<kind>{_ARD_URN_COMPONENT}))?\Z")
@@ -167,8 +207,9 @@ WELL_KNOWN = [
     ("/.well-known/ucp", "UCP commerce profile", "UCP (Google + Shopify open spec); "
      "depth in seo-ecommerce ucp_check.py", "P3", "json"),
 ]
-# MCP Server Cards (SEP-2127, unmerged) are discovered through ai-catalog.json, which
-# audit_ard() covers. The older /.well-known/mcp.json proposal (SEP-1649) is closed.
+# MCP Server Cards (SEP-2127, Final since 2026-10-06) are discovered through the ARD
+# manifest, which audit_ard() covers. The older /.well-known/mcp.json proposal
+# (SEP-1649) is closed.
 
 
 # --------------------------------------------------------------------------- fetch
@@ -371,6 +412,57 @@ def is_allowed(rules: list, path: str = "/") -> bool:
     return allowed
 
 
+def training_preference(parsed: dict) -> dict:
+    """Read the shared ``__usage_ai-training`` preference from parsed robots.txt.
+
+    Only a group that names the token states a preference. A ``*`` group never
+    does, so a file without the token has "no preference expressed", not
+    "training allowed". ``own_rule`` lists the training bots and control tokens
+    with a group of their own: a rule that names the bot wins over the shared
+    preference for that bot.
+    """
+    named = [g for g in parsed["groups"] if _group_names(g, TRAINING_PREFERENCE_TOKEN)]
+    rules = [rule for g in named for rule in g["rules"]]
+    own_rule = []
+    for token, vendor, role, _ in AI_AGENTS:
+        if role not in ("training", "control"):
+            continue
+        selected = select_group(parsed, token)
+        if selected["matched"] == "named":
+            own_rule.append({"token": token, "vendor": vendor,
+                             "root_allowed": is_allowed(selected["rules"], "/")})
+    return {"token": TRAINING_PREFERENCE_TOKEN, "stated": bool(named),
+            "root_allowed": is_allowed(rules, "/") if named else None,
+            "rules": [f"{field}: {value}" for field, value in rules][:20],
+            "own_rule": own_rule}
+
+
+def _training_preference_check(parsed: dict) -> tuple[dict, dict]:
+    pref = training_preference(parsed)
+    differs = [row["token"] for row in pref["own_rule"]
+               if pref["stated"] and row["root_allowed"] != pref["root_allowed"]]
+    pref["own_rule_differs"] = differs
+    if not pref["stated"]:
+        status = "info"
+        fix = (f"No '{TRAINING_PREFERENCE_TOKEN}' group, so no shared training preference is "
+               "expressed (a 'User-agent: *' group does not count). Optional: ask the site "
+               "owner which preference they want before adding one, and keep the vendor "
+               "tokens beside it.")
+    elif differs:
+        status = "info"
+        fix = ("These tokens have a group of their own that says something else at the site "
+               "root, and a rule that names the bot wins: " + ", ".join(differs)
+               + ". Confirm that this is intended.")
+    else:
+        status, fix = "pass", None
+    return _check(
+        "ai-training-preference", "Shared AI training preference (__usage_ai-training)", "P1",
+        status,
+        "individual IETF draft, a preference and not a crawl rule; Anthropic since 2026-10-30, "
+        "Microsoft from 2027-02-01, Google intends early 2027, OpenAI in the coming months "
+        f"(checked {CHECKED_ON})", pref, fix), pref
+
+
 def parse_content_signal(value: str) -> dict:
     """Parse ``search=yes, ai-input=yes, ai-train=no`` into a dict plus issues."""
     signals, issues = {}, []
@@ -511,9 +603,11 @@ def audit_robots(root: str) -> tuple[list, dict]:
     checks.append(_check(
         "content-signal", "Content-Signal preference declared", "P1", status,
         "Cloudflare Content Signals Policy (CC0) + IETF draft; a preference, not "
-        f"enforcement; Google says it does not act on it (checked {CHECKED_ON})",
+        f"enforcement; not among the robots.txt fields Google supports (checked {CHECKED_ON})",
         {"lines": all_signals, "outside_any_group": parsed["orphan_content_signal"],
          "issues": signal_issues, "named_groups_without_signal": gap}, fix))
+    preference_check, data["training_preference"] = _training_preference_check(parsed)
+    checks.append(preference_check)
     data["agentmap"] = parsed["agentmap"]
     return checks, data
 
@@ -755,7 +849,7 @@ def llms_format_notes(text: Optional[str], base_url: Optional[str] = None,
 def evaluate_llms_txt(status: Optional[int], content: Optional[str], *,
                       base_url: Optional[str] = None,
                       content_type: Optional[str] = None) -> dict:
-    """Mirror Lighthouse 13.8.0 ``llms-txt`` and add llmstxt.org structure notes.
+    """Mirror Lighthouse 13.9.1 ``llms-txt`` and add llmstxt.org structure notes.
 
     ``lighthouse``, ``errors`` and ``notes`` are the headline verdict and are
     not affected by ``format_notes``, the line-level list from
@@ -770,7 +864,7 @@ def evaluate_llms_txt(status: Optional[int], content: Optional[str], *,
     return {**result, **fmt, "format_basis": LLMS_FORMAT_BASIS}
 
 
-# Lighthouse 13.8.0 tests the file with ``/^[^\S\r\n]*#[^\S\r\n]+.+/m`` and
+# Lighthouse 13.9.1 tests the file with ``/^[^\S\r\n]*#[^\S\r\n]+.+/m`` and
 # ``/\[[^[\]\r\n]+\]\([^)\r\n]+\)/`` (13.7.0 tightened both from
 # ``/^\s*#\s+.+/m`` and ``/\[.+\]\(.+\)/``) and rejects an HTML page (13.8.0).
 # The patterns below give the same answer with JavaScript's whitespace and
@@ -794,7 +888,7 @@ _LLMS_LH_LINK_HEAD = re.compile(r"\[[^\[\]\r\n]+\]\((?=[^)\r\n])")
 _LLMS_LH_LINK_STOP = re.compile(r"[)\r\n]")
 _LLMS_LH_SUMMARY = re.compile(r"^[^\S\n]*>\s+\S", re.M)
 _LLMS_LH_H2 = re.compile(r"^[^\S\n]*##\s+\S", re.M)
-# Lighthouse 13.8.0 HTML_DOCUMENT_RE and HTML_START_TAG_RE, with JavaScript's
+# Lighthouse 13.9.1 HTML_DOCUMENT_RE and HTML_START_TAG_RE, with JavaScript's
 # \s and an ASCII-only case fold (the i flag without u).
 _LLMS_HTML_DOCUMENT = re.compile(
     rf"\A[{_JS_WS}]*<(?:!doctype[{_JS_WS}]+html|html)(?![A-Za-z0-9_])", re.I | re.A)
@@ -836,7 +930,7 @@ def _js_length(text: str) -> int:
 
 def _lighthouse_llms_txt(status: Optional[int], content: Optional[str],
                          content_type: Optional[str] = None) -> dict:
-    """Port of Lighthouse 13.8.0 ``core/audits/agentic/llms-txt.js``.
+    """Port of Lighthouse 13.9.1 ``core/audits/agentic/llms-txt.js``.
 
     13.6.0 scores HTTP 429 as 0 (13.5.0 treated every 4xx as N/A) and a
     response with no body as 0. 13.7.0 keeps the H1 and link tests on one
@@ -1033,6 +1127,30 @@ def parse_link_header(value: str) -> list:
     return out
 
 
+def _js_member(owners: str, prop: str) -> re.Pattern:
+    """Match a JavaScript property read or feature check, minified or not.
+
+    Covers ``owner.prop``, ``owner?.prop``, ``owner["prop"]``,
+    ``owner?.["prop"]`` and the guard ``"prop" in owner``, with optional
+    whitespace. The owner and the property are matched as whole names, so
+    ``document.modelContextProvider`` and ``mydocument.modelContext`` do not
+    count. ``owners`` is a regex alternation. An alias (``const d = document``)
+    or destructuring is not followed: this is a text scan, not a parser.
+    """
+    owner = rf"(?<![\w$])(?:{owners})"
+    return re.compile(
+        rf"{owner}\s*(?:\??\.\s*{prop}(?![\w$])"
+        rf"|(?:\?\.\s*)?\[\s*([\"'`]){prop}\1\s*\])"
+        rf"|([\"'`]){prop}\2\s*in\s*(?:{owners})(?![\w$])")
+
+
+_TOOL_MANAGER = _js_member("window|self|globalThis", "toolManager")
+_DOCUMENT_CONTEXT = _js_member("document", "modelContext")
+_NAVIGATOR_CONTEXT = _js_member("navigator", "modelContext")
+_REGISTER_TOOL = re.compile(
+    r"(?:\bregisterTool|\[\s*([\"'`])registerTool\1\s*\])\s*(?:\?\.\s*)?\(")
+
+
 def _webmcp_markup(soup, base: str, data: dict) -> list:
     forms = soup.find_all("form")
     annotated = [f for f in forms if f.get("toolname") or f.get("tooldescription")]
@@ -1052,11 +1170,13 @@ def _webmcp_markup(soup, base: str, data: dict) -> list:
         if rec["status"] == 200:
             sources.append(rec["text"])
     blob = "\n".join(sources)
-    registers = len(re.findall(r"\bregisterTool\s*\(", blob))
-    uses_document = "document.modelContext" in blob
-    uses_navigator = "navigator.modelContext" in blob
+    registers = sum(1 for _ in _REGISTER_TOOL.finditer(blob))
+    uses_manager = bool(_TOOL_MANAGER.search(blob))
+    uses_document = bool(_DOCUMENT_CONTEXT.search(blob))
+    uses_navigator = bool(_NAVIGATOR_CONTEXT.search(blob))
     data["webmcp"] = {"forms": len(forms), "forms_annotated": len(annotated),
                       "forms_unannotated": unannotated[:20], "registerTool_call_sites": registers,
+                      "window_toolManager": uses_manager,
                       "document_modelContext": uses_document,
                       "navigator_modelContext": uses_navigator,
                       "same_origin_scripts_scanned": fetched}
@@ -1065,7 +1185,7 @@ def _webmcp_markup(soup, base: str, data: dict) -> list:
     checks.append(_check(
         "webmcp-tools", "WebMCP tools for forms and transactions", "P2",
         "pass" if has_tools else "info",
-        f"W3C Community Group draft, not a standard; WebKit opposes, Mozilla neutral "
+        f"W3C Community Group draft, not a standard; WebKit opposes, Mozilla positive "
         f"(checked {CHECKED_ON})",
         {"registerTool_call_sites": registers, "forms": len(forms),
          "forms_annotated": len(annotated),
@@ -1076,15 +1196,20 @@ def _webmcp_markup(soup, base: str, data: dict) -> list:
         "Optional. If the site has search, booking, checkout or lead forms, register "
         "imperative tools bound to the same handlers the UI uses. Static scan only; "
         "confirm at runtime with lighthouse_agentic.py (webmcp-registered-tools)."))
-    legacy_only = uses_navigator and not uses_document
+    removed_only = uses_navigator and not (uses_document or uses_manager)
+    evidence = {"window_toolManager": uses_manager, "document_modelContext": uses_document,
+                "navigator_modelContext": uses_navigator}
+    if uses_document and not uses_manager:
+        evidence["note"] = ("document.modelContext still works, but it is the older form. The "
+                            "current draft registers tools with window.toolManager.")
     checks.append(_check(
         "webmcp-entry-point", "WebMCP registered on the current entry point", "P2",
-        "warn" if legacy_only else ("pass" if uses_document else "na"),
-        "W3C Community Group draft",
-        {"navigator_modelContext": uses_navigator, "document_modelContext": uses_document},
-        "Feature-detect both: 'const mc = document.modelContext ?? "
-        "navigator.modelContext'. Check the current spec before shipping."
-        if legacy_only else None))
+        "warn" if removed_only else ("pass" if uses_manager or uses_document else "na"),
+        f"W3C Community Group draft (checked {CHECKED_ON})", evidence,
+        "navigator.modelContext was removed in Chrome 152. Register on window.toolManager when "
+        "it exists, else on document.modelContext. The two take different tool shapes: see "
+        "skills/seo-agentic/references/webmcp.md."
+        if removed_only else None))
     if not forms:
         form_status = "na"
     elif not unannotated:
@@ -1093,7 +1218,7 @@ def _webmcp_markup(soup, base: str, data: dict) -> list:
         form_status = "info"
     checks.append(_check(
         "webmcp-form-annotations", "Forms annotated for declarative WebMCP (static scan)", "P3",
-        form_status, "W3C Community Group draft (Chrome only)",
+        form_status, "W3C Community Group draft (Chrome trial and ChatGPT desktop)",
         {"forms": len(forms), "unannotated": unannotated[:20]},
         "Lighthouse's webmcp-form-coverage audit counts only when every form has toolname "
         "or tooldescription. Annotate only forms that are safe for an agent to submit."
@@ -1200,7 +1325,7 @@ def _js_string(value) -> str:
 
 
 def _parse_media_type(media_type: str):
-    """Port of ``parse_media_type`` in Lighthouse 13.8.0 third-party/ard/ard.js."""
+    """Port of ``parse_media_type`` in Lighthouse 13.9.1 third-party/ard/ard.js."""
     match = ARD_MEDIA_TYPE.match(media_type)
     if not match:
         return None
@@ -1257,17 +1382,107 @@ def _classify_media_type(media_type):
     return "warning", (f"Media type '{media_type}' is not one of the standard discovery types.")
 
 
+def _ard_timestamp(value):
+    """A comparable key for an RFC 3339 date-time with a UTC offset, or None."""
+    match = ARD_TIMESTAMP.match(value) if isinstance(value, str) else None
+    if not match:
+        return None
+    year, month, day, hour, minute, second = (int(part) for part in match.groups()[:6])
+    fraction, sign, off_hour, off_minute = match.groups()[6:]
+    offset = int(off_hour or 0) * 60 + int(off_minute or 0)
+    if hour > 23 or minute > 59 or second > 59 or offset >= 24 * 60:
+        return None
+    try:
+        days = _dt.date(year, month, day).toordinal()
+    except ValueError:
+        return None
+    seconds = days * 86400 + hour * 3600 + minute * 60 + second
+    return seconds - (-60 if sign == "-" else 60) * offset, (fraction or "").rstrip("0")
+
+
+def _ard_versions(entries: list) -> tuple[list, list]:
+    """Port of ``check_versions``: can a registry order the versions of one identifier?"""
+    errors, warnings = [], []
+    groups: dict = {}
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("identifier"), str):
+            groups.setdefault(entry["identifier"], []).append(entry)
+    for ident, group in groups.items():
+        invalid = [e for e in group if "version" in e and not isinstance(e["version"], str)]
+        errors += [f"{ident}: 'version' must be a string" for _ in invalid]
+        if len(group) < 2:
+            continue
+        if any("version" not in e for e in group):
+            errors.append(f"{ident}: listed {len(group)} times and at least one entry has no "
+                          "'version'")
+            continue
+        if invalid:
+            continue
+        versions = [e["version"] for e in group]
+        counts: dict = {}
+        for version in versions:
+            counts[version] = counts.get(version, 0) + 1
+        repeated = sorted(version for version, count in counts.items() if count > 1)
+        if repeated:
+            errors += [f"{ident}: version '{version}' is listed {counts[version]} times; "
+                       "'identifier' and 'version' together must be unique" for version in repeated]
+            continue
+        semver = [bool(ARD_SEMVER.match(version)) for version in versions]
+        if all(semver):
+            # Precedence ignores build metadata, so 1.0.0+a and 1.0.0+b tie.
+            if len({version.split("+")[0] for version in versions}) < len(versions):
+                warnings.append(f"{ident}: two versions differ only in build metadata, so a "
+                                "registry cannot tell which is the latest")
+            continue
+        if any(semver):
+            warnings.append(f"{ident}: only some versions are Semantic Versioning strings, so "
+                            "all are ordered by 'updatedAt'")
+        times = [_ard_timestamp(e.get("updatedAt")) for e in group]
+        if None in times or len(set(times)) < len(times):
+            warnings.append(f"{ident}: versions cannot be ordered; use Semantic Versioning or "
+                            "give each entry a distinct 'updatedAt' with a UTC offset")
+    return errors, warnings
+
+
+def _ard_trust(entry: dict, label: str) -> tuple[list, list]:
+    """Port of the ``trustManifests`` checks (the plural array, with ``contributor``)."""
+    errors, warnings = [], []
+    if "trustManifest" in entry:
+        warnings.append(f"{label}: 'trustManifest' (singular) is not verified; the term is "
+                        "'trustManifests', an array of manifests that each carry 'contributor'")
+    manifests = entry.get("trustManifests")
+    if manifests is None:
+        return errors, warnings
+    if not isinstance(manifests, list):
+        return errors + [f"{label}: 'trustManifests' must be an array"], warnings
+    for pos, manifest in enumerate(manifests):
+        if not isinstance(manifest, dict):
+            errors.append(f"{label}: 'trustManifests[{pos}]' must be a JSON object")
+            continue
+        contributor = manifest.get("contributor")
+        if not isinstance(contributor, str) or not contributor:
+            errors.append(f"{label}: 'trustManifests[{pos}]' is missing required 'contributor'")
+            continue
+        signature = manifest.get("signature")
+        signer = signature.get("signer") if isinstance(signature, dict) else None
+        if signer is not None and signer != contributor:
+            errors.append(f"{label}: 'trustManifests[{pos}]' has a 'signature.signer' that is "
+                          "not its 'contributor'; they must be equal")
+    return errors, warnings
+
+
 def validate_ai_catalog(raw: str) -> dict:
-    """Port of the ARD semantic checks Lighthouse 13.8.0 runs (third-party/ard/ard.js).
+    """Port of the ARD semantic checks Lighthouse 13.9.1 runs (third-party/ard/ard.js).
 
     Lighthouse also validates the manifest and every entry against the ARD
     JSON Schema (``ArdManifest``, ``ArdEntry``); that pass is not reproduced,
-    so a schema-only error (a non-string ``displayName``, a malformed ``url``)
-    is missed here and shows in the PSI result that ``lighthouse_agentic.py``
-    reads. 13.6.0 dropped the root ``specVersion`` requirement, 13.7.0 moved
-    identifiers to ``urn:air:<publisher>:<name>[:<kind>]``. Errors make the
-    audit score 0; warnings alone score 0.9, which still passes. ``infos`` are
-    not shown by Lighthouse.
+    so a schema-only error (a non-string ``displayName``) is missed here and
+    shows in the PSI result that ``lighthouse_agentic.py`` reads. Since 13.9.0
+    an identifier outside ``urn:air:<publisher>:<name>[:<kind>]``, a missing
+    ``displayName`` and a missing ``specVersion`` no longer fail the manifest.
+    Errors make the audit score 0; warnings alone score 0.9, which still
+    passes. ``infos`` are not shown by Lighthouse, and its notes about which
+    contributor speaks for the publisher are not reproduced.
     """
     errors, warnings, infos = [], [], []
     if json_depth_exceeds(raw):
@@ -1281,6 +1496,12 @@ def validate_ai_catalog(raw: str) -> dict:
     root = data if isinstance(data, dict) else {}
     if not isinstance(data, dict):
         errors.append("root must be a JSON object")
+    spec_version = root.get("specVersion")
+    if spec_version is None:
+        warnings.append("no 'specVersion'; the manifest is valid without it, but it is "
+                        "recommended and some catalog readers require it")
+    elif not isinstance(spec_version, str):
+        errors.append("'specVersion' must be a string")
     entries = root.get("entries")
     if entries is None:
         errors.append("missing required 'entries' array")
@@ -1299,12 +1520,18 @@ def validate_ai_catalog(raw: str) -> dict:
         ident = entry.get("identifier")
         if not _js_truthy(ident):
             errors.append(f"{label}: missing required 'identifier'")
-        elif not ARD_URN.match(_js_string(ident)):
-            errors.append(f"{label}: identifier '{_js_string(ident)}' does not match "
-                          "'urn:air:<publisher>:<name>[:<kind>]'")
-        if not _js_truthy(entry.get("displayName")):
-            errors.append(f"{label}: missing required 'displayName'")
+        elif not (isinstance(ident, str) and ARD_URN.match(ident)):
+            warnings.append(f"{label}: identifier '{_js_string(ident)}' does not follow "
+                            "'urn:air:<publisher>:<name>[:<kind>]'. The entry is valid, but it "
+                            "names no publisher and a registry may not keep the identifier")
         media = entry.get("type")
+        if not _js_truthy(entry.get("displayName")):
+            base = media.split(";")[0].strip() if isinstance(media, str) else None
+            if base in ARD_SELF_DESCRIBING_TYPES:
+                infos.append(f"{label}: no 'displayName'; the linked file carries a name")
+            else:
+                warnings.append(f"{label}: no 'displayName', and its type carries no name of "
+                                "its own")
         if not _js_truthy(media):
             errors.append(f"{label}: missing required 'type' (media type)")
         else:
@@ -1333,12 +1560,12 @@ def validate_ai_catalog(raw: str) -> dict:
             for query in queries:
                 if not isinstance(query, str):
                     errors.append(f"{label}: query '{_js_string(query)}' is not a string")
-        trust = entry.get("trustManifest")
-        if trust is not None:
-            if not isinstance(trust, dict):
-                errors.append(f"{label}: 'trustManifest' must be a JSON object")
-            elif not _js_truthy(trust.get("identity")):
-                errors.append(f"{label}: 'trustManifest' is missing required 'identity'")
+        trust_errors, trust_warnings = _ard_trust(entry, label)
+        errors += trust_errors
+        warnings += trust_warnings
+    version_errors, version_warnings = _ard_versions(entries)
+    errors += version_errors
+    warnings += version_warnings
     if "collections" in root:
         warnings.append("top-level 'collections' was removed and is ignored; model "
                         "hierarchies inside 'entries'")
@@ -1349,17 +1576,16 @@ def _reject_json_constant(token):
     raise ValueError(f"{token} is not valid JSON")
 
 
-# Lighthouse 13.8.0 core/gather/gatherers/agentic/ard.js: the source order,
+# Lighthouse 13.9.1 core/gather/gatherers/agentic/ard.js: the source order,
 # and the two well-known paths Lighthouse probes itself (a failure there is
 # not reported as an advertised location that did not load).
-ARD_SOURCE_PRIORITY = ("robotsTxtAgentmap", "htmlLink", "httpHeaderLink", "wellKnown",
-                       "legacyHtmlLink", "legacyHttpHeaderLink", "legacyWellKnown")
-ARD_PROBED_SOURCES = {"wellKnown", "legacyWellKnown"}
-ARD_LEGACY_SOURCES = {"legacyHtmlLink", "legacyHttpHeaderLink", "legacyWellKnown"}
+ARD_ADVERTISED_SOURCES = ("robotsTxtAgentmap", "aiCatalogHttpHeaderLink", "httpHeaderLink",
+                          "aiCatalogHtmlLink", "htmlLink")
+ARD_PROBED_SOURCES = ("aiCatalogWellKnown", "wellKnown")
 
 
 def ard_discovery_signals(root: str, agentmap: list, links: dict) -> dict:
-    """The one URL per source that Lighthouse 13.8.0 considers.
+    """The one URL per source that Lighthouse 13.9.1 considers.
 
     Lighthouse reads only the first ``Agentmap:`` line of robots.txt and the
     first ``rel="ard"`` / ``rel="ai-catalog"`` in the HTML and in the HTTP
@@ -1388,60 +1614,77 @@ def ard_discovery_signals(root: str, agentmap: list, links: dict) -> dict:
         "htmlLink": first(links.get("ard_links")),
         "httpHeaderLink": first(links.get("ard_header_links")),
         "wellKnown": root + "/.well-known/ard.json",
-        "legacyHtmlLink": first(links.get("ai_catalog_html")),
-        "legacyHttpHeaderLink": first(links.get("ai_catalog_header_links")),
-        "legacyWellKnown": root + "/.well-known/ai-catalog.json",
+        "aiCatalogHtmlLink": first(links.get("ai_catalog_html")),
+        "aiCatalogHttpHeaderLink": first(links.get("ai_catalog_header_links")),
+        "aiCatalogWellKnown": root + "/.well-known/ai-catalog.json",
     }
 
 
-def _resolve_ard_manifest(signals: dict) -> tuple:
-    """``resolveManifest``: the first candidate that answers 200 with a body.
+def _is_json(text: str) -> bool:
+    """Whether a body parses as JSON, as Lighthouse asks before it compares two bodies."""
+    if json_depth_exceeds(text):
+        return True  # deep nesting is JSON to a parser; validate_ai_catalog reports the depth
+    try:
+        json.loads(text, parse_constant=_reject_json_constant)
+    except (ValueError, RecursionError):
+        return False
+    return True
 
-    Returns (winner, failed advertised attempts). Without a winner it falls
-    back to the first advertised attempt, or else to ``/.well-known/ard.json``.
+
+def _resolve_ard_manifest(signals: dict) -> tuple:
+    """Port of ``resolveManifest``: (winner, failed advertised attempts, conflicting URL).
+
+    The first advertised location that answers 200 with a body wins. Otherwise
+    both well-known paths are read. A body that parses as JSON is preferred
+    there, because a host that answers every path with an HTML page has a body
+    at both, and two different JSON bodies are a conflict.
     """
-    attempts = []
-    for source in ARD_SOURCE_PRIORITY:
+    failed, probes = [], []
+    for source in ARD_ADVERTISED_SOURCES + ARD_PROBED_SOURCES:
         url = signals.get(source)
-        if not url or any(a["url"] == url for a in attempts):
+        if not url or any(attempt["url"] == url for attempt in failed):
             continue
-        rec = fetch(url)
-        attempt = {"source": source, "url": url,
-                   "advertised": source not in ARD_PROBED_SOURCES, "rec": rec}
-        if rec["status"] == 200 and rec["text"]:
-            return attempt, [a for a in attempts if a["advertised"]]
-        attempts.append(attempt)
-    # An advertised location that equals a well-known path takes its place in
-    # the order, so one of these two always exists.
-    fallback = (next((a for a in attempts if a["advertised"]), None)
-                or next((a for a in attempts if a["source"] == "wellKnown"), attempts[0]))
-    return fallback, [a for a in attempts if a["advertised"]]
+        attempt = {"source": source, "url": url, "rec": fetch(url)}
+        if source in ARD_PROBED_SOURCES:
+            probes.append(attempt)
+        elif attempt["rec"]["status"] == 200 and attempt["rec"]["text"]:
+            return attempt, failed, None
+        else:
+            failed.append(attempt)
+    loaded = [p for p in probes if p["rec"]["status"] == 200 and p["rec"]["text"]]
+    manifests = [p for p in loaded if _is_json(p["rec"]["text"])]
+    not_4xx = [p for p in probes
+               if p["rec"]["status"] is None or not 400 <= p["rec"]["status"] < 500]
+    # An advertised location that equals a well-known path takes its place, so
+    # at least one of these lists is never empty.
+    winner = next(rows[0] for rows in (manifests, failed, loaded, not_4xx, probes) if rows)
+    conflict = next((p["url"] for p in manifests
+                     if p is not winner and p["rec"]["text"] != winner["rec"]["text"]), None)
+    return winner, failed, conflict
 
 
 def audit_ard(root: str, agentmap: list, page: dict) -> tuple[list, dict]:
-    """Mirror the discovery and scoring of Lighthouse 13.8.0 ``ard-schema``.
+    """Mirror the discovery and scoring of Lighthouse 13.9.1 ``ard-schema``.
 
-    13.6.0 moved the manifest to ``/.well-known/ard.json`` and ``rel="ard"``,
-    kept the ``ai-catalog`` names as legacy locations that score 0.9, treats a
-    4xx with no explicit signal as N/A, and fails a manifest that is signalled
-    or probed but does not load. 13.7.0 reads the ``Link`` header from the
-    page response itself, as this script always has.
+    Since 13.9.0 ``ai-catalog`` is the name for new publishers, ``ard`` stays
+    fully valid, and neither costs points. A warning is left only when the two
+    well-known paths serve different manifests. A 4xx with no explicit signal
+    is N/A, and a manifest that is signalled or probed but does not load fails.
     """
     links = page.get("soup_links") or {}
     signals = ard_discovery_signals(root, agentmap, links)
-    explicit = any(signals[s] for s in ("robotsTxtAgentmap", "htmlLink", "httpHeaderLink",
-                                         "legacyHtmlLink", "legacyHttpHeaderLink"))
-    winner, failed = _resolve_ard_manifest(signals)
+    explicit = any(signals[source] for source in ARD_ADVERTISED_SOURCES)
+    winner, failed, conflict = _resolve_ard_manifest(signals)
     rec = winner["rec"]
     status = rec["status"]
-    legacy = winner["source"] in ARD_LEGACY_SOURCES
     # Like Lighthouse's failedSources(), this keeps the fallback attempt when
     # nothing loaded (the winner then is that failed advertised attempt).
     failed_sources = [{"source": a["source"], "url": a["url"], "status": a["rec"]["status"]}
                       for a in failed]
     data = {"catalog_url": winner["url"], "signalled": explicit, "status": status,
             "content_type": _ctype(rec), "discovery_source": winner["source"],
-            "legacy": legacy, "discovery_signals": signals, "failed_sources": failed_sources}
+            "conflicting_well_known_url": conflict, "discovery_signals": signals,
+            "failed_sources": failed_sources}
     standard = (f"Agentic Resource Discovery (ARD) 0.91; discovery and score follow "
                 f"Lighthouse {LIGHTHOUSE_PORT_VERSION} ard-schema "
                 f"(checked {LIGHTHOUSE_CHECKED_ON})")
@@ -1468,9 +1711,9 @@ def audit_ard(root: str, agentmap: list, page: dict) -> tuple[list, dict]:
     for failure in failed_sources:
         issues.append(f"advertised manifest location {failure['url']} did not load"
                       + (f" (HTTP {failure['status']})" if failure["status"] else ""))
-    if legacy:
-        issues.append("the manifest is only found through a legacy ai-catalog location; "
-                      "serve /.well-known/ard.json or link it with rel=\"ard\"")
+    if conflict:
+        issues.append("/.well-known/ai-catalog.json and /.well-known/ard.json serve different "
+                      "content; readers use both, so serve the same manifest at both paths")
     verdict = "fail" if result["errors"] else "warn" if issues else "pass"
     return [_check("ard-catalog", title, "P1" if verdict == "fail" else "P3", verdict,
                    standard, data,

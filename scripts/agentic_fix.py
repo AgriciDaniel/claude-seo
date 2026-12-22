@@ -12,24 +12,29 @@ Subcommands
 robots      Add a ``Content-Signal`` line to every user-agent group of an
             existing robots.txt that lacks one. Allow/Disallow rules are never
             changed: access policy is the site owner's decision.
+            ``--training-preference disallow|allow`` also adds the shared
+            ``__usage_ai-training`` group. It is never added on its own: ask
+            the site owner first. Vendor groups stay as they are.
 llms        Draft an ``/llms.txt`` from a page's title, meta description and
             same-site navigation links (llmstxt.org structure; passes the
             Lighthouse ``llms-txt`` rules when the page has links).
 ai-catalog  Draft an Agentic Resource Discovery manifest (ARD 0.91, the rules
-            Lighthouse 13.8.0 checks) from ``--entry`` values and validate it
-            with the same rules as ``agentic_check.py``. Serve it at
-            ``/.well-known/ard.json``; the legacy ``ai-catalog.json`` location
-            is still read but scores a warning. ``specVersion`` is kept for
-            older readers and ignored by Lighthouse.
+            Lighthouse 13.9.1 checks) from ``--entry`` values and validate it
+            with the same rules as ``agentic_check.py``. ``--publisher`` is the
+            site's host name. Serve it at ``/.well-known/ai-catalog.json``, the
+            name for new publishers; ``/.well-known/ard.json`` is read too, and
+            both must serve the same content when both exist.
 webmcp      Draft WebMCP scaffolds for each ``<form>`` on a page: declarative
-            attributes (Chrome only) and an imperative ``registerTool`` block
-            (Chrome origin trial and ChatGPT desktop) that submits through the
-            form itself, so the tool runs the same handler as the UI.
+            attributes and an imperative ``registerTool`` block that submits
+            through the form itself, so the tool runs the same handler as the
+            UI. The block uses ``window.toolManager`` when it exists and the
+            older ``document.modelContext`` otherwise.
 
 CLI
 ===
     python agentic_fix.py robots https://example.com --signal "search=yes, ai-input=yes, ai-train=no"
     python agentic_fix.py robots --file robots.txt --signal "search=yes, ai-train=no"
+    python agentic_fix.py robots https://example.com --training-preference disallow
     python agentic_fix.py llms https://example.com
     python agentic_fix.py ai-catalog --publisher example.com \\
         --entry "Docs MCP|application/mcp-server-card+json|https://example.com/mcp/server-card"
@@ -49,9 +54,13 @@ _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from agentic_check import (  # noqa: E402
+    TRAINING_PREFERENCE_TOKEN,
     fetch,
     parse_content_signal,
+    parse_robots,
+    product_token,
     robots_lines,
+    training_preference,
     validate_ai_catalog,
 )
 from parse_html import (  # noqa: E402
@@ -61,6 +70,8 @@ from parse_html import (  # noqa: E402
 
 DEFAULT_SIGNAL = "search=yes, ai-input=yes, ai-train=no"
 SLUG = re.compile(r"[^a-z0-9]+")
+_HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+HOST_NAME = re.compile(rf"\A(?:{_HOST_LABEL}\.)+{_HOST_LABEL}\Z")
 _FLAGGED_PLACEHOLDER = "TODO: review flagged remote text (AI-directive pattern removed)"
 _ROBOTS_UNSAFE_RE = re.compile(
     r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
@@ -96,7 +107,9 @@ def add_content_signal(robots_text: str, signal: str) -> dict:
     is a run of ``user-agent`` lines (blank lines and comments between them do
     not end it) followed by rule lines, until the next ``user-agent`` line after
     a rule. The signal goes directly after the group's last ``user-agent`` line,
-    so no group is split and every Allow/Disallow outcome stays identical.
+    so no group is split and every Allow/Disallow outcome stays identical. A
+    group that names only the shared ``__usage_ai-training`` token is left
+    alone, because no crawler reads it.
     """
     if any(ch in signal for ch in ("\r", "\n")) or strip_unsafe_text_chars(signal) != signal:
         raise ValueError("invalid signal: control or invisible characters are not allowed")
@@ -128,6 +141,9 @@ def add_content_signal(robots_text: str, signal: str) -> dict:
         if current is not None and field == "content-signal":
             current["has_signal"] = True
 
+    groups = [g for g in groups
+              if any(product_token(a) != TRAINING_PREFERENCE_TOKEN for a in g["agents"])]
+
     # Pass 2: insert after the last user-agent line of each group lacking a signal.
     insert_after = {g["last_ua"] for g in groups if not g["has_signal"]}
     changed = [g["agents"] for g in groups if not g["has_signal"]]
@@ -147,6 +163,35 @@ def add_content_signal(robots_text: str, signal: str) -> dict:
     if robots_text.endswith(("\n", "\r")) or not robots_text:
         text += newline
     return {"robots_txt": text, "groups_changed": changed}
+
+
+def add_training_preference(robots_text: str, preference: str) -> dict:
+    """Add a ``__usage_ai-training`` group stating ``disallow`` or ``allow`` for the site.
+
+    A file that already names the token is returned unchanged, whatever it says.
+    The group goes at the end. When the file ends in user-agent lines without a
+    rule, an appended group would join them and its rule would apply to those
+    crawlers, so the new group goes before the first group instead.
+    """
+    if preference not in ("disallow", "allow"):
+        raise ValueError("training preference must be 'disallow' or 'allow'")
+    if training_preference(parse_robots(robots_text))["stated"]:
+        return {"robots_txt": robots_text, "added": False}
+    newline = "\r\n" if "\r\n" in robots_text else "\n"
+    group = [f"User-agent: {TRAINING_PREFERENCE_TOKEN}", f"{preference.capitalize()}: /"]
+    lines = robots_lines(robots_text)
+    fields = [_field(line) for line in lines]
+    last_agent = max((i for i, f in enumerate(fields) if f == "user-agent"), default=-1)
+    open_group = last_agent >= 0 and not any(
+        f in ("allow", "disallow") for f in fields[last_agent + 1:])
+    if open_group:
+        first = fields.index("user-agent")
+        lines[first:first] = group + [""]
+    else:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += ([""] if lines else []) + group
+    return {"robots_txt": newline.join(lines) + newline, "added": True}
 
 
 def _field(line: str) -> str:
@@ -208,9 +253,22 @@ def draft_llms_txt(url: str, html: str, max_links: int = 30) -> str:
 # --------------------------------------------------------------------------- ai-catalog
 
 
+def publisher_domain(value: str) -> str:
+    """The publisher as an ASCII host name: ARD needs the site's full domain here."""
+    host = value.strip().rstrip(".").lower()
+    if not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            host = ""
+    if len(host) > 253 or not HOST_NAME.match(host):
+        raise ValueError(f"--publisher must be a host name such as example.com: {value[:80]!r}")
+    return host
+
+
 def draft_ai_catalog(publisher: str, entries: list) -> dict:
     items = []
-    pub = SLUG.sub("-", publisher.lower()).strip("-") or "example"
+    pub = publisher_domain(publisher)
     for raw in entries:
         parts = [p.strip() for p in raw.split("|")]
         if len(parts) != 3:
@@ -382,7 +440,7 @@ def draft_webmcp(url: str, html: str) -> list:
             annotations["consequentialHint"] = True
         imperative = IMPERATIVE_TEMPLATE.format(
             name=name, locator=_js_safe(locator),
-            schema=_js_safe(json.dumps(schema, indent=2).replace("\n", "\n    ")),
+            schema=_js_safe(json.dumps(schema, indent=2)),
             annotations=json.dumps(annotations))
         review_notes = [
             "Replace every TODO description with plain language an agent can act on.",
@@ -429,35 +487,43 @@ def _js_safe(text: str) -> str:
 
 IMPERATIVE_TEMPLATE = """<script type="module">
 // Draft generated by claude-seo. WebMCP is a W3C Community Group draft.
-const mc = document.modelContext ?? navigator.modelContext; // navigator: legacy engines
 const form = {locator};
-if (mc?.registerTool && form) {{
-  mc.registerTool({{
-    name: "{name}",
-    description: "TODO: one sentence on what this does and what it returns.",
-    inputSchema: {schema},
-    annotations: {annotations},
-    async execute(input) {{
-      for (const [key, value] of Object.entries(input)) {{
-        const field = form.elements.namedItem(key);
-        if (!field) continue;
-        // namedItem returns a RadioNodeList for any repeated name, including
-        // checkbox groups. Its value setter only selects radio buttons.
-        const controls = field instanceof RadioNodeList ? Array.from(field) : [field];
-        const checkboxes = controls.filter(control => control.type === "checkbox");
-        if (checkboxes.length) {{
-          const selected = Array.isArray(value) ? new Set(value.map(String)) : null;
-          for (const checkbox of checkboxes) {{
-            checkbox.checked = selected ? selected.has(checkbox.value) : Boolean(value);
-          }}
-        }} else if (field.type === "select-multiple") {{
-          const selected = new Set((Array.isArray(value) ? value : [value]).map(String));
-          for (const option of field.options) option.selected = selected.has(option.value);
-        }} else if ("value" in field) field.value = String(value);
+const name = "{name}";
+const description = "TODO: one sentence on what this does and what it returns.";
+const inputSchema = {schema};
+const outputSchema = {{
+  type: "object", properties: {{ status: {{ type: "string" }} }}, required: ["status"]
+}};
+const annotations = {annotations};
+async function execute(input) {{
+  for (const [key, value] of Object.entries(input)) {{
+    const field = form.elements.namedItem(key);
+    if (!field) continue;
+    // namedItem returns a RadioNodeList for any repeated name, including
+    // checkbox groups. Its value setter only selects radio buttons.
+    const controls = field instanceof RadioNodeList ? Array.from(field) : [field];
+    const checkboxes = controls.filter(control => control.type === "checkbox");
+    if (checkboxes.length) {{
+      const selected = Array.isArray(value) ? new Set(value.map(String)) : null;
+      for (const checkbox of checkboxes) {{
+        checkbox.checked = selected ? selected.has(checkbox.value) : Boolean(value);
       }}
-      form.requestSubmit(); // same submit handler and validation as the UI
-      return {{ content: [{{ type: "text", text: "Submitted. TODO: describe the visible result." }}] }};
-    }}
+    }} else if (field.type === "select-multiple") {{
+      const selected = new Set((Array.isArray(value) ? value : [value]).map(String));
+      for (const option of field.options) option.selected = selected.has(option.value);
+    }} else if ("value" in field) field.value = String(value);
+  }}
+  form.requestSubmit(); // same submit handler and validation as the UI
+  return {{ status: "Submitted. TODO: describe the visible result." }};
+}}
+if (form && window.toolManager?.registerTool) {{
+  window.toolManager.registerTool({{ // current draft: the description is nested
+    name, execute,
+    naturalLanguageProperties: {{ description, inputSchema, outputSchema, annotations }}
+  }});
+}} else if (form && document.modelContext?.registerTool) {{
+  document.modelContext.registerTool({{ // older form, still used in the Chrome trial
+    name, description, inputSchema, annotations, execute
   }});
 }}
 </script>"""
@@ -485,10 +551,13 @@ def main() -> None:
     p_robots.add_argument("url", nargs="?", help="Site URL (reads /robots.txt)")
     p_robots.add_argument("--file", help="Local robots.txt instead of a URL")
     p_robots.add_argument("--signal", default=DEFAULT_SIGNAL)
+    p_robots.add_argument("--training-preference", choices=["disallow", "allow"],
+                          help="Also add a __usage_ai-training group with the preference the "
+                               "site owner chose (never added without this option)")
     p_llms = sub.add_parser("llms", help="Draft /llms.txt from a page")
     p_llms.add_argument("url")
-    p_cat = sub.add_parser("ai-catalog", help="Draft an ARD manifest for /.well-known/ard.json")
-    p_cat.add_argument("--publisher", required=True, help="Publisher id, e.g. example.com")
+    p_cat = sub.add_parser("ai-catalog", help="Draft an ARD manifest for /.well-known/ai-catalog.json")
+    p_cat.add_argument("--publisher", required=True, help="Publisher host name, e.g. example.com")
     p_cat.add_argument("--entry", action="append", default=[],
                        help="'Display name|media type|url' (repeatable)")
     p_web = sub.add_parser("webmcp", help="Draft WebMCP scaffolds for a page's forms")
@@ -518,6 +587,14 @@ def main() -> None:
         else:
             parser.error("robots needs a URL or --file")
         result = add_content_signal(text, args.signal)
+        result["training_preference_added"] = False
+        if args.training_preference:
+            added = add_training_preference(result["robots_txt"], args.training_preference)
+            result["robots_txt"] = added["robots_txt"]
+            result["training_preference_added"] = added["added"]
+            if not added["added"]:
+                print(f"{TRAINING_PREFERENCE_TOKEN} is already in this file; left unchanged.",
+                      file=sys.stderr)
         draft = result["robots_txt"]
     elif args.cmd == "llms":
         draft = draft_llms_txt(*_page(_with_scheme(args.url)))
@@ -525,7 +602,10 @@ def main() -> None:
     elif args.cmd == "ai-catalog":
         if not args.entry:
             parser.error("ai-catalog needs at least one --entry")
-        result = draft_ai_catalog(args.publisher, args.entry)
+        try:
+            result = draft_ai_catalog(args.publisher, args.entry)
+        except ValueError as exc:
+            parser.error(str(exc))
         draft = json.dumps(result["catalog"], indent=2) + "\n"
     else:
         final_url, html = _page(_with_scheme(args.url))
