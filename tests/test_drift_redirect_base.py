@@ -22,6 +22,8 @@ def test_snapshot_uses_final_url_for_relative_links(monkeypatch, final_url):
     html = '<html><body><a href="guide">Guide</a><img src="hero.png"></body></html>'
 
     def run(command, **kwargs):
+        assert command[1:4] == ["-I", "-X", "utf8"]
+        command = [command[0], *command[4:]]
         if command[1].endswith("fetch_page.py"):
             Path(command[command.index("--output") + 1]).write_text(html, encoding="utf-8")
             metadata = {"url": final_url, "status_code": 200, "too_large": False,

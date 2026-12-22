@@ -26,6 +26,8 @@ def test_fetch_page_data_uses_tempfile_not_dev_stdout_or_stdin() -> None:
         assert kwargs["encoding"] == "utf-8"
         assert kwargs["errors"] == "replace"
 
+        assert cmd[1:4] == ["-I", "-X", "utf8"]
+        cmd = [cmd[0], *cmd[4:]]
         if cmd[1].endswith("fetch_page.py"):
             assert "/dev/stdout" not in cmd
             output_path = Path(cmd[cmd.index("--output") + 1])

@@ -38,6 +38,8 @@ def handoff(monkeypatch, tmp_path):
 
     def run(command, **kwargs):
         state["calls"].append(command)
+        assert command[1:4] == ["-I", "-X", "utf8"]
+        command = [command[0], *command[4:]]
         if command[1].endswith("fetch_page.py"):
             path = Path(command[command.index("--output") + 1])
             # The temporary file exists already, so without --overwrite the real script stops here.

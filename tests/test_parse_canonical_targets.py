@@ -65,6 +65,8 @@ def test_fetch_parse_handoff_uses_the_final_page_url(monkeypatch):
     real_run = subprocess.run
 
     def fetch_fixture_or_run_parser(command, **kwargs):
+        assert command[1:4] == ["-I", "-X", "utf8"]
+        command = [command[0], *command[4:]]
         if command[1].endswith("fetch_page.py"):
             Path(command[command.index("--output") + 1]).write_text(
                 '<html><head><link rel="canonical" href="guide"></head></html>',
