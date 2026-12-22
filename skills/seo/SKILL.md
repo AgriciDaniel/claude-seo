@@ -289,7 +289,7 @@ What each one does is in the Quick Reference table.
 
 These ship in `extensions/` and need their own installer (`install.sh`, and
 `install.ps1` where the extension has one): seo-firecrawl, seo-matomo and
-seo-unlighthouse. The five extension mirrors above already ship in `skills/`;
+seo-unlighthouse. The last two need a script install of Claude SEO. The five extension mirrors above already ship in `skills/`;
 their installers only add an MCP server, API keys or a `.shopify-env` template.
 Once installed, each answers to its `/seo` command.
 

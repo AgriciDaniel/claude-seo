@@ -145,7 +145,7 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 </details>
 <details>
 <summary><b>Extensions</b> (5 commands)</summary>
-<ul><li><code>/seo image-gen [use-case]</code>: AI image generation for SEO assets</li><li><code>/seo dataforseo [command]</code>: Live SEO data via DataForSEO</li><li><code>/seo posthog [command]</code>: PostHog product analytics: GA4 alternative or complement</li><li><code>/seo bing [command] &lt;url&gt;</code>: Bing Webmaster Tools + IndexNow URL submission</li><li><code>/seo unlighthouse &lt;url&gt;</code>: Multi-page Lighthouse runner, runs locally</li></ul>
+<ul><li><code>/seo image-gen [use-case]</code>: AI image generation for SEO assets</li><li><code>/seo dataforseo [command]</code>: Live SEO data via DataForSEO</li><li><code>/seo posthog [command]</code>: PostHog product analytics: GA4 alternative or complement</li><li><code>/seo bing [command] &lt;url&gt;</code>: Bing Webmaster Tools + IndexNow URL submission</li><li><code>/seo unlighthouse &lt;url&gt;</code>: Multi-page Lighthouse runner, runs locally (script install only)</li></ul>
 </details>
 
 ## Pricing
@@ -451,8 +451,8 @@ Optional add-ons that bring in more data. Claude SEO works fully without them.
 - **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account
 - **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account
 - **Bing Webmaster:** Bing data plus instant IndexNow submission
-- **Unlighthouse:** Lighthouse scores for every page of your site
-- **PostHog** and **Matomo:** traffic from your own analytics next to the SEO findings
+- **Unlighthouse:** Lighthouse scores for every page of your site (script install only)
+- **PostHog** and **Matomo:** traffic from your own analytics next to the SEO findings (Matomo: script install only)
 - **Shopify Crawler Access:** a complete, sitemap-driven crawl of a Shopify store you
   administer, signed with the store's own Crawler Access signature
 

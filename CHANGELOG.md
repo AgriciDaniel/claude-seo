@@ -31,6 +31,11 @@ before you update. Everything else is fixes and facts checked at their source on
   shut down on 2026-06-25. Run the banana installer once: it moves your key to
   `~/.config/claude-seo/banana.json` and removes the old entry. `setup_key.py` replaces
   `setup_mcp.py` and `validate_setup.py`. No Google image model has a free tier.
+- **DataForSEO extension on a plugin install.** Run its installer once. It moves the skill and agent that
+  older releases copied to `~/.claude` into a backup folder there, so the plugin's own are used. Until
+  then the old copies stay active.
+- The Unlighthouse and Matomo installers stop on a plugin install and say that they need a script
+  install. Unlighthouse reported success there before, and its skill could not run.
 - `dataforseo_merchant.py sellers` takes product ids, not a keyword. Amazon needs a language code with
   a country, such as `en_US`.
 - **Matomo.** `totals.unique_visitors` is the real count for the period, or null with a note. The
@@ -115,6 +120,11 @@ before you update. Everything else is fixes and facts checked at their source on
 - `content_humanize.py` no longer breaks sentences, links or code.
 - Overpass refused our requests for free maps data (HTTP 406).
 - Installers and uninstallers on every system keep files, agents and MCP servers that are yours.
+- A script upgrade deletes files of 3.0.0 that this release no longer ships, among them the old image
+  server setup. A file you changed stays, and the installer names it.
+- On script installs, the Bing and DataForSEO skills find their reference files. The Bing and Matomo
+  uninstallers clear old keys from a linked `settings.json` and keep the link.
+- Image editing refuses a GIF, which Google does not accept, before it asks for approval.
 - The guard hook blocks when it gets no input.
 - Search Console reports call pages pages, and print the scope and the search type.
 - `agentic_fix.py robots` starts a new file only when the site answers 404 or 410, not when robots.txt
