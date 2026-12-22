@@ -1,4 +1,4 @@
-<!-- Updated: 2026-09-23 -->
+<!-- Updated: 2026-12-22 -->
 # GBP Profile Completeness Checklist (Via API)
 
 This checklist scores a Google Business Profile using data retrieved from
@@ -17,7 +17,9 @@ the maps PLATFORM, not on-page signals (seo-local handles on-page).
 
 Each field: **Present + Optimized = 2pts**, **Present = 1pt**, **Missing = 0pts**
 
-Total possible: 50 points. Normalize to 0-100 scale: `(score / 50) * 100`
+Normalize to a 0-100 scale: `(score / applicable points) * 100`. With all 25 rows
+that is `(score / 50) * 100`. A row marked N/A or Unknown leaves both sides, so it
+neither costs nor earns points. Say how many of the 25 rows were scored.
 
 ---
 
@@ -32,7 +34,7 @@ Total possible: 50 points. Normalize to 0-100 scale: `(score / 50) * 100`
 | 5 | **Phone number** | 2 | Local number (not toll-free), matches website |
 | 6 | **Website URL** | 2 | Points to correct page (not strongest page -- Diversity Update risk) |
 | 7 | **Business hours** | 2 | Complete with special/holiday hours. Open-at-search-time = factor #5 |
-| 8 | **Verified status** | 2 | Google Verified badge active |
+| 8 | **Verified status** | 2 | Listing claimed and verified by its owner (`is_claimed`) |
 
 **Subtotal: 16 points (8 fields)**
 
@@ -68,6 +70,8 @@ Total possible: 50 points. Normalize to 0-100 scale: `(score / 50) * 100`
 | 23 | **Videos** | 2 | At least 1 video uploaded |
 | 24 | **Owner responses** | 2 | Responding to reviews (target: 80%+ response rate) |
 | 25 | **Q&A engagement** | 2 | Score only when public Q&A still shows for the listing; otherwise mark N/A and check website FAQ coverage instead. Google's Q&A API was discontinued 2025-11-03 |
+
+**Chat option (check, no points):** verified profiles in select regions can add WhatsApp, text message or Facebook Messenger. If it is missing, suggest it. Details: `local-seo-signals.md`, GBP Feature Status.
 
 **Subtotal: 18 points (9 fields)**
 
@@ -114,6 +118,7 @@ After applying industry multipliers, re-normalize so the total remains 0-100:
 ```
 final_score = (weighted_raw_score / max_possible_weighted_score) * 100
 ```
+Leave N/A and Unknown rows out of both sums.
 This ensures consistent scoring regardless of which industry multipliers are active.
 
 ---
@@ -137,14 +142,16 @@ This ensures consistent scoring regardless of which industry multipliers are act
 | Primary category | `category` |
 | Additional categories | `additional_categories` |
 | Business name | `title` |
-| Address | `address_info` |
-| Phone | `contact_info` (type: phone) |
-| Website | `domain`, `url` |
-| Hours | `work_hours` |
+| Address | `address`, `address_info` |
+| Phone | `phone` |
+| Website | `url`, `domain` |
+| Hours | `work_time.work_hours` |
 | Description | `description` |
-| Services | (separate API or attributes) |
-| Photos | `photos_count`, `main_image` |
-| Attributes | `attributes` (grouped by type) |
+| Services | `services` |
+| Photos | `total_photos`, `main_image` |
+| Logo | `logo` |
+| Booking link | `book_online_url`, `local_business_links` |
+| Attributes | `attributes.available_attributes` |
 | Popular times | `popular_times` |
 | Posts | My Business Updates API |
 | Verified status | `is_claimed` |
@@ -154,9 +161,29 @@ This ensures consistent scoring regardless of which industry multipliers are act
 items). It shows whether the owner verified the listing on Google Maps:
 https://docs.dataforseo.com/v3/business_data/google/my_business_info/live/
 
-Score the existing Verified status row from that value. `true` means the
-Google Verified badge is active (2 points). `false` means the listing is
-unclaimed (0 points). If `is_claimed` is absent, record Unknown (manual check required)
-and do not award the points. Do not infer verification from
-profile completeness or from the listing appearing in Maps. The 50-point
-scale and `(score / 50) * 100` normalization stay as they are.
+Score the Verified status row from that value. `true` means the owner claimed
+and verified the listing (2 points). `false` means the listing is unclaimed (0
+points). If `is_claimed` is absent, record Unknown (manual check required). Do
+not infer verification from profile completeness or from the listing appearing
+in Maps.
+
+This is not the Google Verified badge. That badge belongs to Local Services Ads
+and needs its own screening
+([Google](https://support.google.com/localservices/answer/16498018), checked
+2026-12-22). Mention it only for businesses that run those ads.
+
+A field the response does not contain is Unknown, not 0. Score 0 only when the
+field is there and empty, or a manual check found nothing.
+
+---
+
+## Business Profile API Changes
+
+For clients whose own tools use the API. This plugin does not call it. Source and full list: https://developers.google.com/my-business/content/latest-updates (page dated 2026-12-15).
+
+- **Deadline 2027-01-31:** Google stops sending notifications to Pub/Sub topics that are not verified as belonging to the caller's Google Cloud project. Fix: save the notification setting again (`accounts.updateNotificationSetting`) with credentials from the project that owns the topic. Earlier notices said 2026-12-15
+- 2026-12-08: Reviews API in alpha (list, search, summary, reply)
+- 2026-12-01: offline video verification
+- 2026-11-02: edit status per field, with the reason when an edit was rejected (alpha)
+- 2026-10-09: gluten-free and dairy-free labels for menu items
+- 2026-07-01: policy violation status of review replies

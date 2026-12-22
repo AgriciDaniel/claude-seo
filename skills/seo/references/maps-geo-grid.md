@@ -1,4 +1,4 @@
-<!-- Updated: 2026-12-12 -->
+<!-- Updated: 2026-12-22 -->
 # Geo-Grid Rank Tracking Algorithm
 
 ## Concept
@@ -8,119 +8,115 @@ coordinates around a business to show how rankings vary across a geographic
 area. The output is a heatmap revealing where the business ranks well (green)
 and where competitors dominate (red).
 
+The script does all the arithmetic. Do not compute points, zoom, averages or
+SoLV yourself.
+
 ---
 
-## Grid Generation (Haversine-Based)
+## Grid Points and Zoom
 
-### Algorithm
-
-1. Take center coordinates (business location): `center_lat`, `center_lng`
-2. Define grid size (e.g., 7x7 = 49 points) and radius in km
-3. Calculate spacing: `step = (2 * radius_km) / (grid_size - 1)`
-4. Generate grid points using offset formula:
-
-```
-For each row i (0 to grid_size-1) and column j (0 to grid_size-1):
-  dy = (i - center_index) * step_km
-  dx = (j - center_index) * step_km
-  new_lat = center_lat + (dy / 111.32)
-  new_lng = center_lng + (dx / (111.32 * cos(center_lat * pi/180)))
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run geo_grid.py plan --lat <lat> --lng <lng> --size 7 --radius-km 5 --json
 ```
 
-Where `center_index = (grid_size - 1) / 2` and `111.32 km = 1 degree latitude`.
+Use `--spacing-km` instead of `--radius-km` to set the distance between points.
+The size must be odd (3 to 21), so the middle point is the business itself. The
+output holds `zoom`, `searches_per_keyword` and one `location_coordinate` per
+point, row by row from north-west to south-east.
 
-### Grid Sizes and Use Cases
-
-| Grid | Points | Typical Radius | Best For | Est. Cost (Live) |
-|------|--------|---------------|----------|-----------------|
-| 3x3 | 9 | 2 km | Quick snapshot, low budget | $0.018/keyword |
-| 5x5 | 25 | 3 km | Standard urban audit | $0.050/keyword |
-| **7x7** | **49** | **5 km** | **Default. Best balance of coverage and cost** | **$0.098/keyword** |
-| 9x9 | 81 | 8 km | Suburban/wide service area | $0.162/keyword |
-| 13x13 | 169 | 15 km | Rural or large metro | $0.338/keyword |
+| Grid | Points | Typical Radius | Best For |
+|------|--------|---------------|----------|
+| 3x3 | 9 | 2 km | Quick snapshot, low budget |
+| 5x5 | 25 | 3 km | Standard urban audit |
+| **7x7** | **49** | **5 km** | **Default. Best balance of coverage and cost** |
+| 9x9 | 81 | 8 km | Suburban/wide service area |
+| 13x13 | 169 | 15 km | Rural or large metro |
 
 **Radius guidelines:** Urban dense = 2-5 km, suburban = 5-10 km, rural = 10-25 km.
+
+### How the zoom is chosen
+
+One zoom for the whole grid, wide enough that the view of an edge point still
+reaches the business in the centre:
+
+```
+zoom = floor(log2(24045 * cos(center_lat) / radius_km)), clamped to 4..18
+```
+
+A map tile is `40075 * cos(lat) / 2^zoom` km wide and a portrait mobile view is
+about 1.5 tiles wide, so half a view covers the radius with 25% to spare. Example:
+5 km around Austin (latitude 30.27) gives zoom 12.
+
+- **Why not a closer zoom:** Maps results cover the visible map area
+  (`search_this_area` is on by default). If the business lies outside the view of
+  an edge point, it reads as "not ranked" there although it was never in view.
+- **Why not leave it out:** without a zoom DataForSEO uses 17z
+  ([docs](https://docs.dataforseo.com/v3/serp/google/maps/live/advanced/),
+  checked 2026-12-22), far too close for a grid.
+- **Repeat scans:** compare only scans with the same zoom, size and radius.
+  Scans made before claude-seo 4.0 used the point spacing instead of the radius
+  and are usually one or more steps closer. Do not chart them together.
+
+**Credit:** formula from OpenSEO (MIT),
+[`src/shared/local-seo.ts`](https://github.com/every-app/open-seo/blob/main/src/shared/local-seo.ts).
 
 ---
 
 ## DataForSEO Integration
 
-Use the Google Maps SERP API with `location_coordinate` parameter:
+Send one Google Maps SERP request per point:
 
 ```json
 {
   "keyword": "dentist",
-  "location_coordinate": "30.2672,-97.7431,13z",
+  "location_coordinate": "30.3121156,-97.7951046,12z",
   "language_code": "en",
   "device": "mobile",
   "depth": 20
 }
 ```
 
-For each grid point, fire one API call with the point's lat/lng. Parse the
-`items` array to find the target business rank (position in results).
-
-### Set the zoom from the grid spacing
-
-Use the same zoom at every point, chosen from the distance between points.
-Report the zoom with the grid results, and keep it the same on every repeat
-run for one business so the scans stay comparable.
-
-- **No zoom:** the docs don't say which zoom applies when none is given, and
-  it may not match the grid spacing. Set it explicitly so every point uses the
-  same view.
-- **A fixed 15z:** the view is too narrow for most grids. A Maps result only
-  covers the map view at that zoom. With points a kilometre or more apart, a
-  business one grid step to the side falls outside the view and reads as
-  "not ranked".
-
-```
-zoom = floor(log2(24045 * cos(center_lat * pi/180) / step_km)), clamped to 4..18
-location_coordinate = "<lat>,<lng>,<zoom>z"
-```
-
-**Where the formula comes from:** a map tile is `40075 * cos(lat) / 2^zoom` km
-wide and a portrait mobile view is about 1.5 tiles wide, so this is the largest
-zoom whose view still covers the grid spacing with some room around it.
-
-**Example:** the 7x7 grid with a 5 km radius has `step_km` = 1.67. At Austin
-(latitude 30.27) that gives zoom 13. At 15z the view would be four times
-narrower.
-
-**Credit:** formula from OpenSEO (MIT),
-[`src/shared/local-seo.ts`](https://github.com/every-app/open-seo/blob/main/src/shared/local-seo.ts).
+**One task per request:** this is a Live endpoint, and Live endpoints accept
+exactly one task per POST. A 7x7 grid is 49 separate requests. They may run in
+parallel, within the general limit of 10,000 API calls per minute and any endpoint limits.
 
 ### Reading the result at each point
 
 - **Match the business by `cid` or `place_id`**, not by name alone. Names
   collide, for example two "Smith Plumbing" listings. Use the name only when no
   ID is known.
-- **A missing rank needs the result count beside it.**
-  - All 20 results came back (the `depth`) and the business is not among them:
-    it was outranked.
-  - Fewer came back: the area has few listings for that search. Report the
-    two separately.
-- **Average rank counts the misses.** Score a point where the business was not
-  found as `depth + 1` (21 at `depth: 20`). An average over found points only makes a
-  weak grid look strong.
-
-**One task per request:** this is a Live endpoint, and Live endpoints accept
-exactly one task per POST. A 7x7 grid is 49 separate requests. They may run in
-parallel, within the general limit of 10,000 API calls per minute and any endpoint limits.
+- **A missing rank needs the result count beside it.** With all 20 results back
+  (the `depth`) and the business not among them, it was outranked. With fewer,
+  the area has few listings for that search. Report the two separately.
+- **A failed request is not a missing rank.** List that point under `unchecked`.
 
 ---
 
-## Share of Local Voice (SoLV)
+## Summary Numbers
 
-Metric pioneered by Local Falcon. Measures visibility across the grid.
+Save one file per keyword, then let the script read it:
 
-### Calculation
-
+```json
+{"business": "Smith Dental", "keyword": "dentist", "location": "Austin, TX",
+ "date": "2026-12-22", "size": 7, "radius_km": 5, "zoom": 12, "depth": 20,
+ "solv": null, "ranks": [[1, 1, 2, 3, 5, 8, null], "..."], "unchecked": []}
 ```
-SoLV = (points_in_top_3 / total_grid_points) * 100
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run geo_grid.py summary <results>.json
 ```
 
-### Interpretation
+Add `--json` for the raw numbers and copy its `solv` into the saved file.
+
+| Number | Meaning |
+|--------|---------|
+| `solv` | Share of Local Voice, a metric pioneered by Local Falcon: checked points with rank 1 to 3, divided by all checked points |
+| `average_rank` | Mean over all checked points. A not-found point counts as `depth + 1` (21 at `depth: 20`), because an average over found points only makes a weak grid look strong |
+| `average_rank_found_only` | Mean over found points. Show it only beside `average_rank` |
+| `weakest_quadrants` | Quadrant with the highest average rank. The centre row and column belong to no quadrant |
+| `status` | `complete`, `partial` (some points unchecked, say how many) or `not_checked` (no numbers) |
+
+### SoLV Interpretation
 
 | SoLV | Interpretation |
 |------|---------------|
@@ -130,46 +126,22 @@ SoLV = (points_in_top_3 / total_grid_points) * 100
 | 20-39% | Weak. Competitors dominate most areas. |
 | 0-19% | Critical. Nearly invisible in maps results. |
 
-### Extended Metrics
-
-- **Average Rank**: Mean position across all grid points (lower = better), with a not-found point counted as `depth + 1` (21 at `depth: 20`)
-- **Visibility Score**: Weighted average where top 3 = 3pts, 4-10 = 1pt, 10+ = 0pts
-- **Worst Quadrant**: Identify which compass direction has weakest rankings
-
----
-
-## ASCII Heatmap Rendering
-
-For terminal/Markdown output, render a grid using rank-position symbols:
-
-### Format
+### Example Output
 
 ```
-Geo-Grid: "dentist" (7x7, 5km radius, center: 30.267, -97.743)
-
-     W -------- E
-  N  1  1  2  3  5  8  -
-  |  1  1  1  2  3  6  9
-  |  2  1  [1] 1  2  4  7
-  |  3  2  1  1  1  3  5
-  |  5  3  2  1  2  4  8
-  |  8  5  3  2  3  6  -
-  S  -  8  5  4  5  9  -
-
-Legend: [1]=center, 1-3=top 3 (strong), 4-10=visible, -=not ranked
-SoLV: 57% (28/49 grid points in top 3)
-Avg Rank: 3.4 | Weakest: NE quadrant (avg rank 7.2)
+  N    1    1    2    3    5    8    -
+  |    1    1    1    2    3    6    9
+  |    2    1    1    1    2    4    7
+  |    3    2    1  [1]    1    3    5
+  |    5    3    2    1    2    4    8
+  |    8    5    3    2    3    6    -
+  S    -    8    5    4    5    9    -
+SoLV: 55.1% (27/49 checked points in top 3)
+Average rank: 4.98 (a miss counts as 21; 4 not found) | found points only: 3.56
+Weakest quadrant: SE {'NW': 1.22, 'NE': 7.22, 'SW': 6.67, 'SE': 8.78}
 ```
 
-### Color Mapping (for enhanced output)
-
-| Position | Symbol | Meaning |
-|----------|--------|---------|
-| 1 | `1` | #1 ranking (best) |
-| 2-3 | `2`, `3` | Top 3 (strong local presence) |
-| 4-10 | `4`-`9` | Visible but not dominant |
-| 11-20 | `+` | Buried in results |
-| Not found | `-` | Not ranking at this point |
+`[n]` is the centre, `-` means not found, `?` means the point was not checked.
 
 ---
 
@@ -181,19 +153,19 @@ For comprehensive analysis, scan 2-3 keywords on the same grid:
 2. Brand + location (e.g., "Smith Dental Austin")
 3. Long-tail intent (e.g., "emergency dentist near me")
 
-**Cost for 3-keyword 7x7 scan:** 147 API calls = ~$0.29 (live) or ~$0.088 (standard)
-
 ---
 
 ## Cost Warning Template
 
-Before running a geo-grid scan, display:
+Number of calls = `searches_per_keyword` x keywords. Take the price per call from
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/references/cost-tiers.md`. Before
+running a scan, display:
 
 ```
 Geo-Grid Scan Estimate:
   Grid: 7x7 (49 points)
   Keywords: 3
   API calls: 147
-  Estimated cost: $0.09 (standard) - $0.29 (live)
+  Estimated cost: $<calls x price per live call>
   Proceed? [DataForSEO credits will be consumed]
 ```

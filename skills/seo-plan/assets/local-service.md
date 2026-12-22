@@ -1,4 +1,4 @@
-<!-- Updated: 2026-02-07 -->
+<!-- Updated: 2026-12-22 -->
 # Local Service Business SEO Strategy Template
 
 ## Industry Characteristics
@@ -101,10 +101,10 @@
 ### Google Business Profile Updates (2025-2026)
 
 - **Video verification** is now standard: postcard verification has been largely phased out. Prepare for a short video verification process showing the business location or service area.
-- **WhatsApp integration** replaced Google Business Chat (deprecated). Businesses can connect WhatsApp as their primary messaging channel.
+- **Chat options** replaced Google Business Chat (ended 2024-07-31): verified profiles in select regions can add WhatsApp, text message or Facebook Messenger.
 - **GBP Q&A**: Google discontinued its Q&A API on 2025-11-03 and public Q&A is reportedly being phased out; answer common questions on the website and in the business description instead.
 - **Business hours are a top-5 ranking factor**: "Business is open at time of search" ranked as a top individual factor for the first time (Whitespark 2026 Local Search Ranking Factors Report). Keep hours accurate; consider extended hours if feasible.
-- **Review "Stories" format**: Google Maps now shows review snippets in a swipeable Stories format on mobile. Encourage detailed, descriptive reviews with photos.
+- **Review "Stories" format**: Google Maps now shows review snippets in a swipeable Stories format on mobile. Ask for honest reviews, but not for specific content (see "Asking for Reviews" in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`).
 
 ### Service Area Business (SAB) Update (June 2025)
 
@@ -112,12 +112,12 @@ Google updated SAB guidelines to **disallow entire states or countries** as serv
 
 ### AI Visibility for Local Businesses
 
-Reported AI Overview coverage on local queries depends on the query set: seoClarity's broad 500M+ keyword panel found ~0.14% of local keywords in March 2025, while Whitespark's 540 targeted service-industry queries (2025) found 68% on average. Measure it on your own keyword set. ChatGPT and Perplexity are increasingly used for local recommendations.
+Reported AI Overview coverage on local queries depends on the query set, from 0.01% on a broad keyword panel to 99% on hand-run high-intent searches. Figures, dates and sources: `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-search-behavior.md`. Measure it on your own keyword set. ChatGPT and Perplexity are increasingly used for local recommendations.
 
 To optimize for AI local visibility:
 - Ensure presence on expert-curated "best of" lists (ranked #1 AI visibility factor in Whitespark 2026 report)
 - Maintain consistent NAP (Name, Address, Phone) across all platforms
-- Build genuine review volume and quality
+- Build genuine review volume and quality, within Google's limits on asking for reviews
 - Use LocalBusiness schema with complete properties (geo, openingHours, priceRange, areaServed)
 
 ## Content Priorities

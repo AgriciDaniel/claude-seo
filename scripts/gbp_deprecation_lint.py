@@ -7,8 +7,10 @@ Google sunset two long-running Google Business Profile features:
   - **GBP chat + call history**: fully wound down 2024-07-31. Any page
     that still surfaces a "Message us via Google" CTA or wires up a
     GBP-chat widget is broken.
-  - **`*.business.site` GBP websites**: legacy-risk references that need
-    manual verification before treating them as inactive.
+  - **`*.business.site` and `*.negocio.site` GBP websites**: turned off
+    2024-03-05. They redirected to the Business Profile until 2024-06-10 and
+    show "Page not found" since then. Google's help page, archived 2024-06-20:
+    https://web.archive.org/web/20240620152702/https://support.google.com/business/answer/14368911
 
 This script scans HTML for both patterns and emits a structured report
 so the seo-local audit can include "remove deprecated GBP references"
@@ -20,7 +22,8 @@ Usage::
     python scripts/gbp_deprecation_lint.py page.html --file
     python scripts/gbp_deprecation_lint.py https://example.com --json
 
-Exit code 0 if no deprecated patterns found, 1 otherwise.
+Exit code 0 if no deprecated patterns were found, 1 if some were, 2 if the page
+could not be read (not checked, so neither clean nor broken).
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ import os
 import re
 import sys
 from pathlib import Path
+
+import requests
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
@@ -49,10 +54,10 @@ _GBP_CHAT_CTAS = re.compile(
 )
 
 
-# Deprecated GBP-hosted websites: business.site, .business.google.com.
-# Both patterns match anywhere in HTML (links, citations, schema sameAs).
+# Retired GBP-hosted websites. Matches anywhere in HTML (links, citations,
+# schema sameAs). The lookahead keeps x.business.site.example.com out.
 _BUSINESS_SITE_URL = re.compile(
-    r"https?://[^/\s\"']+\.business\.site(?:/[^\s\"']*)?",
+    r"https?://[^/\s\"'<>]+\.(?:business|negocio)\.site(?![\w.-])(?:/[^\s\"'<>]*)?",
     re.IGNORECASE,
 )
 
@@ -70,18 +75,20 @@ def scan(html: str) -> dict:
             "match": hit[:200],
             "message": "GBP chat / call-history features were fully sunset "
                        "2024-07-31. The CTA does nothing and breaks user "
-                       "trust. Remove or replace with a working channel "
-                       "(phone, web form, SMS, etc.).",
+                       "trust. Remove it or use a working channel: phone, web "
+                       "form, or the WhatsApp, text message or Facebook "
+                       "Messenger option a verified profile can add in select "
+                       "regions (support.google.com/business/answer/15013580).",
         })
     for url in business_site_matches:
         findings.append({
-            "severity": "Medium",
+            "severity": "High",
             "feature": "business-site-url",
             "match": url,
-            "message": "Legacy *.business.site URL found. Google shutdown "
-                       "status was not confirmed from a live Google page in "
-                       "this run; manually verify whether the URL resolves "
-                       "and update to your actual site URL if inactive.",
+            "message": "Dead link: Google turned off Business Profile websites "
+                       "(business.site, negocio.site) on 2024-03-05 and their "
+                       "redirects ended 2024-06-10. Replace it with the real "
+                       "website URL.",
         })
 
     return {
@@ -95,6 +102,24 @@ def scan(html: str) -> dict:
     }
 
 
+def _load(source: str, is_file: bool) -> str:
+    """Return the page HTML, or raise ValueError when it could not be read."""
+    if is_file:
+        try:
+            return Path(source).read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise ValueError(f"could not read the file: {exc}") from exc
+    try:
+        resp = safe_requests_get(source, timeout=20)
+    except URLSafetyError as exc:
+        raise ValueError(f"url_safety: {exc}") from exc
+    except requests.exceptions.RequestException as exc:
+        raise ValueError(f"request failed: {exc}") from exc
+    if resp.status_code >= 400:
+        raise ValueError(f"the page answered HTTP {resp.status_code}, so it was not checked")
+    return decode_response_text(resp)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="GBP deprecation linter (chat + business.site)."
@@ -105,15 +130,14 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    if args.file:
-        html = Path(args.source).read_text(encoding="utf-8", errors="replace")
-    else:
-        try:
-            resp = safe_requests_get(args.source, timeout=20)
-            html = decode_response_text(resp)
-        except URLSafetyError as exc:
-            print(f"Error: url_safety: {exc}", file=sys.stderr)
-            return 2
+    try:
+        html = _load(args.source, args.file)
+    except ValueError as exc:
+        if args.json:
+            json.dump({"ok": None, "error": str(exc)}, sys.stdout, indent=2)
+            sys.stdout.write("\n")
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
     result = scan(html)
 

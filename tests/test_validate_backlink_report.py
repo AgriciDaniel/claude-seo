@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
 import sys
+
+import pytest
 
 _SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
 if _SCRIPTS not in sys.path:
@@ -100,3 +104,65 @@ def test_validate_report_status_is_pass_when_no_issues() -> None:
 
     assert result["status"] == "PASS"
     assert result["data"]["total_issues"] == 0
+
+
+def _social_issues(source_url: str) -> list:
+    return vbr.validate_verification_results({"data": {
+        "results": [{"source_url": source_url, "status": "link_removed", "http_status": 200}],
+        "summary": {"link_removed": 1},
+    }})
+
+
+@pytest.mark.parametrize("host", ["netflix.com", "fedex.com", "wix.com", "notfacebook.com", "x.com.example.org"])
+def test_host_that_only_contains_a_social_name_is_not_flagged(host: str) -> None:
+    """#612: "x.com" is a substring of netflix.com."""
+    assert _social_issues(f"https://{host}/p") == []
+
+
+@pytest.mark.parametrize("source", [
+    "https://x.com/p", "https://mobile.x.com/p", "https://X.com:443/p", "www.instagram.com/p/1",
+    "//www.facebook.com/p", "youtube.com",
+])
+def test_social_host_is_flagged_with_or_without_a_scheme(source: str) -> None:
+    assert len(_social_issues(source)) == 1
+
+
+def test_reciprocal_link_is_found_when_the_source_has_no_scheme() -> None:
+    issues = vbr.validate_reciprocal_links(
+        {"links": {"external": [{"href": "https://www.partner.example/a"}]}},
+        {"data": {"results": [{"status": "verified", "source_url": "partner.example/b"}]}},
+    )
+    assert issues and issues[0]["domains"] == ["partner.example"]
+
+
+def test_capped_common_crawl_scan_is_not_reported_as_absence() -> None:
+    issues = vbr.validate_cc_claims({"status": "below_scanned_range", "data": {
+        "in_crawl": None, "in_rankings": None, "domains_scanned": 22185879}})
+    assert len(issues) == 1
+    assert "22,185,879" in issues[0]["message"]
+    assert "never 'not in Common Crawl'" in issues[0]["message"]
+
+
+def _run(args: list, stdin: bytes | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, os.path.join(_SCRIPTS, "validate_backlink_report.py"), *args],
+                          input=stdin, capture_output=True, timeout=60)
+
+
+@pytest.mark.parametrize("via_stdin", [False, True])
+def test_report_with_a_byte_order_mark_is_read(tmp_path, via_stdin: bool) -> None:
+    """#619: Windows tools save UTF-8 with a BOM."""
+    content = b"\xef\xbb\xbf" + "{\"note\": \"caf\u00e9\"}".encode()
+    path = tmp_path / "report.json"
+    path.write_bytes(content)
+    result = _run(["--report", "-", "--json"], content) if via_stdin else _run(["--report", str(path), "--json"])
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "PASS"
+
+
+def test_report_that_is_not_utf8_gives_a_clean_error(tmp_path) -> None:
+    path = tmp_path / "report.json"
+    path.write_bytes(b'{"note": "caf\xe9"}')
+    result = _run(["--report", str(path), "--json"])
+    assert result.returncode == 1
+    assert b"not UTF-8" in result.stderr
+    assert b"Traceback" not in result.stderr

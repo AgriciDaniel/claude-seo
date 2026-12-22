@@ -106,7 +106,7 @@ claude-seo/
     profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
     backlinks_auth.py            # Backlink API credential management (Bing)
     bing_webmaster.py            # Bing Webmaster Tools API (registered-site links/comparison)
-    commoncrawl_graph.py         # Common Crawl web graph parser (PageRank, in-degree)
+    commoncrawl_graph.py         # Common Crawl web graph parser (PageRank, harmonic centrality)
     verify_backlinks.py          # Backlink existence verification crawler
     pagespeed_check.py           # PSI v5 + CrUX API
     crux_history.py              # CrUX History API (25-week trends)
@@ -154,6 +154,7 @@ claude-seo/
     product_matrix.py            # Product comparison matrix (JSON, Markdown/HTML table, ItemList JSON-LD) from CSV/JSON/page JSON-LD, never invents values
     iptc_ai_label.py             # IPTC DigitalSourceType audit/injection for AI imagery
     gbp_deprecation_lint.py      # GBP feature-deprecation linter
+    geo_grid.py                  # Geo-grid points, zoom and summary numbers for seo-maps
     seo_updates.py               # Primary-source Google updates query tool
     indexnow_submit.py           # IndexNow submitter
     ucp_check.py                 # UCP (Universal Commerce Protocol) profile auditor

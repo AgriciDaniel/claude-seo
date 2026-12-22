@@ -232,10 +232,101 @@ def test_download_cap_does_not_become_an_absence_finding(monkeypatch, lookup):
     response = StreamResponse([payload])
     responses.extend([response, StreamResponse([gzip.compress(b"")])])
     result = ccg.get_domain_metrics("example.com", release=RELEASE)
-    assert result["status"] == "error"
-    assert "limit" in result["error"]
+    # A capped scan is neither a failure nor a finding of absence (G1).
+    assert result["status"] == "below_scanned_range"
+    assert result["error"] is None
+    assert result["metadata"]["lookup_complete"] is False
     assert writes == []
     assert response.closed
+
+
+CAPPED_ROWS = 40000
+
+
+def _capped_graph(monkeypatch, rows=CAPPED_ROWS):
+    """A rank file whose target row lies past the download cap.
+
+    Several read buffers long, so some rows arrive before the cap does.
+    """
+    lines = [f"{i}\t0.4\t{i}\t0.{i * 7919}\torg.other{i * 104729}\t3" for i in range(1, rows + 1)]
+    payload = gzip.compress(("\n".join([*lines, RANKING]) + "\n").encode())
+    monkeypatch.setattr(ccg, "MAX_COMPRESSED_BYTES", len(payload) // 2)
+    return payload
+
+
+def test_capped_scan_reports_domains_read_and_no_zero(monkeypatch, lookup):
+    responses, writes = lookup
+    responses.append(StreamResponse([_capped_graph(monkeypatch)]))
+    result = ccg.get_domain_metrics("example.com", release=RELEASE)
+    data = result["data"]
+    assert result["status"] == "below_scanned_range"
+    assert 0 < data["domains_scanned"] < CAPPED_ROWS
+    assert f"{data['domains_scanned']:,}" in data["note"]
+    for key in ("in_crawl", "in_rankings", "pagerank", "pagerank_rank",
+                "harmonic_centrality", "harmonic_centrality_rank", "n_hosts"):
+        assert data[key] is None, key
+    # The vertices file is not downloaded, and nothing is cached.
+    assert responses == [] and writes == []
+
+
+def test_full_download_prints_the_size_first_and_reads_past_the_cap(monkeypatch, lookup, capsys):
+    responses, writes = lookup
+    responses.append(StreamResponse([_capped_graph(monkeypatch)]))
+    printed_before_download = []
+    get = ccg.requests.get
+
+    def head(url, **kwargs):
+        response = StreamResponse([])
+        response.headers = {"Content-Length": "2446727077" if "ranks" in url else "925370044"}
+        return response
+
+    def checked_get(url, **kwargs):
+        printed_before_download.append(capsys.readouterr().err)
+        return get(url, **kwargs)
+
+    monkeypatch.setattr(ccg.requests, "head", head, raising=False)
+    monkeypatch.setattr(ccg.requests, "get", checked_get)
+    result = ccg.get_domain_metrics("example.com", release=RELEASE, full_download=True)
+    assert result["status"] == "success"
+    assert result["data"]["pagerank"] == 0.2
+    assert "2.45 GB" in printed_before_download[0] and "0.93 GB" in printed_before_download[0]
+    assert len(writes) == 1
+
+
+def test_full_download_does_not_start_when_the_size_is_unknown(monkeypatch, lookup):
+    responses, writes = lookup
+
+    def head(url, **kwargs):
+        raise ccg.requests.exceptions.ConnectionError("offline")
+
+    monkeypatch.setattr(ccg.requests, "head", head)
+    # `responses` is empty: any GET would raise IndexError.
+    result = ccg.get_domain_metrics("example.com", release=RELEASE, full_download=True)
+    assert result["status"] == "error"
+    assert "not started" in result["error"]
+    assert writes == []
+
+
+@pytest.mark.parametrize("json_output", [False, True])
+def test_capped_scan_is_a_successful_cli_exit(monkeypatch, capsys, lookup, json_output):
+    responses, _ = lookup
+    responses.append(StreamResponse([_capped_graph(monkeypatch)]))
+    monkeypatch.setattr(sys, "argv", ["commoncrawl_graph.py", "example.com", "--release", RELEASE]
+                        + (["--json"] if json_output else []))
+    assert ccg.main() == 0
+    output = capsys.readouterr().out
+    assert "below_scanned_range" in output if json_output else "Below the scanned range" in output
+
+
+def test_graph_row_without_rank_row_is_not_called_a_threshold(lookup):
+    responses, _ = lookup
+    responses.extend([
+        StreamResponse([gzip.compress(b"1\t0.4\t2\t0.2\torg.other\t3\n")]),
+        StreamResponse([gzip.compress(b"1\tcom.example\n")]),
+    ])
+    result = ccg.get_domain_metrics("example.com", release=RELEASE)
+    assert result["data"]["in_crawl"] is True and result["data"]["in_rankings"] is False
+    assert "below ranking threshold" not in result["data"]["note"]
 
 
 @pytest.mark.parametrize("json_output", [False, True])

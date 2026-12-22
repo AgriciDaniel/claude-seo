@@ -78,7 +78,7 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 
 | New | What it does |
 |---|---|
-| `python3 scripts/gbp_deprecation_lint.py` | Detects retired GBP chat; treats `.business.site` as unresolved and Q&A as review-only |
+| `python3 scripts/gbp_deprecation_lint.py` | Detects retired GBP chat and dead `business.site` and `negocio.site` links |
 | `skills/seo-google/references/dma-consent-mode-v2.md` | EU CTR diagnostic + softened cookieless framing |
 | `skills/seo-hreflang/references/machine-translation-qa.md` | Untranslated-MT detection per Jan 2025 QRG §4.6.5 |
 
