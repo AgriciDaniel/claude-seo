@@ -58,11 +58,7 @@ Add to `google-api.json` in the config directory (default `~/.config/claude-seo/
 
 ## Python Library
 
-```bash
-pip install google-ads
-```
-
-Uses `google-ads` library (separate from `google-api-python-client`).
+The plugin's setup installs it. Uses the `google-ads` library (separate from `google-api-python-client`).
 
 ## Important Notes
 
