@@ -460,6 +460,8 @@ def test_matomo_installer_prints_commands_that_work_on_a_script_install() -> Non
                if "echo" in line and " run matomo_" in line]
     assert len(printed) == 2
     assert all(r"\"\$HOME/.claude/skills/seo/scripts/claude-seo\"" in line for line in printed), printed
+    guide = (EXT / "matomo" / "docs" / "MATOMO-SETUP.md").read_text(encoding="utf-8")
+    assert "${CLAUDE_PLUGIN_ROOT}" not in guide
 
 
 @pytest.mark.parametrize("ext", MCP)
