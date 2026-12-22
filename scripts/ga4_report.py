@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-GA4 Data API v1beta - organic traffic reporting.
+GA4 Data API v1beta - traffic reporting for one channel.
 
-Queries the Google Analytics Data API for organic search traffic,
-top landing pages, and session metrics with channel filtering.
+Queries the Google Analytics Data API for organic search traffic (or another
+default channel group, such as AI Assistant), top landing pages, and session
+metrics.
 
 Usage:
     python ga4_report.py --property 123456789
     python ga4_report.py --property 123456789 --days 90 --report top-pages
     python ga4_report.py --property 123456789 --report organic --json
+    python ga4_report.py --property 123456789 --channel "AI Assistant" --json
 """
 
 import argparse
@@ -45,6 +47,30 @@ except ImportError:
     from google_properties import resolve_site_property
 
 GA4_SCOPES = ["https://www.googleapis.com/auth/analytics.readonly"]
+
+
+ORGANIC_CHANNEL = "Organic Search"
+
+
+def _channel_filter(channel: str):
+    """Keep only sessions of one default channel group (exact name)."""
+    return FilterExpression(
+        filter=Filter(
+            field_name="sessionDefaultChannelGroup",
+            string_filter=Filter.StringFilter(
+                match_type=Filter.StringFilter.MatchType.EXACT,
+                value=channel,
+            ),
+        )
+    )
+
+
+def _no_rows_note(channel: str) -> str:
+    """Zero rows can mean no traffic or a name GA4 does not know."""
+    return (
+        f"GA4 returned no rows for the channel '{channel}'. Either it had no sessions in "
+        "this period or the name does not match a default channel group exactly."
+    )
 
 
 def _api_status(error: Exception) -> int | None:
@@ -88,24 +114,27 @@ def organic_traffic_report(
     property_id: str,
     days: int = 28,
     limit: int = 100,
+    channel: str = ORGANIC_CHANNEL,
 ) -> dict:
     """
-    Generate organic traffic report from GA4.
+    Generate a traffic report for one channel from GA4 (default: organic).
 
-    Filters by sessionDefaultChannelGroup == "Organic Search" and returns
+    Filters by sessionDefaultChannelGroup == channel and returns
     daily sessions, top landing pages, and key metrics.
 
     Args:
         property_id: GA4 property ID (numeric or 'properties/123456789').
         days: Number of days to query (default: 28).
         limit: Max rows (default: 100).
+        channel: Default channel group, exact name (default: Organic Search).
 
     Returns:
         Dictionary with daily_data, top_pages, totals, and quota usage.
     """
     result = {
         "property": property_id,
-        "report": "organic_traffic",
+        "report": "organic_traffic" if channel == ORGANIC_CHANNEL else "channel_traffic",
+        "channel": channel,
         "date_range": None,
         "totals": {},
         "daily_data": [],
@@ -141,15 +170,7 @@ def organic_traffic_report(
                 Metric(name="engagementRate"),
             ],
             date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
-            dimension_filter=FilterExpression(
-                filter=Filter(
-                    field_name="sessionDefaultChannelGroup",
-                    string_filter=Filter.StringFilter(
-                        match_type=Filter.StringFilter.MatchType.EXACT,
-                        value="Organic Search",
-                    ),
-                )
-            ),
+            dimension_filter=_channel_filter(channel),
             order_bys=[OrderBy(dimension=OrderBy.DimensionOrderBy(dimension_name="date"))],
             limit=days + 5,
             return_property_quota=True,
@@ -195,6 +216,9 @@ def organic_traffic_report(
         else:
             result["error"] = f"GA4 API error: {e}"
         return result
+
+    if not result["daily_data"]:
+        result["note"] = _no_rows_note(channel)
 
     # Users are distinct across the requested period, not additive across
     # dates. Ask GA4 to aggregate without the date dimension rather than
@@ -245,15 +269,7 @@ def organic_traffic_report(
                 Metric(name="engagementRate"),
             ],
             date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
-            dimension_filter=FilterExpression(
-                filter=Filter(
-                    field_name="sessionDefaultChannelGroup",
-                    string_filter=Filter.StringFilter(
-                        match_type=Filter.StringFilter.MatchType.EXACT,
-                        value="Organic Search",
-                    ),
-                )
-            ),
+            dimension_filter=_channel_filter(channel),
             order_bys=[
                 OrderBy(
                     metric=OrderBy.MetricOrderBy(metric_name="sessions"),
@@ -286,49 +302,60 @@ def top_pages_report(
     property_id: str,
     days: int = 28,
     limit: int = 50,
+    channel: str = ORGANIC_CHANNEL,
 ) -> dict:
     """
-    Get top organic landing pages from GA4.
+    Get the top landing pages of one channel from GA4 (default: organic).
 
     Args:
         property_id: GA4 property ID.
         days: Number of days.
         limit: Max pages to return.
+        channel: Default channel group, exact name.
 
     Returns:
-        Dictionary with top pages ranked by organic sessions.
+        Dictionary with top pages ranked by sessions of that channel.
+        total_organic_sessions is present only for Organic Search.
     """
-    report = organic_traffic_report(property_id, days, limit)
+    report = organic_traffic_report(property_id, days, limit, channel)
+    organic = channel == ORGANIC_CHANNEL
+    total = report.get("totals", {}).get("sessions", 0)
     # Slim it down to just pages
     result = {
         "property": property_id,
-        "report": "top_organic_pages",
+        "report": "top_organic_pages" if organic else "top_channel_pages",
+        "channel": channel,
         "date_range": report.get("date_range"),
         "pages": report.get("top_pages", []),
-        "total_organic_sessions": report.get("totals", {}).get("sessions", 0),
+        "total_sessions": total,
+        **({"total_organic_sessions": total} if organic else {}),
         "quota_tokens_used": report.get("quota_tokens_used"),
         "error": report.get("error") or report.get("pages_error"),
     }
     if report.get("totals_error"):
         result["totals_error"] = report["totals_error"]
+    if report.get("note"):
+        result["note"] = report["note"]
     return result
 
 
 def device_breakdown(
     property_id: str,
     days: int = 28,
+    channel: str = ORGANIC_CHANNEL,
 ) -> dict:
     """
-    Organic sessions broken down by device category.
+    Sessions of one channel broken down by device category.
 
     Args:
         property_id: GA4 property ID.
         days: Number of days.
+        channel: Default channel group, exact name (default: Organic Search).
 
     Returns:
         Dictionary with device breakdown data.
     """
-    result = {"property": property_id, "report": "device_breakdown", "devices": [], "error": None}
+    result = {"property": property_id, "report": "device_breakdown", "channel": channel, "devices": [], "error": None}
 
     client = _build_ga4_client()
     if not client:
@@ -351,15 +378,7 @@ def device_breakdown(
                 Metric(name="engagementRate"),
             ],
             date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
-            dimension_filter=FilterExpression(
-                filter=Filter(
-                    field_name="sessionDefaultChannelGroup",
-                    string_filter=Filter.StringFilter(
-                        match_type=Filter.StringFilter.MatchType.EXACT,
-                        value="Organic Search",
-                    ),
-                )
-            ),
+            dimension_filter=_channel_filter(channel),
             order_bys=[OrderBy(metric=OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
         )
         response = client.run_report(request)
@@ -373,6 +392,8 @@ def device_breakdown(
             })
     except Exception as e:
         result["error"] = f"GA4 device breakdown error: {e}"
+    if not result["devices"] and not result["error"]:
+        result["note"] = _no_rows_note(channel)
 
     return result
 
@@ -381,19 +402,21 @@ def country_breakdown(
     property_id: str,
     days: int = 28,
     limit: int = 20,
+    channel: str = ORGANIC_CHANNEL,
 ) -> dict:
     """
-    Organic sessions broken down by country.
+    Sessions of one channel broken down by country.
 
     Args:
         property_id: GA4 property ID.
         days: Number of days.
         limit: Max countries to return.
+        channel: Default channel group, exact name (default: Organic Search).
 
     Returns:
         Dictionary with country breakdown data.
     """
-    result = {"property": property_id, "report": "country_breakdown", "countries": [], "error": None}
+    result = {"property": property_id, "report": "country_breakdown", "channel": channel, "countries": [], "error": None}
 
     client = _build_ga4_client()
     if not client:
@@ -414,15 +437,7 @@ def country_breakdown(
                 Metric(name="totalUsers"),
             ],
             date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
-            dimension_filter=FilterExpression(
-                filter=Filter(
-                    field_name="sessionDefaultChannelGroup",
-                    string_filter=Filter.StringFilter(
-                        match_type=Filter.StringFilter.MatchType.EXACT,
-                        value="Organic Search",
-                    ),
-                )
-            ),
+            dimension_filter=_channel_filter(channel),
             order_bys=[OrderBy(metric=OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
             limit=limit,
         )
@@ -435,13 +450,15 @@ def country_breakdown(
             })
     except Exception as e:
         result["error"] = f"GA4 country breakdown error: {e}"
+    if not result["countries"] and not result["error"]:
+        result["note"] = _no_rows_note(channel)
 
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="GA4 Data API - organic traffic reporting"
+        description="GA4 Data API - organic traffic reporting, or another channel with --channel"
     )
     property_group = parser.add_mutually_exclusive_group()
     property_group.add_argument(
@@ -459,6 +476,11 @@ def main():
         default="organic",
         help="Report type (default: organic)",
     )
+    parser.add_argument(
+        "--channel",
+        default=ORGANIC_CHANNEL,
+        help='GA4 default channel group, exact name, for example "AI Assistant" (default: "Organic Search")',
+    )
     parser.add_argument("--limit", type=int, default=50, help="Max rows (default: 50)")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
 
@@ -466,7 +488,7 @@ def main():
 
     # Resolve property. An empty flag value (an unset shell variable, say) must
     # not fall through to the global default and report another site's data.
-    for flag, value in (("--property", args.property), ("--domain", args.domain)):
+    for flag, value in (("--property", args.property), ("--domain", args.domain), ("--channel", args.channel)):
         if value is not None and not value.strip():
             print(f"Error: {flag} was given an empty value.", file=sys.stderr)
             sys.exit(1)
@@ -506,13 +528,13 @@ def main():
         sys.exit(1)
 
     if args.report == "top-pages":
-        result = top_pages_report(prop, args.days, args.limit)
+        result = top_pages_report(prop, args.days, args.limit, args.channel)
     elif args.report == "device":
-        result = device_breakdown(prop, args.days)
+        result = device_breakdown(prop, args.days, args.channel)
     elif args.report == "country":
-        result = country_breakdown(prop, args.days, args.limit)
+        result = country_breakdown(prop, args.days, args.limit, args.channel)
     else:
-        result = organic_traffic_report(prop, args.days, args.limit)
+        result = organic_traffic_report(prop, args.days, args.limit, args.channel)
 
     if result.get("error"):
         print(f"Error: {result['error']}", file=sys.stderr)
@@ -521,27 +543,31 @@ def main():
 
     if result.get("totals_error"):
         print(f"Warning: {result['totals_error']}", file=sys.stderr)
+    if result.get("note"):
+        print(f"Note: {result['note']}", file=sys.stderr)
+    # Text output: "Organic" for the default channel, else the channel name.
+    title = "Organic" if args.channel == ORGANIC_CHANNEL else args.channel
 
     if args.json:
         print(json.dumps(result, indent=2, default=str))
     else:
         if args.report == "top-pages":
-            print("=== Top Organic Landing Pages ===")
+            print(f"=== Top {title} Landing Pages ===")
             print(f"Property: {prop} | Period: {result.get('date_range', {}).get('start')} to {result.get('date_range', {}).get('end')}")
-            print(f"Total organic sessions: {result.get('total_organic_sessions', 0):,}")
+            print(f"Total {title.lower() if title == 'Organic' else title} sessions: {result.get('total_sessions', 0):,}")
             print()
             for i, page in enumerate(result.get("pages", [])[:20], 1):
                 print(f"  {i:2d}. {page['landing_page']}")
                 print(f"      Sessions: {page['sessions']:,} | Users: {page['users']:,} | Bounce: {page['bounce_rate']}%")
         elif args.report in {"device", "country"}:
             is_device = args.report == "device"
-            print(f"=== Organic Traffic by {'Device' if is_device else 'Country'} ===")
+            print(f"=== {title} Traffic by {'Device' if is_device else 'Country'} ===")
             print(f"Property: {prop}")
             dr = result.get("date_range", {})
             print(f"Period: {dr.get('start')} to {dr.get('end')}")
             rows = result.get("devices" if is_device else "countries", [])
             if not rows:
-                print("\nNo organic traffic data for this period.")
+                print(f"\nNo {title.lower() if title == 'Organic' else title} traffic data for this period.")
             for row in rows:
                 label = row["category" if is_device else "country"]
                 print(f"\n  {label}: {row['sessions']:,} sessions | {row['users']:,} users")
@@ -549,7 +575,7 @@ def main():
                     print(f"    Bounce: {row['bounce_rate']}% | Engagement: {row['engagement_rate']}%")
         else:
             totals = result.get("totals", {})
-            print("=== GA4 Organic Traffic Report ===")
+            print(f"=== GA4 {title} Traffic Report ===")
             print(f"Property: {prop}")
             dr = result.get("date_range", {})
             print(f"Period: {dr.get('start')} to {dr.get('end')}")
@@ -564,7 +590,7 @@ def main():
 
             pages = result.get("top_pages", [])
             if pages:
-                print(f"\nTop {min(10, len(pages))} Organic Landing Pages:")
+                print(f"\nTop {min(10, len(pages))} {title} Landing Pages:")
                 for i, page in enumerate(pages[:10], 1):
                     print(f"  {i:2d}. {page['landing_page']} ({page['sessions']:,} sessions)")
 

@@ -14,6 +14,7 @@ Usage:
     python google_auth.py --tier                    # Show detected credential tier
     python google_auth.py --auth --creds /path/to/client_secret.json  # OAuth browser flow (read-only)
     python google_auth.py --auth --indexing --creds /path/to/client_secret.json  # also grant the Indexing API
+    python google_auth.py --auth --ads --creds /path/to/client_secret.json  # also grant the Google Ads API
 """
 
 import argparse
@@ -44,6 +45,7 @@ SCOPES = {
     "gsc_readonly": "https://www.googleapis.com/auth/webmasters.readonly",
     "indexing": "https://www.googleapis.com/auth/indexing",
     "ga4": "https://www.googleapis.com/auth/analytics.readonly",
+    "ads": "https://www.googleapis.com/auth/adwords",
 }
 
 # Which services need which auth type
@@ -58,9 +60,11 @@ SERVICE_AUTH = {
 
 # Least privilege: the default sign-in can only read. No script calls a
 # Search Console write method, and only indexing_notify.py publishes, so the
-# Indexing scope is granted on request with `--auth --indexing`.
+# Indexing scope is granted on request with `--auth --indexing`. The Google Ads
+# API has one scope, which is not read-only, so it is opt-in too (`--auth --ads`).
 OAUTH_SCOPES = f"{SCOPES['gsc_readonly']} {SCOPES['ga4']}"
 INDEXING_SCOPE = SCOPES["indexing"]
+ADS_SCOPE = SCOPES["ads"]
 INDEXING_AUTH_COMMAND = (
     "python scripts/google_auth.py --auth --indexing --creds /path/to/client_secret.json"
 )
@@ -665,12 +669,16 @@ def get_oauth_credentials(scopes: list):
     return get_service_account_credentials(scopes) or get_gcloud_credentials(scopes)
 
 
-def oauth_scopes(include_indexing: bool = False) -> str:
+def oauth_scopes(include_indexing: bool = False, include_ads: bool = False) -> str:
     """The space-separated scopes --auth asks for: read-only unless
-    ``include_indexing`` adds the Indexing API (`--auth --indexing`)."""
+    ``include_indexing`` adds the Indexing API (`--auth --indexing`) or
+    ``include_ads`` adds the Google Ads API (`--auth --ads`)."""
+    scopes = [OAUTH_SCOPES]
     if include_indexing:
-        return f"{OAUTH_SCOPES} {INDEXING_SCOPE}"
-    return OAUTH_SCOPES
+        scopes.append(INDEXING_SCOPE)
+    if include_ads:
+        scopes.append(ADS_SCOPE)
+    return " ".join(scopes)
 
 
 def _token_has_scope(token_data: Optional[dict], scope: str) -> Optional[bool]:
@@ -687,6 +695,59 @@ def _token_has_scope(token_data: Optional[dict], scope: str) -> Optional[bool]:
     if not isinstance(granted, str) or not granted.strip():
         return None
     return scope in granted.split()
+
+
+def _reauth_command(token_data: Optional[dict], wanted_scope: str) -> str:
+    """The sign-in command that adds ``wanted_scope``.
+
+    A new sign-in replaces the saved token, so an opt-in scope the token
+    already has is asked for again.
+    """
+    flags = [
+        flag
+        for flag, scope in (("--indexing", INDEXING_SCOPE), ("--ads", ADS_SCOPE))
+        if scope == wanted_scope or _token_has_scope(token_data, scope)
+    ]
+    return (
+        f"python scripts/google_auth.py --auth {' '.join(flags)} "
+        "--creds /path/to/client_secret.json"
+    )
+
+
+def ads_sign_in_error(config: dict) -> Optional[str]:
+    """Why keyword_planner.py cannot use the saved sign-in, with the command
+    to run, or None when nothing is known to be missing.
+
+    Keyword Planner reads only the saved OAuth token and its client file. A
+    service account or a gcloud sign-in is not used for the Google Ads API.
+    """
+    token_data = _load_oauth_token()
+    command = _reauth_command(token_data, ADS_SCOPE)
+    if not token_data or not token_data.get("refresh_token"):
+        return f"No saved Google sign-in for the Google Ads API. Sign in with:\n  {command}"
+    if _token_has_scope(token_data, ADS_SCOPE) is False:
+        return (
+            "The saved Google sign-in was not granted the Google Ads API scope "
+            f"({ADS_SCOPE}). To grant it, sign in again with:\n  {command}"
+        )
+    if not config.get("oauth_client_path"):
+        return (
+            f"No 'oauth_client_path' in {CONFIG_PATH}. Signing in saves it:\n  {command}"
+        )
+    return None
+
+
+def keyword_planner_status(config: dict) -> dict:
+    """Whether Keyword Planner is configured. It does not depend on the tier.
+
+    ``configured`` says the settings are present. The access level of the
+    Google Cloud project is known only to Google and is not checked here.
+    """
+    if not config.get("ads_customer_id"):
+        missing = f"Add 'ads_customer_id' to {CONFIG_PATH}"
+    else:
+        missing = ads_sign_in_error(config)
+    return {"configured": missing is None, "missing": missing}
 
 
 def indexing_scope_error() -> Optional[str]:
@@ -707,11 +768,13 @@ def indexing_scope_error() -> Optional[str]:
     return (
         "The saved Google sign-in is read-only and was not granted the Indexing "
         f"API scope ({INDEXING_SCOPE}). To grant it, sign in again with:\n"
-        f"  {INDEXING_AUTH_COMMAND}"
+        f"  {_reauth_command(token_data, INDEXING_SCOPE)}"
     )
 
 
-def run_oauth_flow(creds_path: str, include_indexing: bool = False):
+def run_oauth_flow(
+    creds_path: str, include_indexing: bool = False, include_ads: bool = False,
+):
     """
     Run OAuth browser-based authentication flow.
 
@@ -722,6 +785,8 @@ def run_oauth_flow(creds_path: str, include_indexing: bool = False):
         creds_path: Path to the OAuth client_secret JSON file.
         include_indexing: Also ask for the Indexing API scope. Off by
             default, so a plain sign-in is read-only.
+        include_ads: Also ask for the Google Ads API scope (Keyword
+            Planner). Off by default.
     """
     import http.server
     import urllib.parse
@@ -758,7 +823,7 @@ def run_oauth_flow(creds_path: str, include_indexing: bool = False):
             "client_id": client["client_id"],
             "redirect_uri": OAUTH_REDIRECT_URI,
             "response_type": "code",
-            "scope": oauth_scopes(include_indexing),
+            "scope": oauth_scopes(include_indexing, include_ads),
             "access_type": "offline",
             "prompt": "consent",
             "state": state,
@@ -980,6 +1045,44 @@ def build_service(api_name: str, version: str, scopes: list):
         return None
 
 
+def _service_account_fields_present(config: dict) -> bool:
+    """Whether the configured service account file can be read and is complete."""
+    sa_path = config.get("service_account_path")
+    if not sa_path:
+        return False
+    try:
+        with open(os.path.expanduser(sa_path), "r") as f:
+            sa_data = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(sa_data, dict) and "client_email" in sa_data and "private_key" in sa_data
+
+
+def _uses_gcloud_sign_in(config: dict, token_data: Optional[dict]) -> bool:
+    """Whether get_oauth_credentials() would use the gcloud sign-in: chosen with
+    CLAUDE_SEO_GOOGLE_AUTH=adc, or the only sign-in that can be used."""
+    if _load_gcloud_adc() is None:
+        return False
+    if _prefers_gcloud():
+        return True
+    if token_data and token_data.get("access_token"):
+        return False
+    return not _service_account_fields_present(config)
+
+
+def _gcloud_scope_error(service: str) -> str:
+    """Why a gcloud sign-in is not counted for GA4 or the Indexing API."""
+    scope = SCOPES["ga4"] if service == "ga4" else INDEXING_SCOPE
+    flag = " --indexing" if service == "indexing" else ""
+    return (
+        "A gcloud sign-in is counted for Search Console only. Its file does not record "
+        f"which scopes were granted, so {scope} cannot be confirmed here. Use a service "
+        f"account, or run: python scripts/google_auth.py --auth{flag} --creds "
+        "/path/to/client_secret.json (and unset CLAUDE_SEO_GOOGLE_AUTH). If you added "
+        "that scope to the gcloud sign-in yourself, run the report script directly."
+    )
+
+
 def check_credentials(service: str) -> dict:
     """
     Validate credentials for a specific Google API service.
@@ -1016,11 +1119,13 @@ def check_credentials(service: str) -> dict:
     elif SERVICE_AUTH.get(service) == "oauth_or_sa":
         # Check OAuth token first
         token_data = _load_oauth_token()
-        if _prefers_gcloud() and _load_gcloud_adc() is not None:
-            # Chosen with CLAUDE_SEO_GOOGLE_AUTH=adc: used first, so reported first.
-            result["available"] = True
+        if _uses_gcloud_sign_in(config, token_data):
             result["method"] = "gcloud_adc"
             result["account"] = _load_gcloud_adc().get("account")
+            if service in ("ga4", "indexing"):
+                result["error"] = _gcloud_scope_error(service)
+            else:
+                result["available"] = True
         elif token_data and token_data.get("access_token"):
             result["available"] = True
             result["method"] = "oauth_token"
@@ -1038,11 +1143,7 @@ def check_credentials(service: str) -> dict:
         else:
             # Fall back to service account
             sa_path = config.get("service_account_path")
-            if not sa_path and _load_gcloud_adc() is not None:
-                result["available"] = True
-                result["method"] = "gcloud_adc"
-                result["account"] = _load_gcloud_adc().get("account")
-            elif not sa_path:
+            if not sa_path:
                 result["error"] = (
                     "No OAuth token or service account found. Either:\n"
                     "         1. Run: python scripts/google_auth.py --auth --creds /path/to/client_secret.json\n"
@@ -1095,30 +1196,40 @@ def detect_tier() -> dict:
             - description: human-readable tier description
             - capabilities: list of available API groups
             - missing: what's needed for the next tier
+            - keyword_planner: configured and missing (separate from the tier)
     """
     config = load_config()
+    info = _detect_api_tier(config)
+    info["keyword_planner"] = keyword_planner_status(config)
+    if info["keyword_planner"]["configured"]:
+        info["capabilities"].append("Keyword Planner")
+    return info
 
+
+def _detect_api_tier(config: dict) -> dict:
+    """The tier part of detect_tier(), without Keyword Planner."""
     has_api_key = bool(config.get("api_key"))
-    has_authenticated = False
     has_ga4 = False
-    # Check OAuth token
     token_data = _load_oauth_token()
-    if token_data and token_data.get("access_token"):
-        has_authenticated = True
 
-    # Check service account
-    if not has_authenticated:
-        sa_path = config.get("service_account_path")
-        if sa_path:
-            sa_path = os.path.expanduser(sa_path)
-            if os.path.exists(sa_path):
-                try:
-                    with open(sa_path, "r") as f:
-                        sa_data = json.load(f)
-                    if "client_email" in sa_data and "private_key" in sa_data:
-                        has_authenticated = True
-                except (json.JSONDecodeError, IOError):
-                    pass
+    if _uses_gcloud_sign_in(config, token_data):
+        return {
+            "tier": 1,
+            "description": "Authenticated (gcloud sign-in, Search Console only)",
+            "capabilities": [
+                *(["PageSpeed Insights", "CrUX", "CrUX History"] if has_api_key else []),
+                "Search Console", "URL Inspection", "Sitemaps",
+            ],
+            "missing": (
+                "A gcloud sign-in is not counted for GA4 or the Indexing API. Add a "
+                "service account or run --auth to unlock them"
+                + ("" if has_api_key else ". Add an 'api_key' to unlock PageSpeed and CrUX")
+            ),
+        }
+
+    has_authenticated = bool(
+        token_data and token_data.get("access_token")
+    ) or _service_account_fields_present(config)
 
     site_map = config.get("sites") or {}
     has_site_ga4 = isinstance(site_map, dict) and any(
@@ -1174,6 +1285,14 @@ def detect_tier() -> dict:
         }
 
 
+def _keyword_planner_line(tier_info: dict) -> str:
+    """One line on Keyword Planner for the text output."""
+    missing = tier_info["keyword_planner"]["missing"]
+    if missing is None:
+        return "Keyword Planner: configured (the project's Google Ads access level is not checked)"
+    return f"Keyword Planner (optional): not configured. {missing}"
+
+
 def print_setup_instructions():
     """Print step-by-step setup instructions."""
     print("""
@@ -1182,7 +1301,12 @@ Google SEO API Setup Instructions
 
 FASTEST, FOR PROPERTIES YOU OWN: use your own Google account
    gcloud auth application-default login \\
+     --client-id-file=/path/to/client_secret.json \\
      --scopes=https://www.googleapis.com/auth/webmasters.readonly,https://www.googleapis.com/auth/cloud-platform
+   The client file is a desktop app OAuth client ID from your own project
+   (APIs & Services > Credentials). Google asks for your own client when
+   a scope is outside Google Cloud; without it the page may say the app is blocked.
+   This sign-in covers Search Console, not GA4 or the Indexing API.
    Then set CLAUDE_SEO_GOOGLE_AUTH=adc (needed only if a service account is
    also configured). Add an API key (step 3) for PageSpeed and CrUX.
 
@@ -1198,10 +1322,19 @@ FASTEST, FOR PROPERTIES YOU OWN: use your own Google account
    - Chrome UX Report API
    - Web Search Indexing API (for Indexing API)
    - Google Analytics Data API (for GA4)
+   Optional, only for the commands that use them:
+   - YouTube Data API v3 (youtube)
+   - Cloud Natural Language API (nlp, entities; needs billing)
+   - Knowledge Graph Search API (entity)
+   - Web Risk API (safety; needs billing)
+   - Google Ads API (keywords, volume)
 
 3. CREATE AN API KEY (for PSI, CrUX -- free, no service account needed)
    - APIs & Services > Credentials > Create Credentials > API key
-   - Restrict to: PageSpeed Insights API, Chrome UX Report API
+   - Restrict to: PageSpeed Insights API, Chrome UX Report API, and every
+     optional API above that you enabled and that uses the key (YouTube Data,
+     Cloud Natural Language, Knowledge Graph Search, Web Risk). A restricted
+     key cannot call an API that is not on its list.
 
 4. CREATE A SERVICE ACCOUNT (for GSC, Indexing API, GA4)
    - IAM & Admin > Service Accounts > Create Service Account
@@ -1275,6 +1408,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--ads",
+        action="store_true",
+        help=(
+            "With --auth: also grant the Google Ads API scope (needed only by "
+            "keyword_planner.py). Google offers no read-only version of this scope"
+        ),
+    )
+    parser.add_argument(
         "--exchange",
         action="store_true",
         help="Manually exchange an auth code for tokens",
@@ -1293,12 +1434,15 @@ def main():
     if args.indexing and not args.auth:
         print("Error: --indexing only applies together with --auth", file=sys.stderr)
         sys.exit(1)
+    if args.ads and not args.auth:
+        print("Error: --ads only applies together with --auth", file=sys.stderr)
+        sys.exit(1)
 
     if args.auth:
         if not args.creds:
             print("Error: --creds is required with --auth", file=sys.stderr)
             sys.exit(1)
-        run_oauth_flow(args.creds, include_indexing=args.indexing)
+        run_oauth_flow(args.creds, include_indexing=args.indexing, include_ads=args.ads)
         return
 
     if args.exchange:
@@ -1328,6 +1472,7 @@ def main():
                 print(f"Available APIs: {', '.join(tier_info['capabilities'])}")
             if tier_info["missing"]:
                 print(f"Next tier: {tier_info['missing']}")
+            print(_keyword_planner_line(tier_info))
         return
 
     if args.check:
@@ -1375,6 +1520,7 @@ def main():
                 print("Configured site properties:")
                 for domain, services_for_site in sorted(site_summary.items()):
                     print(f"  {domain}: {', '.join(services_for_site) or 'no Google properties'}")
+            print(_keyword_planner_line(tier_info))
             print()
             if tier_info["missing"]:
                 print(f"Tip: {tier_info['missing']}")

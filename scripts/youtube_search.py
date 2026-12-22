@@ -13,6 +13,7 @@ Usage:
 
 import argparse
 import json
+import re
 import sys
 from typing import Optional
 
@@ -33,9 +34,12 @@ except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from google_auth import get_api_key, redact_google_api_key
 
-# YouTube Data API v3 quota costs:
-# search.list = 100 units, videos.list = 1 unit, channels.list = 1 unit
-# Default quota: 10,000 units/day = ~100 searches or ~10,000 video lookups
+# Quota facts live in skills/seo-google/references/youtube-api.md.
+QUOTA_MESSAGE = (
+    "YouTube API quota exceeded for this Google Cloud project. The default daily quota is "
+    "100 searches, and separately 10,000 units for all other calls. It resets at "
+    "midnight Pacific Time."
+)
 YOUTUBE_API_SERVICE = "youtube"
 YOUTUBE_API_VERSION = "v3"
 
@@ -52,6 +56,37 @@ def _safe_error(error: object, api_key: Optional[str] = None) -> str:
     if key:
         text = text.replace(key, "GOOGLE_API_KEY_REDACTED")
     return redact_google_api_key(text)
+
+
+def _api_error(error: Exception, api_key: Optional[str] = None) -> str:
+    """A message for the user that tells a spent quota from a missing permission.
+
+    YouTube sends both as HTTP 403, so the reason in the response decides.
+    """
+    text = _safe_error(error, api_key)
+    try:
+        body = json.loads(getattr(error, "content", b"") or b"{}")
+        reasons = {item.get("reason") for item in body["error"]["errors"]}
+    except (AttributeError, KeyError, TypeError, ValueError):
+        reasons = set()
+    status = getattr(getattr(error, "resp", None), "status", None)
+    if status is None:
+        match = re.match(r"<HttpError (\d{3})\b", text)
+        status = match.group(1) if match else None
+    status = str(status)
+    if reasons & {"quotaExceeded", "dailyLimitExceeded"}:
+        return QUOTA_MESSAGE
+    if reasons & {"rateLimitExceeded", "userRateLimitExceeded"}:
+        return "YouTube API rate limit exceeded. Wait and retry."
+    if status == "429":
+        return QUOTA_MESSAGE
+    if status == "403":
+        return (
+            "YouTube Data API access denied. Ensure the API is enabled "
+            "in your GCP project (APIs & Services > Library > YouTube Data API v3) and that "
+            "the API key's restrictions allow it."
+        )
+    return f"YouTube API error: {text}"
 
 
 def _build_youtube_service(api_key: Optional[str] = None):
@@ -146,16 +181,7 @@ def search_videos(
                 })
 
     except Exception as e:
-        error_str = _safe_error(e, api_key)
-        if "403" in error_str:
-            result["error"] = (
-                "YouTube Data API access denied. Ensure the API is enabled "
-                "in your GCP project (APIs & Services > Library > YouTube Data API v3)."
-            )
-        elif "429" in error_str:
-            result["error"] = "YouTube API quota exceeded (10,000 units/day). Search costs 100 units."
-        else:
-            result["error"] = f"YouTube API error: {error_str}"
+        result["error"] = _api_error(e, api_key)
 
     return result
 
@@ -240,7 +266,7 @@ def get_video_details(
             pass  # Comments may be disabled
 
     except Exception as e:
-        result["error"] = f"YouTube API error: {_safe_error(e, api_key)}"
+        result["error"] = _api_error(e, api_key)
 
     return result
 
@@ -294,7 +320,7 @@ def get_channel_info(
         }
 
     except Exception as e:
-        result["error"] = f"YouTube API error: {_safe_error(e, api_key)}"
+        result["error"] = _api_error(e, api_key)
 
     return result
 

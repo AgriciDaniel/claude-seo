@@ -2,13 +2,14 @@
 """
 CrUX History API for Core Web Vitals trends over time.
 
-Fetches up to 25 weekly data points from the Chrome UX Report History API
-and identifies improving, stable, or degrading trends per metric.
+Fetches weekly data points from the Chrome UX Report History API (25 by
+default, up to 40 with --weeks) and identifies improving, stable, or degrading trends per metric.
 
 Usage:
     python crux_history.py https://example.com
     python crux_history.py https://example.com --form-factor PHONE --json
     python crux_history.py https://example.com --origin
+    python crux_history.py https://example.com --weeks 40
 """
 
 import argparse
@@ -50,11 +51,27 @@ CWV_THRESHOLDS = {
     "experimental_time_to_first_byte": {"good": 800, "poor": 1800, "label": "TTFB", "unit": "ms"},
 }
 
+# Experimental: hard and soft navigations together (single-page apps). Reported
+# under their own keys, because they are not the Core Web Vitals. See
+# skills/seo/references/cwv-thresholds.md.
+SOFT_NAVIGATION_METRICS = {
+    f"experimental_{name}_with_softnavs": {
+        **CWV_THRESHOLDS[name],
+        "label": f"{CWV_THRESHOLDS[name]['label']} with soft navigations (experimental)",
+    }
+    for name in (
+        "largest_contentful_paint", "interaction_to_next_paint",
+        "cumulative_layout_shift", "first_contentful_paint",
+    )
+}
+MAX_WEEKS = 40
+
 
 def query_history(
     url_or_origin: str,
     api_key: str,
     form_factor: Optional[str] = None,
+    weeks: Optional[int] = None,
 ) -> dict:
     """
     Query CrUX History API for weekly CWV trends.
@@ -63,9 +80,12 @@ def query_history(
         url_or_origin: Full URL or origin.
         api_key: Google API key.
         form_factor: DESKTOP, PHONE, or TABLET. None for all.
+        weeks: Weekly periods to ask for (1-40). None uses the API default, 25.
 
     Returns:
         Dictionary with metrics timeseries, collection periods, and trend analysis.
+        The experimental soft navigation metrics are kept apart in
+        soft_navigation_metrics and soft_navigation_trends.
     """
     result = {
         "target": url_or_origin,
@@ -73,8 +93,14 @@ def query_history(
         "metrics": {},
         "collection_periods": [],
         "trends": {},
+        "soft_navigation_metrics": {},
+        "soft_navigation_trends": {},
         "error": None,
     }
+
+    if weeks is not None and not 1 <= weeks <= MAX_WEEKS:
+        result["error"] = f"weeks must be between 1 and {MAX_WEEKS}"
+        return result
 
     if not validate_url(url_or_origin):
         result["error"] = "Invalid URL. Only http/https URLs to public hosts are accepted."
@@ -91,6 +117,8 @@ def query_history(
 
     if form_factor:
         body["formFactor"] = form_factor.upper()
+    if weeks is not None:
+        body["collectionPeriodCount"] = weeks
 
     try:
         resp = requests.post(
@@ -132,10 +160,13 @@ def query_history(
 
     # Metrics timeseries
     for metric_name, metric_data in record.get("metrics", {}).items():
-        if metric_name not in CWV_THRESHOLDS:
+        if metric_name in CWV_THRESHOLDS:
+            thresholds, target = CWV_THRESHOLDS[metric_name], result["metrics"]
+        elif metric_name in SOFT_NAVIGATION_METRICS:
+            thresholds = SOFT_NAVIGATION_METRICS[metric_name]
+            target = result["soft_navigation_metrics"]
+        else:
             continue
-
-        thresholds = CWV_THRESHOLDS[metric_name]
         p75s_data = metric_data.get("percentilesTimeseries", {})
         p75s_raw = p75s_data.get("p75s", [])
 
@@ -144,7 +175,7 @@ def query_history(
         for val in p75s_raw:
             if val is None:
                 p75s.append(None)
-            elif metric_name == "cumulative_layout_shift":
+            elif "cumulative_layout_shift" in metric_name:
                 try:
                     p75s.append(float(str(val)))
                 except (ValueError, TypeError):
@@ -187,7 +218,7 @@ def query_history(
                         except (ValueError, TypeError):
                             target_list.append(None)
 
-        result["metrics"][metric_name] = {
+        target[metric_name] = {
             "label": thresholds["label"],
             "unit": thresholds["unit"],
             "p75_values": p75s,
@@ -201,6 +232,7 @@ def query_history(
 
     # Trend analysis
     result["trends"] = detect_trends(result["metrics"])
+    result["soft_navigation_trends"] = detect_trends(result["soft_navigation_metrics"])
 
     return result
 
@@ -306,6 +338,13 @@ def main():
         help="Force origin-level query (strip path/query)",
     )
     parser.add_argument(
+        "--weeks",
+        type=int,
+        choices=range(1, MAX_WEEKS + 1),
+        metavar=f"1-{MAX_WEEKS}",
+        help=f"Weekly periods to fetch, 1 to {MAX_WEEKS} (default: 25). Trends compare the first and last 4 weeks of this window",
+    )
+    parser.add_argument(
         "--json", "-j",
         action="store_true",
         help="Output as JSON",
@@ -334,7 +373,7 @@ def main():
         parsed = urlparse(target)
         target = f"{parsed.scheme}://{parsed.netloc}"
 
-    result = query_history(target, api_key, form_factor=args.form_factor)
+    result = query_history(target, api_key, form_factor=args.form_factor, weeks=args.weeks)
 
     if args.json:
         print(json.dumps(result, indent=2))
@@ -351,7 +390,8 @@ def main():
             print(f"Range: {periods[0]['first']} to {periods[-1]['last']} ({len(periods)} weeks)")
 
         print("\nTrend Analysis:")
-        for name, trend in result.get("trends", {}).items():
+        trends = {**result.get("trends", {}), **result.get("soft_navigation_trends", {})}
+        for name, trend in trends.items():
             label = trend.get("label", name)
             direction = trend.get("direction", "?")
             if direction == "insufficient_data":

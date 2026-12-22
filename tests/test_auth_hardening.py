@@ -365,7 +365,7 @@ def test_crux_history_accepts_api_key_stdin_and_warns_on_argv(monkeypatch, capsy
     monkeypatch.setattr(
         crux_history,
         "query_history",
-        lambda target, api_key, form_factor=None: seen.append(api_key) or {"target": target, "trends": {}},
+        lambda target, api_key, form_factor=None, weeks=None: seen.append(api_key) or {"target": target, "trends": {}},
     )
     monkeypatch.setattr(sys, "stdin", io.StringIO("stdin-api-key-123\n"))
     monkeypatch.setattr(sys, "argv", ["crux_history.py", "https://example.com", "--api-key-stdin", "--json"])

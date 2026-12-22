@@ -3,23 +3,26 @@
 Google Ads API - Keyword Planner for SEO keyword research.
 
 Gold-standard source for keyword search volume, CPC, and competition data.
-Requires a Google Ads Manager account with a developer token.
+Requires a Google Ads account and a Google Cloud project with Basic access to
+the Google Ads API. A developer token is no longer needed.
 
 Usage:
     python keyword_planner.py ideas "seo tools" --json
     python keyword_planner.py volume "seo tools,seo audit,seo checker" --json
 
 Prerequisites:
-    - Google Ads Manager account (can be free)
-    - Developer Token (apply at Google Ads API Center)
-    - OAuth credentials or service account
+    - Google Ads API enabled in the Cloud project, with Basic or Standard access
+    - OAuth sign-in with the Google Ads scope:
+      python google_auth.py --auth --ads --creds /path/to/client_secret.json
     - google-ads Python library: pip install google-ads
     - Config: google-api.json in ~/.config/claude-seo/ or $CLAUDE_SEO_PROFILE_DIR, with:
       {
-        "ads_developer_token": "YOUR_DEV_TOKEN",
         "ads_customer_id": "123-456-7890",
         "ads_login_customer_id": "123-456-7890"
       }
+      ads_login_customer_id is needed only when you reach the account through a
+      manager account. An old ads_developer_token is still sent if present;
+      Google ignores it.
 
 Note: Accounts without active ad spend receive bucketed volume ranges
 (e.g., "1K-10K") instead of exact numbers.
@@ -29,7 +32,6 @@ import argparse
 import json
 import os
 import sys
-from typing import Optional
 
 try:
     from google.ads.googleads.client import GoogleAdsClient
@@ -47,66 +49,77 @@ except ImportError:
     from google_auth import load_config
 
 
-def _build_ads_client() -> Optional[object]:
-    """Build Google Ads client from config."""
-    if not HAS_GOOGLE_ADS:
-        print(
-            "Error: google-ads library required. Install with: pip install google-ads",
-            file=sys.stderr,
+class AdsSetupError(Exception):
+    """Keyword Planner cannot run with the current setup. The text says why."""
+
+
+# Google Ads API errors that mean the Cloud project's access level is too low.
+_ACCESS_LEVEL_ERRORS = {
+    "DEVELOPER_TOKEN_NOT_APPROVED",
+    "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION",
+}
+
+
+def _ads_error_text(error) -> str:
+    """The messages of a GoogleAdsException, with a hint on access levels."""
+    text = "; ".join(err.message for err in error.failure.errors)
+    names = {
+        getattr(getattr(getattr(err, "error_code", None), "authorization_error", None), "name", None)
+        for err in error.failure.errors
+    }
+    if names & _ACCESS_LEVEL_ERRORS:
+        text += (
+            ". Keyword Planner needs Basic or Standard access for your Google Cloud "
+            "project. Apply at https://console.cloud.google.com/google/ads-apis/overview"
         )
-        return None
+    return text
+
+
+def _build_ads_client() -> tuple:
+    """Build (client, customer_id) from config, or raise AdsSetupError."""
+    if not HAS_GOOGLE_ADS:
+        raise AdsSetupError("google-ads library required. Install with: pip install google-ads")
 
     config = load_config()
+    # Optional: Google ended developer tokens on 2026-09-09 and ignores them.
     dev_token = config.get("ads_developer_token")
     customer_id = config.get("ads_customer_id", "").replace("-", "")
     login_customer_id = config.get("ads_login_customer_id", "").replace("-", "")
     oauth_client_path = config.get("oauth_client_path")
 
-    if not dev_token:
-        print(
-            "Error: No Google Ads developer token configured. "
-            f"Add 'ads_developer_token' to {google_auth.CONFIG_PATH}. "
-            "Get a token at: https://ads.google.com/aw/apicenter",
-            file=sys.stderr,
-        )
-        return None
-
     if not customer_id:
-        print(
-            "Error: No Google Ads customer ID configured. "
-            "Add 'ads_customer_id' (format: 123-456-7890) to config.",
-            file=sys.stderr,
+        raise AdsSetupError(
+            "No Google Ads customer ID configured. "
+            f"Add 'ads_customer_id' (format: 123-456-7890) to {google_auth.CONFIG_PATH}."
         )
-        return None
+    sign_in_error = google_auth.ads_sign_in_error(config)
+    if sign_in_error:
+        raise AdsSetupError(sign_in_error)
 
     try:
         # Build from dict configuration
-        ads_config = {
-            "developer_token": dev_token,
-            "use_proto_plus": True,
-        }
+        ads_config = {"use_proto_plus": True}
+        if dev_token:
+            ads_config["developer_token"] = dev_token
         if login_customer_id:
             ads_config["login_customer_id"] = login_customer_id
 
-        # Try to use OAuth token if available
-        token_path = google_auth.TOKEN_PATH
-        if os.path.exists(token_path):
-            with open(token_path) as f:
-                token_data = json.load(f)
-            if oauth_client_path:
-                with open(os.path.expanduser(oauth_client_path)) as f:
-                    client_data = json.load(f)
-                client_info = client_data.get("web", client_data.get("installed", {}))
-                ads_config["client_id"] = client_info.get("client_id")
-                ads_config["client_secret"] = client_info.get("client_secret")
-                ads_config["refresh_token"] = token_data.get("refresh_token")
+        with open(google_auth.TOKEN_PATH) as f:
+            token_data = json.load(f)
+        with open(os.path.expanduser(oauth_client_path)) as f:
+            client_data = json.load(f)
+        client_info = client_data.get("web", client_data.get("installed", {}))
+        ads_config["client_id"] = client_info.get("client_id")
+        ads_config["client_secret"] = client_info.get("client_secret")
+        ads_config["refresh_token"] = token_data.get("refresh_token")
 
         client = GoogleAdsClient.load_from_dict(ads_config)
         return client, customer_id
 
     except Exception as e:
-        print(f"Error building Google Ads client: {e}", file=sys.stderr)
-        return None
+        raise AdsSetupError(
+            f"Error building Google Ads client: {google_auth._redact_oauth_exception(e)}"
+        ) from e
 
 
 def generate_keyword_ideas(
@@ -133,12 +146,11 @@ def generate_keyword_ideas(
         "error": None,
     }
 
-    client_data = _build_ads_client()
-    if not client_data:
-        result["error"] = "Could not build Google Ads client. Check config."
+    try:
+        client, customer_id = _build_ads_client()
+    except AdsSetupError as e:
+        result["error"] = str(e)
         return result
-
-    client, customer_id = client_data
 
     try:
         kp_service = client.get_service("KeywordPlanIdeaService")
@@ -179,8 +191,7 @@ def generate_keyword_ideas(
         result["ideas"].sort(key=lambda k: k.get("avg_monthly_searches", 0) or 0, reverse=True)
 
     except GoogleAdsException as e:
-        errors = [err.message for err in e.failure.errors]
-        result["error"] = f"Google Ads API error: {'; '.join(errors)}"
+        result["error"] = f"Google Ads API error: {_ads_error_text(e)}"
     except Exception as e:
         result["error"] = f"Keyword Planner error: {e}"
 
@@ -208,12 +219,11 @@ def get_keyword_volumes(
         "error": None,
     }
 
-    client_data = _build_ads_client()
-    if not client_data:
-        result["error"] = "Could not build Google Ads client."
+    try:
+        client, customer_id = _build_ads_client()
+    except AdsSetupError as e:
+        result["error"] = str(e)
         return result
-
-    client, customer_id = client_data
 
     try:
         kp_service = client.get_service("KeywordPlanIdeaService")
@@ -238,8 +248,7 @@ def get_keyword_volumes(
             })
 
     except GoogleAdsException as e:
-        errors = [err.message for err in e.failure.errors]
-        result["error"] = f"Google Ads API error: {'; '.join(errors)}"
+        result["error"] = f"Google Ads API error: {_ads_error_text(e)}"
     except Exception as e:
         result["error"] = f"Keyword volume error: {e}"
 

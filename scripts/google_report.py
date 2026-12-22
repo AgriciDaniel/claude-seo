@@ -450,6 +450,15 @@ def _date_range_overlaps(start_date: str, end_date: str, overlap_start: str, ove
 
 
 def _gsc_anomaly_warning(gsc_data: dict) -> str:
+    """The data errors gsc_query.py found for this report and period, joined.
+
+    Older exports have no ``warnings``; for them the one error known then is
+    checked against the dates.
+    """
+    warnings = [w for w in _as_list(_as_dict(gsc_data).get("warnings"))
+                if isinstance(w, str) and "logging error" in w]
+    if warnings:
+        return " ".join(warnings)
     dr = _as_dict(_as_dict(gsc_data).get("date_range"))
     if _date_range_overlaps(
         dr.get("start"), dr.get("end"), GSC_ANOMALY_START, GSC_ANOMALY_END
@@ -4474,11 +4483,12 @@ def _build_cwv_section(psi_data, crux_data, chart_paths, history_data=None, sect
     # CrUX History timeline
     history = _as_dict(history_data)
     if history and not history.get("error"):
-        lines.append(f'  <h3>{section_num}.4 Core Web Vitals Trends (25-week)</h3>')
+        weeks = len(_as_list(history.get("collection_periods")))
+        lines.append(f'  <h3>{section_num}.4 Core Web Vitals Trends{f" ({weeks} weeks)" if weeks else ""}</h3>')
         timeline_path = chart_paths.get("timeline_path", "")
         lines.append(_chart_html(
             timeline_path,
-            "CrUX p75 values over 25 weeks with Good/Poor threshold bands.",
+            "Weekly CrUX p75 values with Good/Poor threshold bands.",
             next_fig(),
             "CWV timeline trends",
         ))
@@ -4700,7 +4710,8 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
         lines.append('  </table>')
         lines.append('')
 
-    if rows:
+    # Discover, News and generative AI exports have no position; 0 would read as a rank.
+    if any(_to_number(r.get("position")) is not None for r in rows):
         positions = [_to_number(r.get("position")) for r in rows]
         valid_pos = [p for p in positions if p is not None]
         top3 = len([p for p in valid_pos if p <= 3])
@@ -6717,7 +6728,7 @@ def _build_methodology_footer(
         f'          <td>28-day rolling field data from real Chrome users</td>\n'
         f'          <td>Daily ~04:00 UTC</td></tr>\n'
         f'      <tr><td>CrUX History API</td>\n'
-        f'          <td>25-week p75 trend data per metric</td>\n'
+        f'          <td>Weekly p75 trend data per metric</td>\n'
         f'          <td>Weekly</td></tr>\n'
         f'      <tr><td>Google Search Console</td>\n'
         f'          <td>Search Analytics (clicks, impressions, CTR, position)</td>\n'

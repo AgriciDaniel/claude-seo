@@ -101,7 +101,7 @@ claude-seo/
   hooks/                           # Quality gate hooks
     hooks.json                   # PreToolUse guard (pretool-guard.py) and PostToolUse schema validation (validate-schema.py)
   scripts/                         # Python execution scripts
-    google_auth.py               # Credential management (OAuth, SA, API key, 4-tier detection)
+    google_auth.py               # Credential management (OAuth, SA, API key, tier detection)
     google_properties.py         # Picks the GSC/GA4 property for the audited domain, fails closed on a mismatch
     profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
     backlinks_auth.py            # Backlink API credential management (Bing)
@@ -109,7 +109,7 @@ claude-seo/
     commoncrawl_graph.py         # Common Crawl web graph parser (PageRank, harmonic centrality)
     verify_backlinks.py          # Backlink existence verification crawler
     pagespeed_check.py           # PSI v5 + CrUX API
-    crux_history.py              # CrUX History API (25-week trends)
+    crux_history.py              # CrUX History API (weekly trends, up to 40 weeks)
     gsc_query.py                 # Search Console (queries, pages, sitemaps, sites)
     gsc_inspect.py               # URL Inspection (single + batch)
     indexing_notify.py           # Indexing API v3 (URL_UPDATED/URL_DELETED)

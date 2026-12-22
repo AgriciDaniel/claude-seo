@@ -555,7 +555,7 @@ The prompts come from FLOW (CC BY 4.0): one stage prompt with a topic field, and
 
 ### `/seo google [command] [url]`
 
-Google SEO APIs. 4-tier credential system covering PageSpeed Insights, CrUX, CrUX History, Search Console, URL Inspection, Indexing API, GA4, and Keyword Planner.
+Google SEO APIs. Tiered credential system covering PageSpeed Insights, CrUX, CrUX History, Search Console, URL Inspection, Indexing API, GA4, and Keyword Planner.
 
 **Setup & reporting:**
 ```
@@ -571,7 +571,7 @@ Google SEO APIs. 4-tier credential system covering PageSpeed Insights, CrUX, CrU
 ```
 /seo google pagespeed <url>            # PageSpeed Insights (lab) + CWV
 /seo google crux <url>                 # CrUX field data
-/seo google crux-history <url>         # 25-week CrUX history
+/seo google crux-history <url>         # Weekly CrUX history (25 weeks, up to 40 with --weeks)
 ```
 
 **Search Console / Indexing (Tier 1):**
@@ -596,8 +596,8 @@ Use Indexing API commands only for pages with JobPosting or BroadcastEvent embed
 /seo google nlp <url-or-text>          # NLP content analysis
 /seo google entities <url-or-text>     # Entity extraction
 /seo google entity <query>             # Entity lookup
-/seo google keywords <seed>            # Keyword Planner ideas (Tier 3)
-/seo google volume <keywords>          # Keyword search volume (Tier 3)
+/seo google keywords <seed>            # Keyword Planner ideas
+/seo google volume <keywords>          # Keyword search volume
 /seo google youtube <query>            # YouTube search
 /seo google youtube-video <video_id>   # YouTube video analysis
 /seo google safety <url>               # Safe Browsing check
@@ -605,10 +605,10 @@ Use Indexing API commands only for pages with JobPosting or BroadcastEvent embed
 
 **Tiers:**
 - Tier 0 (API key only): PSI, CrUX, CrUX History
-- Tier 1 (+ OAuth or Service Account): GSC, URL Inspection, Indexing API
+- Tier 1 (+ OAuth or Service Account): GSC, URL Inspection, Indexing API. A gcloud sign-in covers Search Console only
   (an OAuth sign-in is read-only by default; add `--indexing` to `google_auth.py --auth` for the Indexing API)
 - Tier 2 (+ GA4 property config): GA4 organic traffic
-- Tier 3 (+ Google Ads developer token): Keyword Planner
+- Keyword Planner, separate from the tiers: `ads_customer_id`, `google_auth.py --auth --ads`, and Basic access to the Google Ads API for your Cloud project
 
 PDF and HTML reports generated via WeasyPrint and matplotlib.
 

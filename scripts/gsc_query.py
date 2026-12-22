@@ -8,6 +8,8 @@ data. Supports filtering by dimensions, auto-pagination, and quick-win detection
 Usage:
     python gsc_query.py --property sc-domain:example.com
     python gsc_query.py --property sc-domain:example.com --days 90 --dimensions query
+    python gsc_query.py --property sc-domain:example.com --scope generativeAi --dimensions page
+    python gsc_query.py --property sc-domain:example.com --dimensions hour
     python gsc_query.py sitemaps --property sc-domain:example.com
     python gsc_query.py sites
 """
@@ -15,7 +17,7 @@ Usage:
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 try:
@@ -50,6 +52,34 @@ GSC_ANOMALY_WARNING = (
     "GSC impressions logging error affected impressions, CTR, and average "
     "position from 2025-05-13 through 2026-04-27; clicks were not affected."
 )
+# Google's list of known data problems, checked 2026-12-22:
+# https://support.google.com/webmasters/answer/6211453
+# (first day, last day, report, text). The generative AI gap of 2026-08-13 to
+# 2026-08-17 in Search is left out: Google restored that data on 2026-08-21.
+_DISCOVER_ANOMALY = "GSC logging error reduced Discover clicks and impressions"
+_GENAI_DISCOVER_ANOMALY = "GSC logging error reduced generative AI impressions in Discover"
+GSC_ANOMALIES = (
+    (GSC_ANOMALY_START, GSC_ANOMALY_END, "performance", GSC_ANOMALY_WARNING),
+    ("2026-05-07", "2026-05-08", "discover", f"{_DISCOVER_ANOMALY} on 2026-05-07 and 2026-05-08."),
+    ("2026-05-21", "2026-05-21", "discover", f"{_DISCOVER_ANOMALY} on 2026-05-21."),
+    ("2026-06-24", "2026-06-24", "discover", f"{_DISCOVER_ANOMALY} on 2026-06-24."),
+    ("2026-06-24", "2026-06-24", "genai-discover", f"{_GENAI_DISCOVER_ANOMALY} on 2026-06-24."),
+    ("2026-08-13", "2026-08-13", "discover", f"{_DISCOVER_ANOMALY} on 2026-08-13."),
+    ("2026-08-13", "2026-08-13", "genai-discover", f"{_GENAI_DISCOVER_ANOMALY} on 2026-08-13."),
+    (
+        "2026-11-09", "2026-11-11", "genai-search",
+        "GSC logging error reduced generative AI impressions in Search from "
+        "2026-11-09 through 2026-11-11.",
+    ),
+)
+# https://developers.google.com/webmaster-tools/v1/searchanalytics/query (2026-12-09)
+GENERATIVE_AI_SCOPE = "generativeAi"
+SCOPES = ("overall", GENERATIVE_AI_SCOPE)
+GENERATIVE_AI_TYPES = ("web", "webMultimodal", "discover")
+GENERATIVE_AI_START = "2026-05-18"
+TYPES_WITHOUT_QUERY = ("discover", "googleNews")
+DATA_STATES = ("final", "all", "hourly_all")
+HOURLY_MAX_DAYS = 10
 MAX_TOTAL_ROWS = 100000
 VALID_DIMENSIONS = {
     "query", "page", "country", "device", "date", "hour", "searchAppearance",
@@ -77,11 +107,92 @@ def _parse_dimensions(raw: str) -> list[str]:
     return _validate_dimensions([item.strip() for item in raw.split(",") if item.strip()])
 
 
+def _default_dimensions(search_type: str, scope: str) -> list[str]:
+    """query and page, or page alone where Google returns no queries."""
+    if scope == GENERATIVE_AI_SCOPE or search_type in TYPES_WITHOUT_QUERY:
+        return ["page"]
+    return ["query", "page"]
+
+
+def _validate_scope(
+    scope: str, search_type: str, dimensions: list, filters: Optional[list],
+) -> None:
+    """Refuse combinations the generative AI scope does not support."""
+    if scope not in SCOPES:
+        raise ValueError(f"Unsupported GSC scope: {scope}. Use one of: {', '.join(SCOPES)}")
+    if scope != GENERATIVE_AI_SCOPE:
+        return
+    if search_type not in GENERATIVE_AI_TYPES:
+        raise ValueError(
+            f"scope generativeAi works only with type {', '.join(GENERATIVE_AI_TYPES)}"
+        )
+    if "query" in dimensions or any(f.get("dimension") == "query" for f in filters or []):
+        raise ValueError(
+            "scope generativeAi has no query data: Google does not report queries for "
+            "generative AI features. Use page, country, device or date."
+        )
+
+
+def _resolve_data_state(data_state: Optional[str], dimensions: list) -> str:
+    """final by default; the hour dimension needs hourly_all."""
+    if "hour" in dimensions:
+        if data_state not in (None, "hourly_all"):
+            raise ValueError("The hour dimension needs data state hourly_all")
+        return "hourly_all"
+    data_state = data_state or "final"
+    if data_state not in DATA_STATES:
+        raise ValueError(f"Unsupported GSC data state: {data_state}")
+    return data_state
+
+
+def _pacific_today() -> datetime:
+    """Today by UTC-8, so never later than Search Console's Pacific date."""
+    return datetime.now(timezone.utc) - timedelta(hours=8)
+
+
+def _period_warnings(
+    search_type: str, scope: str, data_state: str, start_date: str, end_date: str,
+) -> list[str]:
+    """What the reader must know about the requested dates."""
+    if scope == GENERATIVE_AI_SCOPE:
+        report = "genai-discover" if search_type == "discover" else "genai-search"
+        reports = {report}
+    else:
+        reports = {"performance", search_type}
+    warnings = [
+        text for first, last, report, text in GSC_ANOMALIES
+        if report in reports and _date_range_overlaps(start_date, end_date, first, last)
+    ]
+    if scope == GENERATIVE_AI_SCOPE and start_date < GENERATIVE_AI_START:
+        warnings.append(
+            f"Generative AI data starts on {GENERATIVE_AI_START}. Earlier dates in this "
+            "period have no data; that is not the same as zero traffic."
+        )
+    if data_state == "hourly_all":
+        oldest = (_pacific_today() - timedelta(days=HOURLY_MAX_DAYS)).strftime("%Y-%m-%d")
+        warnings.append("Hourly data is preliminary: the newest hours can still change.")
+        if start_date < oldest:
+            warnings.append(
+                f"Hourly data goes back about {HOURLY_MAX_DAYS} days. Hours before "
+                f"{oldest} are probably missing, not zero."
+            )
+    return warnings
+
+
 def _resolve_date_range(
-    start_date: Optional[str], end_date: Optional[str], days: int = 28,
+    start_date: Optional[str], end_date: Optional[str], days: Optional[int] = None,
+    hourly: bool = False,
 ) -> tuple[str, str]:
-    """Count inclusive dates back from the explicit or data-lag end date."""
-    end_date = end_date or (datetime.now() - timedelta(days=3)).strftime("%Y-%m-%d")
+    """Count inclusive dates back from the explicit or data-lag end date.
+
+    Hourly data exists only for the last days, so it ends today and covers
+    ``HOURLY_MAX_DAYS`` days unless the caller asks for something else.
+    """
+    if days is None:
+        days = HOURLY_MAX_DAYS if hourly else 28
+    if not end_date:
+        newest = _pacific_today() if hourly else datetime.now() - timedelta(days=3)
+        end_date = newest.strftime("%Y-%m-%d")
     if not start_date:
         if days < 1:
             raise ValueError("days must be a positive integer")
@@ -93,13 +204,23 @@ def _resolve_date_range(
     return start_date, end_date
 
 
+def _position(row: dict) -> Optional[float]:
+    """Average position, or None when Google sent none.
+
+    Discover, Google News and the generative AI scope have no position. A 0
+    there would read as a real rank.
+    """
+    position = row.get("position")
+    return None if position is None else round(position, 1)
+
+
 def _totals_from_row(row: dict) -> dict:
     """Normalize a Search Analytics aggregate row for public output."""
     return {
         "clicks": row.get("clicks", 0),
         "impressions": row.get("impressions", 0),
         "ctr": round(row.get("ctr", 0) * 100, 2),
-        "position": round(row.get("position", 0), 1),
+        "position": _position(row),
     }
 
 
@@ -134,6 +255,7 @@ def _query_site_totals(
     search_type: str,
     data_state: str,
     filters: Optional[list],
+    scope: str = "overall",
 ) -> Optional[dict]:
     """Fetch true site-wide totals via a dimensionless query.
 
@@ -151,6 +273,8 @@ def _query_site_totals(
         "rowLimit": 1,
         "dataState": data_state,
     }
+    if scope != "overall":
+        body["scope"] = scope
     if filters:
         body["dimensionFilterGroups"] = [{"filters": filters}]
     try:
@@ -159,7 +283,7 @@ def _query_site_totals(
         return None
     rows = response.get("rows", [])
     if not rows:
-        return {"clicks": 0, "impressions": 0, "ctr": 0, "position": 0}
+        return {"clicks": 0, "impressions": 0, "ctr": 0, "position": None}
     return _totals_from_row(rows[0])
 
 
@@ -171,7 +295,8 @@ def query_search_analytics(
     search_type: str = "web",
     row_limit: int = 1000,
     filters: Optional[list] = None,
-    data_state: str = "final",
+    data_state: Optional[str] = None,
+    scope: str = "overall",
 ) -> dict:
     """
     Query GSC Search Analytics API.
@@ -181,25 +306,34 @@ def query_search_analytics(
         start_date: Start date (YYYY-MM-DD). Default: 27 days before end_date
             for an inclusive 28-day period.
         end_date: End date (YYYY-MM-DD). Default: 3 days ago (data lag).
-        dimensions: List of dimensions: query, page, country, device, date, searchAppearance.
-        search_type: web, image, video, news, discover, googleNews.
+        dimensions: List of dimensions: query, page, country, device, date, hour,
+            searchAppearance. Default: query and page, or page alone for
+            discover, googleNews and the generativeAi scope.
+        search_type: web, webMultimodal, image, video, news, discover, googleNews.
         row_limit: Maximum total rows to return. Requests are internally paged
             at up to 25,000 rows and the public result is capped at 100,000.
         filters: List of filter dicts with dimension, operator, expression.
-        data_state: 'final' or 'all' (includes fresh/unfinalized data).
+        data_state: 'final' (default), 'all' (includes fresh, unfinalized data)
+            or 'hourly_all' (set automatically with the hour dimension).
+        scope: 'overall' (default) or 'generativeAi' (AI Overviews, AI Mode and
+            generative AI features in Discover; no query and no position).
 
     Returns:
-        Dictionary with rows, totals, and quick_wins.
+        Dictionary with rows, totals, and quick_wins. position is None where
+        Google reports no position.
     """
     result = {
         "property": site_url,
+        "search_type": search_type,
+        "scope": scope,
         "rows": [],
-        "totals": {"clicks": 0, "impressions": 0, "ctr": 0, "position": 0},
+        "totals": {"clicks": 0, "impressions": 0, "ctr": 0, "position": None},
         "totals_source": None,
         "totals_complete": False,
         "quick_wins": [],
         "warnings": [],
         "row_count": 0,
+        "row_limit_reached": False,
         "error": None,
     }
 
@@ -208,8 +342,14 @@ def query_search_analytics(
         return result
 
     try:
+        if dimensions is None:
+            dimensions = _default_dimensions(search_type, scope)
         dimensions = _validate_dimensions(dimensions)
-        start_date, end_date = _resolve_date_range(start_date, end_date)
+        _validate_scope(scope, search_type, dimensions, filters)
+        data_state = _resolve_data_state(data_state, dimensions)
+        start_date, end_date = _resolve_date_range(
+            start_date, end_date, hourly="hour" in dimensions,
+        )
     except ValueError as exc:
         result["error"] = str(exc)
         return result
@@ -220,8 +360,10 @@ def query_search_analytics(
         return result
 
     result["date_range"] = {"start": start_date, "end": end_date}
-    if _date_range_overlaps(start_date, end_date, GSC_ANOMALY_START, GSC_ANOMALY_END):
-        result["warnings"].append(GSC_ANOMALY_WARNING)
+    result["data_state"] = data_state
+    result["warnings"].extend(
+        _period_warnings(search_type, scope, data_state, start_date, end_date)
+    )
 
     total_cap = min(row_limit, MAX_TOTAL_ROWS)
     if row_limit > MAX_TOTAL_ROWS:
@@ -237,6 +379,8 @@ def query_search_analytics(
         "rowLimit": min(total_cap, 25000),
         "dataState": data_state,
     }
+    if scope != "overall":
+        body["scope"] = scope
 
     if filters:
         body["dimensionFilterGroups"] = [{"filters": filters}]
@@ -273,7 +417,7 @@ def query_search_analytics(
         if status == 403:
             hint = (
                 " A domain property is written sc-domain:example.com."
-                if not site_url.startswith(("sc-domain:", "http://", "https://"))
+                if not site_url.startswith(("sc-domain:", "sc-creator-profile:", "http://", "https://"))
                 else ""
             )
             result["error"] = (
@@ -281,7 +425,8 @@ def query_search_analytics(
                 "The signed-in Google account has no access to it: add that account "
                 "(a service account email, or your own) in Google Search Console > "
                 "Settings > Users and permissions, or use your own account with "
-                "CLAUDE_SEO_GOOGLE_AUTH=adc after gcloud auth application-default login."
+                "CLAUDE_SEO_GOOGLE_AUTH=adc after gcloud auth application-default login "
+                "(google_auth.py --setup shows the full command, with --client-id-file)."
             )
         elif status == 404:
             result["error"] = (
@@ -302,14 +447,13 @@ def query_search_analytics(
         clicks = row.get("clicks", 0)
         impressions = row.get("impressions", 0)
         ctr = row.get("ctr", 0)
-        position = row.get("position", 0)
 
         processed = {
             "keys": keys,
             "clicks": clicks,
             "impressions": impressions,
             "ctr": round(ctr * 100, 2),
-            "position": round(position, 1),
+            "position": _position(row),
         }
 
         # Label keys by dimension name
@@ -322,6 +466,8 @@ def query_search_analytics(
         total_impressions += impressions
 
     result["row_count"] = len(all_rows)
+    # At the limit Google may have more rows than were asked for.
+    result["row_limit_reached"] = len(all_rows) >= total_cap
 
     # Site totals come from a dimensionless aggregate query, NOT from summing
     # the per-dimension rows. Summing query-dimension rows undercounts clicks
@@ -331,13 +477,14 @@ def query_search_analytics(
     if dimensions == []:
         result["totals"] = (
             _totals_from_row(all_rows[0]) if all_rows
-            else {"clicks": 0, "impressions": 0, "ctr": 0, "position": 0}
+            else {"clicks": 0, "impressions": 0, "ctr": 0, "position": None}
         )
         result["totals_source"] = "dimensionless_query"
         result["totals_complete"] = True
     else:
         site_totals = _query_site_totals(
-            service, site_url, start_date, end_date, search_type, data_state, filters
+            service, site_url, start_date, end_date, search_type, data_state, filters,
+            scope,
         )
         if site_totals is not None:
             result["totals"] = site_totals
@@ -358,8 +505,8 @@ def query_search_analytics(
     if "query" in dimensions:
         sorted_by_impressions = sorted(all_rows, key=lambda r: r.get("impressions", 0), reverse=True)
         for row in sorted_by_impressions:
-            pos = row.get("position", 0)
-            if 4 <= pos <= 10 and row.get("impressions", 0) > 50:
+            pos = row.get("position")
+            if pos is not None and 4 <= pos <= 10 and row.get("impressions", 0) > 50:
                 result["quick_wins"].append({
                     "keys": row.get("keys", []),
                     "position": round(pos, 1),
@@ -464,17 +611,27 @@ def main():
         help="Audited site domain/URL; resolves its sites entry and refuses another site's default.",
     )
     parser.add_argument(
-        "--days", "-d", type=int, default=28,
-        help="Inclusive days ending at --end-date or 3 days ago (default: 28); ignored when --start-date is set",
+        "--days", "-d", type=int,
+        help="Inclusive days ending at --end-date or 3 days ago (default: 28; with the hour dimension 10 days ending today); ignored when --start-date is set",
     )
     parser.add_argument("--start-date", help="Start date (YYYY-MM-DD)")
     parser.add_argument("--end-date", help="End date (YYYY-MM-DD)")
     parser.add_argument(
         "--dimensions",
-        default="query,page",
-        help="Comma-separated dimensions (default: query,page)",
+        help="Comma-separated: query, page, country, device, date, hour, searchAppearance (default: query,page; page alone for discover, googleNews and --scope generativeAi)",
     )
-    parser.add_argument("--type", default="web", help="Search type (default: web)")
+    parser.add_argument(
+        "--type", default="web",
+        help="Search type: web, webMultimodal, image, video, news, discover, googleNews (default: web)",
+    )
+    parser.add_argument(
+        "--scope", choices=SCOPES, default="overall",
+        help="generativeAi: clicks, impressions and CTR from AI Overviews, AI Mode and generative AI in Discover only (types web, webMultimodal, discover; no query, no position; data from 2026-05-18)",
+    )
+    parser.add_argument(
+        "--data-state", choices=DATA_STATES,
+        help="final (default), all (adds fresh data that can still change) or hourly_all (used automatically with the hour dimension)",
+    )
     parser.add_argument("--limit", type=int, default=1000, help="Row limit (default: 1000)")
     parser.add_argument(
         "--device",
@@ -527,8 +684,13 @@ def main():
         result = list_sitemaps(prop)
     else:
         try:
-            start, end = _resolve_date_range(args.start_date, args.end_date, args.days)
-            dims = _parse_dimensions(args.dimensions)
+            if args.dimensions is None:
+                dims = _default_dimensions(args.type, args.scope)
+            else:
+                dims = _parse_dimensions(args.dimensions)
+            start, end = _resolve_date_range(
+                args.start_date, args.end_date, args.days, hourly="hour" in dims,
+            )
         except ValueError as exc:
             parser.error(str(exc))
         filters = []
@@ -548,6 +710,7 @@ def main():
             prop, start_date=start, end_date=end,
             dimensions=dims, search_type=args.type, row_limit=args.limit,
             filters=filters if filters else None,
+            data_state=args.data_state, scope=args.scope,
         )
 
     if result.get("error"):
@@ -573,6 +736,10 @@ def main():
             totals = result.get("totals", {})
             print(f"=== Search Analytics: {prop} ===")
             print(f"Period: {result.get('date_range', {}).get('start')} to {result.get('date_range', {}).get('end')}")
+            if result.get("scope") == GENERATIVE_AI_SCOPE:
+                print("Scope: generative AI features only (Google reports no queries and no position)")
+            if result.get("row_limit_reached"):
+                print("Note: the row limit was reached, so there may be more rows. Raise --limit to get them.")
             for warning in result.get("warnings", []):
                 print(f"Warning: {warning}")
             print(f"Clicks: {totals.get('clicks', 0):,} | Impressions: {totals.get('impressions', 0):,} | CTR: {totals.get('ctr', 0)}% | Rows: {result.get('row_count', 0)}")

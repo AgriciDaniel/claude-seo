@@ -18,13 +18,14 @@
 |-------|------|-------------|
 | `startDate` | string | Required. YYYY-MM-DD format. |
 | `endDate` | string | Required. YYYY-MM-DD format. |
-| `dimensions` | string[] | `query`, `page`, `country`, `device`, `date`, `searchAppearance` |
-| `type` | string | `web` (default), `image`, `video`, `news`, `discover`, `googleNews` |
+| `dimensions` | string[] | `query`, `page`, `country`, `device`, `date`, `hour`, `searchAppearance` |
+| `type` | string | `web` (default), `webMultimodal` (Lens, Circle to Search, image uploads), `image`, `video`, `news`, `discover`, `googleNews` |
+| `scope` | string | `overall` (default, includes generative AI features) or `generativeAi` (those features only). Script flag: `--scope` |
 | `dimensionFilterGroups` | object[] | Array of filter groups (see below) |
 | `aggregationType` | string | `auto` (default), `byPage`, `byProperty`, `byNewsShowcasePanel` |
 | `rowLimit` | int | 1-25000 (default: 1000) |
 | `startRow` | int | Pagination offset (default: 0) |
-| `dataState` | string | `final` (default), `all`, `hourly_all` |
+| `dataState` | string | `final` (default), `all` (adds fresh data), `hourly_all` (needed for `hour`). Script flag: `--data-state` |
 
 ### Dimension Filters
 
@@ -62,9 +63,11 @@
 
 ### Important Notes
 - Data has a **2-3 day lag**. Available for approximately 16 months.
-- If a date range overlaps 2025-05-13 to 2026-04-27, clicks remain usable but impressions, CTR, and average position require caution due to the confirmed GSC impressions logging error.
-- `discover` and `googleNews` types do not support `query` dimension or `position` metric.
-- The **multimodal** search type (Lens, Circle to Search, image uploads; rolling out since 2026-09-24) is a Search Console UI filter with export. No API `type` value for it has been verified; do not pass one.
+- Known data errors are in "Data Errors" below. The script adds a warning when a period overlaps one.
+- `discover` and `googleNews` have no `query` dimension. Google returns no `position` for them or for the `generativeAi` scope; the script gives `null`, never 0.
+- `hour` gives up to 10 days of data and includes partial hours. The script sets `hourly_all` and a 10-day window ending today.
+- Platform properties (`sc-creator-profile:` values from the Sites API) work here since 2026-12-09.
+- The API also has the `brandedClassification` dimension and `filterLists`. The script does not support them.
 - Country codes are **ISO 3166-1 alpha-3** (e.g., `USA`, `GBR`, `DEU`).
 - Pagination: increment `startRow` by `rowLimit` until fewer rows returned.
 - `rowLimit` is per API request. The claude-seo `--limit` option is a total
@@ -73,6 +76,30 @@
   omit anonymized low-volume traffic and must not be summed as site totals.
 - Only present totals as authoritative when the script returns
   `"totals_complete": true`.
+
+### Generative AI Scope
+
+`"scope": "generativeAi"` returns clicks, impressions and CTR from AI Overviews, AI Mode and generative AI features in Discover.
+
+- Works with type `web`, `webMultimodal` and `discover`. Data starts on 2026-05-18.
+- No queries and no position. Pages, countries, devices and dates work.
+- The Search Console Insights report also shows an **impression share** per AI query group. Google is rolling it out to some properties first, and it is not in the API.
+
+### Data Errors
+
+From https://support.google.com/webmasters/answer/6211453 (checked 2026-12-22):
+
+| Dates | Report | Effect |
+|-------|--------|--------|
+| 2025-05-13 to 2026-04-27 | Performance | Impressions, CTR and position unreliable; clicks fine; not corrected afterwards |
+| 2026-05-07 to 05-08, 05-21, 06-24, 08-13 | Discover | Clicks and impressions too low |
+| 2026-06-24, 08-13 | Generative AI in Discover | Impressions too low |
+| 2026-11-09 to 11-11 | Generative AI in Search | Impressions too low |
+| from 2026-12-05 | Branded query filter | Clicks and impressions may drop: better classification, not lost traffic |
+
+The generative AI gap in Search of 2026-08-13 to 08-17 was repaired on 2026-08-21.
+
+Sources for this section (checked 2026-12-22): https://developers.google.com/webmaster-tools/v1/searchanalytics/query, https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms, https://developers.google.com/search/blog/2026/12/search-generative-ai-insights, https://developers.google.com/search/blog/2026/11/search-analytics-api-update, https://developers.google.com/search/blog/2025/04/san-hourly-data
 
 ### Rate Limits
 - 1,200 QPM per user

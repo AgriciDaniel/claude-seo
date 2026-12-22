@@ -8,7 +8,7 @@
 
 Send the API key in the `X-Goog-Api-Key` header, not in the URL.
 
-Same request format as CrUX API. Returns up to **25 weekly collection periods**.
+Same request format as CrUX API. Returns **25 weekly collection periods** by default. `"collectionPeriodCount"` accepts 1 to 40 (about ten months); the script flag is `--weeks`.
 
 ### Response Differences from CrUX API
 
@@ -31,8 +31,8 @@ Instead of single values, returns timeseries:
     },
     "collectionPeriods": [
       {
-        "firstDate": { "year": 2025, "month": 9, "day": 29 },
-        "lastDate": { "year": 2025, "month": 10, "day": 26 }
+        "firstDate": { "year": 2025, "month": 9, "day": 28 },
+        "lastDate": { "year": 2025, "month": 10, "day": 25 }
       },
       ...
     ]
@@ -47,7 +47,7 @@ Instead of single values, returns timeseries:
 
 ### Update Schedule
 - Updated **Mondays** ~04:00 UTC
-- Each period = 28-day rolling average ending on a Sunday
+- Each period = 28-day rolling average ending on a Saturday (https://developer.chrome.com/docs/crux/history-api, checked 2026-12-22)
 
 ---
 
@@ -57,10 +57,10 @@ Current as of 2026-07-09; no threshold changes were announced. INP replaced FID 
 
 | Metric | Good | Needs Improvement | Poor |
 |--------|------|-------------------|------|
-| **LCP** | ≤ 2,500ms | 2,500–4,000ms | > 4,000ms |
-| **INP** | ≤ 200ms | 200–500ms | > 500ms |
-| **CLS** | ≤ 0.1 | 0.1–0.25 | > 0.25 |
-| **FCP** | ≤ 1,800ms | 1,800–3,000ms | > 3,000ms |
-| **TTFB** | ≤ 800ms | 800–1,800ms | > 1,800ms |
+| **LCP** | ≤ 2,500ms | 2,500-4,000ms | > 4,000ms |
+| **INP** | ≤ 200ms | 200-500ms | > 500ms |
+| **CLS** | ≤ 0.1 | 0.1-0.25 | > 0.25 |
+| **FCP** | ≤ 1,800ms | 1,800-3,000ms | > 3,000ms |
+| **TTFB** | ≤ 800ms | 800-1,800ms | > 1,800ms |
 
 FID was removed from Chrome's field-data tools (CrUX, PSI) on September 9, 2024. Never reference FID in outputs.

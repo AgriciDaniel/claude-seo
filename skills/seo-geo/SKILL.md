@@ -163,6 +163,8 @@ citation lever. `agentic_fix.py llms <url>` drafts one when the user wants it.
 Ask the owner to open or export the two first-party reports before any paid
 visibility check. If they do not provide them, write "not provided", never zero.
 
+**First-party evidence:** when Search Console is connected, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --domain <audited-domain> --scope generativeAi --json` for clicks, impressions and CTR from AI features. Google reports no queries and no position there.
+
 **Owner wants to limit AI use, or an AI answer is wrong or credits the wrong
 site:** follow `references/google-and-bing-controls.md`. Before 2027-03-01, any
 site that uses `noarchive` or `nocache` to limit Copilot must publish Microsoft's

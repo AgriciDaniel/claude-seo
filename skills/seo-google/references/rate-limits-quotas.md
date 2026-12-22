@@ -11,9 +11,10 @@
 | CrUX API | 150 QPM (shared) | Unlimited | Free | API Key | Per project |
 | CrUX History API | 150 QPM (shared with CrUX) | Unlimited | Free | API Key | Per project |
 | Indexing API | 380 RPM total, 180 read/min | 200 publish/day | Free | Service Account | Per project |
-| GA4 Data API | 10 concurrent | ~25K tokens/day | Free | Service Account | Per property/project |
-| Knowledge Graph | -- | 100,000 QPD | Free | API Key | Per project |
-| Custom Search | -- | 10,000 QPD max | 100 free, $5/1K | API Key | Per project |
+| GA4 Data API | 10 concurrent | 200,000 tokens per property (see `ga4-data-api.md`) | Free | Service Account | Per property |
+| Knowledge Graph | -- | 100,000 QPD (unverified) | Free | API Key | Per project |
+| YouTube Data API | -- | 100 searches, plus 10,000 units for other calls | Free | API Key | Per project |
+| Google Ads Keyword Planner | 60 (1 per second) | 15,000 operations (Basic access) | Free | OAuth | Per customer ID / per project |
 | Web Risk | 6,000 QPM | 100K/month | Free tier | API Key | Per project |
 
 **Key distinction:** "Per site" quotas are scoped to a specific GSC property. "Per project" quotas are shared across all properties in a GCP project. "Per user" quotas are per authenticated user (service account).
@@ -52,12 +53,9 @@ Some Google APIs return a `Retry-After` header with 429 responses. When present,
 ## GA4 Token Budgeting
 
 GA4 uses a token system rather than simple request counts:
-- Simple 1-dimension, 1-metric report: ~1-5 tokens
-- Complex multi-dimension, multi-metric: ~10-100 tokens
+- Most requests cost 10 tokens or fewer
 - Set `returnPropertyQuota: true` to monitor consumption
-- Daily limit: 25,000 tokens per property per project
-- Hourly limit: 5,000 tokens per property per project
-- Concurrent: max 10 simultaneous requests
+- Limits: `ga4-data-api.md`
 
 ## CrUX Shared Quota
 
@@ -65,11 +63,12 @@ The CrUX API and CrUX History API share the same 150 QPM quota per project. Plan
 
 ## Cost Summary
 
-**All APIs used by seo-google are free** at normal usage levels. No billing is required for:
+**The APIs used by seo-google are free** at normal usage levels. No billing is required for:
 - PSI, CrUX, CrUX History (API key, unlimited free)
 - GSC (service account, 30M QPD)
 - Indexing API (service account, 200 publish/day)
-- GA4 Data API (service account, 25K tokens/day)
-- Knowledge Graph (API key, 100K QPD)
+- GA4 Data API (service account)
+- Knowledge Graph (API key)
+- YouTube Data API (API key)
 
-Only Custom Search and Web Risk have paid tiers at high volumes.
+Cloud Natural Language and Web Risk need billing enabled and charge above their free tier.
