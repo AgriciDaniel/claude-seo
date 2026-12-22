@@ -144,7 +144,9 @@ before you update. Everything else is fixes and facts checked at their source on
 ### Security
 
 - Setup, installers and hooks start Python with `-I`, and Lighthouse and Unlighthouse start in an empty
-  folder. A file or package in your project can no longer take the place of the real one.
+  folder, so a file or package in your project cannot take their place. This does not cover the
+  DataForSEO and Firecrawl MCP servers: do not open a project you do not trust while they are
+  enabled. See `SECURITY.md`.
 - `seo-maps`, `seo-cluster` and `seo-sxo` no longer take a yes in the chat as approval for paid
   DataForSEO calls, and no text describes calls that go around the budget check.
 - `PRIVACY.md` says that Google's PageSpeed Insights gets the audited address, also without a key.
