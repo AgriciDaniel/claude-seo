@@ -83,8 +83,9 @@ def _build_ads_client() -> tuple:
     config = load_config()
     # Optional: Google ended developer tokens on 2026-09-09 and ignores them.
     dev_token = config.get("ads_developer_token")
-    customer_id = config.get("ads_customer_id", "").replace("-", "")
-    login_customer_id = config.get("ads_login_customer_id", "").replace("-", "")
+    # The config file may hold an ID as a number.
+    customer_id = str(config.get("ads_customer_id") or "").replace("-", "")
+    login_customer_id = str(config.get("ads_login_customer_id") or "").replace("-", "")
     oauth_client_path = config.get("oauth_client_path")
 
     if not customer_id:
@@ -120,6 +121,11 @@ def _build_ads_client() -> tuple:
         raise AdsSetupError(
             f"Error building Google Ads client: {google_auth._redact_oauth_exception(e)}"
         ) from e
+
+
+def _reported(message, field: str):
+    """The value Google sent, or None. An unset number reads as 0 in the SDK."""
+    return getattr(message, field) if field in message else None
 
 
 def generate_keyword_ideas(
@@ -171,14 +177,14 @@ def generate_keyword_ideas(
                 monthly_volumes.append({
                     "year": mv.year,
                     "month": mv.month,
-                    "volume": mv.monthly_searches,
+                    "volume": _reported(mv, "monthly_searches"),
                 })
 
             result["ideas"].append({
                 "keyword": idea.text,
-                "avg_monthly_searches": metrics.avg_monthly_searches,
+                "avg_monthly_searches": _reported(metrics, "avg_monthly_searches"),
                 "competition": metrics.competition.name if metrics.competition else "UNSPECIFIED",
-                "competition_index": metrics.competition_index,
+                "competition_index": _reported(metrics, "competition_index"),
                 "low_top_of_page_bid": metrics.low_top_of_page_bid_micros / 1_000_000 if metrics.low_top_of_page_bid_micros else None,
                 "high_top_of_page_bid": metrics.high_top_of_page_bid_micros / 1_000_000 if metrics.high_top_of_page_bid_micros else None,
                 "monthly_volumes": monthly_volumes[-12:] if monthly_volumes else [],
@@ -240,9 +246,9 @@ def get_keyword_volumes(
             metrics = kw_result.keyword_metrics
             result["keywords"].append({
                 "keyword": kw_result.text,
-                "avg_monthly_searches": metrics.avg_monthly_searches,
+                "avg_monthly_searches": _reported(metrics, "avg_monthly_searches"),
                 "competition": metrics.competition.name if metrics.competition else "UNSPECIFIED",
-                "competition_index": metrics.competition_index,
+                "competition_index": _reported(metrics, "competition_index"),
                 "low_top_of_page_bid": metrics.low_top_of_page_bid_micros / 1_000_000 if metrics.low_top_of_page_bid_micros else None,
                 "high_top_of_page_bid": metrics.high_top_of_page_bid_micros / 1_000_000 if metrics.high_top_of_page_bid_micros else None,
             })
@@ -290,7 +296,8 @@ def main():
         if args.command == "ideas":
             print("=== Keyword Ideas ===")
             for i, idea in enumerate(result.get("ideas", [])[:20], 1):
-                vol = idea.get("avg_monthly_searches", "?")
+                vol = idea.get("avg_monthly_searches")
+                vol = "no data" if vol is None else vol
                 comp = idea.get("competition", "?")
                 bid_low = idea.get("low_top_of_page_bid")
                 bid_high = idea.get("high_top_of_page_bid")
@@ -299,7 +306,8 @@ def main():
         elif args.command == "volume":
             print("=== Keyword Volumes ===")
             for kw in result.get("keywords", []):
-                vol = kw.get("avg_monthly_searches", "?")
+                vol = kw.get("avg_monthly_searches")
+                vol = "no data" if vol is None else vol
                 comp = kw.get("competition", "?")
                 print(f"  {kw['keyword']:40s} | Vol: {vol:>8} | Comp: {comp}")
 

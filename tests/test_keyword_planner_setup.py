@@ -55,6 +55,19 @@ def test_no_developer_token_is_needed(setup) -> None:
     assert setup.built[1]["developer_token"] == "old"
 
 
+def test_customer_ids_may_be_written_as_numbers(setup) -> None:
+    setup.token(f"{READ} {ADS}")
+    setup.config.update(ads_customer_id=1234567890, ads_login_customer_id=9876543210)
+    assert keyword_planner._build_ads_client() == ("client", "1234567890")
+    assert setup.built[0]["login_customer_id"] == "9876543210"
+
+
+def test_an_empty_customer_id_is_still_reported_as_missing(setup) -> None:
+    setup.config["ads_customer_id"] = None
+    with pytest.raises(keyword_planner.AdsSetupError, match="No Google Ads customer ID"):
+        keyword_planner._build_ads_client()
+
+
 @pytest.mark.parametrize("call", [
     keyword_planner.generate_keyword_ideas, keyword_planner.get_keyword_volumes,
 ])

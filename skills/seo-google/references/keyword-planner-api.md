@@ -23,7 +23,7 @@ Generate keyword suggestions from seed terms.
 
 **Returns per keyword:**
 - `text`: Keyword string
-- `avg_monthly_searches`: Average monthly volume (exact if spending, bucketed if not)
+- `avg_monthly_searches`: Average monthly volume (exact if spending, bucketed if not). The script gives `null` when Google sent no metrics: write "no data", never 0
 - `competition`: LOW / MEDIUM / HIGH (for ads, not organic)
 - `competition_index`: 0-100 competition score
 - `low_top_of_page_bid_micros`: ~20th percentile CPC in micros
