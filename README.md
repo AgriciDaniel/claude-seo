@@ -216,9 +216,10 @@ You need [Claude Code](https://claude.com/product/claude-code) 2.1.295 or newer.
 
 `/seo setup` prepares everything Claude SEO needs (its own Python environment and a headless browser) without touching the rest of your system. Run `/seo doctor` any time to check it.
 
-**Updating.** Claude Code does not update plugins from this marketplace by itself. Run this in your terminal, then restart Claude Code:
+**Updating.** Claude Code does not update plugins from this marketplace by itself. Run these two commands in your terminal, in this order, then restart Claude Code. The first one fetches the new version; without it the second says you already have the latest.
 
 ```bash
+claude plugin marketplace update agricidaniel-claude-seo
 claude plugin update claude-seo@agricidaniel-claude-seo
 ```
 

@@ -165,10 +165,12 @@ Credentials and DataForSEO spend records in `~/.config/claude-seo/` (or your `CL
 
 ## Upgrading
 
-Installed as a plugin: run this in your terminal, then restart Claude Code. Plugins from this
-marketplace do not update by themselves.
+Installed as a plugin: run these two commands in your terminal, in this order, then restart Claude
+Code. Plugins from this marketplace do not update by themselves. The first command fetches the new
+version; without it the second says you already have the latest.
 
 ```bash
+claude plugin marketplace update agricidaniel-claude-seo
 claude plugin update claude-seo@agricidaniel-claude-seo
 ```
 
