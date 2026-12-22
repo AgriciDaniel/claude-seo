@@ -184,7 +184,7 @@ The last step for an article that already exists as a Markdown or MDX file. It r
 - Reads the default branch from `origin`, checks its name, and checks for an existing post with the same slug there
 - Writes the post and copies only image files that sit inside the article's folder or the site repo (no `..`, no symlinks out), each with its own name, stages exactly those files, and commits with a message file
 - Never writes outside the site repo or over an existing file, ignored files included: target folders that are symlinks and targets that already exist are refused before anything is written
-- Needs a remote named `origin`; asks before pushing the branch or opening a Pull Request, names the GitHub repository (`owner/name`, read from `origin`) in that question and opens the PR there; never pushes to the default branch
+- Needs a remote named `origin`. Makes a plan with the remote, the commit and every file; pushes the branch and opens the Pull Request only after you approve that plan; never pushes to the default branch
 - Leaves your repository on the new `seo/<slug>` branch and tells you how to switch back
 - Publishes to a CMS only when you ask and have a CMS tool connected (off by default, draft first)
 
@@ -807,7 +807,7 @@ Uncapped, sitemap-complete crawl of a Shopify store you administer, signed with 
 | `/seo technical <url>` | Technical SEO across 9 categories |
 | `/seo content <url>` | E-E-A-T and content quality |
 | `/seo content-brief <topic>` | Detailed content brief: keywords, outline, internal links |
-| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (asks before push) |
+| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (after you approve the plan) |
 | `/seo schema <url>` | Schema markup detection, validation, generation |
 | `/seo sitemap <url>` | Sitemap validation |
 | `/seo sitemap generate` | Create new sitemap with industry templates |

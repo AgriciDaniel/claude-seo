@@ -8,7 +8,10 @@ Usage:
     cost_tracker.py summary
     cost_tracker.py today
     cost_tracker.py estimate --model MODEL --resolution RES --count N
-    cost_tracker.py reset --confirm
+    cost_tracker.py reset
+
+`reset` deletes the ledger, so it makes a plan and stops (exit 3) until a person
+approved it.
 """
 
 import argparse
@@ -19,6 +22,10 @@ import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import generate as banana  # noqa: E402
 
 try:
     import fcntl
@@ -188,12 +195,11 @@ def _lookup_cost(model, resolution, batch=False):
         print(f"Check current pricing at {PRICING_SOURCE} and update pricing.json.", file=sys.stderr)
         sys.exit(1)
 
-    valid_resolutions = {"512", "1K", "2K", "4K"}
-    if resolution not in valid_resolutions:
-        print(f"Warning: Unknown resolution '{resolution}', using 1K pricing", file=sys.stderr)
-    cost = model_pricing.get(resolution, model_pricing.get("1K"))
+    # Another size's price would be wrong: 8K costs ten times as much as 1K.
+    cost = model_pricing.get(resolution)
     if cost is None:
-        print(f"Error: No pricing for resolution '{resolution}' in {PRICING_PATH}.", file=sys.stderr)
+        print(f"Error: No pricing for resolution '{resolution}' of '{model}' in {PRICING_PATH}. Nothing was logged.", file=sys.stderr)
+        print(f"Sizes: {', '.join(sorted(banana.VALID_RESOLUTIONS))}. Prices: {PRICING_SOURCE}", file=sys.stderr)
         sys.exit(1)
     if batch:
         cost *= BATCH_DISCOUNT
@@ -278,11 +284,18 @@ def cmd_estimate(args):
         print(f"Approx batch est:  ${batch_total:.3f} (50% discount)")
 
 
+def _describe(raw):
+    """One line about a ledger file that may be damaged."""
+    try:
+        ledger = json.loads(raw)
+        return f"{int(ledger['total_images'])} images, ${float(ledger['total_cost']):.3f} in total"
+    except (ValueError, KeyError, TypeError):
+        return f"{len(raw)} bytes, not readable as a ledger"
+
+
 def cmd_reset(args):
-    """Reset the ledger."""
-    if not args.confirm:
-        print("Error: Pass --confirm to reset the cost ledger.", file=sys.stderr)
-        sys.exit(1)
+    """Reset the ledger, after approval."""
+    gate = banana.load_gate()
     # Takes the same exclusive lock as `log`, but deliberately does NOT read
     # first: reset is the recovery path for a corrupt ledger, so it must not
     # depend on the existing file parsing.
@@ -290,6 +303,20 @@ def cmd_reset(args):
     with open(LOCK_PATH, "a+") as lock_handle:
         _lock(lock_handle, exclusive=True)
         try:
+            old = LEDGER_PATH.read_bytes() if LEDGER_PATH.exists() else None
+            if old is not None:
+                # Raises SystemExit without approval; the ledger then stays as it is.
+                gate.gate_or_exit(
+                    args.plan,
+                    app="claude-seo",
+                    action="delete the image cost ledger",
+                    target=str(LEDGER_PATH.resolve()),
+                    items=1,
+                    max_cost_usd="0",
+                    details=[_describe(old), "all recorded image costs are lost"],
+                    params={},
+                    inputs={"ledger": old},
+                )
             _write_ledger(_empty_ledger())
         finally:
             _unlock(lock_handle)
@@ -303,7 +330,7 @@ def main():
     # log
     p_log = sub.add_parser("log", help="Log a generation")
     p_log.add_argument("--model", required=True, help="Model ID")
-    p_log.add_argument("--resolution", required=True, help="Resolution (512, 1K, 2K, 4K)")
+    p_log.add_argument("--resolution", required=True, help="Resolution (512, 1K, 2K, 4K, 8K)")
     p_log.add_argument("--prompt", required=True, help="Brief prompt description")
     p_log.add_argument("--batch", action="store_true", help="Batch API (50%% discount)")
 
@@ -316,13 +343,13 @@ def main():
     # estimate
     p_est = sub.add_parser("estimate", help="Estimate batch cost")
     p_est.add_argument("--model", required=True, help="Model ID")
-    p_est.add_argument("--resolution", required=True, help="Resolution (512, 1K, 2K, 4K)")
+    p_est.add_argument("--resolution", required=True, help="Resolution (512, 1K, 2K, 4K, 8K)")
     p_est.add_argument("--count", required=True, type=int, help="Number of images")
     p_est.add_argument("--batch", action="store_true", help="Use batch pricing (50%% discount)")
 
     # reset
     p_reset = sub.add_parser("reset", help="Reset cost ledger")
-    p_reset.add_argument("--confirm", action="store_true", help="Confirm reset")
+    p_reset.add_argument("--plan", metavar="ID", help="ID of an approved plan (made by a first run without --plan)")
 
     args = parser.parse_args()
     cmds = {"log": cmd_log, "summary": cmd_summary, "today": cmd_today,

@@ -309,12 +309,19 @@ def _validate_schema_object(
         "CourseInfo": "retired June 2025",
         "EstimatedSalary": "retired June 2025",
         "LearningVideo": "retired June 2025",
-        "ClaimReview": "retired June 2025; fact-check rich results discontinued",
         "VehicleListing": "retired June 2025; vehicle listing structured data discontinued",
     }
     for schema_type in schema_types:
         if schema_type in deprecated:
             errors.append(f"{prefix}: @type '{schema_type}' is {deprecated[schema_type]}")
+        elif schema_type == "ClaimReview":
+            # A warning, not an error: Google is "phasing out support for ClaimReview markup in
+            # Google Search", but it "remains supported by the Factcheck Explorer Tool" (checked
+            # 2026-12-22, developers.google.com/search/docs/appearance/structured-data/factcheck).
+            errors.append(
+                f"{prefix}: @type 'ClaimReview' is being phased out in Google Search; "
+                "keep it only for Google's Fact Check Explorer"
+            )
 
     # Check for restricted types used incorrectly.
     # FAQPage is intentionally NOT flagged: Google retired FAQ rich results for

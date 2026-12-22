@@ -58,7 +58,7 @@ def test_faqpage_not_blocked(tmp_path):
 
 
 def test_deprecated_type_still_blocks(tmp_path):
-    assert _run(tmp_path, "ClaimReview") == 2
+    assert _run(tmp_path, "VehicleListing") == 2
 
 
 def test_valid_top_level_graph_does_not_require_container_type(tmp_path: Path) -> None:
@@ -88,7 +88,7 @@ def test_graph_members_inherit_context_but_still_require_type(tmp_path: Path) ->
 def test_deprecated_graph_member_still_blocks(tmp_path: Path) -> None:
     payload = {
         "@context": "https://schema.org",
-        "@graph": [{"@type": "ClaimReview", "name": "Old markup"}],
+        "@graph": [{"@type": "VehicleListing", "name": "Old markup"}],
     }
     assert _run_payload(tmp_path, payload).returncode == 2
 
@@ -158,11 +158,11 @@ def test_list_valued_type_inside_graph_does_not_crash(tmp_path: Path) -> None:
 def test_deprecated_type_inside_a_graph_member_type_list_blocks(tmp_path: Path) -> None:
     payload = {
         "@context": "https://schema.org",
-        "@graph": [{"@type": ["LocalBusiness", "ClaimReview"], "name": "Old markup"}],
+        "@graph": [{"@type": ["LocalBusiness", "VehicleListing"], "name": "Old markup"}],
     }
     result = _run_payload(tmp_path, payload, capture_output=True, encoding="utf-8")
     assert result.returncode == 2
-    assert "ClaimReview" in result.stderr
+    assert "VehicleListing" in result.stderr
 
 
 def test_non_object_graph_members_are_reported_without_crashing(tmp_path: Path) -> None:
@@ -201,7 +201,7 @@ def test_replace_placeholder_matches_tokens_not_normal_words(tmp_path: Path) -> 
 def test_hook_diagnostics_do_not_crash_under_cp1252(tmp_path: Path) -> None:
     payload = {
         "@context": "https://schema.org",
-        "@type": "ClaimReview",
+        "@type": "VehicleListing",
         "name": "Crème brûlée",
     }
     env = os.environ.copy()
@@ -209,3 +209,11 @@ def test_hook_diagnostics_do_not_crash_under_cp1252(tmp_path: Path) -> None:
     result = _run_payload(tmp_path, payload, env=env, capture_output=True)
     assert result.returncode == 2
     assert b"UnicodeEncodeError" not in result.stderr
+
+
+def test_claimreview_is_a_warning_because_fact_check_explorer_still_reads_it(tmp_path: Path) -> None:
+    payload = {"@context": "https://schema.org", "@type": "ClaimReview", "name": "A checked claim"}
+    result = _run_payload(tmp_path, payload, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "ClaimReview" in context and "Fact Check Explorer" in context

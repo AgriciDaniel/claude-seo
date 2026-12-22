@@ -2,9 +2,8 @@
 """
 IndexNow submitter.
 
-POSTs a list of URLs to the IndexNow open API. Amazon, Bing, Naver,
-Seznam.cz, Yandex, and Yep consume the same endpoint. Google does not
-participate per the IndexNow FAQ, so this is specifically a non-Google
+POSTs a list of URLs to the IndexNow open API. The seven engines in ENGINES
+below consume the same endpoint. Google does not participate per the IndexNow FAQ, so this is specifically a non-Google
 indexing signal.
 
 Setup
@@ -15,6 +14,12 @@ Setup
    is the key itself. IndexNow crawls this once to prove host ownership.
 3. Pass the key + the key-location URL to this script (or set the
    ``INDEXNOW_KEY`` and ``INDEXNOW_KEY_LOCATION`` env vars).
+
+Approval
+========
+A submission is public and cannot be taken back. The script checks the input and
+the key file, makes a plan and stops (exit 3). It submits only after a person
+approved that plan (scripts/approval_gate.py). ``--verify-only`` needs no approval.
 
 Usage
 =====
@@ -49,6 +54,7 @@ from urllib.parse import unquote, urlparse
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import approval_gate  # noqa: E402
 from profile_paths import profile_dir_or_exit  # noqa: E402
 from url_safety import URLSafetyError, safe_requests_get, validate_url_strict  # noqa: E402
 
@@ -58,6 +64,8 @@ BING_CONFIG_PATH = str(profile_dir_or_exit() / "bing-webmaster.json")
 # engine endpoints exist, but api.indexnow.org dispatches automatically.
 # One POST covers all six listed IndexNow participants.
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
+# https://www.indexnow.org/searchengines.json, checked 2026-12-22
+ENGINES = ("Amazon", "Bing", "Internet Archive", "Naver", "Seznam.cz", "Yandex", "Yep")
 
 
 def load_indexnow_config() -> dict:
@@ -133,8 +141,12 @@ def submit(
     urls: Iterable[str],
     *,
     timeout: int = 30,
+    plan_id: str | None = None,
 ) -> dict:
-    """Submit a batch of URLs to IndexNow. Returns a result dict."""
+    """Submit a batch of URLs to IndexNow, after approval. Returns a result dict.
+
+    Without an approved plan_id this makes a plan, prints it and exits with code 3.
+    """
     import requests
 
     url_list = list(urls)
@@ -183,11 +195,26 @@ def submit(
         "keyLocation": key_location,
         "urlList": url_list,
     }
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+    shown = 20
+    more = [f"and {len(url_list) - shown} more URLs of the same host"] if len(url_list) > shown else []
+    approval_gate.gate_or_exit(
+        plan_id,
+        app="claude-seo",
+        action=f"tell search engines about {len(url_list)} URLs through IndexNow ({', '.join(ENGINES)})",
+        target=host,
+        items=len(url_list),
+        max_cost_usd="0",
+        details=["this is public and cannot be taken back", *url_list[:shown], *more],
+        params={"endpoint": INDEXNOW_ENDPOINT, "host": host, "key_location": key_location},
+        inputs={"request": body},
+    )
 
     try:
         resp = requests.post(
             INDEXNOW_ENDPOINT,
-            json=payload,
+            data=body,
             timeout=timeout,
             headers={"Content-Type": "application/json; charset=utf-8"},
         )
@@ -199,7 +226,7 @@ def submit(
         "status_code": resp.status_code,
         "submitted": len(url_list),
         "endpoint": INDEXNOW_ENDPOINT,
-        "engines": ["Amazon", "Bing", "Naver", "Seznam.cz", "Yandex", "Yep"],
+        "engines": list(ENGINES),
         "response_body_preview": (resp.text or "")[:200],
     }
 
@@ -242,7 +269,7 @@ def verify_key_published(
 def _load_urls(arg_urls: list[str], urls_file: str | None) -> list[str]:
     items: list[str] = list(arg_urls or [])
     if urls_file:
-        for line in Path(urls_file).read_text(encoding="utf-8").splitlines():
+        for line in Path(urls_file).read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line and not line.startswith("#"):
                 items.append(line)
@@ -279,6 +306,7 @@ def main() -> int:
         help="Check that the key file is published correctly; do not submit.",
     )
     parser.add_argument("--json", action="store_true")
+    approval_gate.add_plan_argument(parser)
     args = parser.parse_args()
 
     key, key_location = resolve_indexnow_credentials(args.key, args.key_location)
@@ -302,7 +330,11 @@ def main() -> int:
                 print(f"  {result['error']}")
         return 0 if result["ok"] else 1
 
-    urls = _load_urls(args.urls, args.urls_file)
+    try:
+        urls = _load_urls(args.urls, args.urls_file)
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"Error: cannot read {args.urls_file} as UTF-8 text: {exc}", file=sys.stderr)
+        return 2
     if not urls:
         print("Error: pass at least one URL via --urls or --urls-file.",
               file=sys.stderr)
@@ -318,7 +350,7 @@ def main() -> int:
             sys.stdout.write("\n")
         return 1
 
-    result = submit(args.host, key, key_location, urls)
+    result = submit(args.host, key, key_location, urls, plan_id=args.plan)
     if args.json:
         json.dump(result, sys.stdout, indent=2)
         sys.stdout.write("\n")

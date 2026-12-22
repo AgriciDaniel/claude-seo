@@ -205,12 +205,14 @@ The Indexing API is officially for JobPosting and BroadcastEvent/VideoObject pag
 Always inform the user of this restriction. Daily quota: 200 publish requests.
 An OAuth sign-in is read-only unless made with `google_auth.py --auth --indexing`;
 when the script reports `missing_indexing_scope`, relay the command it prints.
+The script makes a plan; Google is notified only after the user approves it.
 
 ### `/seo google index-batch <file>`
 
 Batch submit URLs from a file. Tracks quota usage.
 
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run indexing_notify.py --batch <file> --json`
+One plan covers the whole file; nothing is sent before the user approves it.
 
 ---
 
@@ -270,15 +272,16 @@ Google NLP entity/sentiment output for internal content-quality checks. Do not t
 Full NLP analysis: entities, sentiment, content classification.
 
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --json`
+(for text: `--text-file <file>`, never page text in a shell argument)
 **Reference:** `references/nlp-api.md`
 **Language:** auto-detected by default; add `--language <code>` (BCP-47, e.g. `pt-BR`) only to override the detection. The JSON `language` field reports the code used.
-**Free tier:** 5,000 units/month. Requires billing enabled on GCP project.
+**Free tier:** 5,000 units/month. Requires billing enabled on GCP project. Every run makes a plan the user approves first, because the script cannot see how many free units are left.
 
 ### `/seo google entities <url-or-text>`
 
 Entity extraction only (faster, less quota).
 
-**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --features entities --json`
+**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --features entities --json` (same approval)
 
 ---
 

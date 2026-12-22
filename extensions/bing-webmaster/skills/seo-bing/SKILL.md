@@ -51,6 +51,9 @@ Registry: https://www.indexnow.org/searchengines.json
 | `/seo bing submit-batch <file>` | `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run indexnow_submit.py --host ... --urls-file <file>` |
 | `/seo bing verify-indexnow` | `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run indexnow_submit.py --host ... --verify-only` |
 
+The two submit commands make a plan with the host and the URLs. Nothing is sent
+before the user approves it; a yes in the chat is not an approval.
+
 ## When this skill applies
 
 - The user is publishing new pages and wants Microsoft Copilot

@@ -66,8 +66,8 @@ def test_entity_extraction_uses_v1_and_other_features_use_v2() -> None:
         nlp_analyze.NLP_V1_ENTITIES_ENDPOINT,
         nlp_analyze.NLP_ENDPOINT,
     ]
-    assert "features" not in calls[0]["json"]
-    assert "extractEntities" not in calls[1]["json"]["features"]
+    assert "features" not in json.loads(calls[0]["data"])
+    assert "extractEntities" not in json.loads(calls[1]["data"])["features"]
     assert result["entities"][0]["metadata"]["mid"] == "/m/019rg5"
     assert result["entities"][0]["salience"] == 0.9
     assert result["sentiment"]["tone"] == "positive"
@@ -98,7 +98,7 @@ def test_each_endpoint_gets_its_own_language_field_name() -> None:
     bodies: dict[str, dict] = {}
 
     def fake_post(url: str, **kwargs):
-        bodies[url] = kwargs["json"]
+        bodies[url] = json.loads(kwargs["data"])
         if url == nlp_analyze.NLP_V1_ENTITIES_ENDPOINT:
             return FakeResponse({"entities": []})
         return FakeResponse({"documentSentiment": {"score": 0.0, "magnitude": 0.0}})
@@ -122,7 +122,7 @@ def test_each_endpoint_gets_its_own_language_field_name() -> None:
 
 def _capture_bodies(bodies: dict[str, dict]):
     def fake_post(url: str, **kwargs):
-        bodies[url] = kwargs["json"]
+        bodies[url] = json.loads(kwargs["data"])
         if url == nlp_analyze.NLP_V1_ENTITIES_ENDPOINT:
             return FakeResponse({"entities": [], "language": "pt"})
         return FakeResponse({
@@ -154,11 +154,12 @@ def test_language_is_omitted_by_default_so_the_api_detects_it(features) -> None:
 
 
 @pytest.mark.parametrize("source", ["text", "url"])
-def test_cli_language_option_reaches_both_request_bodies(source, capsys) -> None:
+def test_cli_language_option_reaches_both_request_bodies(source, capsys, monkeypatch) -> None:
+    monkeypatch.setattr(nlp_analyze, "get_api_key", lambda: "AI" + "zaSyDUMMYSECRET")
     bodies: dict[str, dict] = {}
     page = "<html><body><p>" + "O Quenia tem corredores de maratona. " * 3 + "</p></body></html>"
     argv = ["nlp_analyze.py", "--language", "pt-BR", "--features", "entities,sentiment",
-            "--api-key", "AI" + "zaSyDUMMYSECRET", "--json"]
+            "--json"]
     argv += ["--text", "O Quenia tem corredores."] if source == "text" else ["--url", "https://example.com/"]
 
     with patch.object(sys, "argv", argv), \

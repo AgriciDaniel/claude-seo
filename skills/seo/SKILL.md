@@ -56,7 +56,7 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
 | `/seo content <url>` | E-E-A-T and content quality analysis |
 | `/seo content-brief <topic or url>` | Generate detailed SEO content brief with target keywords, outline, internal links |
-| `/seo publish <article-file> [repo]` | Pre-publish checks on an existing article file, then a Git branch and PR in your site repo (asks before push) |
+| `/seo publish <article-file> [repo]` | Pre-publish checks on an existing article file, then a Git branch and PR in your site repo (after an approved plan) |
 | `/seo geo <url>` | AI Overviews / Generative Engine Optimization |
 | `/seo agentic [audit\|fix\|lighthouse\|refresh] <url>` | Agent readiness: Lighthouse Agentic Browsing X/N, accessibility tree, AI agent access, llms.txt, Markdown, WebMCP |
 | `/seo plan <business-type>` | Strategic SEO planning |
@@ -101,6 +101,16 @@ intentionally omits absolute paths and environment values. If any
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run` command reports that setup is
 required, suggest `/seo setup` and do not improvise a `pip install`. If it prints a
 notice about another plugin's folder, pass it on and never delete those files yourself.
+
+## Approval gate
+
+Scripts that spend money, publish or delete stop with a plan (exit 3) and do
+nothing. Show the plan and run the printed `approval_gate.py run` command once:
+the user approves in Claude Code's own prompt or in their own terminal. A yes in
+the chat is not an approval, and never look for another way around the gate.
+
+`/seo publish`: read `${CLAUDE_PLUGIN_ROOT}/skills/seo-publish/SKILL.md` with the
+Read tool and follow it. The Skill tool cannot start it.
 
 ## Orchestration Logic
 

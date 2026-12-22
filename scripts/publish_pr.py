@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""
+Push one checked blog branch and open its Pull Request, after approval.
+
+This is the only remote write of /seo publish. The script checks the site
+repository again, makes a plan that names the remote, the commit and every file,
+and stops (exit 3). It pushes only after a person approved that plan
+(scripts/approval_gate.py), and then pushes exactly the approved commit.
+
+Usage:
+    python publish_pr.py --repo /path/to/site --slug my-post --base main
+    python publish_pr.py --repo /path/to/site --slug my-post --base main \\
+        --github owner/name --body-file /path/to/pr-body.md
+
+Without --github it pushes the branch and opens no Pull Request.
+Needs git, and gh for the Pull Request. Both run without a shell.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import approval_gate  # noqa: E402
+
+SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+BASE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
+GITHUB_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
+SCP_RE = re.compile(r"(?:[^@/:\s]+@)?([A-Za-z0-9.-]+):(?!/?/)(\S+)")
+MAX_BODY_BYTES = 60_000  # GitHub takes 65,536 characters
+
+
+class Refused(Exception):
+    """A check failed, so nothing was sent."""
+
+
+def _env() -> dict[str, str]:
+    """The environment without variables that point git at another repository."""
+    drop = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GH_REPO", "GH_HOST")
+    env = {k: v for k, v in os.environ.items() if k not in drop and not k.startswith("GIT_CONFIG")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _run(command: list[str], cwd: Path, timeout: int, stdin: bytes | None = None) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(
+            command, cwd=cwd, env=_env(), input=stdin if stdin is not None else b"",
+            capture_output=True, timeout=timeout,
+        )
+    except FileNotFoundError:
+        raise Refused(f"{command[0]} is not installed") from None
+    except subprocess.TimeoutExpired:
+        raise Refused(f"{command[0]} {command[1]} gave no answer in {timeout} seconds") from None
+
+
+def _text(raw: bytes) -> str:
+    """Command output with any user:password@ in a URL removed."""
+    return re.sub(r"(\w+://)[^/@\s]+@", r"\1", raw.decode("utf-8", "replace")).strip()
+
+
+def _git(repo: Path, *args: str, timeout: int = 60) -> str:
+    proc = _run(["git", *args], repo, timeout)
+    if proc.returncode:
+        raise Refused(f"git {args[0]} failed: {_text(proc.stderr) or 'no message'}")
+    return proc.stdout.decode("utf-8", "surrogateescape")
+
+
+def parse_remote(url: str) -> tuple[str, str]:
+    """(host, path) of a remote, without credentials. Raises Refused for other transports."""
+    if url.startswith(("https://", "ssh://", "file://")):
+        parts = urlsplit(url)
+        if parts.query or parts.fragment:
+            raise Refused("the URL of origin has a query or a fragment")
+        host, path = parts.hostname or "", parts.path
+    elif os.path.isabs(url):
+        host, path = "", url
+    elif match := SCP_RE.fullmatch(url):
+        host, path = match.groups()
+    else:
+        raise Refused("origin must use https, ssh or a local path")
+    if not url.startswith("file://") and not os.path.isabs(url):
+        if not host:
+            raise Refused("the URL of origin has no host")
+        path = path.strip("/")
+    return host.lower(), path.removesuffix(".git")
+
+
+def check_repository(repo_arg: str, slug: str, base: str, github: str | None) -> dict:
+    """Check everything the skill checked, against the state of the repository now."""
+    if len(slug) > 80 or not SLUG_RE.fullmatch(slug):
+        raise Refused("--slug must be lower-case words joined by hyphens, at most 80 characters")
+    if len(base) > 100 or ".." in base or not BASE_RE.fullmatch(base):
+        raise Refused("--base is not a safe branch name")
+    if github is not None and (".." in github or not GITHUB_RE.fullmatch(github)):
+        raise Refused("--github must be owner/name")
+    branch = f"seo/{slug}"
+    if base == branch:
+        raise Refused("the branch is the default branch")
+
+    given = Path(repo_arg)
+    if not given.is_dir():
+        raise Refused(f"no such folder: {repo_arg}")
+    repo = Path(_git(given, "rev-parse", "--show-toplevel").rstrip("\n")).resolve()
+    if repo != given.resolve():
+        raise Refused(f"--repo must be the top folder of the repository: {repo}")
+
+    head = _git(repo, "symbolic-ref", "--quiet", "HEAD").strip()
+    if head != f"refs/heads/{branch}":
+        raise Refused(f"the current branch is not {branch}")
+    if _git(repo, "status", "--porcelain").strip():
+        raise Refused("the working tree has changes that are not committed")
+
+    push_urls = _git(repo, "remote", "get-url", "--push", "--all", "origin").splitlines()
+    if len(push_urls) != 1:
+        raise Refused(f"origin has {len(push_urls)} push URLs; exactly 1 is allowed")
+    remote = parse_remote(push_urls[0])
+    if parse_remote(_git(repo, "remote", "get-url", "origin").strip()) != remote:
+        raise Refused("origin fetches from one repository and pushes to another")
+    host, path = remote
+    if github and (host != "github.com" or path.lower() != github.lower()):
+        raise Refused(f"origin is {host}/{path}, not github.com/{github}")
+
+    base_commit = _git(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}^{{commit}}").strip()
+    commit = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
+    commits = int(_git(repo, "rev-list", "--count", f"{base_commit}..{commit}"))
+    if not commits:
+        raise Refused(f"{branch} has no commit that origin/{base} lacks")
+
+    # All refs in one call: the default branch as the server names it, and ours.
+    remote_head = _git(repo, "ls-remote", "--symref", "origin", "HEAD")
+    match = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", remote_head, re.MULTILINE)
+    if match and match.group(1) != base:
+        raise Refused(f"the default branch of origin is {match.group(1)!r}, not {base!r}")
+    on_remote = _git(repo, "ls-remote", "origin", f"refs/heads/{branch}").split()
+    if on_remote and on_remote[0] != commit:
+        raise Refused(f"{branch} exists on origin with another commit")
+
+    raw = _git(repo, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", f"{base_commit}...{commit}").split("\0")
+    files = []
+    for info, name in zip(raw[::2], raw[1::2]):
+        mode, status = info.split()[1], info.split()[4]
+        if status != "A" or mode not in ("100644", "100755"):
+            raise Refused(f"the branch may only add plain files, but it changes {name!r} (status {status}, mode {mode})")
+        files.append(name)
+    if not files:
+        raise Refused("the branch adds no file")
+    return {
+        "repo": repo, "branch": branch, "base": base, "commit": commit, "commits": commits, "files": files,
+        "where": f"{host}/{path}" if host else path, "on_remote": bool(on_remote),
+    }
+
+
+def read_body(body_file: str | None) -> bytes:
+    if not body_file:
+        raise Refused("--github needs --body-file")
+    try:
+        body = Path(body_file).read_bytes()
+        text = body.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Refused(f"cannot read the PR body as UTF-8 text: {exc}") from None
+    if not text.strip() or len(body) > MAX_BODY_BYTES:
+        raise Refused(f"the PR body must have 1 to {MAX_BODY_BYTES} bytes")
+    return body
+
+
+def publish(state: dict, github: str | None, title: str, body: bytes | None) -> dict:
+    """Push the approved commit and open the Pull Request."""
+    repo, branch, commit = state["repo"], state["branch"], state["commit"]
+    result = {"status": "pushed", "remote": state["where"], "branch": branch, "commit": commit, "pull_request": None}
+    # The commit id, not the branch name: a commit made after the approval is not sent.
+    _git(
+        repo, "-c", "push.followTags=false", "push", "--no-follow-tags", "--recurse-submodules=no",
+        "origin", f"{commit}:refs/heads/{branch}", timeout=300,
+    )
+    if _git(repo, "ls-remote", "origin", f"refs/heads/{branch}").split()[:1] != [commit]:
+        raise Refused(f"the push ended, but {branch} on origin does not show the commit. Check the repository page")
+    _run(["git", "branch", f"--set-upstream-to=origin/{branch}", branch], repo, 30)  # only a convenience
+    if not github:
+        return result
+
+    try:
+        proc = _run(
+            ["gh", "pr", "create", "--repo", f"github.com/{github}", "--base", state["base"], "--head", branch,
+             "--title", title, "--body-file", "-"],
+            repo, 120, body,
+        )
+        error = _text(proc.stderr) if proc.returncode else None
+    except Refused as exc:
+        error = str(exc)
+    if error is not None:
+        result.update(
+            status="pushed_without_pull_request",
+            error=f"The branch is pushed, but the Pull Request is not confirmed: {error}",
+            next="Look at the repository page first. Then open the Pull Request there, or run the script again for a new plan.",
+        )
+        return result
+    result.update(status="published", pull_request=_text(proc.stdout).splitlines()[-1] if proc.stdout.strip() else None)
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Push a blog branch and open its Pull Request, after approval")
+    parser.add_argument("--repo", required=True, help="Top folder of the site repository")
+    parser.add_argument("--slug", required=True, help="Slug of the post; the branch is seo/<slug>")
+    parser.add_argument("--base", required=True, help="Default branch of origin")
+    parser.add_argument("--github", metavar="OWNER/NAME", help="Open a Pull Request on this GitHub repository")
+    parser.add_argument("--body-file", help="File with the text of the Pull Request")
+    approval_gate.add_plan_argument(parser)
+    args = parser.parse_args()
+
+    title = f"feat(blog): add post {args.slug}"
+    try:
+        state = check_repository(args.repo, args.slug, args.base, args.github)
+        body = None
+        if args.github:
+            body = read_body(args.body_file)
+            if _run(["gh", "auth", "status", "--hostname", "github.com"], state["repo"], 60).returncode:
+                raise Refused("gh is not signed in to github.com. Sign in, or leave out --github to push the branch only")
+        elif args.body_file:
+            raise Refused("--body-file needs --github")
+    except Refused as exc:
+        print(json.dumps({"status": "refused", "done": False, "message": f"Nothing was sent: {exc}"}, indent=2))
+        return 1
+
+    what = f"push the branch {state['branch']}" + (" and open a Pull Request" if args.github else "")
+    approval_gate.gate_or_exit(
+        args.plan,
+        app="claude-seo",
+        action=what,
+        target=state["where"],
+        items=len(state["files"]),
+        max_cost_usd="0",
+        details=[
+            f"remote origin: {state['where']}",
+            f"into: {state['base']}" if args.github else "opens no Pull Request",
+            f"commit {state['commit']} ({state['commits']} new)" + (", already on origin" if state["on_remote"] else ""),
+            *(f"adds {name!r}" for name in state["files"]),
+        ],
+        params={"repo": str(state["repo"]), "branch": state["branch"], "base": state["base"],
+                "github": args.github, "title": title},
+        inputs={"commit": state["commit"], **({"pull request body": body} if body is not None else {})},
+    )
+
+    try:
+        result = publish(state, args.github, title, body)
+    except Refused as exc:
+        print(json.dumps({"status": "error", "done": False, "message": f"The push is not confirmed: {exc}"}, indent=2))
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0 if result["status"] != "pushed_without_pull_request" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

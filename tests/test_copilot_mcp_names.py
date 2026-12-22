@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from gate_helpers import approve_budget
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "hooks" / "pretool-guard.py"
@@ -142,6 +143,7 @@ def test_posthog_copilot_name_with_malformed_payload_fails_closed() -> None:
 
 @pytest.mark.parametrize("via_node", [False, True], ids=["python", "node-runner"])
 def test_dataforseo_copilot_name_gets_the_same_cost_decision(tmp_path: Path, via_node: bool) -> None:
+    approve_budget(tmp_path)
     payload = {"tool_name": "dataforseo-backlinks_backlinks", "tool_input": {"target": "example.com"}}
     out = _ask(_run_guard(payload, tmp_path, via_node=via_node))
     assert "backlinks_backlinks" in out["permissionDecisionReason"]

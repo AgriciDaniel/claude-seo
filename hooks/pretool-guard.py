@@ -9,19 +9,25 @@ Enforces three deterministic security gates before protected tool calls run:
    call switch-project, call project-get, call read-data-schema) and
    read-only HogQL/SQL queries (call execute-sql starting with SELECT or WITH,
    with no stacked statements or mutating keywords).
-2. DataForSEO Cost & Budget Gate (mcp__dataforseo__*, or dataforseo-* under
-   GitHub Copilot CLI):
-   Checks scripts/dataforseo_costs.py before live calls. Hard-blocks (exit 2)
-   when the daily budget limit is exceeded or the spend ledger is corrupt.
-   Emits Claude Code's native PreToolUse permissionDecision "ask" JSON (exit 0)
-   for warn endpoints, calls above the per-call threshold, or unknown endpoints
-   while within daily budget (unless CLAUDE_SEO_DATAFORSEO_APPROVED=1 is set).
+2. Paid MCP calls. A tool of an MCP server cannot carry an approval ticket, so:
+   - DataForSEO (mcp__dataforseo__*, or dataforseo-* under GitHub Copilot CLI):
+     scripts/dataforseo_costs.py prices the call. Over the daily limit, or with
+     a corrupt ledger or config, it is blocked (exit 2). Inside a budget that a
+     person approved it passes; without one, or for an endpoint that always
+     asks, the answer is "ask".
+   - Firecrawl (mcp__firecrawl-mcp__*) and Nano Banana image tools
+     (mcp__nanobanana-mcp__*): every call that uses credits asks; status reads
+     and local settings pass.
+   Where nobody can answer a prompt (bypassPermissions, dontAsk, `claude -p`),
+   a call that would ask is blocked, and the message says what a person can do.
 3. Credential Store Isolation Gate (Read / Write / Edit):
    Hard-blocks (exit 2) direct LLM reads or edits of claude-seo-owned stores
    (~/.config/claude-seo/*, $CLAUDE_SEO_PROFILE_DIR/*, and any .shopify-env
    file anywhere). Emits native PreToolUse permissionDecision "ask" JSON
    (exit 0) on shared Claude Code config files (~/.claude.json and
    ~/.claude/settings.json).
+
+With --fail-closed (used for gates 1 and 2 in hooks.json) an empty event blocks.
 
 Exit codes:
   0 - Allowed, non-matching tool, or native PreToolUse "ask" JSON on stdout
@@ -52,6 +58,42 @@ DATAFORSEO_PREFIX_LOWER = "mcp__dataforseo__"
 # accepted too in case a payload ever carries it.
 COPILOT_POSTHOG_TOOLS_LOWER = ("posthog-exec", "posthog/exec")
 COPILOT_DATAFORSEO_PREFIXES_LOWER = ("dataforseo-", "dataforseo/")
+# Other paid MCP servers, under the names our installers register. Only the
+# listed tools are free; a tool that is not listed asks.
+PAID_MCP_SERVERS = {
+    "firecrawl-mcp": {
+        "label": "Firecrawl",
+        "cost": "It uses paid Firecrawl credits; a crawl or an agent run can use one or more credits per page.",
+        "free": frozenset({
+            "firecrawl_check_crawl_status", "firecrawl_check_batch_status", "firecrawl_agent_status",
+            "firecrawl_browser_list", "firecrawl_credit_usage",
+            "firecrawl_monitor_list", "firecrawl_monitor_get", "firecrawl_monitor_check", "firecrawl_monitor_checks",
+        }),
+    },
+    "nanobanana-mcp": {
+        "label": "Nano Banana",
+        "cost": "It is a paid Google Gemini API call; the price depends on the model and size that are set.",
+        "free": frozenset({"set_aspect_ratio", "set_model", "get_image_history", "clear_conversation"}),
+    },
+}
+# Tools of dataforseo-mcp-server 3.x that only read the public documentation.
+DATAFORSEO_FREE_TOOLS = frozenset({"docs_index", "docs_list_sections", "docs_search"})
+# Request fields that raise the price and are not in the cost table. The 2.8.10
+# tools hide most of them; `api_request` passes any field through.
+DATAFORSEO_EXTRA_COST_FIELDS = frozenset({
+    "calculate_rectangles", "enable_browser_rendering", "enable_javascript", "expand_ai_overview",
+    "get_shops_on_google", "include_clickstream_data", "load_async_ai_overview", "load_resources",
+    "people_also_ask_click_depth",
+})
+# "if the keyword contains a search operator", a Google task costs five times as much.
+# https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/ (checked 2026-12-22)
+DATAFORSEO_SEARCH_OPERATOR = re.compile(
+    r"(?<![a-z0-9])(?:allinanchor|allintext|allintitle|allinurl|cache|define|definition|filetype|id|inanchor"
+    r"|info|intext|intitle|inurl|link|related|site):",
+    re.IGNORECASE,
+)
+# The same rule as scripts/approval_gate.py: here nobody can answer a prompt.
+NO_PROMPT_MODES = ("bypassPermissions", "dontAsk")
 FILE_TOOLS = frozenset({"Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Grep", "Glob"})
 SEARCH_TOOLS = frozenset({"Grep", "Glob"})
 
@@ -73,6 +115,24 @@ def _dataforseo_endpoint(tool_name: str) -> str | None:
         if lower.startswith(prefix):
             return lower[len(prefix):].strip()
     return None
+
+
+def _paid_mcp_tool(tool_name: str) -> tuple[str, str] | None:
+    """(server, tool) for a tool of PAID_MCP_SERVERS, or None for any other tool."""
+    lower = tool_name.lower()
+    for server in PAID_MCP_SERVERS:
+        for prefix in (f"mcp__{server}__", f"{server}-", f"{server}/"):
+            if lower.startswith(prefix):
+                return server, lower[len(prefix):].strip()
+    return None
+
+
+def _nobody_can_answer(event: dict[str, Any]) -> bool:
+    return (
+        event.get("permission_mode") in NO_PROMPT_MODES
+        or os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0"
+    )
+
 
 _MUTATING_KEYWORDS = (
     r"(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|ATTACH|DETACH"
@@ -546,6 +606,7 @@ def _positive_int(value: Any) -> int | None:
 # (a float such as 100.0, a string, a bool, zero) is priced at this ceiling, so
 # a malformed request is never estimated below what it could cost.
 _MAX_DEPTH = 700
+_MAX_REVIEW_DEPTH = 4490
 _MAX_ROWS = 1000
 
 
@@ -580,10 +641,11 @@ def _estimate_dataforseo_items(
     those lists. None means "no size given": the cost module then assumes one
     SERP block or its per-row default.
     """
-    if endpoint.startswith(("serp_", "merchant_")):
+    if endpoint.startswith(("serp_", "merchant_", "reviews_")):
+        ceiling = _MAX_REVIEW_DEPTH if endpoint.startswith("reviews_") else _MAX_DEPTH
         sizes = [
-            _size_param(tool_input, "depth", _MAX_DEPTH),
-            _size_param(tool_input, "limit", _MAX_DEPTH),
+            _size_param(tool_input, "depth", ceiling),
+            _size_param(tool_input, "limit", ceiling),
         ]
         sizes = [n for n in sizes if n is not None]
         return max(sizes) if sizes else None
@@ -598,13 +660,57 @@ def _estimate_dataforseo_items(
     return max(limit if limit is not None else default_items, submitted)
 
 
+def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any]) -> tuple[str, int, int | None, bool]:
+    """Return (endpoint, billed tasks, items per task, has a price-raising field).
+
+    dataforseo-mcp-server 3.x has one paid tool, `api_request`; its path names
+    the endpoint and its data holds the tasks.
+    """
+    default_items = getattr(mod, "DEFAULT_ITEMS", 100)
+
+    def raises_price(path: str, tasks: list[dict[str, Any]]) -> bool:
+        searches = path.startswith(("/v3/serp/", "/v3/business_data/"))
+        return any(
+            any(task.get(field) for field in DATAFORSEO_EXTRA_COST_FIELDS)
+            or task.get("priority") not in (None, 1)
+            or (searches and DATAFORSEO_SEARCH_OPERATOR.search(str(task.get("keyword") or "")) is not None)
+            for task in tasks
+        )
+
+    if endpoint != "api_request":
+        return (
+            endpoint,
+            _estimate_dataforseo_count(endpoint, tool_input),
+            _estimate_dataforseo_items(endpoint, tool_input, default_items),
+            raises_price(mod.canonical_endpoint(endpoint), [tool_input]),
+        )
+    path = mod.api_request_endpoint(tool_input.get("path"), tool_input.get("url"))
+    data = tool_input.get("data")
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except (ValueError, RecursionError):
+            data = None
+            path = "api_request"  # cannot be read, so it cannot be priced
+    tasks = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
+    tasks = [t if isinstance(t, dict) else {} for t in tasks]
+    # Endpoints billed per block take `depth`; the others bill per row.
+    if "block" not in mod.COST_TABLE.get(path, {}):
+        kind = "rows_"
+    else:
+        kind = "reviews_" if path.startswith("/v3/business_data/") else "serp_"
+    sizes = [_estimate_dataforseo_items(kind, t, default_items) for t in tasks]
+    sizes = [n for n in sizes if n is not None]
+    return path, max(1, len(tasks)), max(sizes) if sizes else None, raises_price(path, tasks)
+
+
 def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: Any) -> int:
     """Auto-log DataForSEO spend on successful PostToolUse completions."""
     if isinstance(tool_response, dict):
         if tool_response.get("is_error") or tool_response.get("isError") or tool_response.get("error"):
             return 0
     endpoint = _dataforseo_endpoint(tool_name)
-    if not endpoint:
+    if not endpoint or endpoint in DATAFORSEO_FREE_TOOLS:
         return 0
     try:
         mod = _load_dataforseo_costs_module()
@@ -614,14 +720,13 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
     if mod is None:
         return 0
     actual_cost = _extract_actual_response_cost(tool_response)
+    if isinstance(tool_input, dict):
+        endpoint, count, items, _ = _price_dataforseo_request(mod, endpoint, tool_input)
+    else:
+        count, items = 1, None
     if actual_cost is not None:
         est_cost = round(actual_cost, 4)
     else:
-        if isinstance(tool_input, dict):
-            count = _estimate_dataforseo_count(endpoint, tool_input)
-            items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
-        else:
-            count, items = 1, None
         priced = _estimate_call_cost(mod, endpoint, count, items)
         if priced is None:
             priced = float(getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)) * count
@@ -646,6 +751,8 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
     endpoint = _dataforseo_endpoint(tool_name)
     if not endpoint:
         return "block", "DataForSEO tool name is missing an endpoint identifier."
+    if endpoint in DATAFORSEO_FREE_TOOLS:
+        return "allow", ""
 
     try:
         mod = _load_dataforseo_costs_module()
@@ -661,8 +768,7 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
             "DataForSEO cost module scripts/dataforseo_costs.py is missing (failing closed).",
         )
 
-    count = _estimate_dataforseo_count(endpoint, tool_input)
-    items = _estimate_dataforseo_items(endpoint, tool_input, getattr(mod, "DEFAULT_ITEMS", 100))
+    endpoint, count, items, extra_cost = _price_dataforseo_request(mod, endpoint, tool_input)
     result: dict[str, Any]
     buf = io.StringIO()
     try:
@@ -693,9 +799,15 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
         )
         return "block", f"DataForSEO call blocked: {msg}"
 
+    if status == "approved" and extra_cost:
+        result.update(
+            status="needs_approval",
+            approval_reason="unpriced_option",
+            message="The request sets an option that raises the price, and the estimate does not include it.",
+        )
+        status = "needs_approval"
+
     if status == "needs_approval":
-        if os.environ.get("CLAUDE_SEO_DATAFORSEO_APPROVED") == "1":
-            return "allow", ""
         cost = result.get("total_cost_usd", result.get("estimated_cost_usd"))
         reason = result.get("approval_reason", "cost_threshold")
         cost_str = f"~${float(cost):.4f}" if isinstance(cost, (int, float)) else "unknown cost"
@@ -710,6 +822,16 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
         return "allow", ""
 
     return "block", f"DataForSEO budget check returned unexpected status {status!r} (failing closed)."
+
+
+def check_paid_mcp(server: str, tool: str) -> tuple[str, str]:
+    """Ask before a call of a paid MCP server; its free reads pass."""
+    info = PAID_MCP_SERVERS[server]
+    if not tool:
+        return "block", f"{info['label']} tool name is missing."
+    if tool in info["free"]:
+        return "allow", ""
+    return "ask", f"{info['label']} tool '{tool}' requires confirmation. {info['cost']}"
 
 
 # ---------------------------------------------------------------------------
@@ -943,8 +1065,16 @@ def evaluate_event(event: Any) -> tuple[str, str]:
 
     if _is_posthog_tool(tool_name):
         return check_posthog(tool_input)
-    if _dataforseo_endpoint(tool_name) is not None:
-        return check_dataforseo(tool_name, tool_input)
+    paid = _paid_mcp_tool(tool_name)
+    if paid or _dataforseo_endpoint(tool_name) is not None:
+        decision, reason = check_paid_mcp(*paid) if paid else check_dataforseo(tool_name, tool_input)
+        if decision == "ask" and _nobody_can_answer(event):
+            return "block", (
+                f"{reason} This session shows no permission prompt, so nobody can approve the call here. "
+                "Ask the person to run it in a session that asks (default or auto mode). "
+                "Do not make the call another way."
+            )
+        return decision, reason
     if tool_name in FILE_TOOLS:
         return check_credential_store(tool_name, tool_input)
 
@@ -953,9 +1083,10 @@ def evaluate_event(event: Any) -> tuple[str, str]:
 
 def main() -> int:
     _configure_utf8()
+    fail_closed = "--fail-closed" in sys.argv[1:]
     try:
         if sys.stdin.isatty():
-            return 0
+            return _block("No PreToolUse event on stdin.") if fail_closed else 0
         raw = sys.stdin.read(MAX_STDIN_BYTES + 1)
     except (OSError, UnicodeError):
         return _block("Could not read PreToolUse stdin payload.")
@@ -964,7 +1095,7 @@ def main() -> int:
         return _block(f"PreToolUse stdin payload exceeded {MAX_STDIN_BYTES} bytes.")
 
     if not raw or not raw.strip():
-        return 0
+        return _block("The PreToolUse event is empty.") if fail_closed else 0
 
     try:
         event = json.loads(raw)

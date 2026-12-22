@@ -57,7 +57,8 @@ DataForSEO charges per API call. Be efficient:
 ```
 
 - If `"status": "approved"` → proceed with the API call
-- If `"status": "needs_approval"` → show the cost estimate to the user and ask for confirmation before proceeding
+- If `"status": "needs_approval"` → show the cost estimate and the reason to the user. Make the call only when Claude Code's own permission prompt can appear for it; the user approves there, a yes in the chat is not enough. Without the plugin's hooks (manual install, other clients), do not make the call: the user has to approve a budget first
+- If the reason is `budget_not_approved` → no person approved a daily budget yet, so every paid call asks. The message holds the commands the user can run in their own terminal window. In sessions without prompts (bypassPermissions, dontAsk, `claude -p`) the hook blocks these calls; never work around it
 - If `"status": "blocked"` → inform the user that the daily budget limit would be exceeded; do NOT proceed
 
 **After each API call completes:**
@@ -70,7 +71,7 @@ DataForSEO charges per API call. Be efficient:
 **User commands for cost management:**
 - `/seo dataforseo costs today` → show today's spending breakdown
 - `/seo dataforseo costs summary` → show 7-day spending history
-- `/seo dataforseo costs config --mode threshold --threshold 0.50` → configure approval mode
+- `/seo dataforseo costs config --mode threshold --threshold 0.50` → change the budget. A looser mode, higher threshold or higher limit makes a plan (exit 3) that the user must approve; stricter values are saved at once
 
 Load `references/cost-tiers.md` for the full pricing table, budget presets, and cost reduction tips.
 

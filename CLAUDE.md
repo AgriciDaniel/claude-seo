@@ -69,7 +69,7 @@ claude-seo/
     seo-ecommerce/               # E-commerce SEO (v1.9.0, by Matej Marjanovic)
       SKILL.md
       references/                # Marketplace API endpoints
-    seo-publish/SKILL.md        # Existing article file to Git branch and PR (asks before push)
+    seo-publish/SKILL.md        # Existing article file to Git branch and PR (approved plan before push)
     seo-dataforseo/SKILL.md     # Live SEO data via DataForSEO MCP (extension mirror)
     seo-image-gen/              # AI image generation for SEO assets (extension mirror)
       SKILL.md
@@ -99,8 +99,9 @@ claude-seo/
     seo-ecommerce.md             # E-commerce SEO analysis
     seo-flow.md                  # FLOW framework integration
   hooks/                           # Quality gate hooks
-    hooks.json                   # PreToolUse guard (pretool-guard.py) and PostToolUse schema validation (validate-schema.py)
+    hooks.json                   # PreToolUse guards for paid MCP calls and secrets (pretool-guard.py), the approval gate, PostToolUse schema validation (validate-schema.py)
   scripts/                         # Python execution scripts
+    approval_gate.py             # Plan and one-time ticket gate for paid, public and destructive actions (shared file, never edit here)
     google_auth.py               # Credential management (OAuth, SA, API key, tier detection)
     google_properties.py         # Picks the GSC/GA4 property for the audited domain, fails closed on a mismatch
     profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
@@ -112,13 +113,13 @@ claude-seo/
     crux_history.py              # CrUX History API (weekly trends, up to 40 weeks)
     gsc_query.py                 # Search Console (queries, pages, sitemaps, sites)
     gsc_inspect.py               # URL Inspection (single + batch)
-    indexing_notify.py           # Indexing API v3 (URL_UPDATED/URL_DELETED)
+    indexing_notify.py           # Indexing API v3 (URL_UPDATED/URL_DELETED, approved plan)
     ga4_report.py                # GA4 organic traffic reports
     matomo_auth.py               # Matomo credential management (extension)
     matomo_report.py             # Matomo Reporting API client (extension)
     google_report.py             # PDF/HTML/XLSX report generator (WeasyPrint + matplotlib + openpyxl)
     youtube_search.py            # YouTube Data API v3
-    nlp_analyze.py               # Cloud Natural Language API
+    nlp_analyze.py               # Cloud Natural Language API (approved plan)
     keyword_planner.py           # Google Ads Keyword Planner
     keyword_discover.py          # Deterministic seed keyword, cluster, and question discovery from crawl data
     crawl_site.py                # Bounded internal-link site crawler (robots.txt-aware, SSRF-safe)
@@ -133,8 +134,8 @@ claude-seo/
     drift_compare.py             # SEO drift comparison engine (17 rules)
     drift_report.py              # SEO drift HTML report generator
     drift_history.py             # SEO drift history query
-    dataforseo_costs.py          # DataForSEO cost estimation and budget tracking
-    dataforseo_merchant.py       # Google Shopping / Amazon data fetching
+    dataforseo_costs.py          # DataForSEO cost estimation, approved budget and spend ledger
+    dataforseo_merchant.py       # Google Shopping / Amazon data fetching (approved budget or plan)
     dataforseo_normalize.py      # DataForSEO response normalization utility
     url_safety.py                # Canonical URL/SSRF safety module (validate, DNS-pin, safe fetch)
     browser_proxy.py             # Local egress guard for the headless browser: validates and pins every Chromium connection
@@ -156,7 +157,8 @@ claude-seo/
     gbp_deprecation_lint.py      # GBP feature-deprecation linter
     geo_grid.py                  # Geo-grid points, zoom and summary numbers for seo-maps
     seo_updates.py               # Primary-source Google updates query tool
-    indexnow_submit.py           # IndexNow submitter
+    indexnow_submit.py           # IndexNow submitter (approved plan)
+    publish_pr.py                # Pushes one checked blog branch and opens its PR (approved plan)
     ucp_check.py                 # UCP (Universal Commerce Protocol) profile auditor
     unlighthouse_run.py          # Unlighthouse CLI wrapper (site-wide Lighthouse, runs behind the egress guard via unlighthouse_http_proxy.cjs)
     audit_score.py               # SEO Health Score over the measured category weights (null = not measured)
@@ -192,7 +194,7 @@ claude-seo/
 | `/seo technical <url>` | Technical SEO across 9 categories |
 | `/seo content <url>` | E-E-A-T and content quality |
 | `/seo content-brief <topic>` | Detailed content brief: keywords, outline, internal links |
-| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (asks before push) |
+| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (approved plan before push) |
 | `/seo schema <url>` | Schema markup detection, validation, generation |
 | `/seo sitemap <url>` | Sitemap validation |
 | `/seo sitemap generate` | Create new sitemap with industry templates |

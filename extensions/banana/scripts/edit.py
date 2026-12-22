@@ -4,177 +4,109 @@
 Edit images via Gemini REST API when MCP is unavailable.
 Uses only Python stdlib (no pip dependencies).
 
+Every edit costs money. The script makes a plan with the highest possible price
+and stops (exit 3). It calls the API only after a person approved that plan. The
+API key must come from GOOGLE_AI_API_KEY or GOOGLE_API_KEY.
+
 Usage:
     edit.py --image path/to/image.png --prompt "remove the background"
-            [--model MODEL] [--api-key KEY]
+            --model MODEL [--resolution 1K]
 """
 
 import argparse
-import base64
 import json
 import os
-import re
 import sys
-import urllib.request
-from datetime import datetime
+import urllib.request  # noqa: F401  (the request is sent by generate.send)
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import generate as banana  # noqa: E402
+
 DEFAULT_MODEL = os.environ.get("NANOBANANA_MODEL")
-OUTPUT_DIR = Path.home() / "Documents" / "nanobanana_generated"
-API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-_GOOGLE_API_KEY_PREFIX = "AI" + "za"
-_GOOGLE_API_KEY_RE = re.compile(_GOOGLE_API_KEY_PREFIX + r"[0-9A-Za-z_-]+")
-_GOOGLE_KEY_QUERY_RE = re.compile(r"([?&])key=[^&\s'\"<>)]*(&?)")
-_GOOGLE_KEY_BARE_RE = re.compile(r"\bkey=[^&\s'\"<>)]*")
+# https://ai.google.dev/gemini-api/docs/image-understanding: 20 MB for a whole request with inline images.
+MAX_REQUEST_BYTES = 20_000_000
 
 
-def _redact_google_api_key(value):
-    """Remove Google API keys from standalone fallback error output."""
-    text = str(value)
-
-    def drop_query_key(match):
-        separator, trailing_amp = match.groups()
-        if separator == "?" and trailing_amp:
-            return "?"
-        if separator == "&" and trailing_amp:
-            return "&"
-        return ""
-
-    text = _GOOGLE_KEY_QUERY_RE.sub(drop_query_key, text)
-    text = text.replace("?&", "?")
-    text = _GOOGLE_KEY_BARE_RE.sub("google_api_key_redacted", text)
-    return _GOOGLE_API_KEY_RE.sub("GOOGLE_API_KEY_REDACTED", text)
-
-
-def edit_image(image_path, prompt, model, api_key):
-    """Call Gemini API to edit an image."""
-    image_path = Path(image_path).resolve()
-    if not image_path.exists():
-        print(json.dumps({"error": True, "message": f"Image not found: {image_path}"}))
-        sys.exit(1)
-
-    # Read and encode image
-    with open(image_path, "rb") as f:
-        image_b64 = base64.b64encode(f.read()).decode("utf-8")
-
-    # Determine MIME type
-    suffix = image_path.suffix.lower()
-    mime_types = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-                  ".webp": "image/webp", ".gif": "image/gif"}
-    mime_type = mime_types.get(suffix, "image/png")
-
-    url = f"{API_BASE}/{model}:generateContent"
-
-    body = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt},
-                    {"inlineData": {"mimeType": mime_type, "data": image_b64}},
-                ]
-            }
-        ],
-        "generationConfig": {
-            "responseModalities": ["TEXT", "IMAGE"],
-        },
-    }
-
-    data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={"Content-Type": "application/json", "X-Goog-Api-Key": api_key},
-        method="POST",
-    )
-
+def read_image(image_path):
+    """Return (resolved path, MIME type, bytes). The type comes from the content."""
+    path = Path(image_path).resolve()
+    if not path.is_file():
+        banana.fail(f"Image not found: {path}")
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            result = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        error_body = _redact_google_api_key(
-            e.read().decode("utf-8", "replace") if e.fp else ""
-        )
-        print(json.dumps({"error": True, "status": e.code, "message": error_body}))
+        data = path.read_bytes()
+    except OSError as exc:
+        banana.fail(f"Cannot read {path}: {exc}")
+    for start, mime in ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF8", "image/gif")):
+        if data.startswith(start):
+            return path, mime, data
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return path, "image/webp", data
+    banana.fail(f"{path} is not a PNG, JPEG, WebP or GIF image. Nothing was sent.")
+
+
+def edit_image(image_path, prompt, model, api_key, resolution=banana.DEFAULT_RESOLUTION, body=None):
+    """Call Gemini API to edit an image. Callers need approval first."""
+    path = Path(image_path).resolve()
+    if body is None:
+        path, mime, data = read_image(image_path)
+        body = banana.build_body(prompt, model, None, resolution, image=(mime, data))
+    try:
+        paths, text = banana.send(model, body, api_key, prefix="banana_edit")
+    except banana.RequestFailed as exc:
+        print(json.dumps(exc.fields))
         sys.exit(1)
-    except urllib.error.URLError as e:
-        print(json.dumps({"error": True, "message": _redact_google_api_key(e.reason)}))
-        sys.exit(1)
-
-    # Extract image from response
-    candidates = result.get("candidates", [])
-    if not candidates:
-        finish_reason = result.get("promptFeedback", {}).get("blockReason", "UNKNOWN")
-        print(json.dumps({"error": True, "message": f"No candidates returned. Reason: {finish_reason}"}))
-        sys.exit(1)
-
-    parts = candidates[0].get("content", {}).get("parts", [])
-    image_data = None
-    text_response = ""
-
-    for part in parts:
-        if "inlineData" in part:
-            image_data = part["inlineData"]["data"]
-        elif "text" in part:
-            text_response = part["text"]
-
-    if not image_data:
-        finish_reason = candidates[0].get("finishReason", "UNKNOWN")
-        print(json.dumps({"error": True, "message": f"No image in response. finishReason: {finish_reason}"}))
-        sys.exit(1)
-
-    # Save image
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    filename = f"banana_edit_{timestamp}.png"
-    output_path = (OUTPUT_DIR / filename).resolve()
-
-    with open(output_path, "wb") as f:
-        f.write(base64.b64decode(image_data))
-
-    return {
-        "path": str(output_path),
-        "model": model,
-        "source": str(image_path),
-        "text": text_response,
-    }
+    return {"path": paths[0], "paths": paths, "model": model, "resolution": resolution, "source": str(path), "text": text}
 
 
 def main():
+    gate = banana.load_gate()
     parser = argparse.ArgumentParser(description="Edit images via Gemini REST API")
     parser.add_argument("--image", required=True, help="Path to input image")
     parser.add_argument("--prompt", required=True, help="Edit instruction")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Model ID (or set NANOBANANA_MODEL env)")
-    parser.add_argument("--api-key", default=None, help="Google AI API key (deprecated on argv; use GOOGLE_AI_API_KEY env or --api-key-stdin)")
-    parser.add_argument("--api-key-stdin", action="store_true", help="Read Google AI API key from stdin")
+    parser.add_argument("--resolution", default=banana.DEFAULT_RESOLUTION, help="Output size (default: 1K)")
+    # Refused with a message on stderr (file=sys.stderr): --api-key is deprecated, --api-key-stdin would be lost.
+    banana.add_key_arguments(parser)
+    gate.add_plan_argument(parser)
 
     args = parser.parse_args()
 
     if not args.model:
-        print(json.dumps({"error": True, "message": "No model. Set NANOBANANA_MODEL or pass --model."}))
-        sys.exit(1)
+        banana.fail("No model. Set NANOBANANA_MODEL or pass --model.")
+    if not args.prompt.strip():
+        banana.fail("The prompt is empty.")
+    problem = banana.problem_with(args.model, args.resolution)
+    if problem:
+        banana.fail(problem)
+    path, mime, data = read_image(args.image)
+    body = banana.build_body(args.prompt, args.model, None, args.resolution, image=(mime, data))
+    if len(body) > MAX_REQUEST_BYTES:
+        banana.fail(f"The request is {len(body):,} bytes, above the limit of {MAX_REQUEST_BYTES:,}. Use a smaller image.")
+    api_key = banana.read_key(args)
+    banana.prepare_output_dir()
 
-    cli_key = None
-    if args.api_key:
-        print(
-            "Warning: --api-key on the command line is deprecated (visible in process listings); "
-            "use GOOGLE_AI_API_KEY or --api-key-stdin instead.",
-            file=sys.stderr,
-        )
-        cli_key = args.api_key
-    elif args.api_key_stdin:
-        cli_key = sys.stdin.read().strip() or None
-
-    api_key = cli_key or os.environ.get("GOOGLE_AI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-    if not api_key:
-        print(json.dumps({"error": True, "message": "No API key. Set GOOGLE_AI_API_KEY env or pass --api-key-stdin"}))
-        sys.exit(1)
-
-    result = edit_image(
-        image_path=args.image,
-        prompt=args.prompt,
-        model=args.model,
-        api_key=api_key,
+    gate.gate_or_exit(
+        args.plan,
+        app="claude-seo",
+        action="edit 1 image with the Google Gemini API",
+        target="generativelanguage.googleapis.com",
+        items=1,
+        max_cost_usd=banana.cents(banana.highest_price(args.model, args.resolution, body, edit=True)),
+        details=[
+            f"usual price ${banana.list_price(args.model, args.resolution)} for the image; the limit also covers "
+            "the most input, thinking and output the model can bill",
+            f"{args.model}, {args.resolution}",
+            f"sends {path} ({len(data):,} bytes) to Google",
+            f"prompt: {args.prompt}",
+            f"saves to {banana.OUTPUT_DIR}",
+        ],
+        params={"model": args.model},
+        inputs={"request": body},
     )
+
+    result = edit_image(args.image, args.prompt, args.model, api_key, args.resolution, body)
     print(json.dumps(result, indent=2))
 
 

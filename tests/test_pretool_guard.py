@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
+from gate_helpers import approve_budget
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "hooks" / "pretool-guard.py"
@@ -109,14 +110,18 @@ def test_hooks_json_registers_pretool_guard_for_all_three_gates() -> None:
         handler = matchers[matcher]
         assert handler["type"] == "command"
         assert handler["command"] == "node"
+        # The gates for MCP tools also block an empty event; the file gate does not.
+        flag = ["--fail-closed"] if "mcp__" in matcher else []
         assert handler["args"] == [
             "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
             "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py",
+            *flag,
         ]
         # GitHub Copilot CLI ignores `args` beside `command` (#564) and runs
         # these shell variants instead; they start the same guard script.
-        assert handler["bash"].endswith('"$r/hooks/pretool-guard.py"')
-        assert '"$r/hooks/pretool-guard.py" }' in handler["powershell"]
+        end = "".join(f" {word}" for word in flag)
+        assert handler["bash"].endswith('"$r/hooks/pretool-guard.py"' + end)
+        assert f'"$r/hooks/pretool-guard.py"{end} }}' in handler["powershell"]
         assert handler["timeout"] == 15
 
     post = config["hooks"]["PostToolUse"]
@@ -254,6 +259,7 @@ def test_posthog_missing_or_malformed_payload_fails_closed() -> None:
 
 
 def test_dataforseo_low_cost_and_free_endpoints_under_budget_are_allowed(tmp_path: Path) -> None:
+    approve_budget(tmp_path)
     for endpoint in (
         "serp_organic_live_advanced",
         "serp_locations",
@@ -272,7 +278,7 @@ def test_dataforseo_low_cost_and_free_endpoints_under_budget_are_allowed(tmp_pat
         assert res.stderr == ""
 
 
-def test_dataforseo_warn_endpoint_emits_ask_until_approved(tmp_path: Path) -> None:
+def test_dataforseo_warn_endpoint_asks_every_time_and_no_variable_approves_it(tmp_path: Path) -> None:
     payload = {
         "tool_name": "mcp__dataforseo__backlinks_backlinks",
         "tool_input": {"target": "example.com"},
@@ -286,15 +292,18 @@ def test_dataforseo_warn_endpoint_emits_ask_until_approved(tmp_path: Path) -> No
     assert "0.02" in out["permissionDecisionReason"]
     assert "backlinks_backlinks" in out["permissionDecisionReason"]
 
-    res_approved = _run_guard(
+    # Up to v3.0.0 this variable let the call through without a person.
+    with_variable = _run_guard(
         payload,
         env_overrides={
             "CLAUDE_SEO_CONFIG_DIR": str(tmp_path),
             "CLAUDE_SEO_DATAFORSEO_APPROVED": "1",
         },
     )
-    assert res_approved.returncode == 0, res_approved.stderr
-    assert res_approved.stdout == ""
+    assert _parse_ask_decision(with_variable) == out
+    # An approved budget does not cover the endpoints that ask every time.
+    approve_budget(tmp_path)
+    _parse_ask_decision(_run_guard(payload, env_overrides={"CLAUDE_SEO_CONFIG_DIR": str(tmp_path)}))
 
 
 def test_dataforseo_unknown_endpoint_emits_ask_under_budget_and_blocks_over_budget(
@@ -1027,6 +1036,7 @@ def test_best_ones_prepublish_sql_gate3_and_dataforseo_regressions(tmp_path: Pat
         json.dumps({"entries": [{"timestamp": "2099-01-01T00:00:00", "endpoint": "t", "cost": 0.0}]}),
         encoding="utf-8",
     )
+    approve_budget(cfg_dir)
     res_upper = _run_guard(
         {
             "tool_name": "mcp__DataForSEO__SERP_Organic_Live_Advanced",

@@ -482,6 +482,11 @@ function handlePretoolGuard(hookScript, hookArgs, stdinText, overflow) {
     process.exit(2);
   }
   if (!stdinText || !stdinText.trim()) {
+    // The gates for paid and read-only MCP tools pass this flag in hooks.json.
+    if (hookArgs.includes("--fail-closed")) {
+      console.error("Blocked by claude-seo PreToolUse guard: the PreToolUse event is empty.");
+      process.exit(2);
+    }
     process.exit(0);
   }
 

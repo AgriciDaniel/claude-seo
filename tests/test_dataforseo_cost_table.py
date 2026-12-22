@@ -17,6 +17,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from gate_helpers import approve_budget
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "dataforseo_costs.py"
 _spec = importlib.util.spec_from_file_location("dataforseo_costs", _SCRIPT)
@@ -195,6 +196,7 @@ def test_check_with_v2_name_and_path_agree(tmp_path) -> None:
 
 
 def test_check_multiplies_by_count(tmp_path) -> None:
+    approve_budget(tmp_path)
     out = _run(tmp_path, "check", "serp_youtube_organic_live_advanced", "--count", "50")
     assert out["status"] == "approved"
     assert out["total_cost_usd"] == pytest.approx(0.1)
@@ -241,6 +243,7 @@ def test_check_works_without_an_items_attribute(tmp_path, monkeypatch, capsys) -
     monkeypatch.setattr(costs, "LEDGER_FILE", tmp_path / "dataforseo-ledger.json")
     monkeypatch.setattr(costs, "LOCK_FILE", tmp_path / "dataforseo-ledger.lock")
     monkeypatch.setattr(costs, "CONFIG_DIR", tmp_path)
+    approve_budget(tmp_path)
     costs.cmd_check(SimpleNamespace(endpoint="serp_organic_live_advanced", count=1))
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "approved"
@@ -285,3 +288,38 @@ def test_ecommerce_merchant_checks_pass_the_default_depth() -> None:
         assert f"dataforseo_costs.py check {name} --items 100" in skill
     unit, items = costs.call_cost(costs.canonical_endpoint("merchant_google_products_search"), 100)
     assert items == 100 and unit == pytest.approx(0.003)
+
+
+# --- Maps and Business Data (server 3.x `api_request`, direct calls) -----------
+# https://dataforseo.com/pricing, checked 2026-12-22. One default task, and one
+# task at the largest depth the docs give for the endpoint.
+@pytest.mark.parametrize(("path", "one_task", "depth", "large_task"), [
+    ("/v3/serp/google/maps/live/advanced", 0.002, 700, 0.014),
+    ("/v3/business_data/google/my_business_info/live", 0.0054, None, 0.0054),
+    ("/v3/business_data/google/my_business_updates/task_post", 0.0015 + 0.00075, 4490, 0.0015 + 449 * 0.00075),
+    ("/v3/business_data/google/reviews/task_post", 0.00075, 4490, 449 * 0.00075),
+    # The page's own total for a keyword and depth 40 is $0.003; for depth 20 $0.00225.
+    ("/v3/business_data/google/extended_reviews/task_post", 0.00225, 1000, 0.0015 + 50 * 0.00075),
+    ("/v3/business_data/google/questions_and_answers/live", 0.0054, 100, 5 * 0.0054),
+    # With the language surcharge; the page's example, depth 20 with a language, is $0.00225.
+    ("/v3/business_data/tripadvisor/reviews/task_post", 0.0015, 4490, 450 * 0.00075),
+    ("/v3/business_data/trustpilot/reviews/task_post", 0.00075, 200, 10 * 0.00075),
+])
+def test_maps_and_business_data_prices(path, one_task, depth, large_task, tmp_path) -> None:
+    assert costs.estimate_cost(path) == (path, pytest.approx(one_task))
+    assert costs.estimate_cost(path, items=depth) == (path, pytest.approx(large_task))
+    # 100 tasks of the largest size: what `check` answers without and with room in the budget.
+    approve_budget(tmp_path, threshold=1000.0, daily_limit=1000.0)
+    argv = ["check", path, "--count", "100", *(["--items", str(depth)] if depth else [])]
+    out = _run(tmp_path, *argv)
+    assert out["status"] == "approved" and out["total_cost_usd"] == pytest.approx(100 * large_task, abs=1e-4)
+
+
+def test_the_pages_worked_examples() -> None:
+    for path, depth, total in (
+        ("/v3/business_data/google/extended_reviews/task_post", 40, 0.003),
+        ("/v3/business_data/tripadvisor/reviews/task_post", 20, 0.00225),
+        ("/v3/business_data/trustpilot/reviews/task_post", 21, 0.0015),
+        ("/v3/serp/google/maps/live/advanced", 150, 0.004),
+    ):
+        assert costs.estimate_cost(path, items=depth)[1] == pytest.approx(total), path

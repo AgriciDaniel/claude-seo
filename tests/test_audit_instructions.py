@@ -164,7 +164,7 @@ def test_seo_audit_delegation_brief_and_limits() -> None:
     security = _normalized_section(text, "## Security", "## Process")
     assert "recheck it yourself against `{domain}-audit/raw/`" in security
     budget = _normalized_section(text, "### DataForSEO budget", "## Output Files")
-    order = [budget.index(w) for w in ("dataforseo_costs.py check", "wait for a yes", "dataforseo_costs.py log")]
+    order = [budget.index(w) for w in ("dataforseo_costs.py check", "a yes in the chat is not an approval", "dataforseo_costs.py log")]
     assert order == sorted(order)
     assert "before you delegate" in budget
 

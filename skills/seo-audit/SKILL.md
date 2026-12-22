@@ -126,7 +126,7 @@ Only when the condition holds:
 `seo-dataforseo` cannot run the cost script, so you do it for each batch before you delegate:
 
 1. List the calls of the batch and check each endpoint: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> --count <calls> --items <limit or depth>`
-2. `needs_approval`: show the user the calls and the cost, and wait for a yes. `blocked`: do not delegate; report the data as not measured. `approved`: go on.
+2. `needs_approval`: show the user the calls and the cost. Each call is then approved in Claude Code's own prompt, or the user approves a daily budget first (the `message` has the command); a yes in the chat is not an approval. Where no prompt can appear, do not delegate the calls. `blocked`: do not delegate; report the data as not measured. `approved`: go on.
 3. Put the exact approved calls and counts in the brief as the only paid calls allowed.
 4. Log after the batch: on Claude Code plugin installs a hook already logs each call, so do not log again. On a manual install run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py log <endpoint> <cost>` for every call that was made, before the next batch.
 

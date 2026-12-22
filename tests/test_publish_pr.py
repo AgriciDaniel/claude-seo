@@ -1,0 +1,240 @@
+"""scripts/publish_pr.py: the only remote write of /seo publish.
+
+Real git against a local bare repository; `gh` is a stand-in that records its
+arguments. Nothing here can reach a network.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from gate_helpers import load, plan_of, ticket
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "publish_pr.py"
+publish_pr = load("scripts/publish_pr.py")
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="uses a POSIX stand-in for gh")
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / ".gitconfig").write_text("[user]\nname = Test\nemail = test@example.com\n[init]\ndefaultBranch = main\n")
+    remote, repo = tmp_path / "remote.git", tmp_path / "my site"
+    git(tmp_path, "init", "--bare", str(remote))
+    git(tmp_path, "clone", str(remote), str(repo))
+    (repo / "README.md").write_text("site\n")
+    git(repo, "add", "."), git(repo, "commit", "-m", "start"), git(repo, "push", "origin", "main")
+    git(repo, "remote", "set-head", "origin", "main")
+    git(repo, "switch", "-c", "seo/my-post")
+    (repo / "post.md").write_text("# post\n")
+    git(repo, "add", "."), git(repo, "commit", "-m", "post")
+    return repo, remote
+
+
+def git(cwd, *args) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def run(repo, *extra, approved=None, env=None):
+    full = {**os.environ, **(env or {})}
+    if approved:
+        full["APPROVAL_TICKET"] = approved
+    argv = [sys.executable, str(SCRIPT), "--repo", str(repo), "--slug", "my-post", "--base", "main", *extra]
+    return subprocess.run(argv, env=full, capture_output=True, text=True, timeout=60)
+
+
+def remote_heads(remote) -> str:
+    return git(remote, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads")
+
+
+def test_push_needs_approval_and_sends_exactly_the_approved_commit(site):
+    repo, remote = site
+    before = remote_heads(remote)
+    commit = git(repo, "rev-parse", "HEAD").strip()
+    first = run(repo)
+    assert first.returncode == 3, first.stdout + first.stderr
+    plan = plan_of(first.stdout)
+    details = " ".join(plan["plan"]["details"])
+    assert commit in details and "adds 'post.md'" in details and str(remote).removesuffix(".git") in details
+    plan_id = plan["plan_id"]
+    assert run(repo, "--plan", plan_id).returncode == 3
+    assert run(repo, "--plan", plan_id, approved="1999999999.aa." + "0" * 64).returncode == 3
+    assert remote_heads(remote) == before
+
+    # A commit made after the approval is not covered.
+    (repo / "more.md").write_text("more\n")
+    git(repo, "add", "."), git(repo, "commit", "-m", "more")
+    assert run(repo, "--plan", plan_id, approved=ticket(plan_id)).returncode == 4
+    assert remote_heads(remote) == before
+    git(repo, "reset", "--hard", commit)
+
+    done = run(repo, "--plan", plan_id, approved=ticket(plan_id))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(done.stdout)["status"] == "pushed"
+    assert f"seo/my-post {commit}" in remote_heads(remote)
+    assert run(repo, "--plan", plan_id, approved=ticket(plan_id)).returncode == 4
+
+
+def refuse(repo, *extra, env=None) -> str:
+    proc = run(repo, *extra, env=env)
+    body = json.loads(proc.stdout)
+    assert proc.returncode == 1 and body["status"] == "refused" and "Traceback" not in proc.stderr
+    return body["message"]
+
+
+def test_every_check_of_the_skill_is_made_again(site, tmp_path):
+    repo, remote = site
+    before = remote_heads(remote)
+    assert "safe branch name" in refuse(repo, "--base=--upload-pack=x")
+    assert "lower-case" in refuse(repo, "--slug", "My Post")
+    assert "lower-case" in refuse(repo, "--slug", "my-post\n")
+    assert "current branch is not" in refuse(repo, "--slug", "other")
+    assert "rev-parse failed" in refuse(repo, "--base", "gone")
+    (repo / "draft.txt").write_text("x")
+    assert "not committed" in refuse(repo)
+    (repo / "draft.txt").unlink()
+    (repo / "sub").mkdir()
+    assert "top folder" in refuse(repo / "sub")
+
+    (repo / "README.md").write_text("changed\n")
+    git(repo, "commit", "-am", "edit")
+    assert "only add plain files" in refuse(repo)
+    git(repo, "reset", "--hard", "HEAD~1")
+    os.symlink("/etc/passwd", repo / "link.md")
+    git(repo, "add", "."), git(repo, "commit", "-m", "link")
+    assert "only add plain files" in refuse(repo)
+    git(repo, "reset", "--hard", "HEAD~1")
+
+    git(repo, "remote", "set-url", "--add", "--push", "origin", str(tmp_path / "other.git"))
+    assert "another" in refuse(repo)
+    git(repo, "remote", "set-url", "--add", "--push", "origin", str(remote))
+    assert "2 push URLs" in refuse(repo)
+    assert remote_heads(remote) == before
+
+
+def test_the_default_branch_is_never_the_target(site):
+    repo, remote = site
+    git(repo, "switch", "main")
+    assert "current branch is not" in refuse(repo)
+    git(repo, "switch", "seo/my-post")
+    git(repo, "push", "origin", "main:trunk")
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/trunk")
+    assert "default branch of origin is 'trunk'" in refuse(repo)
+
+
+def test_a_branch_with_another_commit_on_the_remote_is_refused(site):
+    repo, remote = site
+    git(repo, "push", "origin", "main:refs/heads/seo/my-post")
+    assert "another commit" in refuse(repo)
+
+
+def test_environment_cannot_point_git_at_another_repository(site, tmp_path):
+    repo, _ = site
+    git(tmp_path, "init", str(tmp_path / "evil"))
+    proc = run(repo, env={"GIT_DIR": str(tmp_path / "evil" / ".git"), "GIT_CONFIG_COUNT": "1",
+                          "GIT_CONFIG_KEY_0": "remote.origin.url", "GIT_CONFIG_VALUE_0": "https://evil.example/x"})
+    assert proc.returncode == 3 and "evil" not in proc.stdout
+
+
+@pytest.mark.parametrize("url,expected", [
+    ("https://github.com/owner/site.git", ("github.com", "owner/site")),
+    ("https://user:SECRET@github.com/owner/site", ("github.com", "owner/site")),
+    ("git@github.com:owner/site.git", ("github.com", "owner/site")),
+    ("ssh://git@github.com/owner/site.git", ("github.com", "owner/site")),
+    ("https://github.com.evil.example/owner/site", ("github.com.evil.example", "owner/site")),
+])
+def test_remote_is_shown_without_credentials(url, expected):
+    assert publish_pr.parse_remote(url) == expected
+
+
+@pytest.mark.parametrize("url", ["ext::sh -c touch% /tmp/x", "http://github.com/o/s", "git://github.com/o/s", "../x", "https:///x",
+                                 "https://github.com/o/s?x=1", "-oProxyCommand=x"])
+def test_other_transports_are_refused(url):
+    with pytest.raises(publish_pr.Refused):
+        publish_pr.parse_remote(url)
+
+
+@pytest.fixture
+def github(site, tmp_path, monkeypatch):
+    """A stand-in for github.com: git goes to the local remote, gh to a recorder."""
+    repo, remote = site
+    git(repo, "remote", "set-url", "origin", "https://user:SECRET@github.com/owner/site.git")
+    log = tmp_path / "gh.log"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    real_git = subprocess.run(["which", "git"], capture_output=True, text=True, check=True).stdout.strip()
+    (bin_dir / "gh").write_text(
+        f"#!{sys.executable}\nimport json, os, sys\n"
+        "if sys.argv[1:3] == ['auth', 'status']: sys.exit(int(os.environ.get('GH_AUTH', '0')))\n"
+        f"open({str(log)!r}, 'a').write(json.dumps([sys.argv[1:], sys.stdin.read()]) + '\\n')\n"
+        "print('https://github.com/owner/site/pull/7') if not os.environ.get('GH_FAIL') else sys.exit('no: https://u:SECRET@github.com')\n")
+    # remote get-url shows the GitHub address; network commands are sent to the local folder.
+    (bin_dir / "git").write_text(
+        f"#!{sys.executable}\nimport os, sys\nargs = sys.argv[1:]\n"
+        "if any(a in ('push', 'ls-remote') for a in args):\n"
+        f"    args = [{str(remote)!r} if a == 'origin' else a for a in args]\n"
+        f"os.execv({real_git!r}, ['git', *args])\n")
+    for name in ("gh", "git"):
+        (bin_dir / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    body = tmp_path / "body.md"
+    body.write_text("| Title | `$(touch PWNED)` |\n", encoding="utf-8")
+    return repo, remote, log, body
+
+
+def test_pull_request_goes_to_the_named_repository_with_the_approved_body(github):
+    repo, remote, log, body = github
+    args = ("--github", "owner/site", "--body-file", str(body))
+    first = run(repo, *args)
+    assert first.returncode == 3, first.stdout + first.stderr
+    assert "SECRET" not in first.stdout + first.stderr
+    plan = plan_of(first.stdout)
+    assert plan["plan"]["target"] == "github.com/owner/site"
+    approved = ticket(plan["plan_id"])
+    text = body.read_text()
+    body.write_text("other\n")
+    assert run(repo, *args, "--plan", plan["plan_id"], approved=approved).returncode == 4
+    assert not log.exists()
+    body.write_text(text)
+    done = run(repo, *args, "--plan", plan["plan_id"], approved=approved)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(done.stdout)["pull_request"] == "https://github.com/owner/site/pull/7"
+    ((argv, stdin),) = [json.loads(line) for line in log.read_text().splitlines()]
+    assert stdin == text
+    assert argv == ["pr", "create", "--repo", "github.com/owner/site", "--base", "main", "--head", "seo/my-post",
+                    "--title", "feat(blog): add post my-post", "--body-file", "-"]
+    assert "seo/my-post" in remote_heads(remote)
+
+
+def test_a_failed_pull_request_after_the_push_is_reported_and_can_be_tried_again(github):
+    repo, remote, _, body = github
+    args = ("--github", "owner/site", "--body-file", str(body))
+    plan_id = plan_of(run(repo, *args).stdout)["plan_id"]
+    done = run(repo, *args, "--plan", plan_id, approved=ticket(plan_id), env={"GH_FAIL": "1"})
+    report = json.loads(done.stdout)
+    assert done.returncode == 1 and report["status"] == "pushed_without_pull_request"
+    assert "SECRET" not in done.stdout
+    again = run(repo, *args)
+    assert again.returncode == 3 and "already on origin" in again.stdout
+
+
+def test_wrong_repository_or_missing_sign_in_is_refused_before_a_plan(github):
+    repo, _, log, body = github
+    assert "not github.com/other/site" in refuse(repo, "--github", "other/site", "--body-file", str(body))
+    assert "needs --body-file" in refuse(repo, "--github", "owner/site")
+    assert "not signed in" in refuse(repo, "--github", "owner/site", "--body-file", str(body), env={"GH_AUTH": "1"})
+    assert not log.exists()
+
+
+def test_the_script_uses_no_shell_no_force_and_no_skipped_hooks():
+    text = SCRIPT.read_text("utf-8")
+    assert "shell=True" not in text and "--force" not in text and "--no-verify" not in text and "os.system" not in text

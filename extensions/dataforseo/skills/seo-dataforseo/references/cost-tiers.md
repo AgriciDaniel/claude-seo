@@ -58,7 +58,7 @@ Source: https://dataforseo.com/pricing/google-serp/google-organic-serp-api (chec
 
 The CLI assumes the default charge even if you opt out.
 
-Not modelled by the cost script: search operators (5x), pixel rankings or AI
+Not modelled by the cost script, so the hook always asks for them: search operators (5x), pixel rankings or AI
 Overview (+1 base) and `people_also_ask_click_depth` (extra per click) on SERP,
 `include_clickstream_data` (2x) on Labs. The billed
 amount is the `cost` field of the real response; the `.ai` response format that
@@ -91,7 +91,7 @@ Before any DataForSEO MCP call:
    (`<endpoint>` is the v3 path or the 2.8.10 tool name; `--items` is the request's `limit` or `depth`,
    or on bulk tools the number of keywords or targets submitted, whichever is larger)
 2. If `status: "approved"` → proceed
-3. If `status: "needs_approval"` → show cost to user, ask to confirm
+3. If `status: "needs_approval"`: show the cost. The user approves it in Claude Code's own prompt, or approves a daily budget first (`message` has the command). A yes in the chat is not an approval. Without the plugin's hooks, make no paid call before a budget is approved
 4. If `status: "blocked"` → inform user daily limit would be exceeded
 5. After the call completes: on Claude Code plugin installs the `PostToolUse` hook (`hooks/pretool-guard.py`) logs the estimated spend automatically, so do NOT log it again or spend is double-counted. Only on manual installs or harnesses without `hooks/hooks.json`, log it yourself: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py log <endpoint> <cost>`
 
