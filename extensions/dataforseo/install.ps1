@@ -98,9 +98,9 @@ $agentRaw = [System.IO.File]::ReadAllText("$SourceDir\agents\seo-dataforseo.md")
 $agentRewritten = $agentRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
 [System.IO.File]::WriteAllText("$AgentDir\seo-dataforseo.md", $agentRewritten, (New-Object System.Text.UTF8Encoding $false))
 
-# Install field config
-Write-Host "-> Installing field config..." -ForegroundColor Yellow
-Copy-Item -Force "$SourceDir\field-config.json" $FieldConfigPath
+# Older releases installed a field config that the pinned server rejects.
+# The entry written below no longer names it, so the old copy can go.
+Remove-Item -Force -ErrorAction SilentlyContinue $FieldConfigPath
 
 # Merge MCP config into ~/.claude.json
 Write-Host "-> Configuring MCP server..." -ForegroundColor Yellow
@@ -114,7 +114,6 @@ $settingsContent.mcpServers | Add-Member -NotePropertyName 'dataforseo' -NotePro
         DATAFORSEO_USERNAME = $DfseUsername
         DATAFORSEO_PASSWORD = $DfsePassword
         ENABLED_MODULES = 'SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION'
-        FIELD_CONFIG_PATH = $FieldConfigPath
     }
 } -Force
 # Write atomically: stage to a temp file in the same directory, then swap

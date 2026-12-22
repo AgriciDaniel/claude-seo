@@ -53,15 +53,14 @@ If the installer's auto-configuration fails, add this to `~/.claude.json`:
       "env": {
         "DATAFORSEO_USERNAME": "<account-username>",
         "DATAFORSEO_PASSWORD": "your-api-password",
-        "ENABLED_MODULES": "SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION",
-        "FIELD_CONFIG_PATH": "/path/to/dataforseo-field-config.json"
+        "ENABLED_MODULES": "SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION"
       }
     }
   }
 }
 ```
 
-Replace the username, password, and FIELD_CONFIG_PATH with your actual values.
+Replace the username and password with your actual values.
 
 ## 5. Verify Installation
 

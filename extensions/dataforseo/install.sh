@@ -108,20 +108,19 @@ main() {
     sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
         "${SOURCE_DIR}/agents/seo-dataforseo.md" > "${AGENT_DIR}/seo-dataforseo.md"
 
-    # Install field config
-    echo "→ Installing field config..."
-    cp "${SOURCE_DIR}/field-config.json" "${SEO_SKILL_DIR}/dataforseo-field-config.json"
+    # Older releases installed a field config that the pinned server rejects.
+    # The entry written below no longer names it, so the old copy can go.
+    rm -f "${SEO_SKILL_DIR}/dataforseo-field-config.json"
 
     # Merge MCP config into ~/.claude.json
     echo "→ Configuring MCP server..."
-    FIELD_CONFIG_PATH="${SEO_SKILL_DIR}/dataforseo-field-config.json"
 
     # Credentials travel in the environment (never argv, never interpolated into the source string)
     # and the settings file is written atomically with 0600 permissions.
-    CLAUDE_SEO_USERNAME="${DFSE_USERNAME}" CLAUDE_SEO_SECRET="${DFSE_PASSWORD}" python3 - "${MCP_CONFIG_FILE}" "${FIELD_CONFIG_PATH}" <<'PY'
+    CLAUDE_SEO_USERNAME="${DFSE_USERNAME}" CLAUDE_SEO_SECRET="${DFSE_PASSWORD}" python3 - "${MCP_CONFIG_FILE}" <<'PY'
 import json, os, sys, tempfile
 
-settings_path, field_config = sys.argv[1:3]
+settings_path = sys.argv[1]
 username = os.environ["CLAUDE_SEO_USERNAME"]
 password = os.environ["CLAUDE_SEO_SECRET"]
 
@@ -141,7 +140,6 @@ settings.setdefault('mcpServers', {})['dataforseo'] = {
         'DATAFORSEO_USERNAME': username,
         'DATAFORSEO_PASSWORD': password,
         'ENABLED_MODULES': 'SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION',
-        'FIELD_CONFIG_PATH': field_config,
     },
 }
 

@@ -288,7 +288,6 @@ extensions/
 │   ├── install.ps1
 │   ├── uninstall.sh
 │   ├── uninstall.ps1
-│   ├── field-config.json
 │   ├── skills/seo-dataforseo/SKILL.md
 │   ├── agents/seo-dataforseo.md
 │   └── docs/DATAFORSEO-SETUP.md

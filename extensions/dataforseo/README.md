@@ -115,10 +115,6 @@ DataForSEO charges per API call. Credit costs vary by endpoint:
 
 New accounts include a free trial balance. See [DataForSEO pricing](https://dataforseo.com/pricing) for current rates.
 
-## Field Filtering
-
-The extension includes a custom `field-config.json` that reduces API response sizes by ~75%, keeping only SEO-relevant fields. This saves tokens and speeds up analysis.
-
 ## Integration with Claude SEO
 
 When installed, other Claude SEO skills automatically detect DataForSEO availability and use live data:
