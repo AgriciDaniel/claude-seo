@@ -298,6 +298,9 @@ def test_installed_docs_point_into_the_script_install(sandbox, ext: str) -> None
     skill, agent = _paths(home, ext)
     docs = {path: path.read_text(encoding="utf-8") for path in [*skill.rglob("*.md"), *([agent] if agent else [])]}
     assert [str(path) for path, text in docs.items() if "${CLAUDE_PLUGIN_ROOT}" in text] == []
+    # Every reference file the skill ships with is there too.
+    shipped = {p.name for p in (EXT / ext / "skills" / skill.name).glob("references/*")}
+    assert {p.name for p in skill.glob("references/*")} == shipped
     if ext == "bing-webmaster":
         path = f"{home}/.claude/skills/seo-geo/references/google-and-bing-controls.md"
         assert path in docs[skill / "SKILL.md"]
@@ -375,6 +378,12 @@ def test_windows_bing_installer_rewrites_reference_paths() -> None:
     text = _ps1("bing-webmaster/install.ps1")
     rewrite = "$Doc.Replace('${CLAUDE_PLUGIN_ROOT}/skills/', (($SkillDir -replace '\\\\', '/') + '/'))"
     assert text.index(rewrite) < text.index("WriteAllText((Join-Path $SkillTarget")
+
+
+def test_windows_dataforseo_installer_copies_the_references() -> None:
+    text = _ps1("dataforseo/install.ps1")
+    assert r'Get-ChildItem -File -Path "$SourceDir\skills\seo-dataforseo\references"' in text
+    assert text.index(r"$SkillDir\references\$($_.Name)") < text.index('Save-ExtRecord "seo-dataforseo"')
 
 
 @pytest.mark.parametrize("ext", MCP)

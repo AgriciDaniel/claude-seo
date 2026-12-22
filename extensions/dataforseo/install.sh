@@ -168,9 +168,11 @@ PY
         echo "→ Installing DataForSEO skill and agent..."
         ext_claim "agents/seo-dataforseo.md" "seo-dataforseo"
         ext_claim "skills/seo-dataforseo" "seo-dataforseo"
-        mkdir -p "${SKILL_DIR}" "${AGENT_DIR}"
-        sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
-            "${SOURCE_DIR}/skills/seo-dataforseo/SKILL.md" > "${SKILL_DIR}/SKILL.md"
+        mkdir -p "${SKILL_DIR}/references" "${AGENT_DIR}"
+        for doc in SKILL.md references/cost-tiers.md references/tool-catalog.md; do
+            sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+                "${SOURCE_DIR}/skills/seo-dataforseo/${doc}" > "${SKILL_DIR}/${doc}"
+        done
         sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
             "${SOURCE_DIR}/agents/seo-dataforseo.md" > "${AGENT_DIR}/seo-dataforseo.md"
         ext_record "seo-dataforseo" "skills/seo-dataforseo" "agents/seo-dataforseo.md"

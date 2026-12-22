@@ -142,6 +142,12 @@ if ($InstallMode -eq "manual") {
     $skillRaw = [System.IO.File]::ReadAllText("$SourceDir\skills\seo-dataforseo\SKILL.md")
     $skillRewritten = $skillRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
     [System.IO.File]::WriteAllText("$SkillDir\SKILL.md", $skillRewritten, (New-Object System.Text.UTF8Encoding $false))
+    New-Item -ItemType Directory -Force -Path "$SkillDir\references" | Out-Null
+    Get-ChildItem -File -Path "$SourceDir\skills\seo-dataforseo\references" | ForEach-Object {
+        $refRaw = [System.IO.File]::ReadAllText($_.FullName)
+        $refRewritten = $refRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+        [System.IO.File]::WriteAllText("$SkillDir\references\$($_.Name)", $refRewritten, (New-Object System.Text.UTF8Encoding $false))
+    }
 
     # Install agent
     Write-Host "-> Installing DataForSEO agent..." -ForegroundColor Yellow
