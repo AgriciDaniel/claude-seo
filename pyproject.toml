@@ -46,5 +46,6 @@ select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-# Shared file, kept byte identical in every plugin that uses the approval gate.
-"tests/test_approval_gate.py" = ["E401", "E702", "I001"]
+# Shared files, kept byte identical in every plugin that uses the approval gate.
+"scripts/approval_gate.py" = ["E731"]
+"tests/test_approval_gate.py" = ["E401", "E701", "E702", "I001"]
