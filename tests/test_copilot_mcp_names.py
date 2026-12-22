@@ -106,7 +106,7 @@ def _run_guard(payload: dict, config_dir: Path | None = None, *, via_node: bool 
         node = shutil.which("node")
         if not node:
             pytest.skip("node not installed")
-        env["CLAUDE_SEO_PYTHON"] = sys.executable
+        env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
         cmd = [node, str(RUNNER), str(HOOK)]
     else:
         cmd = [sys.executable, str(HOOK)]

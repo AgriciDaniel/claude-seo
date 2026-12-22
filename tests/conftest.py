@@ -9,13 +9,16 @@ The approval gate keeps its key, plans and tickets in the account's own
 ~/.local/state/skill-approvals and lets no variable move that folder. Tests must
 never touch it, so the folder is redirected here: in this process by replacing
 the gate's home lookup, in Python children by a sitecustomize module that
-answers the same lookup with a temporary folder.
+answers the same lookup with a temporary folder. The hook launcher starts Python
+in isolated mode, which skips sitecustomize, so tests that go through it name
+CLAUDE_SEO_TEST_HOOK_PYTHON as the interpreter: it does the same redirect first.
 """
 
 import atexit
 import importlib.util
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -52,6 +55,28 @@ GATE_HOME.mkdir()
     encoding="utf-8",
 )
 os.environ["CLAUDE_SEO_TEST_GATE_HOME"] = str(GATE_HOME)
+os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"] = sys.executable
+if os.name == "posix":
+    (_BOX / "run_hook.py").write_text(
+        "import runpy, sys\n"
+        f"sys.path.insert(0, {str(_BOX / 'site')!r})\n"
+        "import sitecustomize\n"
+        "del sys.path[0]\n"
+        "while not sys.argv[1].endswith('.py'):\n"
+        "    del sys.argv[1]\n"
+        "del sys.argv[0]\n"
+        "runpy.run_path(sys.argv[0], run_name='__main__')\n",
+        encoding="utf-8",
+    )
+    _stand_in = _BOX / "python-with-test-gate"
+    _stand_in.write_text(
+        "#!/bin/sh\n"
+        f"for a in \"$@\"; do [ \"$a\" = -c ] && exec {shlex.quote(sys.executable)} \"$@\"; done\n"
+        f"exec {shlex.quote(sys.executable)} -I -X utf8 {shlex.quote(str(_BOX / 'run_hook.py'))} \"$@\"\n",
+        encoding="utf-8",
+    )
+    _stand_in.chmod(0o755)
+    os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"] = str(_stand_in)
 os.environ["PYTHONPATH"] = os.pathsep.join(
     p for p in (str(_BOX / "site"), os.environ.get("PYTHONPATH", "")) if p
 )

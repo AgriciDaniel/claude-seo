@@ -57,7 +57,7 @@ def _run_via_node_runner(
     if not node:
         pytest.skip("node not installed")
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
     env.pop("CLAUDE_SEO_DATAFORSEO_APPROVED", None)
     env.pop("CLAUDE_SEO_PROFILE_DIR", None)
     if env_overrides:
@@ -653,7 +653,7 @@ def test_node_runner_handles_delayed_and_chunked_piped_stdin(tmp_path: Path) -> 
 
     def _run_delayed(payload_obj: dict, env_extra: dict[str, str]) -> tuple[int, str, str]:
         env = os.environ.copy()
-        env["CLAUDE_SEO_PYTHON"] = sys.executable
+        env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
         env.update(env_extra)
         proc = subprocess.Popen(
             [node, str(RUNNER), str(HOOK)],

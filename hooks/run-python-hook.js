@@ -20,6 +20,9 @@ const FILE_TOOLS = new Set(["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"
 const SEARCH_TOOLS = new Set(["Grep", "Glob"]);
 const MAX_STDIN_BYTES = 16 * 1024 * 1024;
 const PROBE_SENTINEL = "CLAUDE_SEO_PY_OK";
+// As in scripts/runtime.py: no code from PYTHONPATH or the user site folder. Python then also ignores
+// PYTHONUTF8, so UTF-8 mode is an option here.
+const ISOLATED = ["-I", "-X", "utf8"];
 // Oldest Python that can parse the hook scripts (from __future__ import annotations).
 const MIN_PYTHON = [3, 7];
 // Filesystems that are case-insensitive by default; mirrors _norm_compare in pretool-guard.py.
@@ -462,20 +465,11 @@ function readAllStdin(callback, maxBytes = MAX_STDIN_BYTES) {
 
 function runPythonHook(hookScript, hookArgs, spawnOpts, failClosed = false) {
   const errorExitCode = failClosed ? 2 : 1;
-  const opts = {
-    ...spawnOpts,
-    env: {
-      ...process.env,
-      PYTHONUTF8: "1",
-      PYTHONIOENCODING: "utf-8",
-      ...(spawnOpts && spawnOpts.env ? spawnOpts.env : {}),
-    },
-  };
   for (const candidate of pythonCandidates()) {
     if (!probe(candidate)) {
       continue;
     }
-    const result = spawnSync(candidate.exe, [...candidate.args, hookScript, ...hookArgs], opts);
+    const result = spawnSync(candidate.exe, [...candidate.args, ...ISOLATED, hookScript, ...hookArgs], spawnOpts);
     if (result.error) {
       continue;
     }

@@ -262,7 +262,7 @@ def _plugin_fixture(tmp_path: Path, root_name: str) -> tuple[Path, Path, Path, d
     workspace.mkdir()
     (workspace / "notes.md").write_text("notes\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ROOT_VARIABLES}
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
     env["CLAUDE_SEO_CONFIG_DIR"] = str(store)
     return plugin_root, store, workspace, env
 
@@ -496,7 +496,7 @@ def test_hook_launcher_preserves_blocking_exit_code_two(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     proc = subprocess.run(
         [node, str(HOOK_LAUNCHER), str(script), "payload"],
@@ -519,7 +519,7 @@ def test_hook_launcher_skips_files_that_cannot_hold_schema(tmp_path: Path) -> No
     script = tmp_path / "validate-schema.py"
     script.write_text("import sys\nsys.exit(2)\n", encoding="utf-8")
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     def run(path_arg: str) -> int:
         return subprocess.run(
@@ -546,7 +546,7 @@ def test_hook_launcher_extension_skip_applies_only_to_schema_hook(tmp_path: Path
     script = tmp_path / "other-hook.py"
     script.write_text("import sys\nsys.exit(2)\n", encoding="utf-8")
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     # Any other hook script runs whatever the file argument looks like.
     for path_arg in ("notes.md", "app/main.py", "page.html"):
@@ -616,7 +616,7 @@ def test_fail_closed_gate_maps_unexpected_exit_codes_to_blocking_two(
     script = tmp_path / "pretool-guard.py"
     script.write_text(body, encoding="utf-8")
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     proc = _run_launcher(script, env=env, stdin=POSTHOG_EVENT)
 
@@ -632,7 +632,7 @@ def test_fail_closed_gate_maps_unexpected_exit_codes_to_blocking_two(
 def test_schema_validator_exit_codes_stay_non_blocking(tmp_path: Path) -> None:
     script = tmp_path / "validate-schema.py"
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     for code in (0, 1, 2, 3):
         script.write_text(f"import sys\nsys.exit({code})\n", encoding="utf-8")
@@ -678,3 +678,15 @@ def test_probe_skips_python_too_old_for_the_guard(tmp_path: Path) -> None:
     proc = _run_launcher(script, env=env, stdin=POSTHOG_EVENT)
     assert proc.returncode == 0, proc.stderr
     assert proc.stderr == ""
+
+
+def test_launcher_starts_hooks_isolated_and_in_utf8_mode(tmp_path):
+    """Isolated mode ignores PYTHONPATH, the user site folder and PYTHONUTF8, so UTF-8 needs its own option."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    hook = tmp_path / "report.py"
+    hook.write_text("import sys\nprint(sys.flags.isolated, sys.flags.no_user_site, sys.flags.utf8_mode, sys.argv[1])\n")
+    proc = subprocess.run([node, str(HOOK_LAUNCHER), str(hook), "é"], capture_output=True, encoding="utf-8", timeout=30,
+                          env={**os.environ, "CLAUDE_SEO_PYTHON": sys.executable, "LC_ALL": "C"})
+    assert (proc.returncode, proc.stdout.split()) == (0, ["1", "1", "1", "é"]), proc.stderr

@@ -27,7 +27,8 @@ CHEAP = "mcp__dataforseo__serp_organic_live_advanced"
 
 def guard(tool: str, tool_input: dict, config: Path, *, node: bool = False, env: dict | None = None, **event):
     command = [sys.executable, str(GUARD)]
-    full = {**os.environ, "CLAUDE_SEO_CONFIG_DIR": str(config), "CLAUDE_SEO_PYTHON": sys.executable, **(env or {})}
+    full = {**os.environ, "CLAUDE_SEO_CONFIG_DIR": str(config),
+            "CLAUDE_SEO_PYTHON": os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"], **(env or {})}
     if node:
         if not shutil.which("node"):
             pytest.skip("node not installed")
