@@ -109,17 +109,31 @@ def test_marketplace_json_subagent_count_matches_plugin_json():
 
 
 def test_canonical_phrasing_in_user_visible_docs():
-    """README, CLAUDE.md, AGENTS.md must reference the canonical sub-skills count."""
+    """.claude/CLAUDE.md and AGENTS.md must reference the canonical sub-skills count."""
     plugin = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
     canonical_count = _extract_count(plugin["description"], "sub-skills")
     target_phrase = f"{canonical_count} sub-skills"
-    for filename in ["README.md", "CLAUDE.md", "AGENTS.md"]:
+    for filename in [".claude/CLAUDE.md", "AGENTS.md"]:
         path = REPO_ROOT / filename
         head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:120])
         assert target_phrase in head, (
             f"{filename} does not reference '{target_phrase}' in its first "
             f"120 lines. Update it to match plugin.json's canonical phrasing."
         )
+
+
+def test_readme_gives_no_counts_of_skills_or_agents():
+    """The numbers drift with every release and tell a reader nothing."""
+    text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert not re.findall(r"\b\d+\s+(?:sub-|specialist )?(?:skills|agents)\b(?! at a time| work)", text)
+
+
+def test_readme_and_privacy_name_every_declared_host():
+    hosts = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))["network"]["hosts"]
+    assert hosts == list(dict.fromkeys(hosts))
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    missing = [host for host in hosts if f"`{host}`" not in readme]
+    assert not missing, f"README.md does not name {missing}"
 
 
 def test_version_triangulation():
@@ -426,7 +440,7 @@ def test_reference_files_have_at_least_one_link():
     search_paths += list((REPO_ROOT / "skills").glob("*/SKILL.md"))
     search_paths += list((REPO_ROOT / "agents").glob("*.md"))
     search_paths += list((REPO_ROOT / "docs").glob("*.md"))
-    for doc in ("README.md", "CHANGELOG.md", "CLAUDE.md",
+    for doc in ("README.md", "CHANGELOG.md", ".claude/CLAUDE.md",
                 "AGENTS.md", "CONTRIBUTING.md"):
         candidate = REPO_ROOT / doc
         if candidate.exists():
@@ -468,7 +482,7 @@ def test_claude_md_script_inventory_lists_every_tracked_script():
             capture_output=True, text=True, check=True,
         ).stdout.split()
     }
-    listed = set(re.findall(r"^\s{4}([a-z0-9_]+\.py)\s", (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8"), re.M))
+    listed = set(re.findall(r"^\s{4}([a-z0-9_]+\.py)\s", (REPO_ROOT / ".claude" / "CLAUDE.md").read_text(encoding="utf-8"), re.M))
     assert tracked - listed == set(), f"unlisted scripts: {sorted(tracked - listed)}"
     assert listed - tracked == set(), f"listed but not shipped: {sorted(listed - tracked)}"
 

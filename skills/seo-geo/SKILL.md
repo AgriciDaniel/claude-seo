@@ -1,16 +1,12 @@
 ---
 name: seo-geo
-description: >
-  Audit and improve content for AI Overviews and answer engines, including
-  citability, entity clarity, crawler access, brand signals, and passage
-  structure. Use when the user asks about AI Overviews, AI Mode, ChatGPT,
-  Perplexity or Gemini citations, GEO, or AI search visibility.
+description: "Get content cited in AI answers: AI Overviews, AI Mode, ChatGPT, Perplexity, Gemini. Covers quotable passages, entity clarity and brand mentions."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

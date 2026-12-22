@@ -1,13 +1,13 @@
 ---
 name: seo-image-gen
-description: "AI image generation for SEO assets: OG/social preview images, blog hero images, schema images, product photography, infographics. Uses the Google Gemini API and needs an API key with billing enabled. Use when the user wants an SEO asset and says \"OG image\", \"social preview\", \"hero image\", \"blog image\", \"product photo\", \"infographic\", \"seo image\", \"image-gen\", \"favicon\", \"schema image\", or \"pinterest pin\". Not for general artwork, banners, or thumbnails unrelated to SEO."
+description: "Create new images for SEO with the paid Gemini API: social previews (OG), hero, product and schema images, infographics, favicons. Not for general artwork."
 argument-hint: "[og|hero|product|infographic|custom|batch] <description>"
 user-invocable: true
 license: MIT
 compatibility: "Requires a Google AI API key whose project has billing enabled"
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

@@ -1,16 +1,12 @@
 ---
 name: seo-flow
-description: >
-  FLOW framework integration: evidence-led SEO using the Find → Leverage →
-  Optimize → Win loop. Applies the FLOW stage prompts (CC BY 4.0). Use when user says "FLOW", "FLOW
-  framework", "seo flow", "evidence-led SEO", "find leverage optimize win",
-  or wants stage-specific SEO prompts.
+description: "Apply the FLOW framework (Find, Leverage, Optimize, Win) and its stage prompts. Use when the user names FLOW or evidence-led SEO."
 user-invocable: true
 argument-hint: "[stage] [url|topic]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

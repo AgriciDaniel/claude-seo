@@ -1,13 +1,13 @@
 ---
 name: seo-backlinks
-description: "Analyze a site's backlink profile, anchors, toxic signals, competitors, gaps, and disavow candidates. Use only when links or referring domains are the requested focus."
+description: "Analyze backlinks: referring domains, anchor texts, toxic links, disavow, link gaps with competitors."
 user-invocable: true
 argument-hint: "<url>"
 license: MIT
 compatibility: "Free: Common Crawl + verify always available. Optional: Bing Webmaster (free signup). Premium: DataForSEO extension."
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

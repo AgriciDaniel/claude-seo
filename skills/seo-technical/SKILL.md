@@ -1,16 +1,12 @@
 ---
 name: seo-technical
-description: >
-  Audit technical SEO across crawlability, indexability, security, URLs, mobile,
-  Core Web Vitals, rendering, structured data, and IndexNow. Use when the user
-  asks for a technical SEO audit or about crawling, indexing, rendering, or
-  site speed. Exclude content strategy and backlinks.
+description: "Audit technical SEO: crawling, indexing, redirects, security, mobile, Core Web Vitals, JavaScript rendering."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

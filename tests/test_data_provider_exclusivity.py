@@ -113,7 +113,7 @@ def test_no_removed_or_listed_vendor_in_code_agents_or_installers():
 
 
 @pytest.mark.parametrize(
-    "rel", ["README.md", "skills/seo/SKILL.md", "docs/COMMANDS.md", "AGENTS.md", "CLAUDE.md"]
+    "rel", ["README.md", "skills/seo/SKILL.md", "docs/COMMANDS.md", "AGENTS.md", ".claude/CLAUDE.md"]
 )
 def test_removed_commands_are_not_advertised(rel):
     path = REPO_ROOT / rel
@@ -166,7 +166,7 @@ def test_community_page_lists_no_paid_data_provider():
 # providers that are never cited as a study source must not appear at all, and
 # no vendor may appear next to integration wording (API, MCP, key, extension).
 DOC_DIRS = ("skills", "docs")
-DOC_FILES = ("README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")
+DOC_FILES = ("README.md", "AGENTS.md", ".claude/CLAUDE.md", "CONTRIBUTING.md")
 _L = r"(?<![a-z0-9])"  # like \b, but "_" and "-" count as separators
 _R = r"(?![a-z0-9])"
 _S = r"[ _-]?"

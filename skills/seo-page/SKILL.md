@@ -1,14 +1,12 @@
 ---
 name: seo-page
-description: >
-  Analyze one supplied URL across on-page, content, technical metadata, schema,
-  images, and performance. Use only for a single-page review.
+description: "Review one URL in depth: on-page elements, content, metadata, schema, images, speed."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

@@ -1,19 +1,13 @@
 ---
 name: seo-dataforseo
-description: >
-  Live SEO data via DataForSEO MCP server: SERP analysis, keyword research
-  (volume, difficulty, intent, trends), backlink profiles, on-page analysis,
-  competitor and content analysis, business listings, AI visibility (LLM
-  mention tracking), and domain analytics. Requires DataForSEO extension
-  installed. Use when user says "dataforseo", "live SERP", "keyword volume",
-  "backlink data", "AI visibility check", or "real search data".
+description: "Fetch live search results, keyword volume and difficulty, backlink and AI mention data from DataForSEO (paid)."
 user-invocable: true
 argument-hint: "[command] [query]"
 license: MIT
 compatibility: "Requires DataForSEO MCP server"
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

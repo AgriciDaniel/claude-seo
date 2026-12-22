@@ -96,9 +96,10 @@ Google API usage is governed by [Google's Privacy Policy](https://policies.googl
 ## Software downloads
 
 Setup and the installers download software and send nothing about your sites:
-Python packages from PyPI, Chromium from Playwright's download servers, npm
+Python packages from PyPI (`pypi.org`, `files.pythonhosted.org`), Chromium from
+Playwright's download servers (`cdn.playwright.dev`), npm
 packages (Lighthouse, Unlighthouse and MCP servers, only for the features that
-use them) from the npm registry, and this repository from `github.com`.
+use them) from the npm registry (`registry.npmjs.org`), and this repository from `github.com`.
 
 ## Approval records
 

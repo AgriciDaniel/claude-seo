@@ -43,7 +43,7 @@ TARGET_PREFIXES = (
     "docs/",
     "tests/",
 )
-TARGET_FILES = {"README.md", "CLAUDE.md", "AGENTS.md"}
+TARGET_FILES = {"README.md", ".claude/CLAUDE.md", "AGENTS.md"}
 
 # (relative path, exact line content) pairs that are allowed to keep an em
 # dash because it is functional, not prose.

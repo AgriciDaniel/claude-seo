@@ -1,17 +1,13 @@
 ---
 name: seo-cluster
-description: >
-  Cluster keywords by SERP overlap and design hub-and-spoke content architecture
-  with internal links. Use for planning; `/seo cluster execute` then writes the
-  posts with claude-blog's blog-write skill when it is installed, or content
-  briefs when it is not.
+description: "Find keyword opportunities and content gaps against competitors, group keywords by SERP overlap, and plan topic clusters with internal links."
 user-invocable: true
 argument-hint: "<seed-keyword or url>"
 license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Lutfiya Miller (Pro Hub Challenge Winner)"
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

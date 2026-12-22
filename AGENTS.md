@@ -5,7 +5,7 @@
 > **OpenAI Codex CLI**, **Cline**, **Aider**, and any other agent harness that
 > reads project-root agent instructions.
 >
-> Claude Code users: see `CLAUDE.md` instead.
+> Claude Code users: see `.claude/CLAUDE.md` instead.
 
 ## Cross-platform portability (v2.0.0)
 

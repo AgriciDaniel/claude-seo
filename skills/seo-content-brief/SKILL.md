@@ -1,12 +1,6 @@
 ---
 name: seo-content-brief
-description: >
-  Generate competitive SEO content briefs with per-section word counts,
-  competitor scoring, keyword placement guidance, and page-type templates.
-  Supports both new page briefs and improve-existing-page briefs.
-  Use when user says "content brief", "write a brief", "content outline",
-  "blog brief", "service page brief", "brief for", "writing brief",
-  "content plan", or "outline for".
+description: "Write a content brief or outline for a new or existing page: sections, keywords, competitor coverage."
 user-invocable: true
 argument-hint: "[url-or-keyword] [page-type]"
 license: MIT

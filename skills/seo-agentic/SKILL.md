@@ -1,19 +1,12 @@
 ---
 name: seo-agentic
-description: >
-  Audit and fix agent readiness: the Lighthouse Agentic Browsing fraction,
-  accessibility tree for agents, robots.txt and Content-Signal for AI agents,
-  WAF treatment of agent traffic, llms.txt, Markdown delivery, ai-catalog.json,
-  /.well-known discovery files, and WebMCP tools. Use when the user asks
-  whether AI agents can use or browse the site, or about llms.txt or WebMCP.
-  Exclude AI citability and brand signals (seo-geo) and commerce protocol
-  depth (seo-ecommerce).
+description: "Check whether AI agents can browse and use a website: Agentic Browsing score, WebMCP, llms.txt, Markdown delivery, and robots.txt rules for AI bots (training, search, agents). Not for AI citations (seo-geo)."
 user-invocable: true
 argument-hint: "[audit|fix|lighthouse|refresh] [url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

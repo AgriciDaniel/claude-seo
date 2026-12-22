@@ -1,14 +1,12 @@
 ---
 name: seo-schema
-description: >
-  Detect, validate, or generate Schema.org JSON-LD for a supplied page or
-  entity. Use only when structured data or rich-result markup is requested.
+description: "Find, validate or write Schema.org structured data (JSON-LD) and check rich result eligibility."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

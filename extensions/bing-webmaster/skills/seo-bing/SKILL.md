@@ -1,11 +1,11 @@
 ---
 name: seo-bing
-description: Bing Webmaster Tools + IndexNow extension. Microsoft Copilot citations are fed by the Bing index; this skill makes Bing visibility, link data, and IndexNow URL submission first-class.
+description: "Work with Bing Webmaster Tools and IndexNow: Bing link data, URL submission, Microsoft Copilot visibility."
 user-invocable: true
 argument-hint: "[command] [url]"
 license: MIT
 metadata:
-  version: "3.0.0"
+  version: "4.0.0"
 compatibility: "Requires BING_WEBMASTER_API_KEY and (optionally) INDEXNOW_KEY in ~/.config/claude-seo/bing-webmaster.json (or $CLAUDE_SEO_PROFILE_DIR/bing-webmaster.json; env vars override). The skill ships with the claude-seo plugin; run extensions/bing-webmaster/install.sh once to store the keys."
 ---
 

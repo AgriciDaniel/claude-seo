@@ -7,14 +7,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-22
+
+Major release with breaking changes. Paid, public and deleting actions now stop until a person
+approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
+before you update. Everything else is fixes and facts checked at their source on 2026-12-22.
+
+### Breaking changes
+
+- **Approval gate.** The DataForSEO merchant script, Google Natural Language, IndexNow, the Google
+  Indexing API, image generation, `/seo publish`, and the reset and delete commands write a plan,
+  exit with code 3 and do nothing. A person approves the plan in Claude Code's prompt or in their
+  own terminal window. An approval counts once, for exactly that plan, for 15 minutes. No flag,
+  variable or chat message replaces it. `--confirm` is gone from the reset and delete commands.
+- **DataForSEO budget.** Calls over MCP ask, unless they fit a daily budget that a person approved
+  with `dataforseo_costs.py config`. Existing budgets count as not approved until you do that
+  once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect any more.
+- Firecrawl calls that use credits ask. Where nobody can answer a prompt (`claude -p`, bypass mode),
+  calls that would ask are blocked.
+- `/seo publish` starts only when you ask for it by name, and pushes only through the new
+  `publish_pr.py`.
+- **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
+  shut down on 2026-06-25. Run the banana installer once: it moves your key to
+  `~/.config/claude-seo/banana.json` and removes the old entry. `setup_key.py` replaces
+  `setup_mcp.py` and `validate_setup.py`. No Google image model has a free tier.
+- `dataforseo_merchant.py sellers` takes product ids, not a keyword. Amazon needs a language code with
+  a country, such as `en_US`.
+- **Matomo.** `totals.unique_visitors` is the real count for the period, or null with a note. The
+  old sum of daily visitors, which counted people more than once, is `daily_unique_visitors_sum`.
+- Product markup without a price, with price 0 or without a currency now fails validation.
+  ClaimReview is a warning instead of a critical error.
+- `keyword_planner.py` needs the Google Ads permission: sign in again with
+  `google_auth.py --auth --ads`. It no longer needs a developer token.
+- Claude Code 2.1.295 or newer is recommended. Older versions ignore the setting that blocks a paid
+  call when its guard cannot start.
+
+### Removed
+
+- `parasite_risk.py`, `domain_history.py` and `analyze_visual.py`: no command used them, and the first
+  two gave wrong advice.
+- The DataForSEO field config, which the pinned server refuses.
+- Two internal documents, and the second copy of the image references.
+
+### Added
+
+- `scripts/approval_gate.py` and `scripts/publish_pr.py`.
+- `audit_score.py`: the SEO Health Score counts measured categories only, is labelled partial, and
+  names its coverage.
+- `geo_grid.py`: grid points, zoom and summary of a map grid come from a script. Reported by
+  haruntekin89 (#321).
+- Search Console clicks from AI features (`gsc_query.py --scope generativeAi`), GA4 by channel, up to
+  40 weeks of CrUX history.
+- `page_checks.py` reports missing Bing preferences for AI training and grounding, which Microsoft
+  enforces from 2027-02-01.
+- An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
+  back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
+- `data/facts.json`: every outside fact with its source and the day to look again, checked weekly.
+- `evals/`: eight cases for `claude plugin eval`.
+
 ### Changed
 
-- DataForSEO cost estimates follow two announced price changes by date (UTC). From 2026-12-21
-  every Google Organic task includes one extra results page (10 results: $0.002 to $0.004 Live).
-  From 2027-01-13 AI Keyword Search Volume costs $0.02 plus $0.0002 per keyword.
-- The documented DataForSEO rate limit is now 10,000 calls per minute instead of 2,000.
-- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
-  claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
+- Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
+  you have many skills. `/seo publish` is started through the `seo` skill.
+- An audit runs at most 10 agents at the same time, and works without agents on sites with 10 or fewer
+  pages.
+- `/seo flow` uses one prompt with the stage as input instead of 38 copies. The sync script is gone.
+- Prices, limits and other dated facts live in reference files with their source.
+- Word counts are planning numbers, not minimums. Text length no longer adds points to the content
+  score.
+- hreflang: an incomplete return mesh is Low and a missing self-reference is High. Both were Critical.
+- Geo-grid maps use a wider zoom. Do not compare them with older grids.
+- `ucp_check.py` no longer follows redirects.
+- PostHog is registered read-only. Remove and add the server again to change an existing entry.
+- `seo_updates.py` warns after 14 days instead of 30, and whenever an update is still running.
+- AI image labels use the official `http://` identifier. Old labels stay valid.
+- DataForSEO estimates follow two announced price changes by date (UTC): one extra results page for
+  Google Organic from 2026-12-21, and AI Keyword Search Volume from 2027-01-13. The documented rate
+  limit is 10,000 calls per minute.
+- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin.
+
+### Fixed
+
+- Setup, doctor and all commands ignore another plugin's data folder. If you are affected, run
+  `/seo setup` once. Reported by agerescue (#578, #579).
+- A refused second setup no longer breaks the first one. Reported by jonxsong (#558).
+- Setup works when Python is a link made by uv.
+- The crawler no longer stops early on sites with many blocked links, and says when a limit was hit.
+  Reported by chrisballam (#615), with a fix idea by ducnt3 (#616).
+- Sign-in with gcloud counts for Search Console. Reported by divya0795 (#495).
+- Domains such as netflix.com no longer count as social media, and Matomo visitors are no longer
+  added up day by day. Reported by davidcelekli (#612, #613).
+- Files saved by Excel or Windows tools (byte order mark, short rows) are read correctly. Reported by
+  andreumullor-lgtm (#619, #620).
+- Audits check the DataForSEO budget before they hand work to an agent, and clustering and other
+  agents name the files they write. Reported by aryatafvizi (#617, #618).
+- The WebMCP check knows the current ways to write it. Reported by raghav453 (#622). Facts about AI
+  agents were checked again. Reported by chrisballam (#550).
+- DataForSEO tool names and v3 paths are priced correctly. Reported by elliottwaves-20 (#319).
+- DataForSEO commands used a parameter the server ignores, so another country silently gave US data.
+- PageSpeed savings were always empty with current Lighthouse versions.
+- `content_humanize.py` no longer breaks sentences, links or code.
+- Overpass refused our requests for free maps data (HTTP 406).
+- Installers and uninstallers on every system keep files, agents and MCP servers that are yours.
+- The guard hook blocks when it gets no input.
+
+### Security
+
+- `SECURITY.md` lists each agent that reads outside content and holds broad tools.
+- Page text no longer goes into shell commands in our instructions.
+- New checks for each pull request: hidden Unicode, a renamed copy through `claude plugin validate`,
+  the gate tests, and a list of new hosts, dependencies, hooks, scripts and instructions to review.
 
 ## [3.0.0] - 2026-12-15
 

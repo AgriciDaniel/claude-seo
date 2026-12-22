@@ -22,7 +22,7 @@ claude-seo/
   CONTRIBUTORS.md                    # Community credits (Pro Hub Challenge)
   AGENTS.md                          # Multi-platform agent instructions (Cursor, Antigravity)
   .claude-plugin/
-    plugin.json                    # Plugin manifest (v3.0.0)
+    plugin.json                    # Plugin manifest (v4.0.0)
     marketplace.json               # Marketplace catalog for distribution
   .codex-plugin/
     plugin.json                    # Codex manifest (version kept equal by tests; hooks off)
@@ -270,7 +270,7 @@ Part of the Claude Code skill family:
 
 1. **Progressive Disclosure**: Metadata always loaded, instructions on activation, resources on demand
 2. **Industry Detection**: Auto-detect SaaS, e-commerce, local, publisher, agency
-3. **Parallel Execution**: Full audits spawn up to 18 subagents simultaneously
+3. **Parallel Execution**: Full audits run up to 10 subagents at the same time
 4. **Extension System**: 8 extensions. DataForSEO, Firecrawl, and PostHog connect an MCP server; Banana, Bing Webmaster, Matomo, Unlighthouse, and Shopify do not
 
 ## Repository Topology

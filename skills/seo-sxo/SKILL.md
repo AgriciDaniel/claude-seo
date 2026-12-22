@@ -1,16 +1,13 @@
 ---
 name: seo-sxo
-description: >
-  Diagnose search-experience and intent mismatches using SERP page types, user
-  stories, and persona scoring. Use when ranking problems appear intent- or
-  layout-driven.
+description: "Find out why a well-optimized page does not rank: wrong page type for the search intent, compared with the ranking pages, user stories and personas."
 user-invocable: true
 argument-hint: "<url> [keyword]"
 license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Florian Schmitz (Pro Hub Challenge)"
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

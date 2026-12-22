@@ -1,16 +1,12 @@
 ---
 name: seo-content
-description: >
-  Evaluate page content for usefulness, E-E-A-T, readability, thinness, and AI
-  citation readiness, plus last-mile draft cleanup (AI-typical phrasing and
-  invisible Unicode watermark characters). Use for content-only analysis, not
-  full-page technical checks.
+description: "Review the text of a page or draft: usefulness, E-E-A-T, readability, thin or hidden text. Also removes AI-sounding phrases and invisible characters."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

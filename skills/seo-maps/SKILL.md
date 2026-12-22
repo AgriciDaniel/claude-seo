@@ -1,20 +1,13 @@
 ---
 name: seo-maps
-description: >
-  Maps intelligence for local SEO: geo-grid rank tracking, GBP profile
-  auditing via API, review intelligence across Google/Tripadvisor/Trustpilot,
-  cross-platform NAP verification, competitor radius mapping, and
-  LocalBusiness schema generation. Three tiers: free (Overpass + Nominatim),
-  DataForSEO, and DataForSEO + Google. Use when user says "maps", "geo-grid",
-  "rank tracking", "GBP audit", "review velocity", "competitor radius", or
-  "SoLV".
+description: "Track map rankings on a geo-grid, map competitors in a radius, and compare reviews and listings across Google, Tripadvisor and Trustpilot."
 user-invocable: true
 argument-hint: "[command] [url|keyword|location]"
 license: MIT
 compatibility: "DataForSEO MCP for Tier 1+, Google Maps API for Tier 2"
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

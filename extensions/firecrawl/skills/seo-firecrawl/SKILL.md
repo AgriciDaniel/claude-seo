@@ -1,17 +1,13 @@
 ---
 name: seo-firecrawl
-description: >
-  Full-site crawling, scraping, and site mapping via Firecrawl MCP.
-  Use when user says "crawl site", "map site", "full crawl",
-  "find all pages", "broken links", "site structure",
-  "discover pages", "JS rendering", or needs site-wide analysis.
+description: "Map or crawl a whole website, find broken links and render JavaScript pages with Firecrawl (paid credits)."
 user-invocable: true
 argument-hint: "[command] <url>"
 license: MIT
 compatibility: "Requires Firecrawl MCP server"
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

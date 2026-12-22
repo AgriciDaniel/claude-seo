@@ -1,10 +1,10 @@
 ---
 name: seo-posthog
-description: PostHog MCP extension. PostHog analytics as a GA4 alternative or complement. Organic traffic, landing pages, device / country breakdowns, referrers, via the PostHog MCP server. Triggers on "PostHog", "posthog analytics", "GA4 alternative", "product analytics SEO".
+description: "Read organic traffic, landing pages and referrers from PostHog, as an alternative to GA4."
 metadata:
   author: AgriciDaniel
   original_author: AlexMili
-  version: "3.0.0"
+  version: "4.0.0"
 compatibility: "Requires the PostHog MCP server (https://mcp.posthog.com/mcp) connected to Claude Code. No local credentials are stored by this extension. The skill and agent ship with the claude-seo plugin; extensions/posthog/install.sh registers the MCP server and, on a manual install, also copies both."
 ---
 

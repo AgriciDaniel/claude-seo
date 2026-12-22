@@ -1,9 +1,6 @@
 ---
 name: seo-ecommerce
-description: >
-  Analyze ecommerce SEO across product pages, product schema, Shopping
-  visibility, marketplace signals, and keyword gaps. Use only for stores,
-  catalogs, or product listings.
+description: "Review SEO of online stores: product and category pages, product comparison tables, Google Shopping and marketplace visibility, prices, and whether AI agents can buy (UCP, agentic checkout)."
 user-invocable: true
 argument-hint: "<url or keyword>"
 license: MIT
@@ -11,7 +8,7 @@ compatibility: "Enhanced with DataForSEO Merchant API (optional)"
 metadata:
   author: AgriciDaniel
   original_author: "Matej Marjanovic (Pro Hub Challenge)"
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

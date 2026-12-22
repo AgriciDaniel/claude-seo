@@ -159,7 +159,7 @@ def test_seo_audit_delegation_brief_and_limits() -> None:
     for field in ("Goal:", "Inputs:", "Limits:", "Done:", "Return:"):
         assert f"\n{field}" in delegation
     assert "findings/<name>.json" in delegation
-    assert "at most 5 subagents at the same time" in delegation
+    assert "at most 10 subagents at the same time" in delegation
     assert "10 or fewer HTML pages" in delegation
     security = _normalized_section(text, "## Security", "## Process")
     assert "recheck it yourself against `{domain}-audit/raw/`" in security

@@ -36,7 +36,7 @@ claude
 4. Re-run the installer from a pinned release tag after inspecting `install.sh`:
 
 ```bash
-git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 ```
@@ -106,7 +106,7 @@ ls ~/.claude/skills/seo/requirements.txt
 
 If missing, download it directly:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v3.0.0/requirements.txt \
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v4.0.0/requirements.txt \
   -o ~/.claude/skills/seo/requirements.txt
 ```
 

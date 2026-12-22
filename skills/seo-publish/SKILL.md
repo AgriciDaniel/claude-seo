@@ -1,13 +1,6 @@
 ---
 name: seo-publish
-description: >
-  Last step for a blog article that already exists as a Markdown or MDX file:
-  run this plugin's pre-publish SEO and MDX checks, place the file in the
-  user's Git-backed site (Next.js, Astro, Hugo, Jekyll, Docusaurus) using the
-  repo's own frontmatter schema, and prepare a feature branch and Pull Request
-  for review. Does not write or rewrite articles (use Claude Blog's /blog write
-  or /blog rewrite for that). Use when user says "publish article", "seo
-  publish", "open blog PR", "commit blog post", or "ship post to GitHub".
+description: "Check a finished Markdown or MDX article, place it in the user's Git-based site, and open a branch and Pull Request after approval. Does not write articles."
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "<article-file> [site-repo-dir]"
@@ -15,7 +8,7 @@ license: MIT
 metadata:
   author: jeremy665
   original_author: jeremy665
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

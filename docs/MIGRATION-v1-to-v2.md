@@ -162,7 +162,7 @@ Clone the release tag, inspect `install.sh`, and run it locally:
 
 ```bash
 # Clone the pinned release tag, review install.sh, then run
-git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 

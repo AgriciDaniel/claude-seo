@@ -1,16 +1,12 @@
 ---
 name: seo-local
-description: >
-  Audit local SEO, including Google Business Profile, NAP consistency,
-  citations, reviews, local schema, location pages, and multi-location
-  structure. Use when the user asks about local SEO, a local business, the map
-  pack, or a GBP profile; use seo-maps for geo-grid rank tracking.
+description: "Audit local SEO: Google Business Profile, name, address and phone consistency, citations, reviews, location pages. For rank grids use seo-maps."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 

@@ -1,12 +1,12 @@
 ---
 name: seo-audit
-description: "Run a full-site SEO audit and return a scored, prioritized report. Use only for site-wide checks; use seo-page for one URL or seo-technical for a technical-only review."
+description: "Audit a whole website for SEO and write a scored, prioritized report. Not for one URL (seo-page) or only technical checks (seo-technical)."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 
@@ -80,7 +80,7 @@ Never try to bypass a block (no user-agent changes, proxies, or cookie replay).
 **Small site (10 or fewer HTML pages) or no subagents available:** run the checks
 inline, one after the other, and write the same findings files yourself.
 
-**Larger site:** run at most 5 subagents at the same time and start the next one when
+**Larger site:** run at most 10 subagents at the same time and start the next one when
 one finishes. Each findings file has one writer. Give every subagent this brief, because it
 sees nothing of the conversation:
 

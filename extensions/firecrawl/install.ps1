@@ -30,7 +30,7 @@ if (Test-Path "$ScriptDir\skills\seo-firecrawl\SKILL.md") {
 if (-not (Find-ClaudeSeo $SourceDir)) {
     Write-Host "x Claude SEO is not installed." -ForegroundColor Red
     Write-Host "  Install it first:"
-    Write-Host "    git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git"
+    Write-Host "    git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git"
     Write-Host "    powershell -ExecutionPolicy Bypass -File claude-seo\install.ps1"
     exit 1
 }

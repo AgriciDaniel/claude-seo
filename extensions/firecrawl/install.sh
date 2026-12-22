@@ -38,7 +38,7 @@ main() {
     if [ -z "${INSTALL_MODE}" ]; then
         echo "x Claude SEO is not installed."
         echo "  Install it first:"
-        echo "    git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git"
+        echo "    git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git"
         echo "    bash claude-seo/install.sh"
         exit 1
     fi
