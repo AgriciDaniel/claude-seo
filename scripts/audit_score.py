@@ -310,7 +310,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--json", "-j", action="store_true", help="Output the result as JSON")
     args = parser.parse_args(argv)
     try:
-        with open(args.audit_file, encoding="utf-8") as fh:
+        with open(args.audit_file, encoding="utf-8-sig") as fh:
             data = json.load(fh)
         result = apply_score(data)
         if args.write:

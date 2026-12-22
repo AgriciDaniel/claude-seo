@@ -325,7 +325,7 @@ def _load_pairs(path: str) -> list[dict]:
     Also accepts ``parse_html.py`` output shape, where the description
     key is ``meta_description``.
     """
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if isinstance(data, dict):
         data = data.get("pages", [data])
     pairs = []

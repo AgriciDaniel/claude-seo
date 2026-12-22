@@ -1391,7 +1391,7 @@ def main() -> int:
         if args.audit_file == "-":
             data = json.load(sys.stdin)
         else:
-            with open(os.path.realpath(args.audit_file), "r", encoding="utf-8") as fh:
+            with open(os.path.realpath(args.audit_file), "r", encoding="utf-8-sig") as fh:
                 data = json.load(fh)
     except (OSError, ValueError, RecursionError) as exc:
         err_result = {

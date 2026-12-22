@@ -224,7 +224,7 @@ def parse_env_file(path: Path) -> dict:
     result: dict = {"path": str(path), "authorities": {}, "crawl": {}, "problems": []}
     block: dict | None = None
 
-    for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         line = raw.strip()
         if not line or line[0] in "#;":
             continue

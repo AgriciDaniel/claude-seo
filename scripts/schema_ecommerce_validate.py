@@ -609,7 +609,7 @@ def main() -> int:
     args = parser.parse_args()
 
     raw = sys.stdin.read() if args.source == "-" \
-        else Path(args.source).read_text(encoding="utf-8")
+        else Path(args.source).read_text(encoding="utf-8-sig")
 
     try:
         payload = json.loads(raw)
