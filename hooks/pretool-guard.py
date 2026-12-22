@@ -59,7 +59,8 @@ DATAFORSEO_PREFIX_LOWER = "mcp__dataforseo__"
 COPILOT_POSTHOG_TOOLS_LOWER = ("posthog-exec", "posthog/exec")
 COPILOT_DATAFORSEO_PREFIXES_LOWER = ("dataforseo-", "dataforseo/")
 # Other paid MCP servers, under the names our installers register. Only the
-# listed tools are free; a tool that is not listed asks.
+# listed tools are free; a tool that is not listed asks. The matcher in
+# hooks.json has the same names.
 PAID_MCP_SERVERS = {
     "firecrawl-mcp": {
         "label": "Firecrawl",
@@ -76,6 +77,9 @@ PAID_MCP_SERVERS = {
         "free": frozenset({"set_aspect_ratio", "set_model", "get_image_history", "clear_conversation"}),
     },
 }
+# Firecrawl's own setup guide registers the server as `firecrawl`. This name comes
+# last, because Copilot's `firecrawl-` is also the start of `firecrawl-mcp-`.
+PAID_MCP_SERVERS["firecrawl"] = PAID_MCP_SERVERS["firecrawl-mcp"]
 # Tools of dataforseo-mcp-server 3.x that only read the public documentation.
 DATAFORSEO_FREE_TOOLS = frozenset({"docs_index", "docs_list_sections", "docs_search"})
 # Request fields that raise the price and are not in the cost table. The 2.8.10

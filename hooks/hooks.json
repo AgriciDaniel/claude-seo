@@ -38,7 +38,7 @@
         ]
       },
       {
-        "matcher": "mcp__(firecrawl|nanobanana)-mcp__.*|(firecrawl|nanobanana)-mcp[-/].*",
+        "matcher": "mcp__(firecrawl(-mcp)?|nanobanana-mcp)__.*|(firecrawl(-mcp)?|nanobanana-mcp)[-/].*",
         "hooks": [
           {
             "type": "command",

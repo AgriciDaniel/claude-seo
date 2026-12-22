@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -319,10 +320,19 @@ def test_firecrawl_calls_that_use_credits_ask(tmp_path, tool, expected):
     if expected == "ask":
         assert tool in reason and "paid Firecrawl credits" in reason
     assert guard(f"firecrawl-mcp-{tool}", {}, tmp_path)[0] == expected
+    # Firecrawl's own setup guide registers the server as `firecrawl`.
+    matcher = next(
+        entry["matcher"]
+        for entry in json.loads((ROOT / "hooks" / "hooks.json").read_text("utf-8"))["hooks"]["PreToolUse"]
+        if "nanobanana" in entry["matcher"]
+    )
+    for name in (f"mcp__firecrawl__{tool}", f"firecrawl-{tool}", f"mcp__firecrawl-mcp__{tool}", f"firecrawl-mcp-{tool}"):
+        assert re.fullmatch(matcher, name), name
+        assert guard(name, {}, tmp_path)[0] == expected, name
 
 
-def test_only_the_server_name_of_our_installer_is_matched(tmp_path):
-    for tool in ("mcp__firecrawl__firecrawl_scrape", "mcp__claude_ai_Firecrawl__scrape", "mcp__other__firecrawl_scrape"):
+def test_other_server_names_are_not_matched(tmp_path):
+    for tool in ("mcp__claude_ai_Firecrawl__scrape", "mcp__other__firecrawl_scrape"):
         assert guard(tool, {}, tmp_path)[0] == "allow"
     assert guard("mcp__firecrawl-mcp__", {}, tmp_path)[0] == "block"
 

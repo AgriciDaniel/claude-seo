@@ -73,7 +73,7 @@ GUARDS_ON_MAIN = [
     ("PreToolUse", "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec", "pretool-guard.py", 15),
     ("PreToolUse", "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*", "pretool-guard.py", 15),
     ("PreToolUse", "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob", "pretool-guard.py", 15),
-    ("PreToolUse", "mcp__(firecrawl|nanobanana)-mcp__.*", "pretool-guard.py", 15),
+    ("PreToolUse", "mcp__(firecrawl(-mcp)?|nanobanana-mcp)__.*", "pretool-guard.py", 15),
     ("PostToolUse", "Edit|Write", "validate-schema.py", 30),
     ("PostToolUse", "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*", "pretool-guard.py", 15),
 ]
@@ -215,7 +215,7 @@ def test_a_broken_paid_guard_never_reports_success(tmp_path: Path, broken: str) 
         env["PATH"] = str(tmp_path / "bin")
     else:
         (plugin_root / "hooks" / ("pretool-guard.py" if broken == "guard script" else "run-python-hook.js")).unlink()
-    handler = _handler_for("PreToolUse", "mcp__(firecrawl|nanobanana)-mcp__.*")
+    handler = _handler_for("PreToolUse", "mcp__(firecrawl(-mcp)?|nanobanana-mcp)__.*")
     proc = subprocess.run(
         [shutil.which("bash"), "-c", handler["bash"]], env=env, cwd=workspace, capture_output=True, text=True, timeout=30,
         input=json.dumps({"tool_name": "mcp__firecrawl-mcp__firecrawl_scrape", "tool_input": {}}),

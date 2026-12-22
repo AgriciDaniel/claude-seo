@@ -304,7 +304,7 @@ Nothing that costs money, goes public or deletes something runs on the word of t
 |---|---|---|
 | Paid, public and deleting scripts need an approved plan | `scripts/approval_gate.py`, called inside each script | Somebody who edits the scripts, or calls the API without them |
 | DataForSEO calls over MCP ask, unless they fit a daily budget you approved | `hooks/pretool-guard.py`, `scripts/dataforseo_costs.py` | Installs without hooks (script installs, Codex), a server under another name. Prices are estimates, so set a limit in your DataForSEO account too |
-| Firecrawl calls that use credits ask | `hooks/pretool-guard.py` | A server under another name |
+| Firecrawl calls that use credits ask | `hooks/pretool-guard.py` | A server that is not named `firecrawl` or `firecrawl-mcp`, for example a claude.ai connector |
 | PostHog is read-only | `hooks/pretool-guard.py`, and the read-only server address | A server under another name |
 | Push and Pull Request of `/seo publish` | `scripts/publish_pr.py` | A `git push` typed by hand |
 | Claude does not read your stored keys with its file tools | `hooks/pretool-guard.py` | Shell commands |
