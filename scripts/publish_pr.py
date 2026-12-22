@@ -34,6 +34,9 @@ BASE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
 GITHUB_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 SCP_RE = re.compile(r"(?:[^@/:\s]+@)?([A-Za-z0-9.-]+):(?!/?/)(\S+)")
 MAX_BODY_BYTES = 60_000  # GitHub takes 65,536 characters
+POST_SUFFIXES = (".md", ".mdx")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg")  # the list in skills/seo-publish
+DATE_PREFIX_RE = re.compile(r"\d{4}-\d{2}-\d{2}-")
 
 
 class Refused(Exception):
@@ -93,6 +96,24 @@ def parse_remote(url: str) -> tuple[str, str]:
     return host.lower(), path.removesuffix(".git")
 
 
+def kind_of(name: str, slug: str) -> str | None:
+    """"post" or "image" for a file that /seo publish may add, else None.
+
+    A post carries the slug as its file name or as the name of a folder it is in.
+    Everything else (CI workflows, package files, dot folders, scripts, CLAUDE.md)
+    can run or change how tools work, so it is not part of a blog post.
+    """
+    parts = name.split("/")
+    if any(part.startswith(".") for part in parts):
+        return None
+    stem, suffix = os.path.splitext(parts[-1])
+    if suffix.lower() in IMAGE_SUFFIXES:
+        return "image"
+    if suffix.lower() in POST_SUFFIXES and slug in (DATE_PREFIX_RE.sub("", part, count=1) for part in (*parts[:-1], stem)):
+        return "post"
+    return None
+
+
 def check_repository(repo_arg: str, slug: str, base: str, github: str | None) -> dict:
     """Check everything the skill checked, against the state of the repository now."""
     if len(slug) > 80 or not SLUG_RE.fullmatch(slug):
@@ -147,11 +168,15 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
     files = []
     for info, name in zip(raw[::2], raw[1::2]):
         mode, status = info.split()[1], info.split()[4]
-        if status != "A" or mode not in ("100644", "100755"):
-            raise Refused(f"the branch may only add plain files, but it changes {name!r} (status {status}, mode {mode})")
-        files.append(name)
-    if not files:
-        raise Refused("the branch adds no file")
+        if status != "A" or mode != "100644":
+            hint = ". Remove its executable bit and commit again" if (status, mode) == ("A", "100755") else ""
+            raise Refused(f"the branch may only add plain files, but it changes {name!r} (status {status}, mode {mode}){hint}")
+        kind = kind_of(name, slug)
+        if not kind:
+            raise Refused(f"the branch may only add the post {slug!r} (.md or .mdx) and images, but it adds {name!r}")
+        files.append((kind, name))
+    if not any(kind == "post" for kind, _ in files):
+        raise Refused(f"the branch does not add the post {slug!r} (.md or .mdx)")
     return {
         "repo": repo, "branch": branch, "base": base, "commit": commit, "commits": commits, "files": files,
         "where": f"{host}/{path}" if host else path, "on_remote": bool(on_remote),
@@ -242,7 +267,7 @@ def main() -> int:
             f"remote origin: {state['where']}",
             f"into: {state['base']}" if args.github else "opens no Pull Request",
             f"commit {state['commit']} ({state['commits']} new)" + (", already on origin" if state["on_remote"] else ""),
-            *(f"adds {name!r}" for name in state["files"]),
+            *(f"adds {kind} {name!r}" for kind, name in state["files"]),
         ],
         params={"repo": str(state["repo"]), "branch": state["branch"], "base": state["base"],
                 "github": args.github, "title": title},

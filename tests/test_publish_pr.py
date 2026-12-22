@@ -35,7 +35,7 @@ def site(tmp_path, monkeypatch):
     git(repo, "add", "."), git(repo, "commit", "-m", "start"), git(repo, "push", "origin", "main")
     git(repo, "remote", "set-head", "origin", "main")
     git(repo, "switch", "-c", "seo/my-post")
-    (repo / "post.md").write_text("# post\n")
+    (repo / "my-post.md").write_text("# post\n")
     git(repo, "add", "."), git(repo, "commit", "-m", "post")
     return repo, remote
 
@@ -64,14 +64,14 @@ def test_push_needs_approval_and_sends_exactly_the_approved_commit(site):
     assert first.returncode == 3, first.stdout + first.stderr
     plan = plan_of(first.stdout)
     details = " ".join(plan["plan"]["details"])
-    assert commit in details and "adds 'post.md'" in details and str(remote).removesuffix(".git") in details
+    assert commit in details and "adds post 'my-post.md'" in details and str(remote).removesuffix(".git") in details
     plan_id = plan["plan_id"]
     assert run(repo, "--plan", plan_id).returncode == 3
     assert run(repo, "--plan", plan_id, approved="1999999999.aa." + "0" * 64).returncode == 3
     assert remote_heads(remote) == before
 
     # A commit made after the approval is not covered.
-    (repo / "more.md").write_text("more\n")
+    (repo / "my-post-2.png").write_text("more\n")
     git(repo, "add", "."), git(repo, "commit", "-m", "more")
     assert run(repo, "--plan", plan_id, approved=ticket(plan_id)).returncode == 4
     assert remote_heads(remote) == before
@@ -119,6 +119,53 @@ def test_every_check_of_the_skill_is_made_again(site, tmp_path):
     git(repo, "remote", "set-url", "--add", "--push", "origin", str(remote))
     assert "2 push URLs" in refuse(repo)
     assert remote_heads(remote) == before
+
+
+def add(repo, name, mode=0o644):
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x\n")
+    path.chmod(mode)
+    git(repo, "add", "-f", "."), git(repo, "commit", "-m", "add")
+
+
+@pytest.mark.parametrize("name", [
+    ".github/workflows/check.yml", ".github/my-post.md", "blog/.hidden/my-post.md", ".gitlab-ci.yml", "package.json",
+    "Jenkinsfile", "CLAUDE.md", "docs/other-post.md", "my-post/run.js", ".my-post.png", "my-post.md.sh",
+])
+def test_only_the_post_and_its_images_may_be_added(site, name):
+    repo, remote = site
+    before = remote_heads(remote)
+    add(repo, name)
+    message = refuse(repo)
+    assert "only add the post" in message and repr(name) in message
+    assert remote_heads(remote) == before
+
+
+def test_an_executable_post_is_refused(site):
+    repo, _ = site
+    add(repo, "images/my-post-hero.png", 0o755)
+    assert "mode 100755" in refuse(repo)
+
+
+def test_a_branch_without_the_post_is_refused(site):
+    repo, _ = site
+    git(repo, "reset", "--hard", "HEAD~1")
+    add(repo, "images/my-post-hero.png")
+    assert "does not add the post" in refuse(repo)
+
+
+@pytest.mark.parametrize("name", [
+    "src/content/blog/my-post.mdx", "_posts/2026-12-22-my-post.md", "content/posts/my-post/index.md", "app/blog/my-post/page.mdx",
+])
+def test_the_plan_marks_post_and_images(site, name):
+    repo, _ = site
+    git(repo, "reset", "--hard", "HEAD~1")
+    add(repo, name), add(repo, "public/images/blog/my-post-hero.WEBP")
+    first = run(repo)
+    assert first.returncode == 3, first.stdout + first.stderr
+    details = plan_of(first.stdout)["plan"]["details"]
+    assert f"adds post {name!r}" in details and "adds image 'public/images/blog/my-post-hero.WEBP'" in details
 
 
 def test_the_default_branch_is_never_the_target(site):
