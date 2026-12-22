@@ -164,8 +164,7 @@ _CONSTANTS = {
 }
 
 _CREDENTIAL_ENV_PREFIXES = (
-    "CLAUDE_SEO_", "GOOGLE_", "GSC_", "GA4_", "MOZ_", "BING_",
-    "KEYWORDSEVERYWHERE_", "MATOMO_",
+    "CLAUDE_SEO_", "GOOGLE_", "GSC_", "GA4_", "BING_", "MATOMO_",
 )
 
 
@@ -435,7 +434,7 @@ def test_check_text_marks_a_profile_that_is_a_file(tmp_path: Path, script: str) 
     ("module", "filename", "key"),
     [
         ("google_auth", "google-api.json", "api_key"),
-        ("backlinks_auth", "backlinks-api.json", "moz_api_key"),
+        ("backlinks_auth", "backlinks-api.json", "bing_api_key"),
         ("matomo_auth", "matomo.json", "matomo_token"),
     ],
 )

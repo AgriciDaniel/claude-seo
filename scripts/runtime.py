@@ -34,8 +34,6 @@ SCRIPT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*\.py$")
 EXTENSION_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MANUAL_EXTENSION_SKILLS = {
     "banana": "seo-image-gen",
-    "profound": "seo-profound",
-    "seranking": "seo-seranking",
 }
 ALLOWED_CORE_SCRIPTS = frozenset(
     {
@@ -47,13 +45,12 @@ ALLOWED_CORE_SCRIPTS = frozenset(
         "drift_compare.py", "drift_history.py", "drift_report.py", "fetch_page.py",
         "ga4_report.py", "gbp_deprecation_lint.py", "google_auth.py",
         "google_report.py", "gsc_inspect.py", "gsc_query.py", "indexing_notify.py",
-        "indexnow_submit.py", "iptc_ai_label.py", "keyword_discover.py", "keyword_planner.py",
-        "keywordseverywhere_api.py",
+        "image_duplicates.py", "indexnow_submit.py", "iptc_ai_label.py", "keyword_discover.py", "keyword_planner.py",
         "lcp_subparts.py", "lighthouse_agentic.py", "matomo_auth.py", "matomo_report.py", "metadata_template.py",
-        "moz_api.py", "nlp_analyze.py", "page_checks.py", "pagespeed_check.py",
-        "parasite_risk.py", "parse_html.py", "preload_check.py", "render_page.py",
+        "nlp_analyze.py", "page_checks.py", "pagespeed_check.py",
+        "parasite_risk.py", "parse_html.py", "preload_check.py", "product_matrix.py", "render_page.py",
         "portability_check.py", "consistency_check.py",
-        "schema_ecommerce_validate.py", "schema_generate.py", "seo_updates.py",
+        "schema_ecommerce_validate.py", "schema_generate.py", "seo_updates.py", "serp_overlap.py",
         "shopify_crawl.py", "shopify_env.py",
         "sitemap_discovery.py", "sync_flow.py", "transport_check.py", "ucp_check.py",
         "unlighthouse_run.py",

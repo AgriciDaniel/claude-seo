@@ -68,13 +68,6 @@ _MEASURED_KEYWORD_TOOLS = (
     "google search console",
     "search console",
     "dataforseo",
-    "ahrefs",
-    "semrush",
-    "moz",
-    "se ranking",
-    "seranking",
-    "majestic",
-    "sistrix",
     "google ads",
     "keyword planner",
     "bing webmaster",
@@ -104,14 +97,6 @@ _UNMEASURED_DISCLAIMER_TOKENS = (
 
 _LIVE_VISIBILITY_TOOLS = (
     "dataforseo",
-    "se ranking",
-    "seranking",
-    "profound",
-    "ahrefs",
-    "semrush",
-    "brightedge",
-    "peec",
-    "otterly",
     "chatgpt scraper",
     "chatgpt_scraper",
     "perplexity api",
@@ -142,12 +127,6 @@ _PROXY_VISIBILITY_TOKENS = (
 _KEYWORD_TOOL_GROUPS: tuple[tuple[str, ...], ...] = (
     ("gsc", "google search console", "search console"),
     ("dataforseo",),
-    ("ahrefs",),
-    ("semrush",),
-    ("moz",),
-    ("se ranking", "seranking"),
-    ("majestic",),
-    ("sistrix",),
     ("google ads", "keyword planner"),
     ("bing webmaster",),
     ("ga4", "google analytics"),
@@ -155,13 +134,6 @@ _KEYWORD_TOOL_GROUPS: tuple[tuple[str, ...], ...] = (
 
 _VISIBILITY_TOOL_GROUPS: tuple[tuple[str, ...], ...] = (
     ("dataforseo",),
-    ("se ranking", "seranking"),
-    ("profound",),
-    ("ahrefs",),
-    ("semrush",),
-    ("brightedge",),
-    ("peec",),
-    ("otterly",),
     ("chatgpt", "chatgpt scraper", "chatgpt_scraper"),
     ("perplexity", "perplexity api", "perplexity_api"),
 )
@@ -177,13 +149,6 @@ _PAA_UNAVAILABLE_TOKENS = (
 
 _LIVE_SERP_TOOL_TOKENS = (
     "dataforseo",
-    "serpapi",
-    "serp api",
-    "valueserp",
-    "scaleserp",
-    "brightdata",
-    "bright data",
-    "oxylabs",
 )
 
 _PLACEHOLDER_PATTERNS = (
@@ -817,7 +782,7 @@ def _check_assistant_visibility(data: dict[str, Any], errors: list[str]) -> None
     if "live assistant visibility" in method_claim or "live snapshot" in method_claim:
         errors.append(
             "assistant_visibility claims 'Live Assistant Visibility Snapshot' without an "
-            "allowlisted live assistant scraper (DataForSEO, Profound, SE Ranking); "
+            "allowlisted live assistant scraper (DataForSEO); "
             "label WebSearch-only checks as 'Search & Entity Grounding Check (WebSearch Proxy)'."
         )
 

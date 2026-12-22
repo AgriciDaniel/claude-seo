@@ -15,7 +15,7 @@ ignored, not rejected):
   - ``model``        (e.g. sonnet, haiku, opus)
   - ``maxTurns``     (int)
   - ``tools``        (comma-separated list with optional inline comments)
-  - ``compatibility`` (free text, e.g. "Requires the @ahrefs/mcp MCP server")
+  - ``compatibility`` (free text, e.g. "Requires the DataForSEO MCP server")
   - ``metadata``     (a dict; metadata.version is read by the consistency tests)
 
 The check walks every ``SKILL.md`` under ``skills/`` and ``extensions/``

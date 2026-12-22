@@ -153,6 +153,9 @@ __all__ = [
     "safe_requests_head",
     "safe_requests_session",
     "make_safe_playwright_route_handler",
+    "is_same_origin",
+    "validate_custom_headers",
+    "parse_header_option",
     "DEFAULT_USER_AGENT",
     "DEFAULT_REQUEST_HEADERS",
 ]
@@ -1332,14 +1335,16 @@ DEFAULT_REQUEST_HEADERS = {
 
 _CONTENT_TYPE_CHARSET_RE = re.compile(r"charset\s*=\s*['\"]?([^;,'\"\s>]+)", re.IGNORECASE)
 # HTML's encoding prescan reads attributes, not the substring "charset=".
-_META_TAG_RE = re.compile(r"<meta\b([^>]*)>", re.IGNORECASE)
+_PRESCAN_TAG_RE = re.compile(r"</?[A-Za-z][^\t\n\f\r >]*")
+_PRESCAN_SPACE = "\t\n\f\r "
 # An unquoted value runs to whitespace or ">", as in HTML, so
 # ``content=text/html;charset=windows-1252`` is one value. The value part is
 # optional so a run of name characters with no "=" is consumed in one step
 # instead of being rescanned from every offset (quadratic on hostile input).
 _META_ATTR_RE = re.compile(
-    r"([^\s=/>]+)(?:\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+)))?",
-    re.IGNORECASE,
+    r"([^\t\n\f\r =/>]+)"
+    r"(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:\"([^\"]*)\"|'([^']*)'|([^\t\n\f\r >]+)))?",
+    re.IGNORECASE | re.ASCII,
 )
 _BOMS = (
     (b"\xef\xbb\xbf", "utf-8-sig"),
@@ -1360,6 +1365,79 @@ def _extract_charset_from_content_type(content_type: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
+def _prescan_tag_end(head: str, position: int) -> int | None:
+    """Consume attributes, treating quotes as delimiters only after '='."""
+    size = len(head)
+    while position < size:
+        while position < size and head[position] in _PRESCAN_SPACE + "/":
+            position += 1
+        if position == size:
+            return None
+        if head[position] == ">":
+            return position + 1
+
+        name_start = position
+        while position < size and head[position] not in _PRESCAN_SPACE + "/>":
+            if head[position] == "=" and position > name_start:
+                break
+            position += 1
+        while position < size and head[position] in _PRESCAN_SPACE:
+            position += 1
+        if position == size:
+            return None
+        if head[position] != "=":
+            continue
+        position += 1
+        while position < size and head[position] in _PRESCAN_SPACE:
+            position += 1
+        if position == size:
+            return None
+        if head[position] in ("'", '"'):
+            end = head.find(head[position], position + 1)
+            if end < 0:
+                return None
+            position = end + 1
+        else:
+            while position < size and head[position] not in _PRESCAN_SPACE + ">":
+                position += 1
+    return None
+
+
+def _prescan_meta_attributes(head: str) -> Iterator[str]:
+    """Yield real meta-tag attributes without rescanning comments or tag values."""
+    position = 0
+    while (start := head.find("<", position)) >= 0:
+        if head.startswith("<!--", start):
+            end = head.find("-->", start + 2)
+            if end < 0:
+                return
+            position = end + 3
+            continue
+
+        tag = _PRESCAN_TAG_RE.match(head, start)
+        if tag:
+            is_meta = (
+                head[start:start + 5].lower() == "<meta"
+                and head[start + 5:start + 6] in ("\t", "\n", "\f", "\r", " ", "/")
+            )
+            attributes_start = start + 5 if is_meta else tag.end()
+            # Quotes protect ">" as well as nested "<meta" text. An
+            # unfinished tag consumes the rest of the bounded prescan.
+            end = _prescan_tag_end(head, attributes_start)
+            if end is None:
+                return
+            if is_meta:
+                yield head[attributes_start:end - 1]
+            position = end
+        elif head[start + 1:start + 2] in ("!", "/", "?"):
+            end = head.find(">", start + 2)
+            if end < 0:
+                return
+            position = end + 1
+        else:
+            position = start + 1
+
+
 def _extract_meta_charset(raw: bytes) -> str | None:
     """Return a meta encoding, using HTML's prescan rules.
 
@@ -1367,13 +1445,15 @@ def _extract_meta_charset(raw: bytes) -> str | None:
     the same tag's ``http-equiv`` is ``content-type``. ``charset=`` inside
     another attribute, such as an og:image URL, is not the document encoding.
     """
-    head = raw[:4096].decode("ascii", errors="ignore")
-    for match in _META_TAG_RE.finditer(head):
+    # Preserve byte positions: dropping non-ASCII bytes could turn another
+    # tag name into "meta". Only ASCII syntax is significant to the prescan.
+    head = raw[:4096].decode("latin-1")
+    for attributes in _prescan_meta_attributes(head):
         charset = None
         got_pragma = False
         need_pragma = None
         seen: set[str] = set()
-        for attr in _META_ATTR_RE.finditer(match.group(1)):
+        for attr in _META_ATTR_RE.finditer(attributes):
             name = attr.group(1).lower()
             if name in seen:
                 continue
@@ -1630,13 +1710,42 @@ class _ProxyGuardSession(requests.Session):
     pin; any other host must be public.
     """
 
-    def __init__(self, validated_url: str, *, public_only: bool = False) -> None:
+    def __init__(
+        self,
+        validated_url: str,
+        *,
+        public_only: bool = False,
+        extra_headers: Optional[dict[str, str]] = None,
+    ) -> None:
         super().__init__()
         self._validated_url = validated_url
         self._validated_host = _hostname_or_none(validated_url)
         self._public_only = public_only
+        self._extra_headers = validate_custom_headers(extra_headers) if extra_headers else None
+
+    def _strip_custom_headers(self, prepared_request) -> None:  # type: ignore[no-untyped-def]
+        """Drop the custom headers from a hop that left the validated origin.
+
+        A custom header that replaced one of :data:`DEFAULT_REQUEST_HEADERS`
+        (``-H 'User-Agent: ...'``) goes back to that public default instead
+        of leaving the hop with the HTTP library's own value.
+        """
+        if not self._extra_headers or is_same_origin(
+            self._validated_url, prepared_request.url or ""
+        ):
+            return
+        defaults = {k.lower(): v for k, v in DEFAULT_REQUEST_HEADERS.items()}
+        for k in self._extra_headers:
+            prepared_request.headers.pop(k, None)
+            if k.lower() in defaults:
+                prepared_request.headers[k] = defaults[k.lower()]
+
+    def rebuild_auth(self, prepared_request, response):  # type: ignore[no-untyped-def]
+        super().rebuild_auth(prepared_request, response)
+        self._strip_custom_headers(prepared_request)
 
     def send(self, request, **kwargs):  # type: ignore[no-untyped-def]
+        self._strip_custom_headers(request)
         proxies = kwargs.get("proxies")
         if proxies is None:
             proxies = requests.utils.resolve_proxies(
@@ -1661,6 +1770,140 @@ class _ProxyGuardSession(requests.Session):
         return super().send(request, **kwargs)
 
 
+def _origin_host(hostname: Optional[str]) -> Optional[str]:
+    """The host as ``requests`` puts it on the wire, or None when unclear.
+
+    ``validate_url_strict`` keeps an internationalised host in Unicode
+    (``bücher.example``), while ``requests`` IDNA-encodes it before sending
+    (``xn--bcher-kva.example``). Comparing the two forms as text would call
+    the first hop another origin. An ASCII host is only lower-cased, as
+    ``requests`` sends it unchanged; a non-ASCII host is encoded the way
+    ``requests`` encodes it (IDNA 2008 with UTS 46 mapping). A host that
+    cannot be encoded gives None, so the comparison fails closed.
+    """
+    if not hostname:
+        return None
+    if hostname.isascii():
+        return hostname.lower()
+    try:
+        import idna  # a dependency of requests, which encodes hosts with it
+    except ImportError:  # pragma: no cover - requests always ships idna
+        return None
+    try:
+        encoded = idna.encode(hostname, uts46=True).decode("ascii")
+    except (idna.IDNAError, UnicodeError, ValueError):
+        return None
+    return encoded.lower() or None
+
+
+def is_same_origin(url1: str, url2: str) -> bool:
+    """Whether two URLs share the exact scheme, hostname, and port.
+
+    Hostnames are compared in the IDNA (punycode) form that ``requests``
+    sends, so a Unicode host and its ``xn--`` form are the same origin. A
+    host that cannot be encoded, a malformed port, a missing scheme or a
+    trailing-dot difference all count as another origin (fail closed).
+    """
+    if not url1 or not url2:
+        return False
+    p1 = urlparse(url1)
+    p2 = urlparse(url2)
+    s1 = p1.scheme.lower()
+    s2 = p2.scheme.lower()
+    if not s1 or not s2 or s1 != s2:
+        return False
+    h1 = _origin_host(p1.hostname)
+    h2 = _origin_host(p2.hostname)
+    if not h1 or not h2 or h1 != h2:
+        return False
+    try:
+        port1 = p1.port or (443 if s1 == "https" else (80 if s1 == "http" else None))
+        port2 = p2.port or (443 if s2 == "https" else (80 if s2 == "http" else None))
+    except ValueError:  # malformed port: not the same origin (fail closed)
+        return False
+    return port1 == port2
+
+
+# Header names are RFC 9110 tokens. Anything else (spaces, colons, control
+# characters) is refused instead of being passed on for requests to judge.
+_HEADER_NAME_RE = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+# Headers a caller may not set: ``Host`` would change which site the pinned
+# connection talks to; the framing and connection headers would let a value
+# desynchronise the request body or the connection; ``Proxy-*`` would go to
+# a proxy, not to the audited origin.
+_FORBIDDEN_CUSTOM_HEADERS = frozenset(
+    {
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "keep-alive",
+        "te",
+        "trailer",
+        "upgrade",
+        "proxy-authorization",
+        "proxy-connection",
+    }
+)
+
+
+def validate_custom_headers(headers: Optional[dict[str, str]]) -> dict[str, str]:
+    """Validate and sanitize custom HTTP request headers.
+
+    Raises ``ValueError`` if any header name or value:
+      * is not a string,
+      * has a name that is empty or not an RFC 9110 token,
+      * names ``Host``, a framing or connection header (``Content-Length``,
+        ``Transfer-Encoding``, ``Connection``, ``Keep-Alive``, ``TE``,
+        ``Trailer``, ``Upgrade``) or a proxy header (``Proxy-Authorization``,
+        ``Proxy-Connection``), compared case-insensitively, or
+      * contains carriage return (CR, \\r), line feed (LF, \\n) or any other
+        control character except tab.
+
+    Error messages name the header but never echo its value, which is often
+    a credential. Returns a clean copy with stripped keys and values.
+    """
+    if not headers:
+        return {}
+    clean: dict[str, str] = {}
+    for name, value in headers.items():
+        if not isinstance(name, str) or not isinstance(value, str):
+            raise ValueError("Header names and values must be strings")
+        s_name = name.strip()
+        s_value = value.strip()
+        if not s_name:
+            raise ValueError("Header name cannot be empty")
+        if "\r" in s_name or "\n" in s_name:
+            raise ValueError("Header name contains illegal newline characters")
+        if not _HEADER_NAME_RE.match(s_name):
+            raise ValueError(f"Header name {s_name!r} is not a valid HTTP token")
+        if s_name.lower() == "host":
+            raise ValueError("Custom 'Host' header is not allowed")
+        if s_name.lower() in _FORBIDDEN_CUSTOM_HEADERS:
+            raise ValueError(f"Custom {s_name!r} header is not allowed")
+        if "\r" in s_value or "\n" in s_value:
+            raise ValueError(f"Header '{s_name}' value contains illegal newline characters")
+        if any((ord(ch) < 0x20 and ch != "\t") or ord(ch) == 0x7F for ch in s_value):
+            raise ValueError(f"Header '{s_name}' value contains control characters")
+        clean[s_name] = s_value
+    return clean
+
+
+def parse_header_option(raw: str) -> tuple[str, str]:
+    """Split one ``--header 'Name: Value'`` CLI argument and validate it.
+
+    Raises ``ValueError`` when the argument has no colon or fails
+    :func:`validate_custom_headers`. The message never echoes the value.
+    """
+    if not isinstance(raw, str) or ":" not in raw:
+        raise ValueError("--header must be in 'Name: Value' format")
+    name, value = raw.split(":", 1)
+    clean = validate_custom_headers({name: value})
+    ((c_name, c_value),) = clean.items()
+    return c_name, c_value
+
+
 def _hostname_or_none(url: str) -> Optional[str]:
     """The normalized hostname of ``url``, or ``None`` if it has none."""
     try:
@@ -1674,17 +1917,24 @@ def _proxy_configured(proxies: Optional[dict]) -> bool:
     return bool(proxies) or bool(requests.utils.getproxies())
 
 
-def _pinned_request(method: str, url: str, *, public_only: bool = False, **kwargs):  # type: ignore[no-untyped-def]
+def _pinned_request(
+    method: str,
+    url: str,
+    *,
+    public_only: bool = False,
+    extra_headers: Optional[dict[str, str]] = None,
+    **kwargs,
+):  # type: ignore[no-untyped-def]
     """``requests.get`` / ``requests.head``, guarding hops sent through a proxy.
 
     With no proxy configured this is the plain ``requests`` call it always
     was. With one, the same request runs on a :class:`_ProxyGuardSession`,
     which is what ``requests.get`` does internally with a plain ``Session``.
     """
-    if not _proxy_configured(kwargs.get("proxies")):
+    if not _proxy_configured(kwargs.get("proxies")) and not extra_headers:
         return getattr(requests, method)(url, **kwargs)
     kwargs.setdefault("allow_redirects", method != "head")
-    with _ProxyGuardSession(url, public_only=public_only) as session:
+    with _ProxyGuardSession(url, public_only=public_only, extra_headers=extra_headers) as session:
         return session.request(method, url, **kwargs)
 
 
@@ -1693,6 +1943,7 @@ def safe_requests_get(
     *,
     timeout: int = 30,
     public_only: bool = False,
+    extra_headers: Optional[dict[str, str]] = None,
     **kwargs,
 ) -> requests.Response:
     """
@@ -1711,10 +1962,22 @@ def safe_requests_get(
     parsed = urlparse(norm_url)
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     assert parsed.hostname is not None  # validate guarantees this
+    validated_headers = validate_custom_headers(extra_headers) if extra_headers else None
+    if validated_headers:
+        req_headers = dict(kwargs.get("headers") or {})
+        req_headers.update(validated_headers)
+        kwargs["headers"] = req_headers
     kwargs = _with_redirect_body_cap(_with_default_headers(kwargs))
     exempt = _validated_proxy_hosts(norm_url, kwargs.get("proxies"))
     with _pin_dns(parsed.hostname, pinned_ip, port, exempt_hosts=exempt):
-        return _pinned_request("get", norm_url, timeout=timeout, public_only=public_only, **kwargs)
+        return _pinned_request(
+            "get",
+            norm_url,
+            timeout=timeout,
+            public_only=public_only,
+            extra_headers=validated_headers,
+            **kwargs,
+        )
 
 
 def safe_requests_head(
@@ -1744,7 +2007,12 @@ def safe_requests_head(
 
 
 @contextmanager
-def safe_requests_session(url: str, *, public_only: bool = False) -> Iterator[requests.Session]:
+def safe_requests_session(
+    url: str,
+    *,
+    public_only: bool = False,
+    extra_headers: Optional[dict[str, str]] = None,
+) -> Iterator[requests.Session]:
     """
     Yield a ``requests.Session`` whose connections to ``url``'s hostname
     are DNS-pinned. Callers may make multiple requests to that host
@@ -1759,7 +2027,8 @@ def safe_requests_session(url: str, *, public_only: bool = False) -> Iterator[re
     parsed = urlparse(norm_url)
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     assert parsed.hostname is not None
-    session = _ProxyGuardSession(norm_url, public_only=public_only)
+    validated_headers = validate_custom_headers(extra_headers) if extra_headers else None
+    session = _ProxyGuardSession(norm_url, public_only=public_only, extra_headers=validated_headers)
     # Session hooks apply to every request made on it, including each
     # redirect hop, unless a request passes its own response hooks.
     session.hooks["response"].append(_bound_redirect_body)

@@ -1,4 +1,4 @@
-<!-- Updated: 2026-09-23 -->
+<!-- Updated: 2026-12-12 -->
 # DataForSEO Maps & Business Data API Endpoints
 
 ## Source Key
@@ -11,7 +11,7 @@
 ## Authentication & Limits
 
 - HTTP Basic Auth (login:password)
-- Rate limit: **2,000 API calls/minute** across all endpoints
+- Rate limit: **10,000 API calls/minute** overall. Endpoint limits also apply.
 - Live endpoints (every `/live/` path in this file, including the Maps SERP geo-grid endpoint) take **one task per request**; send parallel requests within the rate limit instead of batching
 - Standard endpoints (`/task_post`) accept up to **100 tasks** in a single POST
 - Minimum deposit: $50. $1 free trial credit. Credits never expire.
@@ -35,7 +35,7 @@
 | `device` | No | "desktop" or "mobile" |
 | `depth` | No | Number of results to return |
 
-**Critical for geo-grid:** Use `location_coordinate` to simulate searches from specific GPS points. Format: `"40.7128,-74.0060,15z"`.
+**Critical for geo-grid:** Use `location_coordinate` to simulate searches from specific GPS points. Format: `"40.7128,-74.0060,15z"`. For a geo-grid, set the zoom from the spacing between grid points rather than a fixed 15z (see "Set the zoom from the grid spacing" in maps-geo-grid.md).
 
 ### Response Fields (per business item)
 

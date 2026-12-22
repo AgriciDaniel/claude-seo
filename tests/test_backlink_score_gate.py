@@ -56,7 +56,7 @@ def test_common_crawl_only_without_a_score_passes() -> None:
 
 def test_not_assessed_finding_with_a_numeric_score_fails_validation() -> None:
     result = vbr.validate_report({
-        "moz_data": {"domain_authority": 30},
+        "dataforseo_data": {"referring_domains": 30},
         "findings": [
             {"title": "Referring domain quality", "source": "not-assessed", "score": 55},
         ],
@@ -79,7 +79,7 @@ def test_numeric_score_string_is_still_caught() -> None:
 def test_score_is_allowed_once_a_scoreable_source_has_data() -> None:
     result = vbr.validate_report({
         "cc_data": {"rank": 1},
-        "moz_data": {"domain_authority": 41},
+        "dataforseo_data": {"referring_domains": 41},
         "scoring_factors": {"score": 68, "factors_with_data": 5, "total_factors": 7},
     })
 
@@ -88,10 +88,10 @@ def test_score_is_allowed_once_a_scoreable_source_has_data() -> None:
 
 
 def test_errored_source_does_not_count_as_available() -> None:
-    """A Moz call that failed must not unlock scoring."""
+    """A DataForSEO call that failed must not unlock scoring."""
     result = vbr.validate_report({
         "cc_data": {"rank": 1},
-        "moz_data": {"error": "401 unauthorized"},
+        "dataforseo_data": {"error": "401 unauthorized"},
         "scoring_factors": {"score": 68},
     })
 

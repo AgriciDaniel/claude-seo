@@ -2,13 +2,13 @@
 """
 Backlink API credential management for Claude SEO.
 
-Loads and validates credentials for Moz Link Explorer API,
-Bing Webmaster Tools API, and Common Crawl web graphs.
+Loads and validates credentials for the Bing Webmaster Tools API
+and Common Crawl web graphs.
 Supports config file and environment variable fallbacks.
 
 Usage:
     python backlinks_auth.py --check                  # Check all credentials
-    python backlinks_auth.py --check moz              # Check specific service
+    python backlinks_auth.py --check bing             # Check specific service
     python backlinks_auth.py --check --json            # JSON output
     python backlinks_auth.py --setup                   # Show setup instructions
     python backlinks_auth.py --tier                    # Show detected credential tier
@@ -58,18 +58,14 @@ CACHE_DIR = os.path.expanduser("~/.cache/claude-seo/commoncrawl")
 
 # Which services need which auth type
 SERVICE_AUTH = {
-    "moz": "api_key",
     "bing": "api_key",
-    "keywordseverywhere": "api_key",
     "commoncrawl": "none",
     "verify": "none",
 }
 
 # Human-readable service names
 SERVICE_NAMES = {
-    "moz": "Moz Link Explorer API",
     "bing": "Bing Webmaster Tools API",
-    "keywordseverywhere": "Keywords Everywhere (Open PageRank)",
     "commoncrawl": "Common Crawl Web Graph",
     "verify": "Backlink Verification Crawler",
 }
@@ -205,14 +201,12 @@ def load_config() -> dict:
     variables.
 
     Returns:
-        Dictionary with keys: moz_api_key, bing_api_key,
-        bing_verified_sites, commoncrawl_cache_dir.
+        Dictionary with keys: bing_api_key, bing_verified_sites,
+        commoncrawl_cache_dir.
     """
     config = {
-        "moz_api_key": None,
         "bing_api_key": None,
         "bing_verified_sites": [],
-        "keywordseverywhere_api_key": None,
         "commoncrawl_cache_dir": CACHE_DIR,
     }
 
@@ -232,14 +226,8 @@ def load_config() -> dict:
             print(f"Warning: Could not read config file: {e}", file=sys.stderr)
 
     # Environment variable fallbacks
-    if not config["moz_api_key"]:
-        config["moz_api_key"] = os.environ.get("MOZ_API_KEY")
-
     if not config["bing_api_key"]:
         config["bing_api_key"] = os.environ.get("BING_WEBMASTER_API_KEY")
-
-    if not config["keywordseverywhere_api_key"]:
-        config["keywordseverywhere_api_key"] = os.environ.get("KEYWORDSEVERYWHERE_API_KEY")
 
     # Expand cache dir path
     config["commoncrawl_cache_dir"] = os.path.expanduser(
@@ -254,7 +242,7 @@ def check_credentials(service: str) -> dict:
     Validate credentials for a specific backlink data service.
 
     Args:
-        service: One of 'moz', 'bing', 'commoncrawl', 'verify'.
+        service: One of 'bing', 'commoncrawl', 'verify'.
 
     Returns:
         Dictionary with:
@@ -272,25 +260,7 @@ def check_credentials(service: str) -> dict:
 
     config = load_config()
 
-    if service == "moz":
-        api_key = config.get("moz_api_key")
-        if api_key:
-            result["available"] = True
-            result["method"] = "api_key_configured"
-            result["verified"] = False
-            result["note"] = (
-                "Moz credentials are configured but not live-verified by --check. "
-                "Run a Moz command such as `python scripts/moz_api.py metrics "
-                "example.com --json` to test quota and permissions."
-            )
-        else:
-            result["error"] = (
-                "No Moz API key found. Set MOZ_API_KEY environment variable "
-                f"or add 'moz_api_key' to {CONFIG_PATH}\n"
-                "         Sign up free at https://moz.com/products/api"
-            )
-
-    elif service == "bing":
+    if service == "bing":
         api_key = config.get("bing_api_key")
         if api_key:
             result["available"] = True
@@ -314,23 +284,6 @@ def check_credentials(service: str) -> dict:
                 "No Bing Webmaster API key found. Set BING_WEBMASTER_API_KEY "
                 f"environment variable or add 'bing_api_key' to {CONFIG_PATH}\n"
                 "         Get free key at https://www.bing.com/webmasters"
-            )
-
-    elif service == "keywordseverywhere":
-        api_key = config.get("keywordseverywhere_api_key")
-        if api_key:
-            result["available"] = True
-            result["method"] = "api_key_configured"
-            result["verified"] = False
-            result["note"] = (
-                "Keywords Everywhere credentials are configured but not live-verified by --check. "
-                "Run `python scripts/keywordseverywhere_api.py rank example.com --json` to test."
-            )
-        else:
-            result["error"] = (
-                "No Keywords Everywhere API key found. Set KEYWORDSEVERYWHERE_API_KEY "
-                f"environment variable or add 'keywordseverywhere_api_key' to {CONFIG_PATH}\n"
-                "         Get a key from your Keywords Everywhere dashboard"
             )
 
     elif service == "commoncrawl":
@@ -370,80 +323,46 @@ def detect_tier() -> dict:
     Detect the backlink credential tier available.
 
     Tier 0: No API keys (Common Crawl + Verification Crawler always available)
-    Tier 1: Moz API key configured
-    Tier 2: Moz + Bing configured
-    Tier 3: All + DataForSEO MCP available (checked externally)
+    Tier 1: Bing Webmaster API key configured
+    Tier 2: + DataForSEO MCP available (checked externally)
 
     Returns:
         Dictionary with tier, description, capabilities, missing.
     """
     config = load_config()
 
-    has_moz = bool(config.get("moz_api_key"))
     has_bing = bool(config.get("bing_api_key"))
-    has_kwe = bool(config.get("keywordseverywhere_api_key"))
 
-    if has_moz and has_bing:
+    if has_bing:
         return {
-            "tier": 2,
-            "description": "Full Free (Moz + Bing + Common Crawl + Verify)",
+            "tier": 1,
+            "description": "Full Free (Bing + Common Crawl + Verify)",
             "capabilities": [
-                "Moz DA/PA/Spam Score (any domain)",
-                "Moz referring domains and anchors",
                 "Bing inbound links (verified sites)",
                 "Bing comparison between registered properties",
                 "Common Crawl domain-level graph",
                 "Backlink verification crawler",
-            ] + (["Keywords Everywhere Open PageRank (0-10 domain rank)"] if has_kwe else []),
+            ],
             "missing": "Add DataForSEO extension for premium backlink data (paid)",
         }
-    elif has_moz:
-        return {
-            "tier": 1,
-            "description": "Moz Only (Moz + Common Crawl + Verify)",
-            "capabilities": [
-                "Moz DA/PA/Spam Score (any domain)",
-                "Moz referring domains and anchors",
-                "Common Crawl domain-level graph",
-                "Backlink verification crawler",
-            ] + (["Keywords Everywhere Open PageRank (0-10 domain rank)"] if has_kwe else []),
-            "missing": (
-                "Add Bing Webmaster API key for registered-property link data. "
-                "Free at https://www.bing.com/webmasters"
-            ),
-        }
-    else:
-        return {
-            "tier": 0,
-            "description": "Basic (Common Crawl + Verify only)",
-            "capabilities": [
-                "Common Crawl domain-level graph (PageRank, in-degree)",
-                "Backlink verification crawler",
-            ] + (["Keywords Everywhere Open PageRank (0-10 domain rank)"] if has_kwe else []),
-            "missing": (
-                "Add Moz API key for DA/PA and spam scoring. "
-                "Free at https://moz.com/products/api (2,500 rows/month). "
-                "Or add a Keywords Everywhere key for a lightweight 0-10 domain rank fallback."
-            ),
-        }
-
-
-def get_moz_api_key() -> Optional[str]:
-    """Get the Moz API key from config or environment."""
-    config = load_config()
-    return config.get("moz_api_key")
+    return {
+        "tier": 0,
+        "description": "Basic (Common Crawl + Verify only)",
+        "capabilities": [
+            "Common Crawl domain-level graph (PageRank, in-degree)",
+            "Backlink verification crawler",
+        ],
+        "missing": (
+            "Add Bing Webmaster API key for registered-property link data. "
+            "Free at https://www.bing.com/webmasters"
+        ),
+    }
 
 
 def get_bing_api_key() -> Optional[str]:
     """Get the Bing Webmaster API key from config or environment."""
     config = load_config()
     return config.get("bing_api_key")
-
-
-def get_keywordseverywhere_api_key() -> Optional[str]:
-    """Get the Keywords Everywhere API key from config or environment."""
-    config = load_config()
-    return config.get("keywordseverywhere_api_key")
 
 
 def get_bing_verified_sites() -> list:
@@ -475,34 +394,7 @@ TIER 0: ALWAYS AVAILABLE (no setup needed)
 
   These work immediately with no configuration.
 
-TIER 1: MOZ API (free signup, 2,500 rows/month)
--------------------------------------------------
-  1. Go to https://moz.com/products/api
-  2. Click "Start your free 30-day trial" or "Get Free Access"
-     (Free tier continues after trial with 2,500 rows/month)
-  3. A valid credit card is required at signup but will NOT be charged
-  4. After signup, go to https://moz.com/products/api/keys
-  5. Copy your API credentials. Claude SEO accepts either:
-     - a token-style key (looks like: mozscape-xxxxxxxx)
-     - free-tier accessId:secret credentials, raw or base64 encoded
-
-  Configure:
-    export MOZ_API_KEY="mozscape-xxxxxxxx"
-    # or: export MOZ_API_KEY="accessId:secret"
-
-  Or save to """ + CONFIG_PATH + """:
-    {
-      "moz_api_key": "mozscape-xxxxxxxx"
-    }
-
-  Provides: Domain Authority, Page Authority, Spam Score, link counts,
-            referring domains, anchor text distribution (any domain).
-  Rate limit: 1 request per 10 seconds.
-  Note: `--check moz` reports whether credentials are configured; run
-        `python scripts/moz_api.py metrics example.com --json` for a live
-        permission/quota test.
-
-TIER 2: + BING WEBMASTER TOOLS API (free, verified sites)
+TIER 1: + BING WEBMASTER TOOLS API (free, verified sites)
 -----------------------------------------------------------
   1. Go to https://www.bing.com/webmasters
   2. Sign in with Microsoft account
@@ -512,7 +404,6 @@ TIER 2: + BING WEBMASTER TOOLS API (free, verified sites)
 
   Add to """ + CONFIG_PATH + """:
     {
-      "moz_api_key": "mozscape-xxxxxxxx",
       "bing_api_key": "your-bing-api-key",
       "bing_verified_sites": ["example.com", "other-site.com"]
     }
@@ -524,26 +415,7 @@ TIER 2: + BING WEBMASTER TOOLS API (free, verified sites)
             competitor backlink comparison (unique feature!).
   Limitation: Only works for verified sites + their competitors.
 
-OPTIONAL: KEYWORDS EVERYWHERE / OPEN PAGERANK (free signup, single-metric fallback)
---------------------------------------------------------------------------------------
-  1. Sign in to the Keywords Everywhere dashboard (formerly OpenPageRank)
-  2. Copy your API key (format: opr_live_xxxxxxxxxxxxxxxx)
-  3. Verify current pricing/credit terms in the dashboard before relying on it --
-     not independently confirmed here.
-
-  Configure:
-    export KEYWORDSEVERYWHERE_API_KEY="opr_live_xxxxxxxxxxxxxxxx"
-
-  Or add to """ + CONFIG_PATH + """:
-    {
-      "keywordseverywhere_api_key": "opr_live_xxxxxxxxxxxxxxxx"
-    }
-
-  Provides: A single 0-10 domain rank score, up to 100 domains per request.
-  No referring domains, anchors, or top pages -- use Moz for those. A
-  lightweight Profile Overview fallback when Moz isn't configured.
-
-PREMIUM: DATAFORSEO EXTENSION (paid, most comprehensive)
+TIER 2: + DATAFORSEO EXTENSION (paid, most comprehensive)
 ----------------------------------------------------------
   For full commercial-grade backlink data, install the DataForSEO extension:
     ./extensions/dataforseo/install.sh
@@ -554,7 +426,7 @@ PREMIUM: DATAFORSEO EXTENSION (paid, most comprehensive)
 VERIFY CONFIGURATION:
   python scripts/backlinks_auth.py --check
   python scripts/backlinks_auth.py --tier
-  `--check` is configuration-only for Moz/Bing and does not claim live
+  `--check` is configuration-only for Bing and does not claim live
   verification unless a specific API query has been run.
 """)
 
@@ -568,7 +440,7 @@ def main():
         nargs="?",
         const="all",
         metavar="SERVICE",
-        help="Check credentials. Optionally specify: moz, bing, keywordseverywhere, commoncrawl, verify",
+        help="Check credentials. Optionally specify: bing, commoncrawl, verify",
     )
     parser.add_argument(
         "--setup",

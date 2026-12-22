@@ -39,11 +39,11 @@ def test_save_config_writes_with_0600_mode_bits(tmp_path, monkeypatch):
     config_path = tmp_path / "backlinks-api.json"
     monkeypatch.setattr(backlinks_auth, "CONFIG_PATH", str(config_path))
 
-    backlinks_auth.save_config({"moz_api_key": "mozscape-xxxx"})
+    backlinks_auth.save_config({"bing_api_key": "bing-xxxx"})
 
     assert config_path.exists()
     assert _mode(str(config_path)) == 0o600
-    assert json.loads(config_path.read_text())["moz_api_key"] == "mozscape-xxxx"
+    assert json.loads(config_path.read_text())["bing_api_key"] == "bing-xxxx"
 
 
 @pytest.mark.skipif(
@@ -51,11 +51,11 @@ def test_save_config_writes_with_0600_mode_bits(tmp_path, monkeypatch):
 )
 def test_save_config_forces_0600_even_if_file_preexisted_world_readable(tmp_path, monkeypatch):
     config_path = tmp_path / "backlinks-api.json"
-    config_path.write_text(json.dumps({"moz_api_key": "old"}))
+    config_path.write_text(json.dumps({"bing_api_key": "old"}))
     os.chmod(config_path, 0o644)
     monkeypatch.setattr(backlinks_auth, "CONFIG_PATH", str(config_path))
 
-    backlinks_auth.save_config({"moz_api_key": "new"})
+    backlinks_auth.save_config({"bing_api_key": "new"})
 
     assert _mode(str(config_path)) == 0o600
 
@@ -65,24 +65,24 @@ def test_save_config_forces_0600_even_if_file_preexisted_world_readable(tmp_path
 )
 def test_load_config_remediates_legacy_world_readable_file(tmp_path, monkeypatch):
     config_path = tmp_path / "backlinks-api.json"
-    config_path.write_text(json.dumps({"moz_api_key": "legacy"}))
+    config_path.write_text(json.dumps({"bing_api_key": "legacy"}))
     os.chmod(config_path, 0o644)
     monkeypatch.setattr(backlinks_auth, "CONFIG_PATH", str(config_path))
     monkeypatch.setattr(backlinks_auth, "CACHE_DIR", str(tmp_path / "cache"))
 
     config = backlinks_auth.load_config()
 
-    assert config["moz_api_key"] == "legacy"
+    assert config["bing_api_key"] == "legacy"
     assert _mode(str(config_path)) == 0o600
 
 
 def test_write_secure_json_creates_missing_parent_directory(tmp_path):
     nested_path = tmp_path / "nested" / "dir" / "backlinks-api.json"
 
-    backlinks_auth._write_secure_json(str(nested_path), {"moz_api_key": "x"})
+    backlinks_auth._write_secure_json(str(nested_path), {"bing_api_key": "x"})
 
     assert nested_path.exists()
-    assert json.loads(nested_path.read_text())["moz_api_key"] == "x"
+    assert json.loads(nested_path.read_text())["bing_api_key"] == "x"
 
 
 def test_restrict_to_current_user_windows_is_a_noop_on_posix(monkeypatch):
@@ -188,7 +188,7 @@ def test_save_config_calls_windows_restriction_before_replace_on_nt(tmp_path, mo
     monkeypatch.setattr(backlinks_auth, "_restrict_to_current_user_windows", spy_restrict)
     monkeypatch.setattr(backlinks_auth.os, "replace", spy_replace)
 
-    backlinks_auth.save_config({"moz_api_key": "x"})
+    backlinks_auth.save_config({"bing_api_key": "x"})
 
     assert len(events) == 2
     assert events[0][0] == "restrict"
@@ -217,3 +217,21 @@ def test_windows_branch_skips_icacls_when_sid_and_username_unavailable(monkeypat
     backlinks_auth._restrict_to_current_user_windows(r"C:\Users\x\.claude-seo.json")
     assert all(c[0] != "icacls" for c in called), "icacls must not run with an empty grantee"
     assert "USERNAME is not set" in capsys.readouterr().err
+
+
+def test_configured_bing_credentials_are_not_reported_live_verified(monkeypatch):
+    monkeypatch.setattr(
+        backlinks_auth, "load_config", lambda: {"bing_api_key": "bing-key", "bing_verified_sites": []}
+    )
+    result = backlinks_auth.check_credentials("bing")
+
+    assert result["available"] is True
+    assert result["verified"] is False
+    assert "not live-verified" in result["note"]
+
+
+def test_detect_tier_counts_bing_as_the_free_upgrade(monkeypatch):
+    monkeypatch.setattr(backlinks_auth, "load_config", lambda: {"bing_api_key": None})
+    assert backlinks_auth.detect_tier()["tier"] == 0
+    monkeypatch.setattr(backlinks_auth, "load_config", lambda: {"bing_api_key": "bing-key"})
+    assert backlinks_auth.detect_tier()["tier"] == 1
