@@ -11,7 +11,7 @@ function Resolve-Python {
         if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { continue }
         try {
             $ErrorActionPreference = "Continue"
-            $out = & $c.Exe @($c.Args + @('-c', 'print("OK")')) 2>&1 | Out-String
+            $out = & $c.Exe @($c.Args + @('-I', '-c', 'print("OK")')) 2>&1 | Out-String
             if ($LASTEXITCODE -eq 0 -and $out.Trim() -eq 'OK' -and $out -notmatch 'Microsoft Store|WindowsApps|App execution alias|was not found') {
                 return $c
             }
@@ -125,7 +125,7 @@ $env:CLAUDE_SEO_SECRET = $BingPlain
 $env:CLAUDE_SEO_INDEXNOW_KEY = $IdxKey
 $env:CLAUDE_SEO_WIN_SID = $Sid
 try {
-    $py | & $PyCmd.Exe @($PyCmd.Args + @('-', $ConfigJson, $IdxLoc))
+    $py | & $PyCmd.Exe @($PyCmd.Args + @('-I', '-', $ConfigJson, $IdxLoc))
     # A native command's non-zero exit does not throw, even with Stop.
     if ($LASTEXITCODE -ne 0) { throw "Nothing was saved (python exited $LASTEXITCODE). See the message above." }
 } finally {

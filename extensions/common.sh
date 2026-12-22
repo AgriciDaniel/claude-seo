@@ -132,7 +132,7 @@ ext_remove() {
 ext_remove_mcp() {
     local config="${HOME}/.claude.json"
     [ -f "${config}" ] || return 0
-    python3 - "${config}" "$@" <<'PY' || echo "  ! ~/.claude.json was not changed. To remove the server, run: claude mcp remove $1"
+    python3 -I - "${config}" "$@" <<'PY' || echo "  ! ~/.claude.json was not changed. To remove the server, run: claude mcp remove $1"
 import json, os, sys, tempfile
 
 name, package, required = sys.argv[2:5]

@@ -9,7 +9,7 @@ SETTINGS_JSON="${HOME}/.claude/settings.json"
 ext_remove "skills/seo-bing" "seo-bing"
 [ -f "${CONFIG_JSON}" ] && rm -f "${CONFIG_JSON}" && echo "✓ Removed ${CONFIG_JSON}"
 if [ -f "${SETTINGS_JSON}" ]; then
-  python3 - "${SETTINGS_JSON}" <<'PY'
+  python3 -I - "${SETTINGS_JSON}" <<'PY'
 import json, os, sys, tempfile
 
 path = sys.argv[1]

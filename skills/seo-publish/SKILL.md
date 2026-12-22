@@ -225,7 +225,7 @@ Stop and tell the user if any check fails:
   folder, so no part of it is a symlink (a tracked symlink can point outside
   the repository). On
   macOS, whose `realpath` has no `-m` (and is missing before macOS 13), use
-  `python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' '<path>'`
+  `python3 -I -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' '<path>'`
   here and for every other `realpath` in this file.
 - `test -e '<repo>/<target>'` and `test -L '<repo>/<target>'` both fail, so
   nothing is overwritten. This also refuses ignored files, which `status` and

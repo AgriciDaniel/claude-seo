@@ -92,7 +92,7 @@ main() {
 
     # Credentials travel in the environment (never argv, never interpolated into the source string)
     # and the settings file is written atomically with 0600 permissions.
-    CLAUDE_SEO_USERNAME="${DFSE_USERNAME}" CLAUDE_SEO_SECRET="${DFSE_PASSWORD}" python3 - "${MCP_CONFIG_FILE}" <<'PY'
+    CLAUDE_SEO_USERNAME="${DFSE_USERNAME}" CLAUDE_SEO_SECRET="${DFSE_PASSWORD}" python3 -I - "${MCP_CONFIG_FILE}" <<'PY'
 import json, os, sys, tempfile
 
 # A linked ~/.claude.json (dotfiles) stays a link: write to its target.

@@ -90,7 +90,7 @@ function Test-PythonCandidate {
     }
 
     $probeCode = "import sys; print(sys.executable); print(sys.version.split()[0]); raise SystemExit(0 if (3, $MinMinor) <= sys.version_info[:2] <= (3, $MaxMinor) else 1)"
-    $probe = Invoke-External -Exe $Exe -Args @($Args + @('-c', $probeCode)) -Quiet
+    $probe = Invoke-External -Exe $Exe -Args @($Args + @('-I', '-c', $probeCode)) -Quiet
     $probeText = ($probe.Output -join "`n")
 
     if ($probeText -match 'Microsoft Store|WindowsApps|App execution alias|was not found') {

@@ -23,7 +23,7 @@ max_minor=14
 # Prints major.minor for the interpreter given as arguments, or nothing.
 probe_version() {
     local version
-    version="$("$@" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" || return 1
+    version="$("$@" -I -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" || return 1
     printf '%s' "${version%$'\r'}"
 }
 

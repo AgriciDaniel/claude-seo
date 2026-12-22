@@ -35,6 +35,10 @@ RUNTIME_SCHEMA = 1
 MIN_PYTHON = (3, 11)
 MAX_PYTHON = (3, 14)
 LOCK_STALE_SECONDS = 30 * 60
+# For `python -m` and `python -c`: without -I Python imports from the current
+# folder first, and setup is started in the user's project. -I also ignores
+# PYTHONUTF8, so UTF-8 mode is set here.
+ISOLATED = ("-I", "-X", "utf8")
 SCRIPT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*\.py$")
 EXTENSION_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MANUAL_EXTENSION_SKILLS = {
@@ -433,7 +437,7 @@ def _replace_with_retry(source: Path, target: Path, attempts: int = 8) -> None:
 def _interpreter_candidates() -> list[str]:
     """Paths of the running Python to build the environment from, in order.
 
-    ``python -m venv`` records the path it was started through. When that is a
+    The venv module records the path it was started through. When that is a
     link into another folder, such as the ~/.local/bin/python3.13 that uv
     creates, the new Python looks for its standard library beside the link and
     cannot start. The resolved path always works, but it comes last: Homebrew's
@@ -451,11 +455,11 @@ def _create_venv(staged: Path, env: dict[str, str]) -> Path:
         shutil.rmtree(staged, ignore_errors=True)
         try:
             _run_checked(
-                [interpreter, "-m", "venv", "--without-pip", str(staged)],
+                [interpreter, *ISOLATED, "-m", "venv", "--without-pip", str(staged)],
                 env=env,
                 stage="virtual environment creation",
             )
-            _run_checked([str(python), "-c", "import encodings"], env=env, stage="virtual environment start check")
+            _run_checked([str(python), *ISOLATED, "-c", "import encodings"], env=env, stage="virtual environment start check")
             return python
         except (OSError, RuntimeError) as exc:
             failure = failure or exc
@@ -485,19 +489,19 @@ def _install_runtime(root: Path, status: dict[str, Any], *, skip_browser: bool) 
         # Running it as its own stage keeps pip's diagnostics visible.
         staged_python = _create_venv(staged, env)
         _run_checked(
-            [str(staged_python), "-m", "ensurepip", "--upgrade", "--default-pip"],
+            [str(staged_python), *ISOLATED, "-m", "ensurepip", "--upgrade", "--default-pip"],
             env=env,
             stage="pip bootstrap",
         )
         _run_checked(
-            [str(staged_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(root / "requirements.txt")],
+            [str(staged_python), *ISOLATED, "-m", "pip", "install", "--disable-pip-version-check", "-r", str(root / "requirements.txt")],
             env=env,
             stage="dependency installation",
         )
         if not skip_browser:
             try:
                 _run_checked(
-                    [str(staged_python), "-m", "playwright", "install", "chromium"],
+                    [str(staged_python), *ISOLATED, "-m", "playwright", "install", "chromium"],
                     env=env,
                     stage="Chromium installation",
                 )
@@ -507,6 +511,7 @@ def _install_runtime(root: Path, status: dict[str, Any], *, skip_browser: bool) 
         _run_checked(
             [
                 str(staged_python),
+                *ISOLATED,
                 "-c",
                 "import bs4, lxml, lxml_html_clean, playwright, requests, trafilatura",
             ],

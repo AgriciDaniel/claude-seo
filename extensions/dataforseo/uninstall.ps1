@@ -29,7 +29,7 @@ if (Test-Path $settingsFile) {
     foreach ($c in $candidates) {
         if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { continue }
         try {
-            $out = & $c.Exe @($c.Args + @('-c', 'print("OK")')) 2>&1 | Out-String
+            $out = & $c.Exe @($c.Args + @('-I', '-c', 'print("OK")')) 2>&1 | Out-String
             if ($LASTEXITCODE -eq 0 -and $out.Trim() -eq 'OK' -and $out -notmatch 'Microsoft Store|WindowsApps|App execution alias|was not found') {
                 $pyCmd = $c
                 break
@@ -101,7 +101,7 @@ else:
 '@
         $env:CLAUDE_SEO_WIN_SID = $Sid
         try {
-            $result = $pyScript | & $pyCmd.Exe @($pyCmd.Args + @('-', $settingsFile)) 2>&1
+            $result = $pyScript | & $pyCmd.Exe @($pyCmd.Args + @('-I', '-', $settingsFile)) 2>&1
             $pyExit = $LASTEXITCODE
         } finally {
             Remove-Item Env:CLAUDE_SEO_WIN_SID -ErrorAction SilentlyContinue

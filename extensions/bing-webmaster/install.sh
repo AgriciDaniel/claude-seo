@@ -89,7 +89,7 @@ main() {
     # INDEXNOW_KEY, and INDEXNOW_KEY_LOCATION still take precedence when set.
     mkdir -p "$(dirname "${CONFIG_JSON}")"
 
-    CLAUDE_SEO_SECRET="${BING_KEY}" CLAUDE_SEO_INDEXNOW_KEY="${INDEXNOW_KEY}" python3 - "${CONFIG_JSON}" "${INDEXNOW_LOC}" <<'PY'
+    CLAUDE_SEO_SECRET="${BING_KEY}" CLAUDE_SEO_INDEXNOW_KEY="${INDEXNOW_KEY}" python3 -I - "${CONFIG_JSON}" "${INDEXNOW_LOC}" <<'PY'
 import json, os, sys, tempfile
 
 path = sys.argv[1]

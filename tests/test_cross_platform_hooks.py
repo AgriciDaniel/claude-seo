@@ -648,10 +648,10 @@ def test_probe_skips_python_too_old_for_the_guard(tmp_path: Path) -> None:
     old_python = old_dir / "python3"
     old_python.write_text(
         "#!/bin/sh\n"
-        'if [ "$1" = "-c" ]; then\n'
+        'if [ "$1 $2" = "-I -c" ]; then\n'
         f'  exec "{sys.executable}" -c "import sys\n'
         "sys.version_info = (3, 6, 15, 'final', 0)\n"
-        '$2"\n'
+        '$3"\n'
         "fi\n"
         "echo 'SyntaxError: future feature annotations is not defined' >&2\n"
         "exit 1\n",

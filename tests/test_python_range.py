@@ -92,7 +92,7 @@ def _stub_dir(tmp_path: Path, versions: dict[str, str]) -> Path:
         stub = bin_dir / name
         stub.write_text(
             "#!/bin/sh\n"
-            f'if [ "$1" = "-c" ]; then echo {version}; exit 0; fi\n'
+            f'if [ "$1 $2" = "-I -c" ]; then echo {version}; exit 0; fi\n'
             f'echo "picked {name} $(basename "$1")"\n',
             encoding="utf-8",
         )

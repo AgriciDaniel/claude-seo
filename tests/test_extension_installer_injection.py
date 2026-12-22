@@ -31,7 +31,7 @@ INSTALLERS = {
 }
 BASE_ENV = {"CLAUDE_SEO_USERNAME": "user", "CLAUDE_SEO_INDEXNOW_KEY": "idx"}
 
-_HEREDOC_RE = re.compile(r"python3 - [^\n]*<<'PY'\n(.*?)\nPY\n", re.DOTALL)
+_HEREDOC_RE = re.compile(r"python3 -I - [^\n]*<<'PY'\n(.*?)\nPY\n", re.DOTALL)
 
 
 def _extract_writer(text: str) -> str:

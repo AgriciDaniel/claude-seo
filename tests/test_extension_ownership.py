@@ -248,10 +248,13 @@ def test_uninstall_writes_the_config_atomically(sandbox, tmp_path: Path, ext: st
     before = config.read_bytes()
     hook = tmp_path / "hook"
     # json.dump fails halfway, as it does on a full disk.
-    _write(hook / "sitecustomize.py", "import json\n"
+    _write(hook / "full_disk.py", "import json\n"
            "def dump(obj, fh, **kw):\n    fh.write('{\"half')\n    fh.flush()\n    raise OSError(28, 'No space left')\n"
            "json.dump = dump\n")
-    gone = _run(ext, "uninstall.sh", {**env, "PYTHONPATH": str(hook)})
+    # The script comes on stdin, so a stand-in python3 can put those lines before it.
+    _write(hook / "python3", f'#!/bin/sh\ncat "{(hook / "full_disk.py").as_posix()}" - | "{Path(sys.executable).as_posix()}" "$@"\n')
+    (hook / "python3").chmod(0o755)
+    gone = _run(ext, "uninstall.sh", {**env, "PATH": f"{hook}{os.pathsep}{env['PATH']}"})
     assert "~/.claude.json was not changed" in gone.stdout
     assert config.read_bytes() == before
     assert [p.name for p in home.iterdir() if p.name.startswith(".claude.json")] == [".claude.json"]

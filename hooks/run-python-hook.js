@@ -380,7 +380,7 @@ function probe(candidate) {
   // Must parse on Python 2 as well, so an old interpreter is skipped instead of crashing later.
   const script =
     `import sys; print('${PROBE_SENTINEL}' if sys.version_info >= (${MIN_PYTHON.join(", ")}) else 'TOO_OLD')`;
-  const result = spawnSync(candidate.exe, [...candidate.args, "-c", script], {
+  const result = spawnSync(candidate.exe, [...candidate.args, "-I", "-c", script], {
     encoding: "utf8",
   });
   const stdout = (result.stdout || "").trim();

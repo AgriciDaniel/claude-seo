@@ -414,3 +414,26 @@ def test_eval_case_format(case):
             assert (ROOT / "skills" / skill.group(1) / "SKILL.md").is_file(), skill.group(1)
         results += kind in ("llm", "regex")
     assert results, "grade the result, not only the steps"
+
+
+# --- Python started in the user's project folder ---------------------------
+
+def test_python_never_loads_modules_from_the_current_folder() -> None:
+    """`python3 -c`, `-m` and `-` put the current folder first on the import path,
+    so a project with a file named json.py would run it. `-I` leaves it out."""
+    files = [ROOT / name for name in ("install.sh", "install.ps1", "uninstall.sh", "uninstall.ps1")]
+    for folder in ("skills", "agents", "hooks", "scripts", "extensions"):
+        files += [p for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    shell = re.compile(r"""(?:python3?(?:\.\d+)?|"\$@")["']?\s+(?:-[A-HJ-Zabd-ln-z]\w*\s+)*-(?:[cm]\s|\s)""")
+    lists = re.compile(r"""(?:Args \+ @\(|candidate\.args, |interpreter, |str\((?:staged_)?python\),\s*)["']-(?!I)[cm]?["']""")
+    found, checked = [], 0
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, FileNotFoundError):
+            continue
+        checked += 1
+        for match in [*shell.finditer(text), *lists.finditer(text)]:
+            found.append(f"{path.relative_to(ROOT)}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)!r}")
+    assert checked > 100
+    assert found == []

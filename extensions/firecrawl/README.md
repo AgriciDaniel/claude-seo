@@ -49,7 +49,7 @@ Credits per operation: [the skill's Credits table](skills/seo-firecrawl/SKILL.md
 ## Troubleshooting
 
 **MCP not connecting?**
-- Check: `cat ~/.claude.json | python3 -m json.tool | grep firecrawl`
+- Check: `cat ~/.claude.json | python3 -I -m json.tool | grep firecrawl`
 - Manual config: See [FIRECRAWL-SETUP.md](docs/FIRECRAWL-SETUP.md)
 
 **Credits exhausted?**

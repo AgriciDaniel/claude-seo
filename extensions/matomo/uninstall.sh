@@ -15,7 +15,7 @@ fi
 # Installers before v2.4.0 put the token in settings.json env. Clear it there
 # too, so an upgrade-then-uninstall does not leave the old copy behind.
 if [ -f "${SETTINGS_JSON}" ]; then
-    python3 - "${SETTINGS_JSON}" <<'PY'
+    python3 -I - "${SETTINGS_JSON}" <<'PY'
 import json, os, sys, tempfile
 path = sys.argv[1]
 try:
