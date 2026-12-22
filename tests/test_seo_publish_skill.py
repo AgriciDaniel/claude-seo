@@ -315,8 +315,8 @@ def test_fetch_template_does_not_run_an_injected_upload_pack(tmp_path):
     """Run the skill's own fetch command with the review's option-injection
     branch name. Even if the name check were skipped, ``--`` keeps Git from
     reading it as ``--upload-pack``; the name check refuses it first."""
-    marker = tmp_path / "PWN"
-    evil = f"--upload-pack=touch${{IFS}}{marker};git-upload-pack"
+    # A plain name: Git refuses a branch whose temp path has a part that starts with a dot.
+    evil = "--upload-pack=touch${IFS}PWN;git-upload-pack"
     env = {
         **os.environ,
         "GIT_CONFIG_GLOBAL": os.devnull,
@@ -345,12 +345,12 @@ def test_fetch_template_does_not_run_an_injected_upload_pack(tmp_path):
     assert not _default_branch_ok(default)
 
     command = _fetch_template().replace("<repo>", str(clone)).replace("<default>", default)
-    subprocess.run(["bash", "-c", command], env=env, capture_output=True, text=True)
-    assert not marker.exists(), command
+    subprocess.run(["bash", "-c", command], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert not list(tmp_path.rglob("PWN")), command
     # The pre-fix template ran the injected command in the review.
     old = command.replace(" fetch origin -- ", " fetch origin ")
-    subprocess.run(["bash", "-c", old], env=env, capture_output=True, text=True)
-    assert marker.exists(), "control: the template without -- should be injectable"
+    subprocess.run(["bash", "-c", old], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert list(tmp_path.rglob("PWN")), "control: the template without -- should be injectable"
 
 
 def _flat(text: str) -> str:
