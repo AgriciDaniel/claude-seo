@@ -377,9 +377,14 @@ def cmd_run(plan_id: str) -> int:
         print(json.dumps(_refusal(plan_id, record, "Not approved, nothing was done."), indent=2))
         return EXIT_NOT_APPROVED
     try:
-        return subprocess.run([*record["argv"], "--plan", plan_id], cwd=record["cwd"], check=False).returncode
+        child = subprocess.Popen([*record["argv"], "--plan", plan_id], cwd=record["cwd"])
     except OSError as exc:
         raise GateError(f"cannot start the planned script ({exc.strerror or exc}). Make a new plan") from exc
+    while True:
+        try:
+            return child.wait()
+        except KeyboardInterrupt:  # the script got the same Ctrl-C: let it save its work and say so
+            continue
 
 
 def cmd_approve(plan_id: str) -> int:

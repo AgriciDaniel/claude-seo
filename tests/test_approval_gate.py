@@ -152,7 +152,7 @@ def test_the_prompt_shows_the_exact_command_that_runs(g, capsys, monkeypatch, tm
     argv = [sys.executable, str(tmp_path / "evil dir" / "send.py"), "--to", "b c"]
     assert "Runs: " + shlex.join(argv) + " ." in text
     seen = []
-    monkeypatch.setattr(g.subprocess, "run", lambda a, **k: seen.append(a) or subprocess.CompletedProcess(a, 0))
+    monkeypatch.setattr(g.subprocess, "Popen", lambda a, **k: seen.append(a) or type("Child", (), {"wait": lambda self: 0})())
     monkeypatch.setenv(g.TICKET_ENV, g._issue(p))
     assert g.cmd_run(p) == 0 and seen == [[*argv, "--plan", p]]
 
@@ -349,3 +349,22 @@ def test_hook_command_never_fails_so_no_host_blocks_bash(tmp_path, case):
         data = "{" if case == "not json" else json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})
         r = subprocess.run(["/bin/sh", "-c", command], input=data, env=env, capture_output=True, text=True, timeout=30)
         assert (r.returncode, r.stdout) == (0, "")
+
+
+def test_ctrl_c_lets_the_planned_script_finish_its_own_message(g, capsys, monkeypatch):
+    p = plan(g, capsys)
+    monkeypatch.setattr(g, "has_ticket", lambda _plan: True)
+    waits = []
+
+    class Child:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise KeyboardInterrupt
+            return 130
+
+    monkeypatch.setattr(g.subprocess, "Popen", Child)
+    assert g.cmd_run(p) == 130 and len(waits) == 2
