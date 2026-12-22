@@ -33,9 +33,9 @@ If a fix cannot be shipped within 90 days, the maintainer will request an extens
 
 | Version line | Status | Notes |
 |---|---|---|
-| **2.x** | ✅ Fully supported | Active development; security and bug fixes. |
-| **1.9.x** | ✅ Patch-only for security | Final 1.x line; only CVSS ≥ High issues backported. |
-| < 1.9 | ❌ Unsupported | Please upgrade. |
+| **4.x** | ✅ Fully supported | Active development; security and bug fixes. |
+| **3.x** | ✅ Patch-only for security | Final version 3.0.0; only CVSS ≥ High issues backported. |
+| < 3.0 | ❌ Unsupported | Please upgrade. |
 
 ## Threat model
 
