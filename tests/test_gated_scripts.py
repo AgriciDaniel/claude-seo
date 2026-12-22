@@ -192,6 +192,29 @@ def test_a_script_sends_only_the_approved_request_and_only_once(setup, monkeypat
         assert KEY not in text and "secret-password" not in text
 
 
+@pytest.mark.parametrize("setup", [merchant, edit, batch], ids=lambda f: f.__name__)
+def test_a_plan_line_starts_with_what_matters_and_ends_with_the_long_part(setup, monkeypatch, tmp_path, capsys, sent):
+    # The prompt cuts a line after 200 characters.
+    module, base, request, _ = setup(monkeypatch, tmp_path, sent)
+    folder = tmp_path / ("deep-folder-" * 18)
+    folder.mkdir()
+    if setup is merchant:
+        request, wanted = ["desk " * 60], ['"depth"', '"location_']
+    elif setup is edit:
+        (folder / "in.png").write_bytes(PNG)
+        base, wanted = [*base[:-1], str(folder / "in.png")], ["sends to Google", "28 bytes"]
+    else:
+        shutil.copy(tmp_path / "a.csv", folder / "a.csv")
+        request, wanted = ["--csv", str(folder / "a.csv")], ["saves to", "from "]
+    plan_id = plan_of(run_main(module, monkeypatch, capsys, base + request)[1])["plan_id"]
+    details = approval_gate.load_plan(plan_id)["core"]["details"]
+    starts = [line[:200] for line in details]
+    for part in wanted:
+        assert any(part in start for start in starts), (part, details)
+    if setup is batch:
+        assert not any("saves to" in line and "from " in line for line in details)
+
+
 @pytest.mark.parametrize("setup", SCRIPTS, ids=lambda f: f.__name__)
 def test_no_flag_or_variable_replaces_the_approval(setup, monkeypatch, tmp_path, capsys, sent):
     module, base, request, _ = setup(monkeypatch, tmp_path, sent)

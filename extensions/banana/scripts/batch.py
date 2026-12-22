@@ -171,7 +171,8 @@ def main():
         max_cost_usd=banana.cents(highest),
         details=[
             f"usual price ${usual} for all images; the limit also covers the most thinking and text the models can bill",
-            f"from {csv_path}, saves to {banana.OUTPUT_DIR}",
+            f"saves to {banana.OUTPUT_DIR}",
+            f"from {csv_path}",
             *(f"row {r['row']}: {r['model']}, {r['resolution']}, {r['ratio']}: {r['prompt']}" for r in rows),
         ],
         params={"csv": str(csv_path), "models": [r["model"] for r in rows]},

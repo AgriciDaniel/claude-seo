@@ -98,7 +98,7 @@ def main():
             f"usual price ${banana.list_price(args.model, args.resolution)} for the image; the limit also covers "
             "the most input, thinking and output the model can bill",
             f"{args.model}, {args.resolution}",
-            f"sends {path} ({len(data):,} bytes) to Google",
+            f"sends to Google, {len(data):,} bytes: {path}",
             f"prompt: {args.prompt}",
             f"saves to {banana.OUTPUT_DIR}",
         ],

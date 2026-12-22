@@ -165,6 +165,12 @@ def _body(task: dict[str, Any]) -> bytes:
     return json.dumps([task], ensure_ascii=False, sort_keys=True).encode("utf-8")
 
 
+def _shown(body: bytes) -> str:
+    """The request for the plan, longest value last: the prompt cuts a long line at its end."""
+    tasks = [dict(sorted(task.items(), key=lambda field: len(str(field[1])))) for task in json.loads(body)]
+    return json.dumps(tasks, ensure_ascii=False)
+
+
 def _fail(code: str, message: str) -> None:
     json.dump({"error": code, "message": message}, sys.stdout, indent=2)
     sys.exit(1)
@@ -198,7 +204,7 @@ def _approve(args, requests_to_send: list[tuple[str, bytes, int | None]], what: 
         target="api.dataforseo.com",
         items=len(requests_to_send),
         max_cost_usd=dataforseo_costs._usd(round(total, 6)),
-        details=[f"{ENDPOINTS[key]}: {body.decode('utf-8')}" for key, body, _ in requests_to_send]
+        details=[f"{ENDPOINTS[key]}: {_shown(body)}" for key, body, _ in requests_to_send]
         + [f"asks because: {', '.join(dict.fromkeys(reasons)) or 'a plan was given'}"],
         params={"command": args.command},
         inputs={f"{i} {ENDPOINTS[key]}": body for i, (key, body, _) in enumerate(requests_to_send)},
