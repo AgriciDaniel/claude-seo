@@ -9,7 +9,7 @@ to Gemini's natural language format:
 
 | Source Syntax | Gemini Equivalent |
 |---------------|-------------------|
-| `--ar 16:9` | Call `set_aspect_ratio("16:9")` separately |
+| `--ar 16:9` | Pass `--aspect-ratio 16:9` |
 | `--v 6`, `--style raw` | Remove - Gemini has no version/style flags |
 | `--chaos 50` | Describe variety: "unexpected, surreal composition" |
 | `--no trees` | Positive framing: "open clearing with no vegetation" |
@@ -29,7 +29,7 @@ to Gemini's natural language format:
 7. **Overlong prompts**: Diminishing returns past ~200 words; be precise, not verbose
 8. **Text longer than ~25 characters**: Rendering degrades rapidly past this limit
 9. **Burying key details at the end**: In long prompts, details placed last may be deprioritized; put critical specifics (exact text, key constraints) in the first third of the prompt
-10. **Not iterating with follow-up prompts**: Use `gemini_chat` for progressive refinement instead of trying to get everything right in one generation
+10. **Not iterating with follow-up prompts**: Refine with `edit.py` on the last image instead of trying to get everything right in one generation. Each edit is a paid call with its own approval
 
 ## Safety Filter Rephrase Strategies
 

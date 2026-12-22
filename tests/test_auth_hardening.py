@@ -4,7 +4,7 @@ Covers:
 - Google OAuth endpoint allowlist enforcement and exception redaction (A2, SEC-5)
 - Windows NTFS SID-based icacls before os.replace/Move-Item (A3)
 - Bing/IndexNow config migration out of settings.json (AG4, SEC-1)
-- Node 22+ LTS checks & pinned banana MCP check (DEP-3, DEP-4)
+- Node 22+ LTS checks (DEP-3)
 - No residual curl|bash or irm|iex hints; dataforseo uninstall.ps1 sys.argv[1] (TI-1, TI-2, AI1)
 - setup_mcp.py getpass + --key-stdin + --api-key argv deprecation warnings (SEC-3)
 """
@@ -16,7 +16,6 @@ import io
 import json
 import os
 import re
-import stat
 import subprocess
 import sys
 import urllib.request
@@ -260,83 +259,9 @@ def test_indexnow_resolves_cli_then_env_then_config_file(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# SEC-3 + DEP-4: setup_mcp.py getpass/0600, validate_setup.py pinned check,
-#                --api-key deprecation + --api-key-stdin
+# SEC-3: --api-key deprecation + --api-key-stdin
+#        (the image key: tests/test_banana_setup_key.py)
 # ---------------------------------------------------------------------------
-
-
-def test_setup_mcp_uses_getpass_supports_stdin_and_sets_0600(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.delenv("GOOGLE_AI_API_KEY", raising=False)
-    mod = _load_module("banana_setup_mcp_sec", "extensions/banana/scripts/setup_mcp.py")
-
-    # Interactive uses getpass, never input()
-    src = (ROOT / "extensions/banana/scripts/setup_mcp.py").read_text(encoding="utf-8")
-    assert "getpass.getpass(" in src
-    assert 'input("Enter your Google AI API key:' not in src
-
-    monkeypatch.setattr(mod.getpass, "getpass", lambda prompt="": "secret-from-getpass")
-    monkeypatch.setattr(sys, "argv", ["setup_mcp.py"])
-    mod.main()
-    settings = tmp_path / ".claude.json"
-    assert json.loads(settings.read_text())["mcpServers"]["nanobanana-mcp"]["env"]["GOOGLE_AI_API_KEY"] == "secret-from-getpass"
-    if os.name == "posix":
-        assert stat.S_IMODE(settings.stat().st_mode) == 0o600
-
-    # --key-stdin works without deprecation warning
-    capsys.readouterr()
-    monkeypatch.setattr(sys, "stdin", io.StringIO("secret-from-stdin\n"))
-    monkeypatch.setattr(sys, "argv", ["setup_mcp.py", "--key-stdin"])
-    mod.main()
-    captured = capsys.readouterr()
-    assert "deprecated" not in captured.err.lower()
-    assert json.loads(settings.read_text())["mcpServers"]["nanobanana-mcp"]["env"]["GOOGLE_AI_API_KEY"] == "secret-from-stdin"
-
-    # --key emits stderr deprecation warning but still functions
-    monkeypatch.setattr(sys, "argv", ["setup_mcp.py", "--key", "secret-from-argv"])
-    mod.main()
-    captured = capsys.readouterr()
-    assert "deprecated" in captured.err.lower()
-    assert "secret-from-argv" not in captured.err
-
-
-def test_validate_setup_enforces_pinned_nanobanana_package(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    # Unpinned package should fail with warning
-    (tmp_path / ".claude.json").write_text(json.dumps({
-        "mcpServers": {
-            "nanobanana-mcp": {
-                "command": "npx",
-                "args": ["-y", "@ycse/nanobanana-mcp"],
-                "env": {"GOOGLE_AI_API_KEY": "k", "NANOBANANA_MODEL": "m"},
-            }
-        }
-    }))
-    mod = _load_module("banana_validate_sec", "extensions/banana/scripts/validate_setup.py")
-    monkeypatch.setattr(sys, "argv", ["validate_setup.py"])
-    monkeypatch.setattr(mod.shutil, "which", lambda _: "/usr/bin/npx")
-    rc = mod.main()
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "WARNING: unpinned" in out
-    assert "@ycse/nanobanana-mcp@1.1.1" in out
-
-    # Pinned package passes
-    (tmp_path / ".claude.json").write_text(json.dumps({
-        "mcpServers": {
-            "nanobanana-mcp": {
-                "command": "npx",
-                "args": ["-y", "@ycse/nanobanana-mcp@1.1.1"],
-                "env": {"GOOGLE_AI_API_KEY": "k", "NANOBANANA_MODEL": "m"},
-            }
-        }
-    }))
-    rc = mod.main()
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert "[PASS] Package is pinned to @ycse/nanobanana-mcp@1.1.1" in out
 
 
 @pytest.mark.parametrize(
@@ -430,7 +355,6 @@ def test_dataforseo_uninstall_ps1_uses_sys_argv_and_atomic_replace(tmp_path):
     [
         "extensions/unlighthouse/install.sh",
         "extensions/unlighthouse/install.ps1",
-        "extensions/banana/install.sh",
         "extensions/dataforseo/install.sh",
         "extensions/dataforseo/install.ps1",
         "extensions/firecrawl/install.sh",

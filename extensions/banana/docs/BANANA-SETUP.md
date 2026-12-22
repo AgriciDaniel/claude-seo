@@ -1,89 +1,70 @@
 # Banana Extension Setup Guide
 
-## Google AI API Key
+## Google AI API key
 
-1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-2. Sign in with your Google account
-3. Click "Create API key"
-4. Copy the key. You'll need it during installation
+1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and create a key.
+2. Enable billing for its project. Google has no free tier for image models
+   ([pricing](https://ai.google.dev/gemini-api/docs/pricing), checked 2026-12-22).
+3. Store the key. The scripts look in this order:
+   1. the environment variable `GOOGLE_AI_API_KEY`
+   2. the environment variable `GOOGLE_API_KEY`
+   3. `~/.config/claude-seo/banana.json` (or `banana.json` in `CLAUDE_SEO_PROFILE_DIR`)
 
-**Free tier limits:**
-- Check current limits in Google AI Studio before batch work
+To write that file, run this in your own terminal window. It asks for the key and does not show it:
 
-## MCP Server Configuration
-
-The installer configures this automatically. If you need to set it up manually,
-add to `~/.claude.json`:
-
-```json
-{
-  "mcpServers": {
-    "nanobanana-mcp": {
-      "command": "npx",
-      "args": ["-y", "@ycse/nanobanana-mcp@1.1.1"],
-      "env": {
-        "GOOGLE_AI_API_KEY": "your-api-key-here"
-      }
-    }
-  }
-}
-```
-
-Scripted setup helper:
 ```bash
-printf '%s\n' "$GOOGLE_AI_API_KEY" | "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana setup_mcp.py --key-stdin
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana setup_key.py
 ```
 
-## Verifying Installation
+Your own terminal does not know `${CLAUDE_PLUGIN_ROOT}`. Ask Claude for the full path, or use
+`~/.claude/skills/seo/scripts/claude-seo` on a script install. The file
+`setup_key.py` in `extensions/banana/scripts/` needs only Python, so you can also start it directly from
+a clone of this repository, for example on Windows.
 
-Run the validation script:
+Check the setup. This never shows the key and does not call Google:
+
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana validate_setup.py
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana setup_key.py --check
 ```
 
-Or check manually:
-1. `ls ~/.claude/skills/seo-image-gen/SKILL.md`:skill file exists
-2. `ls ~/.claude/agents/seo-image-gen.md`:agent file exists
-3. `grep nanobanana ~/.claude.json`:MCP configured
+## Upgrading from v3.0.0 or older
 
-## Common Issues
+Older versions registered the MCP server `nanobanana-mcp` (package `@ycse/nanobanana-mcp`) in
+`~/.claude.json`. It can call only two models, and Google shut both down on 2026-06-25. The bundled
+scripts replace it.
 
-### "MCP tools not available"
-- Restart Claude Code after installing the extension
-- Verify your API key is valid at [aistudio.google.com](https://aistudio.google.com)
-- Check `~/.claude.json` has the nanobanana-mcp entry
+Run `./extensions/banana/install.sh` again, or `setup_key.py --migrate`. It moves your key to
+`banana.json` and removes the server entry. An entry that differs from the one our installer wrote is
+yours, so it stays. Restart Claude Code afterwards.
 
-### "Rate limited (429)"
-- Check current free-tier limits in Google AI Studio
-- Wait 60 seconds and retry
-- For batch operations, add delays between requests
+## Common issues
 
-### "IMAGE_SAFETY" error
-- The safety filter flagged your prompt (often a false positive)
-- Claude will suggest rephrased alternatives automatically
-- Common triggers: certain color descriptions, implied scenarios
-- See `references/prompt-adaptation-safety.md` (Safety Filter Rephrase Strategies)
+### "No API key"
+Run the check above. A key in `~/.claude.json` is not read by the scripts.
 
-### "Node.js version too old"
-- Requires Node.js 22+
-- Update via nvm: `nvm install 22 && nvm use 22`
-- Or download from [nodejs.org](https://nodejs.org/)
+### 429 or "quota exceeded"
+Check in [Google AI Studio](https://aistudio.google.com) that billing is enabled and which limits your
+project has. Without billing, waiting does not help.
+
+### A plan is printed and nothing is generated
+This is the approval step. Approve the command when Claude Code asks. If Claude Code cannot ask, run the
+`approve` command from the output in your own terminal window. It does not work with `!`.
+
+### "IMAGE_SAFETY"
+The safety filter blocked the prompt, sometimes without a good reason. Claude suggests another wording.
+See `prompt-adaptation-safety.md` in the skill's references.
 
 ### Generated images not appearing
-- Default output directory: `~/Documents/nanobanana_generated/`
-- Check the path returned by Claude after generation
-- Verify disk space is available
+They are saved in `~/Documents/nanobanana_generated/`. The script prints the full path.
 
-## ImageMagick (Optional)
+## Optional tools
 
-For post-processing (WebP conversion, cropping, background removal):
+ImageMagick converts and crops images. exiftool writes and checks the AI label.
 
 ```bash
-# Ubuntu/Pop!_OS
-sudo apt install imagemagick
+# Debian and Ubuntu
+sudo apt install imagemagick libimage-exiftool-perl
 
-# Verify
-magick --version
+# macOS
+brew install imagemagick exiftool
 ```
-
-If `magick` (v7) is not available, the scripts fall back to `convert` (v6).

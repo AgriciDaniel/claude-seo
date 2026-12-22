@@ -111,9 +111,11 @@ def test_concurrent_logs_keep_aggregates_correct(tmp_path) -> None:
     in the same lost write as the entry itself.
     """
     calls = 20
+    # Before the threads start: a child must never read a half-written price file.
+    _seed_pricing(tmp_path)
 
     with ThreadPoolExecutor(max_workers=calls) as pool:
-        list(
+        results = list(
             pool.map(
                 lambda i: _run(
                     tmp_path, "log", "--model", MODEL, "--resolution", "1K",
@@ -122,6 +124,7 @@ def test_concurrent_logs_keep_aggregates_correct(tmp_path) -> None:
                 range(calls),
             )
         )
+    assert [r.stderr for r in results if r.returncode] == []
 
     ledger = _ledger(tmp_path)
     assert ledger["total_images"] == calls

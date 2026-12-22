@@ -184,7 +184,7 @@ def cents(amount):
 
 
 def read_key(args):
-    """The API key from the environment. Keys on argv or stdin are refused."""
+    """The API key from the environment or banana.json. Keys on argv or stdin are refused."""
     if args.api_key or args.api_key_stdin:
         print(
             "Error: --api-key (deprecated) and --api-key-stdin cannot be used for a paid call. The call starts "
@@ -195,7 +195,17 @@ def read_key(args):
         sys.exit(2)
     key = os.environ.get("GOOGLE_AI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not key:
-        fail("No API key. Set GOOGLE_AI_API_KEY or GOOGLE_API_KEY in the environment.")
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.append(here)
+        import setup_key
+
+        try:
+            key = setup_key.stored_key()
+        except setup_key.ConfigError as exc:
+            fail(str(exc))
+    if not key:
+        fail("No API key. Set GOOGLE_AI_API_KEY, or run setup_key.py in your own terminal window. Nothing was sent.")
     return key
 
 

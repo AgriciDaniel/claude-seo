@@ -1,200 +1,89 @@
-# Gemini Image Generation Models
+# Gemini Image Models: prices, sizes, limits
 
-> Checked 2026-10-22 (ai.google.dev/gemini-api/docs/deprecations): `-preview` image IDs shut down 2026-06-25;
-> `gemini-2.5-flash-image` shuts down 2027-03-15 at the earliest. No shutdown announced: `gemini-nano-banana-2.1`
-> (2026-10-06), `gemini-3.1-flash-lite-image`, `gemini-3.1-flash-image`, `gemini-3-pro-image`.
+> The one home for these facts in this repo. Checked 2026-12-22 against
+> [pricing](https://ai.google.dev/gemini-api/docs/pricing),
+> [image generation](https://ai.google.dev/gemini-api/docs/image-generation),
+> [deprecations](https://ai.google.dev/gemini-api/docs/deprecations) and
+> [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
+> The scripts refuse a model they have no checked price for.
 
-## Current Models
+## Models and prices
 
-### gemini-3.1-flash-image (Nano Banana 2)
-| Property | Value |
-|----------|-------|
-| **Model ID** | `gemini-3.1-flash-image` (replaces `gemini-3.1-flash-image-preview`, shut down 2026-06-25) |
-| **Tier** | Nano Banana 2 (Flash) |
-| **Speed** | Fast - optimized for high-volume use |
-| **Aspect Ratios** | All 14 ratios (see table below) |
-| **Max Resolution** | Up to 4096×4096 (4K tier) |
-| **Features** | Google Search grounding (web + image), thinking levels, image-only output, extreme aspect ratios |
-| **Rate Limits (Free)** | ~10 RPM / ~500 RPD (per Google Cloud project, resets midnight Pacific) |
-| **Output Tokens** | ~1,290 output tokens per image |
-| **Best For** | Most use cases, rapid iteration, batch generation |
+USD list price of one output image, paid tier. **No image model has a free tier.** A key is free to
+create, but its Google project needs billing enabled.
 
-### gemini-2.5-flash-image
-| Property | Value |
-|----------|-------|
-| **Model ID** | `gemini-2.5-flash-image` |
-| **Tier** | Nano Banana (original Flash image model; previous gen). Earliest shutdown **2027-03-15**; Google names `gemini-3.1-flash-lite-image` as the replacement |
-| **Speed** | Fast |
-| **Aspect Ratios** | 1:1, 16:9, 9:16, 4:3, 3:4 |
-| **Max Resolution** | Up to 1024×1024 (1K tier) |
-| **Rate Limits (Free)** | ~10 RPM / ~500 RPD |
-| **Best For** | Nothing new: plan migration before 2027-03-15 |
+| Model ID | Name | 512 | 1K | 2K | 4K | 8K | Use it for |
+|---|---|---|---|---|---|---|---|
+| `gemini-nano-banana-3` | Nano Banana 3 | no | $0.0336 | $0.0504 | $0.113 | $0.3402 | Default. Google: "Use Nano Banana 3 for new projects" |
+| `gemini-nano-banana-2.1` | Nano Banana 2.1 | no | $0.0336 | $0.0504 | $0.113 | no | Keeping the look of images made with it |
+| `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite | no | $0.0336 | no | no | no | Fast drafts |
+| `gemini-3-pro-image` | Nano Banana Pro | no | $0.134 | $0.134 | $0.24 | no | Complex instructions, a lot of exact text |
+| `gemini-3.1-flash-image` | Nano Banana 2 | $0.045 | $0.067 | $0.101 | $0.151 | no | Deprecated 2026-10-06, no shutdown date. Costs more than Nano Banana 3 |
+| `gemini-2.5-flash-image` | Nano Banana | no | $0.039 | no | no | no | Nothing new. Shuts down 2027-03-15 at the earliest |
 
-## Deprecated Models (DO NOT USE)
+* Google also bills the input text and image and the thinking. That is why the approval plan shows a
+  usual price and a much higher maximum. Tell the user both.
+* The Batch API costs half. The bundled `batch.py` does not use it: it sends normal requests one by one.
+* Already shut down: every image model ID that ends in `-preview` (2026-06-25 for the 3.x models) and all
+  Imagen models. An error that says the model is not found usually means an old ID.
 
-### gemini-3-pro-image-preview
-- **Status:** Shut down 2026-06-25 (ai.google.dev/gemini-api/docs/deprecations). The text model `gemini-3-pro-preview` is a different model with its own date (2026-03-09). Prefer 3.1 Flash.
-- **Was:** Nano Banana Pro tier (professional asset production, 4K output, 14 reference images)
-- **Migration:** Use `gemini-3-pro-image` (Google's named replacement) or `gemini-3.1-flash-image`
+## Rate limits
 
-- **`gemini-2.0-flash-exp`:** retired; use `gemini-3.1-flash-image`.
+`gemini-nano-banana-3`, per project: Tier 1 has 100 requests a minute and 1,000 a day, Tier 2 has 1,000
+and 15,000. The Free row says "Not supported". Limits of the other models are shown in Google AI Studio.
 
-## Aspect Ratios
+## Sizes
 
-All 14 supported ratios. Availability varies by model:
+Write the size with a capital K. 1K at 16:9 on Nano Banana 3 is 1344x756, 2K is 2720x1530 and 4K is
+5440x3060. The other models differ by a few pixels, so read the real size from the file.
 
-| Ratio | Orientation | Use Cases | 3.1 Flash | 2.5 Flash |
-|-------|-------------|-----------|:---------:|:---------:|
-| `1:1` | Square | Social posts, avatars, thumbnails | ✅ | ✅ |
-| `16:9` | Landscape | Blog headers, YouTube thumbnails, presentations | ✅ | ✅ |
-| `9:16` | Portrait | Stories, Reels, TikTok, mobile | ✅ | ✅ |
-| `4:3` | Landscape | Product shots, classic display | ✅ | ✅ |
-| `3:4` | Portrait | Book covers, portrait framing | ✅ | ✅ |
-| `2:3` | Portrait | Pinterest pins, posters | ✅ | ❌ |
-| `3:2` | Landscape | DSLR standard, photo prints | ✅ | ❌ |
-| `4:5` | Portrait | Instagram portrait, social | ✅ | ❌ |
-| `5:4` | Landscape | Large format photography | ✅ | ❌ |
-| `1:4` | Tall strip | Vertical banners, side panels | ✅ | ❌ |
-| `4:1` | Wide strip | Website banners, headers | ✅ | ❌ |
-| `1:8` | Extreme tall | Narrow vertical strips | ✅ | ❌ |
-| `8:1` | Extreme wide | Ultra-wide banners | ✅ | ❌ |
-| `21:9` | Ultra-wide | Cinematic, film-grade, ultra-wide monitors | ✅ | ❌ |
+## Aspect ratios
 
-## Resolution Tiers
+| Ratio | Use | Models |
+|---|---|---|
+| `1:1` | Social posts, icons | all |
+| `16:9`, `21:9` | Blog heroes, previews, wide banners | all |
+| `9:16` | Stories, mobile | all |
+| `4:3`, `3:2`, `5:4` | Product shots, photos | all |
+| `3:4`, `2:3`, `4:5` | Pins, posters, portraits | all |
+| `1:4`, `4:1`, `1:8`, `8:1` | Strips and banners | all except `gemini-3-pro-image` and `gemini-2.5-flash-image` |
 
-Control output resolution with the `imageSize` parameter. Note the **uppercase K** requirement.
+## Thinking levels
 
-| `imageSize` Value | Pixel Range | Model Availability | Use Case |
-|-------------------|-------------|-------------------|----------|
-| `512` | Up to 512×512 | All models | Drafts, quick iteration, low bandwidth |
-| `1K` (default) | Up to 1024×1024 | All models | Standard web use, social media |
-| `2K` | Up to 2048×2048 | 3.1 Flash | Quality assets, detailed work |
-| `4K` | Up to 4096×4096 | 3.1 Flash | Print production, hero images, final assets |
+| Model | Levels | Default |
+|---|---|---|
+| Nano Banana 3 and 2.1 | `minimal`, `medium`, `high` | `medium` |
+| 3.1 Flash Image and 2 Lite | `minimal`, `high` | `minimal` |
+| Pro and 2.5 Flash Image | no setting | |
 
-**Notes:**
-- Actual pixel dimensions depend on aspect ratio (e.g., 4K at 16:9 = 4096×2304)
-- Higher resolutions consume more tokens and cost more
-- Default is `1K` if `imageSize` is not specified
+`high` helps with dense layouts and text. 4K and 8K at `high` can take several minutes.
 
-## API Configuration
+## Transparent backgrounds
 
-### Endpoint
-```
-https://generativelanguage.googleapis.com/v1beta/models/{model-id}:generateContent
-```
+Nano Banana 3 makes real transparent PNG files. In the `generateContent` API the field is
+`imageConfig.background` (`auto`, `opaque` or `transparent`,
+[model page](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3)). The default `auto`
+decides from the prompt. `generate.py` does not send the field, so:
 
-### Required Parameters
-```json
-{
-  "contents": [{"parts": [{"text": "your prompt here"}]}],
-  "generationConfig": {
-    "responseModalities": ["TEXT", "IMAGE"],
-    "imageConfig": {
-      "aspectRatio": "16:9",
-      "imageSize": "1K"
-    }
-  }
-}
-```
+1. Use `gemini-nano-banana-3`, describe only the subject and add "isolated on a transparent background".
+   Do not mention a white or solid background or a checkerboard.
+2. Check the result: `magick FILE -alpha on -channel A -separate -format "%[fx:minima]" info:`. The answer
+   1 means the image is opaque.
+3. Opaque, or another model: use the green screen recipe in `post-processing.md`.
 
-### Image-Only Output Mode
-Force the model to return only an image (no text response):
-```json
-{
-  "generationConfig": {
-    "responseModalities": ["IMAGE"]
-  }
-}
-```
+## Output files
 
-### Thinking Level
-Control how much the model "thinks" before generating. Higher levels improve complex compositions but increase latency:
-```json
-{
-  "generationConfig": {
-    "thinkingConfig": {
-      "thinkingLevel": "medium"
-    }
-  }
-}
-```
-Levels: `minimal`, `low`, `medium`, `high`
+* The scripts save the format Google returns: usually JPEG for an opaque Nano Banana 3 image, PNG for a
+  transparent one. Use the path they print and never assume `.png`.
+* Every image carries an invisible SynthID watermark. This does not replace the IPTC label, see step 3 of
+  the checklist in the skill.
 
-### Google Search Grounding
-Ground generation in real-world visual references. Supports web and image search (3.1 Flash):
-```json
-{
-  "tools": [{"googleSearch": {}}]
-}
-```
-**Prompt pattern:** `[Search/source request] + [Analytical task] + [Visual translation]`
+## When there is no image
 
-Example: "Search for the latest SpaceX Starship design, analyze its proportions and markings, then generate a photorealistic image of it at sunset on the launch pad."
+| Reason in the error | Meaning | Next step |
+|---|---|---|
+| `IMAGE_SAFETY`, `SAFETY` | The safety filter blocked it | Rephrase, see `prompt-adaptation-safety.md` |
+| `PROHIBITED_CONTENT` | Not allowed | Stop, tell the user |
+| `RECITATION` | Too close to existing content | Make the prompt more original |
 
-### Multi-Image Input
-Up to 14 reference images can be provided:
-- **10 object references**: for style, composition, or visual matching
-- **4 character references**: assign distinct names to preserve features across generations
-
-Useful for character consistency, style transfer, and brand-aligned generation.
-
-## Rate Limits by Tier
-
-| Tier | RPM | RPD | Notes |
-|------|-----|-----|-------|
-| Free | ~10 | ~500 | Per Google Cloud project, resets midnight Pacific. Reduced Dec 2025. |
-| Pay-as-you-go | 30 | 10,000 | Production workloads |
-| Enterprise | Custom | Custom | Contact Google |
-
-## Pricing
-
-| Model | Resolution | Cost per Image | Notes |
-|-------|-----------|---------------|-------|
-| 3.1 Flash | 1K | ~$0.039 | Standard |
-| 3.1 Flash | 2K | ~$0.078 | 2× standard |
-| 3.1 Flash | 4K | ~$0.156 | 4× standard |
-| 2.5 Flash | 1K | ~$0.039 | Standard |
-| Batch API | Any | 50% discount | Asynchronous, higher latency |
-
-Pricing is approximate and based on ~1,290 output tokens per image.
-Research suggests NB2 pricing may be ~$0.067/img (vs documented $0.039). Verify current pricing at https://ai.google.dev/gemini-api/docs/pricing
-
-## Image Output Specs
-
-| Property | Value |
-|----------|-------|
-| **Format** | PNG |
-| **Max Resolution** | Up to 4096×4096 (4K tier, 3.1 Flash) |
-| **Color Space** | sRGB |
-| **Text Rendering** | Supported - best under 25 characters |
-| **Style Control** | Via prompt engineering |
-
-## Safety Filters
-
-Gemini uses a two-layer safety architecture:
-
-1. **Input filters**: block prompts containing prohibited content before generation
-2. **Output filters**: analyze generated images and block unsafe results
-
-| `finishReason` | Meaning | Retryable? |
-|----------------|---------|:----------:|
-| `STOP` | Successful generation | N/A |
-| `IMAGE_SAFETY` | Output blocked by safety filter | Rephrase prompt |
-| `PROHIBITED_CONTENT` | Content policy violation | No - topic is blocked |
-| `SAFETY` | General safety block | Rephrase prompt |
-| `RECITATION` | Detected copyrighted content | Rephrase prompt |
-
-**Known issue:** Filters are known to be overly cautious. Benign prompts may be blocked. Iterate with rephrased wording if this happens.
-
-## Content Credentials
-
-- **SynthID watermarks** are always embedded in generated images (invisible, machine-readable)
-- **C2PA metadata** is included on Pro/paid outputs (verifiable provenance chain)
-
-## Key Limitations
-- No video generation (image only)
-- No transparent backgrounds (PNG but always with background)
-- Text rendering quality varies; keep text under 25 characters for best results
-- Safety filters may block some prompts (violence, NSFW, public figures), known to be overly cautious
-- Session context resets between Claude Code conversations
-- `imageSize` and thinking level depend on MCP package version support
+A new try is a new paid request and needs a new approval.

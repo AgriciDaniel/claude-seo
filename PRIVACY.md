@@ -28,7 +28,7 @@ Optional extensions make API calls to third-party services when you invoke their
 |-----------|---------|-----------|---------------|
 | **DataForSEO** | api.dataforseo.com (through the MCP server, and directly from `dataforseo_merchant.py`) | URLs, domains and product queries you analyze | [DataForSEO Privacy](https://dataforseo.com/privacy-policy) |
 | **Firecrawl** | api.firecrawl.dev | URLs you crawl or scrape | [Firecrawl Privacy](https://www.firecrawl.dev/privacy) |
-| **Banana (Gemini)** | generativelanguage.googleapis.com | Image generation prompts | [Google AI Privacy](https://ai.google.dev/terms) |
+| **Banana (Gemini)** | generativelanguage.googleapis.com | Image prompts, and the image you edit | [Google AI Privacy](https://ai.google.dev/terms) |
 | **Bing Webmaster / IndexNow** | Bing Webmaster Tools API and IndexNow endpoints | Domains, submitted URLs, and key-verification URL data | [Microsoft Privacy](https://privacy.microsoft.com/) |
 | **Matomo** | Your own Matomo instance (self-hosted or Matomo Cloud); no claude-seo vendor is contacted | `idSite`, the report parameters (method, period, date range, segment, row limit), and `token_auth` in the POST body | [Matomo Privacy](https://matomo.org/privacy-policy/) (Cloud); self-hosted = your own policy |
 | **PostHog** | Your PostHog project, through the PostHog MCP server (`mcp.posthog.com`, or your self-hosted instance); claude-seo itself contacts no PostHog endpoint and stores no credential | Read-only HogQL queries (time window, row limit, organic-search filter) sent by the MCP server; results are read back from your own PostHog project | [PostHog Privacy](https://posthog.com/privacy) (Cloud); self-hosted = your own policy |

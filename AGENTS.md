@@ -174,7 +174,7 @@ skills/                    # 30 sub-skills (auto-discovered)
 agents/                    # 20 subagents
 scripts/                   # Python scripts, including the managed runtime
 schema/                    # JSON-LD templates
-extensions/                # 8 extensions. 4 MCP: DataForSEO, Firecrawl, Banana, PostHog. 4 non-MCP: Bing Webmaster, Matomo, Unlighthouse, Shopify
+extensions/                # 8 extensions. 3 MCP: DataForSEO, Firecrawl, PostHog. 5 non-MCP: Banana, Bing Webmaster, Matomo, Unlighthouse, Shopify
 ```
 
 ## Key Principles

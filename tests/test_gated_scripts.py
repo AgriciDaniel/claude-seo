@@ -543,12 +543,30 @@ def test_the_model_table_agrees_with_the_price_reference():
     """The reference is the home of the prices for people; the script needs the same numbers."""
     reference = (ROOT / "skills" / "seo-image-gen" / "references" / "gemini-models.md").read_text("utf-8")
     module = load("extensions/banana/scripts/generate.py")
-    if "gemini-nano-banana-3" not in reference or "0.0336" not in reference:
-        pytest.skip("gemini-models.md has no prices of 2026-12-22 yet")
     for name, spec in module.MODELS.items():
         assert name in reference
         for price, _ in spec["sizes"].values():
             assert price in reference or f"{Decimal(price):.3f}" in reference, (name, price)
+
+
+def test_a_stored_key_is_used_and_never_written_to_the_plan(monkeypatch, tmp_path, capsys, sent):
+    """Users whose key came with the old MCP server need no variable after the upgrade."""
+    for name in ("GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CLAUDE_SEO_PROFILE_DIR", str(tmp_path / "profile"))
+    module = load("extensions/banana/scripts/generate.py")
+    argv = ["generate.py", "--model", "gemini-nano-banana-3", "--prompt", "a loaf of bread"]
+    code, out, err = run_main(module, monkeypatch, capsys, argv)
+    assert code == 1 and "setup_key.py" in out + err
+
+    (tmp_path / "profile").mkdir()
+    (tmp_path / "profile" / "banana.json").write_text(json.dumps({"GOOGLE_AI_API_KEY": "stored-secret"}))
+    code, out, err = run_main(module, monkeypatch, capsys, argv)
+    assert code == 3 and plan_of(out)["plan_id"]
+    assert not sent
+    assert "stored-secret" not in out + err
+    files = [p.read_bytes() for p in approval_gate._home().rglob("*") if p.is_file()]
+    assert files and not any(b"stored-secret" in data for data in files)
 
 
 # ---------------------------------------------------------------- deletes

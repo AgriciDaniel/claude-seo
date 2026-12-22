@@ -105,13 +105,13 @@ of Dorothea Lange's documentary portraiture"
 **Styles:** flat vector, isometric 3D, line art, glassmorphism, neumorphism, material design
 **Colors:** specify exact hex or descriptive palette (e.g., "cool blues #2563EB to #1E40AF")
 **Sizing:** design at 2x for retina, specify exact pixel dimensions needed
-**Backgrounds:** transparent (request solid white then post-process), gradient, solid color
+**Backgrounds:** transparent (see `gemini-models.md`), gradient, solid color
 
 ### Logo Mode
 **Construction:** geometric primitives, golden ratio, grid-based, negative space
 **Typography:** bold sans-serif, elegant serif, custom lettermark, monogram
 **Colors:** max 2-3 colors, works in monochrome, high contrast
-**Output:** request on solid white background, post-process to transparent
+**Output:** transparent when the model supports it (see `gemini-models.md`), else solid white
 
 ### Landscape Mode
 **Depth layers:** foreground interest, midground subject, background atmosphere
@@ -133,17 +133,13 @@ of Dorothea Lange's documentary portraiture"
 
 ## Advanced Techniques
 
-### Character Consistency (Multi-turn)
-Use `gemini_chat` and maintain descriptive anchors:
-- First turn: Generate character with exhaustive physical description
-- Following turns: Reference "the same character" + repeat 2-3 key identifiers
-- Key identifiers: hair color/style, distinctive clothing, facial feature
+### Character Consistency
+The scripts keep no conversation between calls:
+- First image: `generate.py` with an exhaustive physical description
+- Next images: `edit.py --image LAST_IMAGE`, "the same character" plus 2 or 3 key identifiers
+- Key identifiers: hair color and style, distinctive clothing, facial feature
 
-**Multi-image reference technique** (3.1 Flash):
-- Provide up to 4-5 character reference images in the conversation
-- Assign distinct names to each character ("Character A: the red-haired knight")
-- Model preserves features across different angles, actions, and environments
-- Works best when reference images show the character from multiple angles
+Google's API takes up to 14 reference images. `edit.py` sends one.
 
 ### Style Transfer Without Reference Images
 Describe the target style exhaustively instead of referencing an image:
@@ -171,17 +167,9 @@ Gemini does NOT support negative prompts. Rephrase exclusions:
 - Instead of "no text" → "clean, uncluttered, text-free"
 - Instead of "not dark" → "brightly lit, high-key lighting"
 
-### Search-Grounded Generation
-For images based on real-world data (weather, events, statistics),
-Gemini can use Google Search grounding to incorporate live information.
-Useful for infographics with current data.
-
-**Three-part formula for search-grounded prompts:**
-1. `[Source/Search request`:What to look up
-2. `[Analytical task`:What to analyze or extract
-3. `[Visual translation`:How to render it as an image
-
-**Example:** "Search for the current top 5 programming languages by GitHub usage in 2026, analyze their relative popularity percentages, then generate a clean infographic bar chart with the language logos and percentages in a modern dark theme."
+### Images With Current Data
+The scripts do not use Google Search grounding, so the model does not know current numbers.
+Look the data up first, show the source to the user, and write the exact figures into the prompt.
 
 ---
 

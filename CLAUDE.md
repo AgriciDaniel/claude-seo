@@ -176,7 +176,7 @@ claude-seo/
   extensions/                      # 8 optional add-ons (4 MCP, 4 non-MCP)
     dataforseo/                  # DataForSEO MCP install scripts
     firecrawl/                   # Firecrawl MCP install scripts
-    banana/                      # Banana MCP install scripts
+    banana/                      # AI image scripts and installer (Gemini API)
     posthog/                     # PostHog MCP install scripts (skill and agent mirrored)
     bing-webmaster/              # Bing Webmaster and IndexNow key setup (API keys, no MCP)
     matomo/                      # Matomo Reporting API skill, agent and install scripts (no MCP)
@@ -271,7 +271,7 @@ Part of the Claude Code skill family:
 1. **Progressive Disclosure**: Metadata always loaded, instructions on activation, resources on demand
 2. **Industry Detection**: Auto-detect SaaS, e-commerce, local, publisher, agency
 3. **Parallel Execution**: Full audits spawn up to 18 subagents simultaneously
-4. **Extension System**: 8 extensions. DataForSEO, Firecrawl, Banana, and PostHog connect an MCP server; Bing Webmaster, Matomo, Unlighthouse, and Shopify do not
+4. **Extension System**: 8 extensions. DataForSEO, Firecrawl, and PostHog connect an MCP server; Banana, Bing Webmaster, Matomo, Unlighthouse, and Shopify do not
 
 ## Repository Topology
 

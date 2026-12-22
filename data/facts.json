@@ -1035,6 +1035,103 @@
       "page_date": "2025-11-06",
       "checked": "2026-12-22",
       "recheck": "2027-11-01"
+    },
+    {
+      "id": "gemini-image-prices",
+      "fact": "Gemini image prices; no free tier for image models",
+      "files": [
+        "skills/seo-image-gen/references/gemini-models.md",
+        "extensions/banana/scripts/generate.py"
+      ],
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://ai.google.dev/gemini-api/docs/image-generation"
+      ],
+      "page_date": null,
+      "checked": "2026-12-22",
+      "recheck": "2027-03-01",
+      "note": "Google's two pages disagree on the 4K tokens of Nano Banana 2.1 (3,780 and 2,520). The higher is used."
+    },
+    {
+      "id": "gemini-image-models",
+      "fact": "Image models, sizes, ratios and thinking levels",
+      "files": [
+        "skills/seo-image-gen/references/gemini-models.md",
+        "extensions/banana/scripts/generate.py"
+      ],
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/image-generation"
+      ],
+      "page_date": null,
+      "checked": "2026-12-22",
+      "recheck": "2027-03-01"
+    },
+    {
+      "id": "gemini-25-image-shutdown",
+      "fact": "gemini-2.5-flash-image shuts down on 2027-03-15 at the earliest",
+      "files": [
+        "skills/seo-image-gen/references/gemini-models.md"
+      ],
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/deprecations"
+      ],
+      "page_date": null,
+      "checked": "2026-12-22",
+      "recheck": "2027-02-15"
+    },
+    {
+      "id": "gemini-image-rate-limits",
+      "fact": "Nano Banana 3, Tier 1: 100 requests a minute and 1,000 a day",
+      "files": [
+        "skills/seo-image-gen/references/gemini-models.md"
+      ],
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/rate-limits"
+      ],
+      "page_date": null,
+      "checked": "2026-12-22",
+      "recheck": "2027-03-01"
+    },
+    {
+      "id": "jpeg-xl-support",
+      "fact": "JPEG XL works in Chrome 155 and Firefox 158; partial in Safari, not in Edge",
+      "files": [
+        "skills/seo-images/references/formats-and-metadata.md"
+      ],
+      "sources": [
+        "https://developer.chrome.com/blog/jpeg-xl-in-chrome"
+      ],
+      "page_date": "2026-10-06",
+      "checked": "2026-12-22",
+      "recheck": "2027-03-01"
+    },
+    {
+      "id": "google-images-discover-rules",
+      "fact": "Formats for Google Images; Discover wants images 1200 px wide and max-image-preview:large",
+      "files": [
+        "skills/seo-images/references/formats-and-metadata.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/google-images",
+        "https://developers.google.com/search/docs/appearance/google-discover"
+      ],
+      "page_date": "2026-12-01",
+      "checked": "2026-12-22",
+      "recheck": "2027-06-01"
+    },
+    {
+      "id": "merchant-ai-image-label",
+      "fact": "Merchant Center: images made with generative AI must carry the IPTC metadata",
+      "files": [
+        "skills/seo-images/references/formats-and-metadata.md",
+        "scripts/iptc_ai_label.py"
+      ],
+      "sources": [
+        "https://support.google.com/merchants/answer/14743464"
+      ],
+      "page_date": null,
+      "checked": "2026-12-22",
+      "recheck": "2027-06-01"
     }
   ]
 }

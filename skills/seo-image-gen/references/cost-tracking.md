@@ -1,41 +1,32 @@
 # Cost Tracking Reference
 
-> Load this on-demand when the user asks about costs or before batch operations.
+> Load this when the user asks about image costs. Prices: `gemini-models.md`.
 
-## Pricing Table
+The approval plan shows the price before anything is sent. The ledger below is an optional record of
+what was made. `generate.py`, `edit.py` and `batch.py` do not write to it, so log each image yourself.
 
-| Model | Resolution | Cost/Image | Notes |
-|-------|-----------|-----------|-------|
-| Installed MCP model | Any | Verify before use | Check https://ai.google.dev/gemini-api/docs/pricing and installed MCP config |
-| Batch API | Any | Verify before use | Confirm availability and discount before quoting |
+`log` and `estimate` read prices from `~/.banana/pricing.json`. If the file is missing, write it with the
+numbers and the checked date from `gemini-models.md`, one entry for each model in use:
 
-Do not quote fixed package prices unless they have been verified at https://ai.google.dev/gemini-api/docs/pricing.
-
-## Free Tier Limits
-
-- ~10 requests per minute (RPM)
-- ~500 requests per day (RPD)
-- Per Google Cloud project, resets midnight Pacific
-
-## Cost Tracker Commands
-
-```bash
-# Log a generation
-cost_tracker.py log --model gemini-3.1-flash-image --resolution 1K --prompt "coffee shop hero"
-
-# View summary (total + last 7 days)
-cost_tracker.py summary
-
-# Today's usage
-cost_tracker.py today
-
-# Estimate before batch
-cost_tracker.py estimate --model gemini-3.1-flash-image --resolution 1K --count 10
-
-# Reset ledger
-cost_tracker.py reset --confirm
+```json
+{
+  "source": "https://ai.google.dev/gemini-api/docs/pricing",
+  "checked_date": "YYYY-MM-DD",
+  "models": {"MODEL_ID": {"1K": 0.0}}
+}
 ```
 
-## Storage
+Replace `MODEL_ID` and `0.0`. A price of zero would make the ledger wrong.
 
-Ledger stored at `~/.banana/costs.json`. Created automatically on first use.
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana cost_tracker.py log --model gemini-nano-banana-3 --resolution 1K --prompt "coffee shop hero"
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana cost_tracker.py estimate --model gemini-nano-banana-3 --resolution 1K --count 10
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana cost_tracker.py summary
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana cost_tracker.py today
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana cost_tracker.py reset
+```
+
+`reset` deletes the ledger, so it stops with a plan until the user approves it. The totals are list
+prices of images. The bill can be higher, because Google also charges for input and thinking.
+
+The ledger is `~/.banana/costs.json`.

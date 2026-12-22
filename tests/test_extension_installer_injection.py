@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[1]
 INSTALLERS = {
     "extensions/dataforseo/install.sh": (["field.json"], "CLAUDE_SEO_SECRET"),
     "extensions/firecrawl/install.sh": ([], "CLAUDE_SEO_SECRET"),
-    "extensions/banana/install.sh": ([], "CLAUDE_SEO_SECRET"),
     "extensions/bing-webmaster/install.sh": (["https://e.test/key.txt"], "CLAUDE_SEO_SECRET"),
 }
 BASE_ENV = {"CLAUDE_SEO_USERNAME": "user", "CLAUDE_SEO_INDEXNOW_KEY": "idx"}

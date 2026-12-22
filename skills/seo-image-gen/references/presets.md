@@ -55,15 +55,12 @@ but the preset has bright lighting, follow the user's instruction.
 ## Managing Presets
 
 ```bash
-# List presets
-presets.py list
-
-# Show details
-presets.py show tech-saas
-
-# Create interactively (Claude fills in details from conversation)
-presets.py create NAME --colors "#hex,#hex" --style "..." --mood "..."
-
-# Delete
-presets.py delete NAME --confirm
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana presets.py list
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana presets.py show tech-saas
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana presets.py create NAME --colors "#hex,#hex" --style "..." --mood "..."
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana presets.py delete NAME
 ```
+
+`delete` stops with a plan until the user approves it. There is no other copy of a preset.
+`batch.py` applies a preset itself through its `preset` column. For `generate.py`, write the preset's
+values into the prompt.

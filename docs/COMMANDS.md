@@ -616,9 +616,9 @@ PDF and HTML reports generated via WeasyPrint and matplotlib.
 
 ### `/seo image-gen [use-case] <description>`
 
-AI image generation for SEO assets (extension). Powered by Gemini via nanobanana-mcp.
+AI image generation for SEO assets (extension). The bundled scripts call the Google Gemini API.
 
-**Prerequisites:** Banana extension installed (`./extensions/banana/install.sh`)
+**Prerequisites:** a Google AI API key with billing enabled (`./extensions/banana/install.sh` stores it). There is no free tier for image models.
 
 **Use Cases:**
 ```
@@ -633,8 +633,9 @@ AI image generation for SEO assets (extension). Powered by Gemini via nanobanana
 **What it does:**
 1. Maps SEO use case to optimized domain mode, aspect ratio, and resolution
 2. Constructs 6-component Reasoning Brief (Creative Director pipeline)
-3. Generates image via Gemini API
-4. Provides SEO checklist (alt text, file naming, WebP, schema markup)
+3. Shows a plan with the usual price and the highest cost, and waits for your approval
+4. Generates the image via the Gemini API
+5. Provides SEO checklist (alt text, file naming, WebP, AI label, schema markup)
 
 ---
 

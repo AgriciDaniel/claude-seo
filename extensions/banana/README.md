@@ -4,15 +4,17 @@ Generate production-ready SEO images using AI: OG/social previews, blog heroes,
 product photography, infographics, and more. Powered by Google Gemini via the
 banana Creative Director pipeline.
 
+> For general image work outside SEO there is a separate plugin, [Claude Banana](https://github.com/AgriciDaniel/banana-claude).
+
 ## Prerequisites
 
-> This extension wraps [Claude Banana](https://github.com/AgriciDaniel/banana-claude)
-> for SEO-specific use cases. Install the standalone skill for general-purpose image generation.
+- **Claude SEO**, as a plugin or installed by script
+- **Google AI API key** from [aistudio.google.com/apikey](https://aistudio.google.com/apikey), in a project
+  with billing enabled. The key is free to create. The images are not: Google has no free tier for its
+  image models
+- **ImageMagick** and **exiftool** (optional, for conversion and for the AI label)
 
-- **Claude SEO** installed (`~/.claude/skills/seo/`)
-- **Node.js 22+** with npx
-- **Google AI API key** (free at [aistudio.google.com/apikey](https://aistudio.google.com/apikey))
-- **ImageMagick** (optional, for post-processing)
+The bundled Python scripts call the Gemini API directly. No MCP server and no Node.js are needed.
 
 ## Installation
 
@@ -20,11 +22,25 @@ banana Creative Director pipeline.
 ./extensions/banana/install.sh
 ```
 
-The installer will:
-1. Verify Claude SEO is installed
-2. Prompt for your Google AI API key (if nanobanana-mcp not already configured)
-3. Install the `seo-image-gen` skill and agent
-4. Configure the MCP server in `~/.claude.json`
+The installer:
+1. Checks that Claude SEO is installed
+2. Removes the old `nanobanana-mcp` server, but only an entry that an earlier Claude SEO installer wrote,
+   and keeps its API key (see [Upgrading](docs/BANANA-SETUP.md#upgrading-from-v300-or-older))
+3. Asks for your Google AI API key if none is set, and stores it in `~/.config/claude-seo/banana.json`
+4. Script install only: installs the `seo-image-gen` skill, agent, scripts and references
+
+A plugin install already has the skill and the scripts. There you can also set `GOOGLE_AI_API_KEY`
+yourself and skip the installer. On Windows, run `setup_key.py`, see
+[docs/BANANA-SETUP.md](docs/BANANA-SETUP.md).
+
+## Costs and approval
+
+Every paid call stops first and shows a plan: model, number of images, size, usual price and highest
+possible cost. Nothing is sent until you approve that plan in the Claude Code prompt or in your own
+terminal window. A batch has one plan for all its images.
+
+Prices, models and sizes are in one table:
+[gemini-models.md](../../skills/seo-image-gen/references/gemini-models.md).
 
 ## Commands
 
@@ -37,21 +53,10 @@ The installer will:
 | `/seo image-gen custom <description>` | Custom with full Creative Director pipeline |
 | `/seo image-gen batch <description> [N]` | Generate N variations (default: 3) |
 
-CSV batch planning helper:
+Check and price a CSV of image requests for free (add `--generate` to make them, after your approval):
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana batch.py --csv requests.csv --model "$NANOBANANA_MODEL"
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana batch.py --csv requests.csv --model gemini-nano-banana-3
 ```
-
-## Use Case Defaults
-
-| Use Case | Aspect Ratio | Resolution | Domain Mode | Pricing |
-|----------|-------------|------------|-------------|---------|
-| OG/Social Preview | 16:9 | 1K | Product/UI | Verify current pricing |
-| Blog Hero | 16:9 | 2K | Cinema/Editorial | Verify current pricing |
-| Product Photo | 4:3 | 2K | Product | Verify current pricing |
-| Infographic | 2:3 | 4K | Infographic | Verify current pricing |
-| Social Square | 1:1 | 1K | UI/Web | Verify current pricing |
-| Favicon/Icon | 1:1 | 512 | Logo | Verify current pricing |
 
 ## How It Works
 
@@ -72,12 +77,13 @@ After every generation, Claude provides:
 - Alt text suggestion (descriptive, names the subject)
 - SEO-friendly file naming convention
 - WebP conversion command
+- The IPTC label that Google Merchant Center requires on AI-made product images, added and checked
 - ImageObject schema snippet
 - OG meta tag markup (for social previews)
 
 ## Audit Integration
 
-During `/seo audit`, the extension optionally spawns an image analysis agent that:
+The `seo-image-gen` agent, which you start by name, does this:
 - Audits existing OG/social images across the site
 - Identifies missing or low-quality images
 - Creates a prioritized generation plan with prompt suggestions
@@ -91,8 +97,9 @@ The agent never auto-generates images. It produces a plan for your review.
 ./extensions/banana/uninstall.sh
 ```
 
-This removes the skill and agent. If you also use [Claude Banana](https://github.com/AgriciDaniel/banana-claude),
-the MCP server config is preserved.
+This removes the skill and agent of a script install, and the old `nanobanana-mcp` entry if an earlier
+Claude SEO installer wrote it. Your API key stays in `~/.config/claude-seo/banana.json`. Delete that file
+if you no longer need it.
 
 ## Troubleshooting
 
