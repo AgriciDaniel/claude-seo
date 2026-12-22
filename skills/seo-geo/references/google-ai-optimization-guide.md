@@ -130,11 +130,7 @@ Full audit criteria: `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/agent-
 The guide itself does not mention WebMCP (checked 2026-12-22); WebMCP status,
 consumers and safe patterns are tracked separately in
 `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/webmcp.md`. The guide does
-name **UCP** (Universal
-Commerce Protocol, open standard co-developed with Shopify, Etsy, Wayfair,
-Target, Walmart; Google-confirmed reference implementation in AI Mode in
-Search; ucp.dev lists 2026-08-25 as the latest date-based release, while
-Google's merchant guide documents 2026-04-08). UCP audit criteria:
+name **UCP** (Universal Commerce Protocol). Releases and UCP audit criteria:
 `${CLAUDE_PLUGIN_ROOT}/skills/seo-ecommerce/references/ucp-universal-commerce-protocol.md`.
 
 ## How claude-seo treats this guide

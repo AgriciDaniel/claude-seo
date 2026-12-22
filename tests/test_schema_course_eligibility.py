@@ -66,7 +66,7 @@ def test_course_type_does_not_change_successful_cli_exit_status():
 
 
 def test_known_retired_type_remains_a_critical_finding():
-    result = validator.validate(payload({"@type": "ClaimReview"}))
+    result = validator.validate(payload({"@type": "EstimatedSalary"}))
     assert not result["ok"]
     assert result["summary"]["critical"] == 1
 

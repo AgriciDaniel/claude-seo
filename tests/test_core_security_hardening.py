@@ -291,6 +291,7 @@ def test_ag6_schema_generate_script_tag_escapes_closing_script_and_comments(
         "Alice",
         url="https://example.com/t/1",
         date_published="2026-05-01T00:00:00Z",
+        text="Post text",
     )
     args = types.SimpleNamespace(indent=2, script_tag=True)
     assert sg._print(payload, args) == 0

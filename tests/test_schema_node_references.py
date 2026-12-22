@@ -39,10 +39,12 @@ def test_offer_reference_matches_inline_validation(node_id, as_list):
 
 def test_policies_shipping_and_loyalty_specs_resolve_without_false_warnings():
     policy = {"@id": "#returns", "@type": "MerchantReturnPolicy",
-              "applicableCountry": "US", "returnPolicyCategory": "MerchantReturnFiniteReturnWindow"}
+              "applicableCountry": "US", "returnPolicyCategory": "MerchantReturnFiniteReturnWindow",
+              "merchantReturnDays": 30}
     shipping = {"@id": "#shipping", "@type": "OfferShippingDetails",
                 "shippingDestination": {"@type": "DefinedRegion", "addressCountry": "US"},
-                "deliveryTime": {"@type": "ShippingDeliveryTime"}}
+                "deliveryTime": {"@type": "ShippingDeliveryTime"},
+                "shippingRate": {"@type": "MonetaryAmount", "value": 0, "currency": "USD"}}
     price = {"@id": "#member-price", "@type": "UnitPriceSpecification",
              "validForMemberTier": {"@id": "#tier"}}
     inline = offer() | {"hasMerchantReturnPolicy": [policy], "shippingDetails": [shipping],

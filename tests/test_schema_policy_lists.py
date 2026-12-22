@@ -26,7 +26,8 @@ def test_complete_policy_lists_do_not_get_missing_field_findings():
     product = {
         "@type": "Product", "name": "Book", "image": "book.jpg", "offers": {"@type": "Offer"},
         "hasMerchantReturnPolicy": [{"applicableCountry": "US", "returnPolicyCategory": "MerchantReturnNotPermitted"}],
-        "shippingDetails": [{"shippingDestination": {"addressCountry": "US"}, "deliveryTime": {"@type": "ShippingDeliveryTime"}}],
+        "shippingDetails": [{"shippingDestination": {"addressCountry": "US"}, "deliveryTime": {"@type": "ShippingDeliveryTime"},
+                             "shippingRate": {"value": 0, "currency": "USD"}}],
     }
     result = validate(product)
     assert not any(f["rule"].startswith(("return-policy-", "shipping-")) for f in result["findings"])

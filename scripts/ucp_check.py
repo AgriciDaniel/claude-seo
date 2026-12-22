@@ -3,7 +3,7 @@
 UCP (Universal Commerce Protocol) profile auditor.
 
 Fetches a site's ``/.well-known/ucp`` business profile, validates it against
-the UCP specification (ucp.dev; profile shape verified 2026-09-23 against the
+the UCP specification (ucp.dev; profile shape verified 2026-12-22 against the
 2026-08-25 spec and a live Shopify profile), enumerates declared services and
 capabilities, and optionally probes each service endpoint. Output is JSON.
 
@@ -49,17 +49,29 @@ from url_safety import (  # noqa: E402
     validate_url_strict,
 )
 
+# Names from the schema files of the UCP releases, read 2026-12-22:
+# https://github.com/Universal-Commerce-Protocol/ucp/tree/v2026-08-25/source/schemas
+# Vendors may add names under their own domain, so an unknown name is reported
+# but is not an issue.
 KNOWN_CAPABILITIES = {
     "dev.ucp.shopping.checkout": "Initiate checkout, return totals + payment intent",
     "dev.ucp.shopping.fulfillment": "Quote shipping options + delivery windows",
     "dev.ucp.shopping.discount": "Apply promo codes / loyalty discounts",
     "dev.ucp.shopping.cart": "Add / remove / update items in agent-managed carts",
-    "dev.ucp.shopping.catalog": "Search / list products via agent queries",
     "dev.ucp.shopping.catalog.search": "Catalog search",
     "dev.ucp.shopping.catalog.lookup": "Catalog lookup by product ID",
     "dev.ucp.common.identity_linking": "Account and identity linking",
     "dev.ucp.shopping.order": "Order status, lookup, history",
-    "dev.ucp.shopping.returns": "Return initiation + status",
+    "dev.ucp.shopping.buyer_consent": "Buyer consent choices at checkout",
+    "dev.ucp.shopping.permalink": "Links that open a prepared cart or checkout",
+    "dev.ucp.shopping.ap2_mandate": "AP2 payment mandate (name used up to release 2026-04-08)",
+    "dev.ucp.common.loyalty": "Memberships, tiers and rewards",
+    "dev.ucp.common.location.search": "Location search",
+    "dev.ucp.common.location.lookup": "Location lookup by ID",
+    "dev.ucp.common.payment.ap2_mandate": "AP2 payment mandate",
+    "dev.ucp.common.payment.authentication": "Payment authentication",
+    "dev.ucp.common.payment.split_payments": "Split payments",
+    "dev.ucp.common.payment.terms": "Payment terms",
 }
 
 
@@ -91,7 +103,7 @@ def _is_version_date(value: object) -> bool:
 def parse_profile(payload: str) -> dict:
     """Parse a UCP business profile and report structural findings.
 
-    Shape (https://ucp.dev/latest/specification/overview/, verified 2026-09-23):
+    Shape (https://ucp.dev/latest/specification/overview/, verified 2026-12-22):
     everything sits under a root ``ucp`` object with a date ``version``;
     ``services`` and ``capabilities`` are objects keyed by reverse-domain name,
     each holding a list of version variants. A capability variant needs
@@ -229,6 +241,25 @@ def probe_endpoint(url: str, *, timeout: int = 10) -> dict:
     return out
 
 
+def cache_control_issue(value: str | None) -> str | None:
+    """Check a profile's Cache-Control header against the UCP hosting rules.
+
+    The spec says published profiles MUST be sent with ``public`` and a
+    ``max-age`` of at least 60 seconds, and never with ``private``,
+    ``no-store`` or ``no-cache``.
+    """
+    directives = {}
+    for part in (value or "").lower().split(","):
+        name, _, argument = part.strip().partition("=")
+        directives[name.strip()] = argument.strip().strip('"')
+    age = directives.get("max-age", "")
+    if ("public" in directives and age.isdecimal() and int(age) >= 60
+            and not {"private", "no-store", "no-cache"} & set(directives)):
+        return None
+    return ("cache-control: profile must be sent with public and max-age of at least 60, "
+            f"got {(value or 'no header')[:200]!r}")
+
+
 def audit_site(
     site: str,
     *,
@@ -242,6 +273,7 @@ def audit_site(
         "discovery_url": discovery,
         "profile_present": False,
         "status_code": None,
+        "redirect_target": None,
         "parse": None,
         "endpoint_probes": [],
         "summary": "",
@@ -252,11 +284,22 @@ def audit_site(
         report["summary"] = f"discovery-url-blocked-by-url-safety: {exc}"
         return report
     try:
-        resp = safe_requests_get(discovery, timeout=timeout, allow_redirects=True)
+        # The spec forbids redirects here ("Profile endpoints MUST NOT use
+        # redirects (3xx)"), so a platform would stop at the first answer too.
+        resp = safe_requests_get(discovery, timeout=timeout, allow_redirects=False)
     except Exception as exc:
         report["summary"] = f"fetch-failed: {exc}"
         return report
     report["status_code"] = resp.status_code
+    if 300 <= resp.status_code < 400:
+        target = urljoin(discovery, resp.headers.get("Location") or "")[:500]
+        report["redirect_target"] = target
+        report["summary"] = (
+            f"profile-redirects: {discovery} redirects to {target}. UCP platforms do not "
+            "follow redirects, so no profile is usable at this address. The target was not "
+            "checked; if it is on the store's main host, run the check again for that host."
+        )
+        return report
     if resp.status_code == 404:
         report["summary"] = "no-ucp-profile (forward-looking opportunity)"
         return report
@@ -265,6 +308,9 @@ def audit_site(
         return report
     report["profile_present"] = True
     parsed = parse_profile(decode_response_text(resp))
+    cache_issue = cache_control_issue(resp.headers.get("Cache-Control"))
+    if cache_issue:
+        parsed["issues"].append(cache_issue)
     report["parse"] = parsed
 
     if probe_endpoints:

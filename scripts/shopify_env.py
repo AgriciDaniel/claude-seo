@@ -7,7 +7,7 @@ Online Store > Preferences > Crawler access. The admin prints three HTTP
 header values (RFC 9421 message signature, tag "web-bot-auth"). A crawler
 that replays them is one the merchant authorized; Shopify's help page says a
 signed crawler that gets rate-limit errors has an invalid signature. The
-signature is bound to one authority (host) and expires after roughly 90 days.
+signature is bound to one authority (host) and expires after 15, 30, 60 or 90 days.
 
 The file lives in the folder an audit runs from, one block per shop. A new
 `Domain=` line starts a block; keys before the first `Domain=` are crawl

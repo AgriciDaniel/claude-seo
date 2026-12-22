@@ -9,7 +9,12 @@
         "name": "[Video Title]",
         "description": "[Video Description]",
         "thumbnailUrl": "[Thumbnail Image URL]",
-        "uploadDate": "[YYYY-MM-DD]",
+        "uploadDate": "[YYYY-MM-DDTHH:MM:SS+TZ]",
+        "creator": {
+          "@type": "[Person or Organization]",
+          "name": "[Creator Name]",
+          "url": "[Creator Profile or Homepage URL]"
+        },
         "duration": "[ISO 8601 Duration, e.g. PT1H30M]",
         "contentUrl": "[Direct Video File URL]",
         "embedUrl": "[Embed Player URL]",
@@ -32,7 +37,12 @@
         "name": "[Live Stream Title]",
         "description": "[Live Stream Description]",
         "thumbnailUrl": "[Thumbnail Image URL]",
-        "uploadDate": "[YYYY-MM-DD]",
+        "uploadDate": "[YYYY-MM-DDTHH:MM:SS+TZ]",
+        "creator": {
+          "@type": "[Person or Organization]",
+          "name": "[Creator Name]",
+          "url": "[Creator Profile or Homepage URL]"
+        },
         "contentUrl": "[Stream URL]",
         "embedUrl": "[Embed Player URL]",
         "publication": {
@@ -52,7 +62,12 @@
         "name": "[Video Title]",
         "description": "[Video Description]",
         "thumbnailUrl": "[Thumbnail Image URL]",
-        "uploadDate": "[YYYY-MM-DD]",
+        "uploadDate": "[YYYY-MM-DDTHH:MM:SS+TZ]",
+        "creator": {
+          "@type": "[Person or Organization]",
+          "name": "[Creator Name]",
+          "url": "[Creator Profile or Homepage URL]"
+        },
         "contentUrl": "[Direct Video File URL]",
         "hasPart": [
           {
@@ -81,7 +96,12 @@
         "name": "[Video Title]",
         "description": "[Video Description]",
         "thumbnailUrl": "[Thumbnail Image URL]",
-        "uploadDate": "[YYYY-MM-DD]",
+        "uploadDate": "[YYYY-MM-DDTHH:MM:SS+TZ]",
+        "creator": {
+          "@type": "[Person or Organization]",
+          "name": "[Creator Name]",
+          "url": "[Creator Profile or Homepage URL]"
+        },
         "contentUrl": "[Direct Video File URL]",
         "potentialAction": {
           "@type": "SeekToAction",
@@ -124,6 +144,7 @@
           {
             "@type": "Product",
             "name": "[Variant - Red, Large]",
+            "description": "[Variant description]",
             "image": "[Variant image URL]",
             "sku": "[SKU-001]",
             "color": "[Red]",
@@ -159,34 +180,50 @@
     },
     {
       "type": "Certification",
-      "description": "Product certifications (Energy Star, safety, organic, etc.). Replaced EnergyConsumptionDetails in April 2025.",
+      "description": "EU energy label (EPREL) for a product. Google also reads Vehicle_CO2_Class and Vehicle_CO2_Class_Discharged_Battery (issuer ADEME or BMWK). Other certificates are valid schema.org but have no effect in Google Search. The older hasEnergyConsumptionDetails markup still works.",
       "template": {
         "@context": "https://schema.org",
         "@type": "Product",
         "name": "[Product Name]",
+        "image": "[Product Image URL]",
+        "description": "[Product Description]",
         "hasCertification": {
           "@type": "Certification",
-          "certificationIdentification": "[Certification Name, e.g. Energy Star]",
+          "name": "EPREL",
           "issuedBy": {
             "@type": "Organization",
-            "name": "[Issuing Organization, e.g. EPA]"
-          }
+            "name": "European_Commission"
+          },
+          "certificationIdentification": "[EPREL code: the number at the end of the EPREL link, e.g. 123456]"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "[Price]",
+          "priceCurrency": "[Currency Code, e.g. EUR]",
+          "availability": "https://schema.org/InStock"
         }
       }
     },
     {
       "type": "OfferShippingDetails",
-      "description": "Shipping and delivery information for e-commerce products. Includes shipping rate, handling time, and transit time.",
+      "description": "Shipping details for one product. Use it only when the product differs from the shop-wide shipping policy, which Google prefers under Organization.",
       "template": {
         "@context": "https://schema.org",
         "@type": "Product",
         "name": "[Product Name]",
+        "image": "[Product Image URL]",
+        "description": "[Product Description]",
         "offers": {
           "@type": "Offer",
           "price": "[Price]",
           "priceCurrency": "USD",
+          "availability": "https://schema.org/InStock",
           "shippingDetails": {
             "@type": "OfferShippingDetails",
+            "shippingDestination": {
+              "@type": "DefinedRegion",
+              "addressCountry": "[Two-letter Country Code, e.g. US]"
+            },
             "shippingRate": {
               "@type": "MonetaryAmount",
               "value": "[0]",
@@ -236,6 +273,7 @@
           "priceValidUntil": "[YYYY-MM-DD]",
           "hasMerchantReturnPolicy": {
             "@type": "MerchantReturnPolicy",
+            "applicableCountry": "[Two-letter Country Code, e.g. US]",
             "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
             "merchantReturnDays": 30
           },
@@ -245,6 +283,25 @@
               "@type": "MonetaryAmount",
               "value": "[Shipping Cost]",
               "currency": "[Currency Code]"
+            },
+            "shippingDestination": {
+              "@type": "DefinedRegion",
+              "addressCountry": "[Two-letter Country Code, e.g. US]"
+            },
+            "deliveryTime": {
+              "@type": "ShippingDeliveryTime",
+              "handlingTime": {
+                "@type": "QuantitativeValue",
+                "minValue": 0,
+                "maxValue": 1,
+                "unitCode": "DAY"
+              },
+              "transitTime": {
+                "@type": "QuantitativeValue",
+                "minValue": 1,
+                "maxValue": 5,
+                "unitCode": "DAY"
+              }
             }
           }
         },
