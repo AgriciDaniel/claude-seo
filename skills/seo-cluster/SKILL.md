@@ -288,9 +288,13 @@ Both names mean the same plugin. Below it is called claude-blog.
    - Target keyword and secondary keywords
    - Template type, subtopics to cover, and planning length
    - Internal links to include (with anchors)
-   - Links to receive from future posts (placeholder markers)
-6. After each post is written, scan previous posts for backward link placeholders
-   and inject the new post's URL
+   - Never leave a comment or marker in a post for a later link
+6. Leave links and delivered posts to claude-blog's rules. A post it delivered is
+   not edited again, because its HTML, PDF and review would no longer match. Put
+   links into a post before its checks run, and list addresses that are not live
+   yet, one per line, in `planned-links.txt` in that post's draft folder. A link
+   that is missing in a delivered post goes into `cluster-link-patches.md` (file,
+   sentence, anchor, target) for the user to decide
 7. After all posts are written, generate the cluster scorecard
 
 **If claude-blog is NOT installed:**

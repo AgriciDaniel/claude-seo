@@ -26,3 +26,10 @@ def test_every_install_layout_is_found(tmp_path: Path, installed: str) -> None:
 
 def test_both_plugin_names_are_accepted_for_the_skill() -> None:
     assert "claude-blog:blog-write" in CHECK and "blog-engine:blog-write" in CHECK
+
+
+def test_delivered_posts_are_left_to_the_blog_plugin() -> None:
+    workflow = Path(__file__).resolve().parents[1] / "skills/seo-cluster/references/execution-workflow.md"
+    for text in (SKILL, workflow.read_text(encoding="utf-8")):
+        assert "planned-links.txt" in text and "cluster-link-patches.md" in text
+        assert "inject the new post" not in text and "cluster-link:cluster" not in text
