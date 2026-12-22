@@ -2,7 +2,7 @@
 
 ## Data Handling
 
-Claude SEO is a Claude Code skill that runs on your local machine. It has no telemetry and does not collect, store, or transmit any personal data to a vendor. Without any API key or extension, a full audit still makes network requests: it fetches the target URLs you point it at, downloads Common Crawl's public web-graph files for backlink metrics, and runs search checks through Claude Code's own WebSearch and WebFetch tools. Everything else listed below is contacted only when you configure it or ask for it.
+Claude SEO is a Claude Code skill that runs on your local machine. It has no telemetry and does not collect, store, or transmit any personal data to a vendor. Without any API key or extension, a full audit still makes network requests: it fetches the target URLs you point it at, sends the URL of the audited page to Google's PageSpeed Insights, downloads Common Crawl's public web-graph files for backlink metrics, and runs search checks through Claude Code's own WebSearch and WebFetch tools. Everything else listed below is contacted only when you configure it or ask for it.
 
 ## What Stays Local
 
@@ -15,6 +15,7 @@ Claude SEO is a Claude Code skill that runs on your local machine. It has no tel
 
 | Script or tool | Service | Data Sent | When |
 |----------------|---------|-----------|------|
+| `pagespeed_check.py` | Google PageSpeed Insights (`www.googleapis.com`) | The URL of the page to test. Google then loads that page itself. Without your own API key the request carries no account | Full audits (`seo-performance`), drift baselines and speed checks |
 | `commoncrawl_graph.py` | Common Crawl (`index.commoncrawl.org`, `data.commoncrawl.org`) | Nothing about your site: the public web-graph files are downloaded and filtered on your machine | Every full audit (the `seo-backlinks` agent always runs) and `/seo backlinks` |
 | WebSearch and WebFetch (Claude Code tools) | The search and fetch backend of your Claude Code session | Search queries built from the audited site's brand, topics and keywords, and the URLs fetched | Full audits (`seo-geo`, `seo-cluster`, `seo-sxo`) and commands that research the SERP |
 | `seo-maps` agent | OpenStreetMap services: `nominatim.openstreetmap.org` and `overpass-api.de` | The business address or area, and the kind of business to look for | Maps analysis without a paid data source |
@@ -70,7 +71,7 @@ refused rather than followed. See SECURITY.md and
 
 ## Google SEO APIs
 
-When configured with Google API credentials, these scripts transmit data to Google:
+When configured with Google API credentials, these scripts transmit data to Google. `pagespeed_check.py` also runs without a key (see "Core requests without keys or extensions"):
 
 | Script | Google API | Data Sent |
 |--------|-----------|-----------|
