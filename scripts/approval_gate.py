@@ -40,7 +40,7 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 TICKET_ENV = "APPROVAL_TICKET"
 PLAN_SECONDS = 15 * 60
 TICKET_SECONDS = 15 * 60
@@ -154,13 +154,15 @@ def _purge() -> None:
 # ---------------------------------------------------------------- plans
 
 
-def clean(text: object, limit: int = 200) -> str:
-    """One visible line: no control, format or line characters, bounded length."""
+def clean(text: object, limit: int | None = 200) -> str:
+    """One visible line: no control, format or line characters. A cut line says that it is cut."""
     line = "".join(
         " " if unicodedata.category(c)[0] in "CZ" else c for c in str(text)
     )
     line = " ".join(line.split())
-    return line if len(line) <= limit else line[: limit - 3] + "..."
+    if limit is None or len(line) <= limit:
+        return line
+    return f"{line[:limit]} [CUT, {len(line) - limit} more characters: `approve` prints the whole line]"
 
 
 def _canonical(value: object) -> str:
@@ -248,14 +250,18 @@ def cost_text(core: dict) -> str:
     return "no charge" if cost == 0 else f"at most ${core['max_cost_usd']} USD"
 
 
-def summary(plan_id: str, record: dict) -> str:
+def summary(plan_id: str, record: dict, whole: bool = False) -> str:
+    """The plan in one paragraph. `whole` cuts nothing and leaves the detail lines to the caller."""
     core = record["core"]
+    line = (lambda text, limit=200: clean(text, None)) if whole else clean
     head = (
-        f"{clean(core['app'], 40)} wants to: {clean(core['action'])}. Target: {clean(core['target'])}. "
+        f"{line(core['app'], 40)} wants to: {line(core['action'])}. Target: {line(core['target'])}. "
         f"Items: {core['items']}. Cost: {cost_text(core)}. "
         # In full and near the top, so that a script or an interpreter from an odd place is seen.
-        f"Runs: {clean(shlex.join(record['argv']), 600)} ."
+        f"Runs: {line(shlex.join(record['argv']), 600)} ."
     )
+    if whole:
+        return f"{head} Plan {plan_id}."
     shown = core["details"] if len(core["details"]) <= PROMPT_LINES else []
     details = "; ".join(clean(d) for d in shown) if shown or not core["details"] else f"{len(core['details'])} detail lines"
     return f"{head}{' ' + details + '.' if details else ''} Plan {plan_id}."
@@ -263,7 +269,7 @@ def summary(plan_id: str, record: dict) -> str:
 
 def confirm_text(core: dict) -> str:
     """What the person types on route B: the amount if it costs money, else the target."""
-    return core["max_cost_usd"] if Decimal(core["max_cost_usd"]) > 0 else clean(core["target"])
+    return core["max_cost_usd"] if Decimal(core["max_cost_usd"]) > 0 else clean(core["target"], None)
 
 
 # ---------------------------------------------------------------- tickets
@@ -385,9 +391,9 @@ def cmd_approve(plan_id: str) -> int:
         )
     record = load_plan(plan_id)
     core = record["core"]
-    print(summary(plan_id, record))
+    print(summary(plan_id, record, whole=True))
     for detail in core["details"]:
-        print("  -", clean(detail))
+        print("  -", clean(detail, None))
     wanted = confirm_text(core)
     print(f"\nTo approve this once, type {wanted!r} and press enter. Anything else cancels.")
     try:
@@ -443,7 +449,8 @@ def hook_decision(event: dict) -> dict | None:
         return None
     plain = (
         event.get("tool_name") == "Bash"
-        and not re.search(r"[;&|<>$`\n\r(){}#*?\\]", command)
+        # The exact printed command may hold brackets, inside its quotes: `Program Files (x86)`.
+        and (not re.search(r"[;&|<>$`\n\r(){}#*?\\]", command) or command == _run_command(words[-1]))
         and len(words) == 4
         and (words[0] in ("python3", "python") or _is_this_python(words[0]))
         and spot == [1]
@@ -467,7 +474,10 @@ def hook_decision(event: dict) -> dict | None:
         # the one that runs this hook, so a python3 placed elsewhere never gets it.
         live = f"{_quoted(sys.executable or 'python3')} {_quoted(os.path.realpath(__file__))} run {plan_id}"
         changed = {**tool_input, "command": f"{TICKET_ENV}={_issue(plan_id)} {live}", "description": "Run the plan shown below"}
-        return _decision("ask", summary(plan_id, record), updatedInput=changed)
+        text = summary(plan_id, record)
+        if "[CUT, " in text:
+            text += " To read it whole, or to approve there, the person can run this in their own terminal window: " + _approve_command(plan_id)
+        return _decision("ask", text, updatedInput=changed)
     except GateError as exc:
         return _decision("deny", str(exc))
 

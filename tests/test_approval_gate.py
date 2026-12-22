@@ -217,6 +217,24 @@ def test_a_plan_with_too_many_lines_for_a_prompt_goes_to_the_terminal(g, capsys)
     assert decision(no) == "deny" and " approve " in json.dumps(no) and "APPROVAL_TICKET" not in json.dumps(no)
 
 
+def test_a_cut_line_says_so_and_approve_prints_it_whole(g, capsys, monkeypatch):
+    long = "post 12 " + "very " * 60 + "add tag Last"
+    p = plan(g, capsys, details=["short", long])
+    asked = g.hook_decision(event(g, cmd(p)))["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "short;" in asked and "add tag Last" not in asked and "[CUT, 120 more characters: `approve` prints the whole line]" in asked
+    monkeypatch.setattr(sys, "stdin", type("Terminal", (io.StringIO,), {"isatty": lambda self: True})("no\n"))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
+    assert g.cmd_approve(p) == 3
+    assert "  - " + long in capsys.readouterr().out
+
+
+def test_the_printed_command_works_from_a_folder_with_brackets(g, capsys, monkeypatch):
+    p = plan(g, capsys)
+    monkeypatch.setattr(g, "__file__", "/opt/Program Files (x86)/approval_gate.py")
+    printed = g._run_command(p)
+    assert "(x86)" in printed and decision(g.hook_decision(event(g, printed))) == "ask"
+
+
 def test_an_agent_cannot_write_a_ticket_into_any_command(g, capsys):
     p = plan(g, capsys)
     for c in (f"APPROVAL_TICKET=1.2.3 python3 send.py --plan {p}", f"env APPROVAL_TICKET=1.2.3 {cmd(p)}"):
