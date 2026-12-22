@@ -36,7 +36,8 @@ images itself and marks them in "Needs attention".
 | Certification, if given | `name` and `issuedBy` | `certificationIdentification` (required for EU energy labels) |
 
 - **Price:** a plain number such as `39.99`, no currency symbol or thousands
-  separator. A specification with `priceType` is the old, struck-through price
+  separator. `priceCurrency` is a three-letter code in capitals, such as `EUR`. The
+  validator reports both as High when they break this. A specification with `priceType` is the old, struck-through price
   and one with `validForMemberTier` is a member price; neither is the active price.
 - **Return and shipping policies:** Google recommends one shop-wide policy under
   `Organization`. An Offer then only points to it, with

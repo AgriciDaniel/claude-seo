@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -283,11 +284,11 @@ def _price_findings(offer: dict, resolve) -> list[dict]:
         number = math.nan
     if not math.isfinite(number):
         findings.append({
-            "severity": "Medium",
+            "severity": "High",
             "rule": "offer-price-unreadable",
-            "message": f"Offer price {price!r} is not a plain number such as 39.99, so "
-                       "\"greater than zero\" was not checked. Remove currency "
-                       "symbols and thousands separators.",
+            "message": f"Offer price {price!r} is not a plain number such as 39.99. "
+                       "Google requires a price greater than zero. Remove currency "
+                       "symbols, thousands separators and template placeholders.",
         })
     elif number <= 0:
         findings.append({
@@ -296,12 +297,20 @@ def _price_findings(offer: dict, resolve) -> list[dict]:
             "message": f"Offer price is {price!r}. Merchant listings require a price "
                        "greater than zero.",
         })
-    if source.get("priceCurrency") in _EMPTY:
+    currency = source.get("priceCurrency")
+    if currency in _EMPTY:
         findings.append({
             "severity": "High",
             "rule": "missing-offer-priceCurrency",
             "message": "The active price has no priceCurrency beside it (three-letter "
                        "ISO 4217 code). Google requires it with the price.",
+        })
+    elif not (isinstance(currency, str) and re.fullmatch(r"[A-Z]{3}", currency)):
+        findings.append({
+            "severity": "High",
+            "rule": "offer-priceCurrency-invalid",
+            "message": f"priceCurrency {currency!r} is not a three-letter ISO 4217 code in "
+                       "capitals, such as EUR.",
         })
     return findings
 

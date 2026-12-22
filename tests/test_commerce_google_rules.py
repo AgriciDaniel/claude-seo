@@ -56,13 +56,29 @@ def test_price_must_be_greater_than_zero(price):
     assert rules(payload)["offer-price-not-positive"] == "High"
 
 
-@pytest.mark.parametrize("price", ["$29.99", "1,299.00", True, "nan"])
-def test_unreadable_price_is_reported_as_not_checked(price):
-    assert rules(product(price=price, priceCurrency="EUR"))["offer-price-unreadable"] == "Medium"
+@pytest.mark.parametrize("price", ["$29.99", "1,299.00", "12,99", "[Price]", True, "nan"])
+def test_unreadable_price_fails(price):
+    payload = product(price=price, priceCurrency="EUR")
+    assert rules(payload)["offer-price-unreadable"] == "High"
+    assert validator.validate(payload)["ok"] is False
 
 
 def test_price_needs_a_currency():
     assert rules(product(price=12))["missing-offer-priceCurrency"] == "High"
+
+
+@pytest.mark.parametrize("currency", ["$", "eur", "Euro", "[Currency Code, e.g. EUR]", " EUR", 978, ["EUR"]])
+def test_currency_must_be_three_capital_letters(currency):
+    payload = product(price=12, priceCurrency=currency)
+    assert rules(payload)["offer-priceCurrency-invalid"] == "High"
+    assert validator.validate(payload)["ok"] is False
+
+
+def test_template_with_its_placeholders_left_in_fails():
+    template = next(t["template"] for t in TEMPLATES if t["type"] == "Product (Full E-commerce)")
+    found = rules(template)
+    assert found["offer-price-unreadable"] == "High"
+    assert found["offer-priceCurrency-invalid"] == "High"
 
 
 def test_price_inside_price_specification_counts():
@@ -166,7 +182,8 @@ def test_google_sale_price_example_has_a_valid_price():
 
 def _filled(value):
     if isinstance(value, dict):
-        return {k: "19.99" if k == "price" else _filled(v) for k, v in value.items()}
+        done = {"price": "19.99", "priceCurrency": "EUR"}
+        return {k: done[k] if k in done else _filled(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_filled(v) for v in value]
     return value
