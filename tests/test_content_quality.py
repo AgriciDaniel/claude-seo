@@ -635,7 +635,8 @@ def test_seo_updates_spam_filter_includes_combined_rollouts() -> None:
 def test_seo_updates_filter_by_year() -> None:
     data = seo_updates._load()
     since_2025 = seo_updates._filter(data["updates"], since="2025")
-    assert all(u["date"] >= "2025-01-01" for u in since_2025)
+    # Older rollouts stay in the list only when nobody recorded when they ended.
+    assert all(u["date"] >= "2025-01-01" or seo_updates._end_unknown(u) for u in since_2025)
 
 
 def test_seo_updates_since_accepts_a_non_zero_padded_month() -> None:

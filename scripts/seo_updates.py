@@ -31,7 +31,9 @@ update that is announced or still rolling out, whatever its age: the state of
 such an update can change any day. Text output prints the warning to stderr.
 
 ``--since`` also returns an update that began earlier but was still open or
-rolling out on that date.
+rolling out on that date. A core, spam or Discover update from before December
+2025 may have no recorded end date. It is then kept too, for a date before
+December 2025, and marked ``end_date_unknown``: it may have ended earlier.
 """
 
 from __future__ import annotations
@@ -83,6 +85,12 @@ def _is_open(update: dict) -> bool:
     """True for an update that is announced or rolling out, as far as the ledger knows."""
     return (update.get("kind") in ROLLOUT_KINDS and not update.get("completed")
             and update["date"] >= COMPLETION_RECORDED_SINCE)
+
+
+def _end_unknown(update: dict) -> bool:
+    """True for a finished rollout whose end date the ledger does not have."""
+    return (update.get("kind") in ROLLOUT_KINDS and not update.get("completed")
+            and not _is_open(update))
 
 
 def ledger_state(data: dict, today: date | None = None) -> dict:
@@ -137,8 +145,10 @@ def _filter(
     if since:
         since_date = _parse_since(since)
         # An update announced in November can roll out in December: keep it when it
-        # was still running, or is still open, on the asked date.
-        out = [u for u in out if _is_open(u)
+        # was still running, or is still open, on the asked date. Without an end date
+        # nobody can tell, so keep it; all of those were over when recording began.
+        old_window = since_date < date.fromisoformat(COMPLETION_RECORDED_SINCE)
+        out = [u for u in out if _is_open(u) or (old_window and _end_unknown(u))
                or date.fromisoformat(u.get("completed") or u["date"]) >= since_date]
     if kinds:
         # A combined "core+spam" rollout is both a core and a spam update, so
@@ -158,7 +168,8 @@ def main() -> int:
     parser.add_argument(
         "--since",
         help="ISO date (yyyy, yyyy-mm, or yyyy-mm-dd) to filter from. Updates still "
-             "rolling out or open on that date are included.",
+             "rolling out or open on that date are included, and before December 2025 "
+             "also those whose end date is unknown.",
     )
     parser.add_argument(
         "--kind",
@@ -220,6 +231,7 @@ def main() -> int:
     # Keep the full match count: a silently cut list reads as "no such update".
     filtered = matching[: args.limit] if args.limit else matching
     truncated = len(filtered) < len(matching)
+    filtered = [{**u, "end_date_unknown": True} if _end_unknown(u) else u for u in filtered]
 
     if args.json:
         json.dump(
@@ -252,6 +264,8 @@ def main() -> int:
         print(f"  {u['date']}  [{u['kind']:<10}]  {u['name']}")
         if u.get("completed"):
             print(f"      completed: {u['completed']}")
+        elif u.get("end_date_unknown"):
+            print("      completed: end date unknown, not recorded in this ledger")
         print(f"      source: {u['source']}")
         print(f"      notes:  {u['notes']}")
         print()

@@ -13,7 +13,7 @@
       "date": "ISO date YYYY-MM-DD (Google's announcement date).",
       "name": "Short human-readable title.",
       "kind": "One of: core | spam | core+spam | policy | qrg | product | schema | cwv | discover | documentation.",
-      "completed": "ISO date the rollout finished. Needed for core, spam and discover updates dated 2025-12-01 or later: an entry without it counts as announced or still rolling out, and seo_updates.py warns about it.",
+      "completed": "ISO date the rollout finished. Needed for core, spam and discover updates dated 2025-12-01 or later: an entry without it counts as announced or still rolling out, and seo_updates.py warns about it. An older entry without it is finished with an unknown end date.",
       "source": "Required. Must use HTTPS and an approved Google-owned hostname listed by the tests.",
       "notes": "Optional. One-line summary of practitioner impact."
     },
@@ -86,6 +86,7 @@
       "date": "2024-12-19",
       "name": "December 2024 Spam Update",
       "kind": "spam",
+      "completed": "2024-12-26",
       "source": "https://status.search.google.com/incidents/UUq2WSouY7PhSm8zvtD1",
       "notes": "Global, all-language rollout completed December 26, 2024 (7 days, 2 hours); Google named no specific target."
     },
@@ -142,6 +143,7 @@
       "date": "2025-08-26",
       "name": "August 2025 Spam Update",
       "kind": "spam",
+      "completed": "2025-09-22",
       "source": "https://status.search.google.com/incidents/a7Aainy6E9rZsmfq82xt",
       "notes": "Global, all-language rollout started August 26 and completed September 22, 2025 (26 days, 15 hours); Google named no specific target."
     },

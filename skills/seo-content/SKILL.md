@@ -237,6 +237,7 @@ Google updates in that window from the primary-source ledger:
 Every entry cites a Google-owned URL. If `freshness.stale` is true, say the
 ledger may miss recent updates and check status.search.google.com before
 drawing conclusions. A date overlap is a hypothesis, never proof of cause.
+An entry with `end_date_unknown` may have ended before the window: say so.
 
 Do not evaluate an update that is still rolling out. Google says to wait until it
 is marked complete on the Search Status Dashboard, "plus at least a week of

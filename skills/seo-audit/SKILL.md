@@ -184,6 +184,7 @@ Google updates in that window (`--limit 0` lists every match, the default only 1
 
 If `freshness.stale` is true, say the ledger may miss recent updates and check
 status.search.google.com. A date overlap is a hypothesis, never proof of cause.
+An entry with `end_date_unknown` may have ended before the window: say so.
 
 ## Error Handling
 

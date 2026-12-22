@@ -177,7 +177,7 @@ Names, dates and state of Google's core, spam and Discover updates have one home
 
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --since 2025 --kind core --kind spam --kind discover --limit 0 --json`
 
-If `freshness.stale` is true, check https://status.search.google.com/ before you link a ranking change to an update.
+If `freshness.stale` is true, check https://status.search.google.com/ before you link a ranking change to an update. An entry with `end_date_unknown` may have ended before the asked date.
 
 Third-party readings, not Google statements: reports on the August 2025 spam update named keyword stuffing, fake reviews and PBNs, with the Local Pack often stable. Sterling Sky's 2025 study of a "Diversity Update" found it harder to rank in the map pack and in organic results at the same time.
 
