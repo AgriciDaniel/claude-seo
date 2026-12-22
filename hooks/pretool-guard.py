@@ -20,12 +20,13 @@ Enforces three deterministic security gates before protected tool calls run:
      and local settings pass.
    Where nobody can answer a prompt (bypassPermissions, dontAsk, `claude -p`),
    a call that would ask is blocked, and the message says what a person can do.
-3. Credential Store Isolation Gate (Read / Write / Edit):
+3. Credential Store Isolation Gate (Read / Write / Edit / Grep / Glob):
    Hard-blocks (exit 2) direct LLM reads or edits of claude-seo-owned stores
    (~/.config/claude-seo/*, $CLAUDE_SEO_PROFILE_DIR/*, and any .shopify-env
    file anywhere). Emits native PreToolUse permissionDecision "ask" JSON
    (exit 0) on shared Claude Code config files (~/.claude.json and
-   ~/.claude/settings.json).
+   ~/.claude/settings.json). A Grep whose search root contains such a store is
+   blocked, and one whose root contains such a config file asks.
 
 With --fail-closed (used for gates 1 and 2 in hooks.json) an empty event blocks.
 
@@ -976,6 +977,9 @@ def check_credential_store(tool_name: str, tool_input: Any) -> tuple[str, str]:
         else:
             return "allow", ""
 
+    # Grep returns the text of every file below its root; Glob returns names only.
+    grep_roots = list(raw_paths) if tool_name == "Grep" else []
+
     if tool_name in SEARCH_TOOLS:
         # Also check where each glob points once its literal prefix is joined to the search roots.
         bases = list(raw_paths)
@@ -1045,6 +1049,24 @@ def check_credential_store(tool_name: str, tool_input: Any) -> tuple[str, str]:
                         "which may contain MCP or API secrets. Confirm before proceeding.",
                     )
                     break
+
+    for raw_path in grep_roots:
+        expanded = os.path.expanduser(raw_path)
+        roots = {os.path.normpath(os.path.abspath(expanded)), os.path.realpath(expanded)}
+        for pdir in protected_dirs:
+            if os.path.exists(pdir) and any(_is_within(pdir, root) for root in roots):
+                return (
+                    "block",
+                    f"Grep from '{raw_path}' is blocked: it would also read '{pdir}', an isolated "
+                    "claude-seo credential/config store. Search a narrower folder that does not contain it.",
+                )
+        for shared in shared_claude_files:
+            if ask_hit is None and os.path.exists(shared) and any(_is_within(shared, root) for root in roots):
+                ask_hit = (
+                    "ask",
+                    f"Grep from '{raw_path}' would also read shared Claude Code config ('{shared}'), "
+                    "which may contain MCP or API secrets. Confirm, or search a narrower folder.",
+                )
 
     if ask_hit is not None:
         return ask_hit

@@ -272,6 +272,8 @@ function checkCredentialStoreFast(toolName, toolInput) {
       return { decision: "allow", reason: "" };
     }
   }
+  // Grep returns the text of every file below its root; Glob returns names only.
+  const grepRoots = toolName === "Grep" ? rawPaths.slice() : [];
   if (SEARCH_TOOLS.has(toolName)) {
     rawPaths.push(...searchPatternTargets(toolName, toolInput, rawPaths.slice()));
   }
@@ -345,6 +347,30 @@ function checkCredentialStoreFast(toolName, toolInput) {
           break;
         }
       }
+    }
+  }
+
+  for (const rawPath of grepRoots) {
+    const expanded = expandTilde(rawPath, homeDir);
+    const roots = uniqueList([path.resolve(expanded), resolveRealPath(expanded)]);
+    const holds = (target) => fs.existsSync(target) && roots.some((root) => isWithin(target, root));
+    const store = protectedDirs.find(holds);
+    if (store) {
+      return {
+        decision: "block",
+        reason:
+          `Grep from '${rawPath}' is blocked: it would also read '${store}', an isolated ` +
+          "claude-seo credential/config store. Search a narrower folder that does not contain it.",
+      };
+    }
+    const shared = askHit ? undefined : sharedClaudeFiles.find(holds);
+    if (shared) {
+      askHit = {
+        decision: "ask",
+        reason:
+          `Grep from '${rawPath}' would also read shared Claude Code config ('${shared}'), ` +
+          "which may contain MCP or API secrets. Confirm, or search a narrower folder.",
+      };
     }
   }
 

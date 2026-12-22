@@ -181,6 +181,10 @@ source on 2026-12-22.
 - `PRIVACY.md` says that Google's PageSpeed Insights gets the audited address, also without a key.
 - `SECURITY.md` lists each agent that reads outside content and holds broad tools.
 - Page text no longer goes into shell commands in our instructions.
+- The credential guard also stops a `Grep` that starts above our credential folder, for example in your
+  home folder, and asks when the search would read Claude Code's own settings files. This holds in every
+  session with the plugin: search a narrower folder. If `CLAUDE_SEO_PROFILE_DIR` or
+  `CLAUDE_SEO_CONFIG_DIR` points into a project, a `Grep` over that whole project is blocked too.
 - New checks for each pull request: hidden Unicode, a renamed copy through `claude plugin validate`,
   the gate tests, and a list of new hosts, dependencies, hooks, scripts and instructions to review.
 

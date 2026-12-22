@@ -1233,6 +1233,8 @@ def test_search_patterns_allow_project_globs_and_block_store_targets(tmp_path: P
         "SHOPIFY_ENV": None,
     }
     ws = str(workspace)
+    # Grep reads all text below its root, so these run beside the profile folder, not above it.
+    src = str(workspace / "src")
 
     allowed = (
         {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "claude-seo/*.json"}},
@@ -1240,8 +1242,8 @@ def test_search_patterns_allow_project_globs_and_block_store_targets(tmp_path: P
         {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "scripts/shopify_env.py"}},
         {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "src/shopify-env.ts"}},
         {"tool_name": "Glob", "tool_input": {"path": ws, "pattern": "**/*.json"}},
-        {"tool_name": "Grep", "tool_input": {"path": ws, "pattern": "x", "glob": "claude-seo/*.json"}},
-        {"tool_name": "Grep", "tool_input": {"path": ws, "pattern": ".config/claude-seo"}},
+        {"tool_name": "Grep", "tool_input": {"path": src, "pattern": "x", "glob": "claude-seo/*.json"}},
+        {"tool_name": "Grep", "tool_input": {"path": src, "pattern": ".config/claude-seo"}},
     )
     blocked = (
         # Explicit credential directory or .shopify-env file in the glob itself.
@@ -1268,7 +1270,7 @@ def test_search_patterns_allow_project_globs_and_block_store_targets(tmp_path: P
 
         # A literal glob that names shared Claude Code config still asks.
         res_ask = runner_fn(
-            {"tool_name": "Grep", "tool_input": {"path": str(fake_home), "pattern": "x", "glob": ".claude/settings.json"}},
+            {"tool_name": "Grep", "tool_input": {"path": str(fake_home / ".claude"), "pattern": "x", "glob": "settings.json"}},
             env_overrides=env,
         )
         _parse_ask_decision(res_ask)
@@ -1409,3 +1411,47 @@ def test_estimate_dataforseo_items_keeps_the_default_for_small_lists() -> None:
     assert est("serp_organic_live_advanced", {"depth": None}) is None
     assert est("serp_organic_live_advanced", {"depth": 30}) == 30
     assert est("backlinks_anchors", {"limit": "50"}) == 1000
+
+
+def test_grep_above_a_credential_store_is_stopped(tmp_path: Path) -> None:
+    """Grep reads every file under its root, so a store inside the root counts like the store itself."""
+    home = tmp_path / "home"
+    project = home / "project"
+    project.mkdir(parents=True)
+    env = {"HOME": str(home), "USERPROFILE": str(home), "CLAUDE_SEO_CONFIG_DIR": None, "SHOPIFY_ENV": None}
+
+    def codes(tool: str, cwd: Path = project, **tool_input) -> list:
+        payload = {"tool_name": tool, "tool_input": {"pattern": "x", **tool_input}}
+        old = os.getcwd()
+        os.chdir(cwd)
+        try:
+            procs = [run(payload, env_overrides=env) for run in (_run_guard, _run_via_node_runner)]
+        finally:
+            os.chdir(old)
+        return ["block" if p.returncode == 2 else "ask" if '"ask"' in p.stdout else "allow" for p in procs]
+
+    # Nothing to protect yet: a search from the home folder is not stopped.
+    assert codes("Grep", path=str(home)) == ["allow", "allow"]
+
+    (home / ".claude").mkdir()
+    (home / ".claude" / "settings.json").write_text("{}")
+    assert codes("Grep", path=str(home)) == ["ask", "ask"]
+    assert codes("Grep", path=str(home / ".claude")) == ["ask", "ask"]
+
+    store = home / ".config" / "claude-seo"
+    store.mkdir(parents=True)
+    for tool_input in ({"path": str(home)}, {"path": "~"}, {"path": str(home / ".config")}, {"path": str(home), "glob": "*.json"},
+                       {"path": str(tmp_path)}, {"path": ".."}):
+        assert codes("Grep", **tool_input) == ["block", "block"], tool_input
+    assert codes("Grep", cwd=home) == ["block", "block"]
+
+    # A search beside the store, a search in the project, and Glob, which returns names only, go on.
+    assert codes("Grep") == codes("Grep", path=str(project)) == ["allow", "allow"]
+    assert codes("Glob", path=str(home), pattern="*.md") == ["allow", "allow"]
+
+    # A profile folder that a variable names is protected in the same way.
+    (project / "profile").mkdir()
+    env["CLAUDE_SEO_CONFIG_DIR"] = str(project / "profile")
+    assert codes("Grep") == ["block", "block"]
+    (project / "src").mkdir()
+    assert codes("Grep", path="src") == ["allow", "allow"]
