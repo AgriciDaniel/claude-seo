@@ -11,22 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Major release with breaking changes. Paid, public and deleting actions now stop until a person
 approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
-before you update. Everything else is fixes and facts checked at their source on 2026-12-22.
+before you update. Everything else is fixes, and the facts in `data/facts.json` were checked at their
+source on 2026-12-22.
 
 ### Breaking changes
 
-- **Approval gate.** The DataForSEO merchant script, Google Natural Language, IndexNow, the Google
-  Indexing API, image generation, `/seo publish`, and the reset and delete commands write a plan,
-  exit with code 3 and do nothing. A person approves the plan in Claude Code's prompt or in their
-  own terminal window. An approval counts once, for exactly that plan, for 15 minutes. No flag,
-  variable or chat message replaces it. `--confirm` is gone from the reset and delete commands.
-- **DataForSEO budget.** Calls over MCP ask, unless they fit a daily budget that a person approved
-  with `dataforseo_costs.py config`. Existing budgets count as not approved until you do that
-  once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect any more.
+- **Approval gate.** Google Natural Language, IndexNow, the Google Indexing API, image generation,
+  `/seo publish`, and the reset and delete commands write a plan, exit with code 3 and do nothing.
+  The DataForSEO merchant script does the same, unless the call fits a daily budget that a person
+  approved. A person approves the plan in Claude Code's prompt or in their own terminal window. An
+  approval counts once, for exactly that plan, and the plan ends 15 minutes after it was written. No
+  flag, variable or chat message replaces it. `--confirm` is gone from the reset and delete commands.
+- **DataForSEO budget.** On a plugin install, calls over MCP ask, unless they fit a daily budget that a
+  person approved with `dataforseo_costs.py config`. A call over the daily limit is blocked, and a call
+  without a known price always asks. Script installs have no hook that can ask. Existing budgets count
+  as not approved until you do that once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect
+  any more.
 - Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
   Where nobody can answer a prompt (`claude -p`, bypass mode), calls that would ask are blocked.
-- `/seo publish` starts only when you ask for it by name, and pushes only through the new
-  `publish_pr.py`.
+- `/seo publish` starts only when you ask to publish, by name or through the `seo` skill, and pushes
+  only through the new `publish_pr.py`. In a CMS it creates drafts only; you publish them there.
 - **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
   shut down on 2026-06-25. Run the banana installer once: it moves your key to
   `~/.config/claude-seo/banana.json` and removes the old entry. `setup_key.py` replaces
@@ -44,7 +48,7 @@ before you update. Everything else is fixes and facts checked at their source on
   read (`1,299.00`, `$`, an unfilled template) now fails validation. ClaimReview is a warning instead
   of a critical error. Related products and vehicles in correct markup no longer fail.
 - `keyword_planner.py` needs the Google Ads permission: sign in again with
-  `google_auth.py --auth --ads`. It no longer needs a developer token.
+  `google_auth.py --auth --ads --creds <client file>`. It no longer needs a developer token.
 - The plugin needs Claude Code 2.1.295 or newer. Older versions ignore the setting that blocks a paid
   call when its guard cannot start.
 
@@ -60,16 +64,17 @@ before you update. Everything else is fixes and facts checked at their source on
 
 - `scripts/approval_gate.py` and `scripts/publish_pr.py`.
 - `audit_score.py`: the SEO Health Score counts measured categories only, is labelled partial, and
-  names its coverage.
+  names its coverage. Built on work by Vivek-Chaudhari30 (#526).
 - `geo_grid.py`: grid points, zoom and summary of a map grid come from a script. Reported by
   haruntekin89 (#321).
 - Search Console clicks from AI features (`gsc_query.py --scope generativeAi`), GA4 by channel, up to
   40 weeks of CrUX history.
-- `page_checks.py` reports missing Bing preferences for AI training and grounding, which Microsoft
-  enforces from 2027-02-01.
+- `page_checks.py` reports the Bing preferences for AI training and grounding that a page sets, which
+  Microsoft enforces from 2027-02-01.
 - An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
   back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
-- `data/facts.json`: every outside fact with its source and the day to look again, checked weekly.
+- `data/facts.json`: 82 outside facts, each with its source and the day to look again, checked weekly.
+  Facts outside this list carry their own date.
 - `evals/`: eight cases for `claude plugin eval`.
 
 ### Changed
@@ -81,12 +86,12 @@ before you update. Everything else is fixes and facts checked at their source on
 - `/seo flow` uses one prompt with the stage as input instead of 38 copies.
 - `/seo maps`: the geo-grid, live profile and live reviews need DataForSEO server 3.x, which you
   install yourself. The server our installer adds has only business listings, and the skill says so.
-- Prices, limits and other dated facts live in reference files with their source.
+- Most prices, limits and other dated facts moved from the skills to reference files with their source.
 - Word counts are planning numbers, not minimums. Text length no longer adds points to the content
   score.
 - hreflang: an incomplete return mesh is Low and a missing self-reference is High. Both were Critical.
 - Geo-grid maps use a wider zoom. Do not compare them with older grids.
-- `ucp_check.py` no longer follows redirects.
+- `ucp_check.py` no longer follows redirects for the profile.
 - PostHog is registered read-only. Remove and add the server again to change an existing entry.
 - `seo_updates.py` warns after 14 days instead of 30, and whenever an update is still running.
 - AI image labels use the official `http://` identifier. Old labels stay valid.
@@ -97,11 +102,12 @@ before you update. Everything else is fixes and facts checked at their source on
 
 ### Fixed
 
-- Setup, doctor and all commands ignore another plugin's data folder. If you are affected, run
-  `/seo setup` once. Reported by agerescue (#578, #579).
+- Setup, doctor and all commands ignore another plugin's data folder. If your setup was in one, run
+  `/seo setup` once. Other updates from 3.0.0 need no new setup. Reported by agerescue (#578, #579).
 - A refused second setup no longer breaks the first one. Reported by jonxsong (#558).
 - Setup works when Python is a link made by uv.
-- The crawler no longer stops early on sites with many blocked links, and says when a limit was hit.
+- The crawler no longer stops early on sites with many blocked links, and says when a limit was hit,
+  also when a page was over 10 MiB and read only in part (`pages_cut`).
   Reported by chrisballam (#615), with a fix idea by ducnt3 (#616). A sitemap that could not be read,
   or was cut at a limit, no longer passes as a complete crawl. A site whose robots.txt keeps our
   crawler out is reported as blocked, with the reason.
@@ -114,27 +120,36 @@ before you update. Everything else is fixes and facts checked at their source on
   agents name the files they write. Reported by aryatafvizi (#617, #618).
 - The WebMCP check knows the current ways to write it. Reported by raghav453 (#622). Facts about AI
   agents were checked again. Reported by chrisballam (#550).
-- DataForSEO tool names and v3 paths are priced correctly. Reported by elliottwaves-20 (#319).
+- The DataForSEO budget check reads the path of a v3 `api_request` call and prices it. Reported by
+  elliottwaves-20 (#319).
 - DataForSEO commands used a parameter the server ignores, so another country silently gave US data.
-- PageSpeed savings were always empty with current Lighthouse versions.
-- `content_humanize.py` no longer breaks sentences, links or code.
+- PageSpeed savings were empty with current Lighthouse versions (seen with 13.9.1).
+- `content_humanize.py` no longer breaks the sentences, links and code that our tests cover. Read its
+  result before you use it.
+- `google_auth.py --auth` says which permissions of the saved sign-in the new one will not have. Claude
+  Blog uses the same sign-in.
+- `seo-cluster` no longer tells Claude to edit posts that Claude Blog already delivered.
 - Overpass refused our requests for free maps data (HTTP 406).
-- Installers and uninstallers on every system keep files, agents and MCP servers that are yours.
+- The installers, and the uninstallers we ship, keep files, agents and MCP servers that are yours. Six
+  extensions have no uninstaller for Windows. An update replaces our own files, also when you edited
+  them, so copy your edits first.
 - A script upgrade deletes files of 3.0.0 that this release no longer ships, among them the old image
-  server setup. A file you changed stays, and the installer names it.
+  server setup. A file you changed stays, and the installer names it. The banana
+  installer deletes its three old files without this check.
 - On script installs, the Bing and DataForSEO skills find their reference files. The Bing and Matomo
   uninstallers clear old keys from a linked `settings.json` and keep the link.
 - Image editing refuses a GIF, which Google does not accept, before it asks for approval.
-- The guard hook blocks when it gets no input.
-- Search Console reports call pages pages, and print the scope and the search type.
+- The guards for paid MCP calls block when they get no input. The credential file guard does not.
+- Search Console reports (PDF and HTML) call pages pages, and print the scope and the search type.
 - `agentic_fix.py robots` starts a new file only when the site answers 404 or 410, not when robots.txt
   is blocked. AI catalog drafts give every entry its own identifier, and WebMCP drafts call a form
   read-only only when it says `method="get"`.
 - Common Crawl lookups accept addresses and international names. A subdomain is an error that names the
-  domain to enter; a site on a shared platform such as myshopify.com is "Not Assessed". The backlink
-  validator refuses a score that rests on Common Crawl alone.
+  domain to enter, where the ending allows us to tell (not for `.io` and most two-letter endings); a
+  site on a shared platform such as myshopify.com is "Not Assessed". The backlink validator refuses a
+  score that rests on Common Crawl alone.
 - Audits from older versions with rounded weights are labelled partial, and a Performance score of 0
-  beside a PageSpeed error is refused as not measured.
+  beside a PageSpeed error is refused as not measured when the category has no finding.
 - `seo_updates.py --since` finds updates that ended inside the window, and says when an end date is
   unknown.
 - `indexing_notify.py` exits with code 1 when the sign-in or a URL failed.
@@ -144,11 +159,11 @@ before you update. Everything else is fixes and facts checked at their source on
 
 ### Security
 
-- Setup, installers and hooks start Python with `-I`, and the Lighthouse and Unlighthouse scripts start
-  `npx` in an empty folder. This does not cover two other uses of `npx`: the DataForSEO and Firecrawl
-  MCP servers, and the download step of the DataForSEO, Firecrawl and Unlighthouse installers. Do not
-  open a project you do not trust while those servers are enabled, and do not run those installers
-  from inside one. See `SECURITY.md`.
+- Setup, installers and hooks no longer load Python code from your project folder, and the Lighthouse
+  and Unlighthouse scripts start `npx` in an empty folder. This does not cover two other uses of `npx`:
+  the DataForSEO and Firecrawl MCP servers, and the download step of the DataForSEO, Firecrawl and
+  Unlighthouse installers. Do not open a project you do not trust while those servers are enabled, and
+  do not run those installers from inside one. See `SECURITY.md`.
 - `seo-maps`, `seo-cluster` and `seo-sxo` no longer take a yes in the chat as approval for paid
   DataForSEO calls, and no text describes calls that go around the budget check.
 - `PRIVACY.md` says that Google's PageSpeed Insights gets the audited address, also without a key.
