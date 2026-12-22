@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,12 @@ class NotChecked(RuntimeError):
     """exiftool could not read the file, so the label is unknown, not missing."""
 
 
+def _file_argument(image: Path) -> str:
+    """The file name for exiftool, which reads a name that starts with "-" as an option."""
+    name = str(image)
+    return os.path.join(".", name) if name.startswith("-") else name
+
+
 def _read_source_type(image: Path) -> Optional[str]:
     """Read XMP-iptcExt:DigitalSourceType from a single image. None if missing."""
     if not exiftool_available():
@@ -87,7 +94,7 @@ def _read_source_type(image: Path) -> Optional[str]:
                 "exiftool",
                 "-XMP-iptcExt:DigitalSourceType",
                 "-s3",  # value-only
-                str(image),
+                _file_argument(image),
             ],
             capture_output=True,
             text=True,
@@ -173,7 +180,7 @@ def inject(image: Path, source_type: str) -> dict:
                 "exiftool",
                 f"-XMP-iptcExt:DigitalSourceType={uri}",
                 "-overwrite_original",
-                str(image),
+                _file_argument(image),
             ],
             capture_output=True,
             text=True,

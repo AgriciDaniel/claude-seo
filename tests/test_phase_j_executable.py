@@ -13,6 +13,7 @@ surface of each script.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from unittest import mock
@@ -467,3 +468,22 @@ def test_render_page_cli_exposes_a11y_tree_flag():
     src = inspect.getsource(render_page._cli)
     assert "--a11y-tree" in src
     assert "extract_accessibility" in src
+
+
+def test_a_file_name_with_a_leading_dash_is_not_an_exiftool_option(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "-delete_original.jpg").write_bytes(b"x")
+    (tmp_path / "plain.jpg").write_bytes(b"x")
+    monkeypatch.setattr(iptc_ai_label, "exiftool_available", lambda: True)
+    names = []
+
+    def fake_run(command, **_):
+        names.append(command[-1])
+        return iptc_ai_label.subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(iptc_ai_label.subprocess, "run", fake_run)
+    report = iptc_ai_label.audit(Path("."))
+    assert iptc_ai_label.inject(Path("-delete_original.jpg"), "trainedAlgorithmicMedia")["ok"]
+    dashed = os.path.join(".", "-delete_original.jpg")
+    assert names == [dashed, "plain.jpg", dashed]
+    assert [image["path"] for image in report["images"]] == ["-delete_original.jpg", "plain.jpg"]
