@@ -129,3 +129,11 @@ def _approved_requests(request, monkeypatch):
             approval_gate._core(**{"details": (), "params": None, "inputs": None, **values})
 
         monkeypatch.setattr(approval_gate, "gate_or_exit", approve)
+
+
+@pytest.fixture(autouse=True)
+def _short_command_line(request, monkeypatch):
+    """The shared gate tests put pytest's own command into a plan. With many file names it is too
+    long for a prompt, which then ends with one more sentence, and one of those tests fails."""
+    if request.node.path.name == "test_approval_gate.py":
+        monkeypatch.setattr(sys, "argv", sys.argv[:1])
