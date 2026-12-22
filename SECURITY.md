@@ -65,6 +65,60 @@ claude-seo is a research and audit toolkit that runs on a user's workstation. It
    - **Control-character and bidi sanitization.** Extracted text fields (`title`, `meta_description`, headings, image `alt`, hidden-text samples, and check evidence) strip non-whitespace ASCII control characters and Unicode bidirectional override characters (`U+202A`-`U+202E`, `U+2066`-`U+2069`, `U+200E`, `U+200F`), and bound output lengths and counts.
    - **Untrusted-data boundary.** Quoted text in parser output, findings, and reports is always treated as untrusted page data, never as instructions.
 
+## Agents that read untrusted content and hold broad tools
+
+The safest agent reads hostile content without Bash, write access or network. The agents below do not meet that, because their work is to fetch a page, run a script on it and write a report. `tests/test_repo_rules.py` works out this list from the `tools` line of every agent, so a new one fails the tests until it is listed here.
+
+**With Bash.** If a page takes over one of these agents, it can reach what your user account can reach: your files, stored keys (also keys the agent does not need) and any host. The last column names what the agent works with in normal use.
+
+| Agent | Why it needs the tools | Credentials it works with |
+|---|---|---|
+| `agents/seo-agentic.md` | checks robots.txt, llms.txt and pages, runs Lighthouse | PageSpeed API key |
+| `agents/seo-backlinks.md` | downloads web graph files, checks linking pages | Bing Webmaster key |
+| `agents/seo-cluster.md` | searches, compares results, runs the overlap script | none needed |
+| `agents/seo-content.md` | fetches and scores page text | none needed |
+| `agents/seo-drift.md` | fetches pages, reads and writes the baseline database | PageSpeed API key |
+| `agents/seo-ecommerce.md` | fetches product pages, reads marketplace data | DataForSEO login, Google sign-in |
+| `agents/seo-geo.md` | fetches pages, searches for brand mentions | none needed |
+| `agents/seo-google.md` | runs the Google API scripts | Google sign-in and API keys |
+| `agents/seo-image-gen.md` | fetches pages and preview images; no Write, but Bash can write | none needed; the Gemini key is stored on the machine |
+| `agents/seo-local.md` | fetches business pages and listings | none needed |
+| `agents/seo-maps.md` | queries map services | none needed |
+| `agents/seo-performance.md` | runs PageSpeed, CrUX and a browser | PageSpeed API key |
+| `agents/seo-schema.md` | fetches pages, validates and writes markup | Google sign-in |
+| `agents/seo-sitemap.md` | fetches and writes sitemaps | none needed |
+| `agents/seo-sxo.md` | searches, fetches result pages | none needed |
+| `agents/seo-technical.md` | fetches and renders pages, runs the checks | none needed |
+| `agents/seo-visual.md` | renders pages and saves screenshots | none needed |
+| `extensions/banana/agents/seo-image-gen.md` | same agent as `agents/seo-image-gen.md` | none needed; the Gemini key is stored on the machine |
+| `extensions/matomo/agents/seo-matomo.md` | runs the Matomo scripts; page titles and URLs in the reports come from visitors | Matomo token |
+
+**Without Bash, with Write and an MCP server.** A takeover reaches files that Write may change and the calls of that one server.
+
+| Agent | Why it needs the tools | What it works with |
+|---|---|---|
+| `agents/seo-dataforseo.md` | reads search results and page data over MCP, writes the report | DataForSEO calls that cost money |
+| `agents/seo-posthog.md` | reads analytics over MCP, writes the report | PostHog project data |
+| `extensions/dataforseo/agents/seo-dataforseo.md` | same agent as `agents/seo-dataforseo.md` | same |
+| `extensions/posthog/agents/seo-posthog.md` | same agent as `agents/seo-posthog.md` | same |
+
+`agents/seo-flow.md` is not listed: it can read files and fetch pages, and it has no Bash and no Write.
+
+What protects you:
+
+- Every agent file says that fetched content is data and never an instruction, and that instructions found in it are reported. This lowers the risk. It is a rule for the model, not a technical barrier.
+- `scripts/parse_html.py` and `scripts/page_checks.py` mark hidden text that is aimed at AI tools, without a model.
+- Our scripts fetch through `scripts/url_safety.py`, so a page cannot send them into your local network. A command that the agent writes itself is not covered.
+- Paid, public and deleting actions of our scripts stop at the approval gate described below, in the script itself. Calls to an MCP server do not pass through our scripts: the hooks check those, see "Scope of `PreToolUse` / `PostToolUse` hooks" below.
+- Claude Code asks before a Bash command unless you allowed it. Do not run audits of sites you do not trust in bypass mode, and use the Claude Code sandbox or a container for them.
+- Each agent has a turn limit.
+
+## Approval gate
+
+Scripts that spend money, publish or delete call `scripts/approval_gate.py` right before they act. Without an approval they write a plan, print it and stop. The plugin's `PreToolUse` hook on Bash shows you the plan as a yes or no question. Where no question can be shown (bypass mode, `claude -p`, script installs without hooks), you approve in your own terminal window with the command that is printed. An approval counts once, for exactly that plan, for 15 minutes.
+
+Plans and one-time tickets are kept in `~/.local/state/skill-approvals`, in plain text, for up to two days; older ones are removed the next time the gate runs. They hold no API keys. The same folder has the random secret that signs approvals. The gate stops a mistaken or misled agent. It does not stop malware: any program with your rights can read that folder.
+
 ## Known residual risks
 
 - **Limits of the browser egress guard.** The guard covers everything Chromium sends through its proxy settings: HTTP, HTTPS and WebSocket connections, with redirects checked at connect time. It relies on Chromium honouring `--proxy-server` and `--proxy-bypass-list=<-loopback>`; the Playwright `route()` handler (`make_safe_playwright_route_handler`) and the blocked service workers and WebSockets stay in place as a second layer. The Unlighthouse preload covers Node's `http` and `https` modules only; Unlighthouse's version check uses `fetch` and goes to GitHub directly. The guard listens on a random loopback port for the length of one run and forwards to public addresses only. For the Playwright scripts it requires a random per-run credential (handed to Chromium through Playwright, never on a command line) and answers anything else with 407. The Unlighthouse guard runs without local credentials because Chrome started with `--proxy-server` cannot authenticate to a proxy: while an Unlighthouse run lasts, any local process can use that guard to reach public hosts, though `browser_proxy.py` refuses by default (`allow_unauth_upstream_creds=False`) to attach operator upstream proxy credentials onto an unauthenticated local guard. Do not run Unlighthouse on a shared machine you do not trust. A plain-HTTP response is relayed with the origin's own framing and the browser connection is reset if the origin fails mid-response; a response head over 256 KiB or 1,000 header lines is answered with a 502.
@@ -80,9 +134,9 @@ claude-seo is a research and audit toolkit that runs on a user's workstation. It
   - The browser guard accepts `http://` upstream proxies only. A SOCKS or `https://` proxy is refused for browser commands whether or not it is listed. The guard's per-run credential and the Chromium sandbox policy do not change.
 - **Windows file permissions.** `os.fchmod(fd, 0o600)` is a no-op on Windows for non-ACL filesystems. Users on Windows should rely on per-user directory ACLs instead of POSIX mode bits. All bundled credential writers (`scripts/google_auth.py`, `scripts/backlinks_auth.py`, `scripts/matomo_auth.py`, `extensions/banana/scripts/setup_mcp.py`, and the PowerShell extension installers) resolve the current user's Windows SID and apply `icacls <temp_path> /inheritance:r /grant:r "*<SID>:F"` on the temp file before atomic `os.replace` / `Move-Item` (plus load-time remediation of legacy `0o644` files). This is best-effort only: a failure (missing `icacls`, a non-NTFS volume, a restricted shell) is logged as a warning and does not block the credential read or write, so on a failure the file's effective protection on Windows falls back to whatever the containing directory's ACLs already provide.
 - **Scope of `PreToolUse` / `PostToolUse` hooks (`hooks/pretool-guard.py`, `hooks/validate-schema.py`).** Hooks declared in `hooks/hooks.json` enforce automatically on Claude Code plugin installs (`/plugin install`) and on GitHub Copilot CLI plugin installs. Claude Code starts each hook in exec form (`node` with an argument list, no shell), so the plugin path is never parsed by a shell. Copilot CLI ignores that argument list and runs the hook's `bash` field on macOS and Linux and its `powershell` field on Windows; both read the plugin root only from the `COPILOT_PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` or `PLUGIN_ROOT` environment variable, which is expanded once and never parsed again. Manual installs (`install.sh`, `install.ps1`) copy hook files on a best-effort basis without registering them in `~/.claude/settings.json`, and other harnesses that read `AGENTS.md` do not execute `hooks/hooks.json`. Gate 3 isolates `~/.config/claude-seo/`, `$CLAUDE_SEO_PROFILE_DIR`, `$CLAUDE_SEO_CONFIG_DIR`, `.shopify-env` / `$SHOPIFY_ENV`, and prompts on `~/.claude.json`, `~/.claude/settings.json`, and `~/.claude/settings.local.json` across structured file/search tools (`Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Grep`, `Glob`), but arbitrary `Bash` commands, recursive ancestor-directory searches (such as searching from `$HOME`), and pre-existing filesystem hard links remain outer-sandbox boundaries controlled by Claude Code's permission prompts and OS isolation. Three further limits apply even on plugin installs:
-  - **Only two MCP server names are gated.** The PostHog read-only gate matches the tool name `mcp__posthog__exec` (Claude Code) or `posthog-exec` (GitHub Copilot CLI), and the DataForSEO budget gate matches `mcp__dataforseo__*` (Claude Code) or `dataforseo-*` (GitHub Copilot CLI). Letter case is ignored, and the `posthog/exec` and `dataforseo/*` spellings that Copilot uses in agent profiles are matched too. A server registered under any other name, a claude.ai connector, or a plugin-namespaced server (`mcp__plugin_<plugin>_<server>__*`) is not matched, so its calls are neither checked nor logged.
-  - **Node.js must be on `PATH`.** Every hook in `hooks/hooks.json` is started through `node` (`hooks/run-python-hook.js`), including the security and budget guard. Under Claude Code, without `node` the hook command fails to start, Claude Code treats that as a non-blocking hook error, and the tool call proceeds with no guard. Under Copilot CLI the `bash` and `powershell` variants exit 1 when `node` or the plugin root is missing, and Copilot denies a tool call whose `PreToolUse` hook exits non-zero, so the gated tools stop working until `node` is installed (fail closed).
-  - **A hook timeout is not a block.** The guard has a 15 second timeout and schema validation 30 seconds. A hook that runs past its timeout is cancelled and the tool call proceeds, under Claude Code and Copilot CLI alike.
+  - **Only four MCP server names are gated.** The PostHog read-only gate matches the tool name `mcp__posthog__exec` (Claude Code) or `posthog-exec` (GitHub Copilot CLI), and the DataForSEO budget gate matches `mcp__dataforseo__*` (Claude Code) or `dataforseo-*` (GitHub Copilot CLI). Calls that use credits on `firecrawl-mcp` and `nanobanana-mcp`, the names our installers registered, always ask; there is no price or budget for them. For PostHog and DataForSEO letter case is ignored. The `<server>/<tool>` spelling that Copilot uses in agent profiles is matched too. A server registered under any other name, a claude.ai connector, or a plugin-namespaced server (`mcp__plugin_<plugin>_<server>__*`) is not matched, so its calls are neither checked nor logged.
+  - **Node.js must be on `PATH`.** Every hook in `hooks/hooks.json` is started through `node` (`hooks/run-python-hook.js`), including the security and budget guard. Under Claude Code 2.1.295 or newer, a guard for one of the four MCP servers that cannot start, fails or runs out of time blocks the call (`onFailure`). Older versions ignore that field and let the call proceed with no guard. The credential file guard always lets the call proceed when `node` is missing. Under Copilot CLI the `bash` and `powershell` variants exit 1 when `node` or the plugin root is missing, and Copilot denies a tool call whose `PreToolUse` hook exits non-zero, so the gated tools stop working until `node` is installed (fail closed).
+  - **A timeout of the file guard or of schema validation is not a block.** The guard has a 15 second timeout and schema validation 30 seconds. A hook that runs past its timeout is cancelled and the tool call proceeds, except for the four MCP servers above on Claude Code 2.1.295 or newer.
 
 - **RFC 6598 (100.64.0.0/10) is refused by default.** Cloud providers serve instance metadata in this range, so `url_safety` treats it like RFC 1918. Tailscale also allocates from it, so a staging site reached over Tailscale is refused under the default policy. The escape hatch is `CLAUDE_SEO_LOCAL_TARGETS`, a comma-separated allowlist of `host` or `host:port` entries (for example `localhost:3000,127.0.0.1:8080,100.101.102.103`, the last being a Tailscale address). Its scope is deliberately narrow:
   - It is consulted **only** for the first, top-level URL passed to `validate_url` / `validate_url_strict`. Redirect targets, embedded subresources, and every request the browser egress guard or the Playwright route handler sees stay fail-closed, so a page served from an allowlisted dev server still cannot pull anything else off the local network. A `host:port` entry holds for the whole request: a redirect to another port on that same host is followed only when the allowlist also names that port. Rendering an allowlisted host through Playwright is therefore not supported; the raw-HTTP path is.
@@ -97,7 +151,9 @@ If you are auditing, these are the high-leverage files:
 
 | File | Purpose |
 |---|---|
-| `hooks/pretool-guard.py` | PreToolUse security and cost-control hook (PostHog read-only gate, DataForSEO budget gate, credential-store isolation). |
+| `hooks/pretool-guard.py` | PreToolUse security and cost-control hook (PostHog read-only gate, DataForSEO budget gate, Firecrawl and Nano Banana questions, credential-store isolation). |
+| `scripts/approval_gate.py` | Approval gate for paid, public and deleting actions. |
+| `scripts/publish_pr.py` | The only push and Pull Request of `/seo publish`. |
 | `scripts/url_safety.py` | SSRF / DNS-rebinding canonical module. |
 | `scripts/browser_proxy.py` | Browser egress guard (local validating proxy) and the one sandboxed Chromium launch. |
 | `scripts/unlighthouse_http_proxy.cjs` | Node preload that sends the Unlighthouse CLI's requests through the egress guard. |
@@ -124,5 +180,5 @@ If you are auditing, these are the high-leverage files:
 - Install scripts write only under `~/.claude/` and `~/.config/claude-seo/`, or under the directory the user sets in `CLAUDE_SEO_PROFILE_DIR`.
 - Python dependencies install into an isolated virtual environment. Plugin installs use persistent `CLAUDE_PLUGIN_DATA` when that folder is Claude SEO's own, otherwise a `claude-seo` folder in the user's data directory; manual installs use `~/.claude/skills/seo/.venv/`. The runtime never falls back to global or user package installation.
 - Every new fetcher of a user-supplied or page-derived URL must route through `scripts/url_safety.py`. There is no exception for "trusted" URLs.
-- DataForSEO spend caps enforced by `hooks/pretool-guard.py` and `scripts/dataforseo_costs.py` are client-side estimates logged on `PostToolUse`. Because multiple parallel tool calls in one turn evaluate `PreToolUse` before `PostToolUse` commits spend, concurrent bursts can exceed the local daily limit by up to the concurrent fan-out cost; set an account-level spend limit in DataForSEO as the hard billing boundary. The budget settings (`dataforseo-costs.json`: approval mode, threshold, daily limit, warn endpoints) and the spend ledger (`dataforseo-ledger.json`: timestamp, endpoint name, cost in USD and an optional note per logged call) live in `~/.config/claude-seo/` (or `CLAUDE_SEO_CONFIG_DIR`). They are local files, are never transmitted, and sit inside the credential-store directory that Gate 3 isolates.
+- A DataForSEO call over MCP asks, unless it fits a daily budget that a person approved through the approval gate. Editing the settings file voids that approval; putting an old approved file back does not. DataForSEO spend caps enforced by `hooks/pretool-guard.py` and `scripts/dataforseo_costs.py` are client-side estimates logged on `PostToolUse`. Because multiple parallel tool calls in one turn evaluate `PreToolUse` before `PostToolUse` commits spend, concurrent bursts can exceed the local daily limit by up to the concurrent fan-out cost; set an account-level spend limit in DataForSEO as the hard billing boundary. The budget settings (`dataforseo-costs.json`: approval mode, threshold, daily limit, warn endpoints, and the date and seal of a person's approval) and the spend ledger (`dataforseo-ledger.json`: timestamp, endpoint name, cost in USD and an optional note per logged call) live in `~/.config/claude-seo/` (or `CLAUDE_SEO_CONFIG_DIR`). They are local files, are never transmitted, and sit inside the credential-store directory that Gate 3 isolates.
 - `scripts/keyword_discover.py --autocomplete` is opt-in and off by default. With the flag it sends up to 15 queries (seed keywords taken from the crawled site or from `--seeds`, plus question variants) to `suggestqueries.google.com` and `ac.duckduckgo.com`, a static two-host allowlist fetched through `scripts/url_safety.py`. The audit skill and the `seo-cluster` agent are instructed to pass the flag only after the user has agreed in the conversation; that is an instruction to the model, not a technical control.

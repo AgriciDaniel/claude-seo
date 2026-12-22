@@ -13,6 +13,7 @@
       "date": "ISO date YYYY-MM-DD (Google's announcement date).",
       "name": "Short human-readable title.",
       "kind": "One of: core | spam | core+spam | policy | qrg | product | schema | cwv | discover | documentation.",
+      "completed": "ISO date the rollout finished. Needed for core, spam and discover updates dated 2025-12-01 or later: an entry without it counts as announced or still rolling out, and seo_updates.py warns about it.",
       "source": "Required. Must use HTTPS and an approved Google-owned hostname listed by the tests.",
       "notes": "Optional. One-line summary of practitioner impact."
     },
@@ -155,6 +156,7 @@
       "date": "2025-12-11",
       "name": "December 2025 Core Update",
       "kind": "core",
+      "completed": "2025-12-29",
       "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
       "notes": "The rollout completed after 18 days and was the third core update of 2025."
     },
@@ -162,6 +164,7 @@
       "date": "2026-02-05",
       "name": "February 2026 Discover Update",
       "kind": "discover",
+      "completed": "2026-02-27",
       "source": "https://developers.google.com/search/blog/2026/02/discover-core-update",
       "notes": "Official dashboard name: February 2026 Discover update (started Feb 5, ~21d rollout, English/US first). Google's blog framed it as a core update to Discover (not general web Search). Rewards original/in-depth/local content; reduces sensational/clickbait."
     },
@@ -169,6 +172,7 @@
       "date": "2026-03-24",
       "name": "March 2026 Spam Update",
       "kind": "spam",
+      "completed": "2026-03-25",
       "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
       "notes": "The rollout completed in under one day, before the March 2026 core update."
     },
@@ -176,6 +180,7 @@
       "date": "2026-03-27",
       "name": "March 2026 Core Update",
       "kind": "core",
+      "completed": "2026-04-08",
       "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
       "notes": "Started Mar 27, completed Apr 8 (12-day rollout). First web-Search core update of 2026."
     },
@@ -225,6 +230,7 @@
       "date": "2026-05-21",
       "name": "May 2026 Core Update",
       "kind": "core",
+      "completed": "2026-06-02",
       "source": "https://status.search.google.com/incidents/wdAXJk6LRRihEjpzEeWE",
       "notes": "The global, all-language rollout completed on June 2, 2026."
     },
@@ -246,6 +252,7 @@
       "date": "2026-06-24",
       "name": "June 2026 Spam Update",
       "kind": "spam",
+      "completed": "2026-06-26",
       "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
       "notes": "The global, all-language rollout started June 24 and completed June 26, 2026."
     },
@@ -302,6 +309,7 @@
       "date": "2026-08-18",
       "name": "August 2026 Spam Update",
       "kind": "spam",
+      "completed": "2026-08-21",
       "source": "https://status.search.google.com/incidents/LEubPCm2octf2uMqCFKE",
       "notes": "The global, all-language rollout started August 18 and completed August 21, 2026."
     },
@@ -428,6 +436,7 @@
       "date": "2026-09-24",
       "name": "September 2026 Spam Update",
       "kind": "spam",
+      "completed": "2026-10-08",
       "source": "https://status.search.google.com/incidents/XhUDXP7A67iHCD2kmbVu",
       "notes": "Global, all-language rollout from September 24 at 09:15 PDT to October 8, 2026 (13 days 16 hours on the dashboard); Google named no specific target."
     },
@@ -451,6 +460,13 @@
       "kind": "documentation",
       "source": "https://developers.google.com/search/docs/appearance/ugc-fresh-data-program",
       "notes": "New page describing Google's UGC Fresh Data Program for user-generated content sites."
+    },
+    {
+      "date": "2026-10-15",
+      "name": "Universal Cart launches in the US",
+      "kind": "product",
+      "source": "https://blog.google/products-and-platforms/products/shopping/universal-cart-launch/",
+      "notes": "Rolling out in the US in Google Search and the Gemini app. The cart holds items from several stores; checkout runs through UCP with Google Pay or moves to the merchant's own cart."
     },
     {
       "date": "2026-10-16",
@@ -491,15 +507,17 @@
       "date": "2026-11-10",
       "name": "November 2026 core update",
       "kind": "core",
+      "completed": "2026-11-24",
       "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
       "notes": "Global all-language core update; rollout started 2026-11-10 (10:06 PST) and completed 2026-11-24 (06:03 PST), roughly 14 days."
     },
     {
       "date": "2026-11-24",
-      "name": "December 2026 core update (pre-announced)",
+      "name": "December 2026 core update",
       "kind": "core",
-      "source": "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history",
-      "notes": "Pre-announced 2026-11-24 (07:02 PST) for global rollout in December 2026 (not yet rolling out as of 2026-11-30), targeting improved understanding and ranking for longer, more complex questions and personalized results."
+      "completed": "2026-12-18",
+      "source": "https://status.search.google.com/incidents/AXrqxXXdtSjj3672ux7X",
+      "notes": "Global, all-language core update. Announced 2026-11-24, released 2026-12-02, completed 2026-12-18: a rollout of about 16 days. The dashboard shows 23 days 19 hours because it counts from the announcement. Google named better understanding and ranking of relevant content, also for longer and more complex questions, and better personalized results for people who turned personalization on."
     },
     {
       "date": "2026-11-24",
@@ -530,6 +548,35 @@
       "notes": "Search Console shows clicks and CTR next to impressions for generative AI features in Search and Discover, generative AI data for platform properties, and an overview for property groups. AI query groups with an impression share range roll out gradually. Individual queries are not shown."
     },
     {
+      "date": "2026-12-02",
+      "name": "AI features page merged into the AI optimization guide",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide",
+      "notes": "The page 'AI features and your website' was removed and redirects to the AI optimization guide, which now covers how to control content in generative AI features. The same day the aggregator and supplier units became available to users in South Africa."
+    },
+    {
+      "date": "2026-12-04",
+      "name": "Aggregator and supplier features in AI Mode and AI Overviews",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/docs/appearance/aggregator-feature",
+      "notes": "The aggregator and supplier features can also appear in AI Mode and AI Overviews. The ecosystem carousel can appear in AI Mode since December 3."
+    },
+    {
+      "date": "2026-12-07",
+      "name": "Sitemap and redirect guidance from 2006 posts moved into the docs",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/updates",
+      "notes": "The docs now cover how redirects to robots.txt-blocked URLs are shown, the W3C Datetime time zone rule for lastmod, curly quotes in hand-written XML sitemaps, and matching of accented characters."
+    },
+    {
+      "date": "2026-12-08",
+      "name": "December 2026 spam update",
+      "kind": "spam",
+      "completed": "2026-12-09",
+      "source": "https://status.search.google.com/incidents/heo3hA3QQ3rnMjqxFW5z",
+      "notes": "Global, all-language spam update, December 8 to 9, 2026 (1 day, 4 hours). It ran while the December 2026 core update was rolling out, so a change in those days cannot be assigned to one of them. Google named no specific target."
+    },
+    {
       "date": "2026-12-09",
       "name": "Generative AI scope and platform properties in the Search Console API",
       "kind": "product",
@@ -537,11 +584,39 @@
       "notes": "The Search Analytics API takes scope generativeAi and returns clicks, impressions and CTR for web, web multimodal and Discover, from May 18, 2026. It returns no position and no queries. Platform properties are available in the API."
     },
     {
+      "date": "2026-12-09",
+      "name": "Uncrawlable explicit video files can demote all explicit pages",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/docs/specialty/explicit/guidelines",
+      "notes": "Sites with a significant amount of explicit video and no crawlable video files may see demotion of all explicit pages, also pages without video, in web and video results."
+    },
+    {
       "date": "2026-12-10",
       "name": "QRG update (Dec 2026)",
       "kind": "qrg",
       "source": "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf",
       "notes": "Edition of December 10, 2026, 189 pages. Change log: Page Quality guidance for outdated content (9.4) and mildly misleading content (5.2.3), Needs Met guidance for multi-part queries (12.7.6), clearer query interpretation and intent. No single rating can directly change how a page ranks."
+    },
+    {
+      "date": "2026-12-10",
+      "name": "UCP checkout expands",
+      "kind": "product",
+      "source": "https://blog.google/products-and-platforms/products/shopping/ucp-checkout-expansion/",
+      "notes": "UCP checkout works in the Gemini app, AI Mode and organic product listings on Search; general rollout in YouTube Ads started in the US. Shopify extends it to eligible merchants in the US, Canada and Australia."
+    },
+    {
+      "date": "2026-12-11",
+      "name": "UGC Fresh Data Program eligibility clarified",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/docs/appearance/ugc-fresh-data-program",
+      "notes": "Public creator profile pages are optional for forum and Q&A platforms; unique creator attribution stays required. QAPage with upvoteCount and answerCount was added to the structured data examples."
+    },
+    {
+      "date": "2026-12-16",
+      "name": "January 2027 core update (pre-announced)",
+      "kind": "core",
+      "source": "https://status.search.google.com/incidents/fU879N8NogSGvAqh2dqp",
+      "notes": "Pre-announced 2026-12-16 for release in January 2027. No release date is given and it had not started on 2026-12-22. Google says it focuses on how its systems evaluate content, including freshness, especially for longer and more complex questions."
     }
   ],
   "unverified": [

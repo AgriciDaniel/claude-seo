@@ -1,0 +1,8 @@
+# Five placeholders in the history of this repository. None was ever a real key.
+# One fingerprint per finding (commit:file:rule:line), never a rule or a folder,
+# so a new finding in the same file is still reported.
+52197c2d5f2e09f647b563bb2f2e3aaa8a0dd45f:tests/test_keywordseverywhere_api.py:generic-api-key:145
+dc97718bdedb321f0488a841183e3e93c98b6808:tests/test_matomo_report.py:generic-api-key:30
+e7d449d2d83ae2c72495333afcefece2f937076f:docs/MCP-INTEGRATION.md:curl-auth-header:21
+e7d449d2d83ae2c72495333afcefece2f937076f:skills/seo/references/cwv-thresholds.md:curl-auth-header:101
+f317970ffd379e0ace12876190f6d08695323f64:tests/test_v271_extension_keys.py:generic-api-key:27

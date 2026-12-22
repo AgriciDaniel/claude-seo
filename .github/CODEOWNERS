@@ -5,13 +5,15 @@
 # co-maintainer cannot accidentally land a change without the right
 # eyes on it.
 
-# Default owner — every file unless overridden below.
+# Default owner: every file unless overridden below.
 *                                   @AgriciDaniel
 
 # Security-critical: SSRF + DNS rebinding + credential handling.
 scripts/url_safety.py               @AgriciDaniel
 scripts/google_auth.py              @AgriciDaniel
 scripts/backlinks_auth.py           @AgriciDaniel
+scripts/approval_gate.py            @AgriciDaniel
+hooks/                              @AgriciDaniel
 scripts/render_page.py              @AgriciDaniel
 scripts/fetch_page.py               @AgriciDaniel
 scripts/capture_screenshot.py       @AgriciDaniel
@@ -30,4 +32,8 @@ CITATION.cff                        @AgriciDaniel
 
 # CI / governance.
 .github/                            @AgriciDaniel
+evals/                              @AgriciDaniel
+data/facts.json                     @AgriciDaniel
+.gitleaksignore                     @AgriciDaniel
 tests/test_manifest_consistency.py  @AgriciDaniel
+tests/test_repo_rules.py            @AgriciDaniel

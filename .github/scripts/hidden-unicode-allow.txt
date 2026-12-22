@@ -1,0 +1,16 @@
+# Known uses of invisible characters: <path> <code point>. Read by hidden_unicode.py.
+# scripts/: a byte order mark that the parser strips. tests/: fixtures for the detectors.
+scripts/agentic_check.py U+FEFF
+scripts/product_matrix.py U+FEFF
+tests/test_agentic.py U+FEFF
+tests/test_content_humanize.py U+200B
+tests/test_content_humanize.py U+200C
+tests/test_content_humanize.py U+200D
+tests/test_content_humanize.py U+202E
+tests/test_content_quality_scripts.py U+200C
+tests/test_hostile_inputs.py U+FEFF
+tests/test_page_checks.py U+200B
+tests/test_page_checks.py U+202E
+tests/test_page_checks.py U+FEFF
+tests/test_product_matrix.py U+200B
+tests/test_webmcp_multivalue_fields.py U+200B

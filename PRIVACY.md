@@ -17,6 +17,7 @@ Claude SEO is a Claude Code skill that runs on your local machine. It has no tel
 |----------------|---------|-----------|------|
 | `commoncrawl_graph.py` | Common Crawl (`index.commoncrawl.org`, `data.commoncrawl.org`) | Nothing about your site: the public web-graph files are downloaded and filtered on your machine | Every full audit (the `seo-backlinks` agent always runs) and `/seo backlinks` |
 | WebSearch and WebFetch (Claude Code tools) | The search and fetch backend of your Claude Code session | Search queries built from the audited site's brand, topics and keywords, and the URLs fetched | Full audits (`seo-geo`, `seo-cluster`, `seo-sxo`) and commands that research the SERP |
+| `seo-maps` agent | OpenStreetMap services: `nominatim.openstreetmap.org` and `overpass-api.de` | The business address or area, and the kind of business to look for | Maps analysis without a paid data source |
 | `keyword_discover.py --autocomplete` | `suggestqueries.google.com` and `ac.duckduckgo.com` | Up to 15 queries: seed keywords taken from the crawled site (or passed with `--seeds`) and question variants of them | Opt-in only. The flag is off by default, and the skills pass it only after you agree in the conversation |
 
 ## Extension APIs
@@ -31,8 +32,8 @@ Optional extensions make API calls to third-party services when you invoke their
 | **Bing Webmaster / IndexNow** | Bing Webmaster Tools API and IndexNow endpoints | Domains, submitted URLs, and key-verification URL data | [Microsoft Privacy](https://privacy.microsoft.com/) |
 | **Matomo** | Your own Matomo instance (self-hosted or Matomo Cloud); no claude-seo vendor is contacted | `idSite`, the report parameters (method, period, date range, segment, row limit), and `token_auth` in the POST body | [Matomo Privacy](https://matomo.org/privacy-policy/) (Cloud); self-hosted = your own policy |
 | **PostHog** | Your PostHog project, through the PostHog MCP server (`mcp.posthog.com`, or your self-hosted instance); claude-seo itself contacts no PostHog endpoint and stores no credential | Read-only HogQL queries (time window, row limit, organic-search filter) sent by the MCP server; results are read back from your own PostHog project | [PostHog Privacy](https://posthog.com/privacy) (Cloud); self-hosted = your own policy |
-| **Unlighthouse** | Local only, no third-party vendor | Runs Lighthouse locally against the target URL; only the target site is contacted (to crawl it). Nothing is sent to a third-party vendor. | N/A (runs locally) |
-| **Shopify Crawler Access** | Local only, no third-party vendor | Crawls the target Shopify storefront directly. The merchant's Crawler Access signature from `.shopify-env` is sent only to the https storefront origin it was issued for, never over plain http, and is never written to the crawl artifacts or printed. Nothing is sent to a third-party vendor. | N/A (runs locally) |
+| **Unlighthouse** | Runs locally | Lighthouse runs on your machine and crawls the target site. Unlighthouse also asks GitHub for its newest version. Your URLs and results go to no vendor. | N/A (runs locally) |
+| **Shopify Crawler Access** | Your store only, no third-party vendor | Crawls the target Shopify storefront directly. The merchant's Crawler Access signature from `.shopify-env` is sent only to the https storefront origin it was issued for, never over plain http, and is never written to the crawl artifacts or printed. Nothing is sent to a third-party vendor. | N/A (runs locally) |
 
 ## Backlink APIs
 
@@ -40,8 +41,8 @@ These scripts transmit data to third-party services. The Bing and IndexNow scrip
 
 | Script | Service | Data Sent | Privacy Policy |
 |--------|---------|-----------|---------------|
-| `bing_webmaster.py` | Bing Webmaster Tools API | Domains you analyze | [Microsoft Privacy](https://privacy.microsoft.com/) |
-| `indexnow_submit.py` | IndexNow endpoints (Amazon / Bing / Internet Archive / Naver / Seznam / Yandex / Yep) | URLs submitted and key-verification URL data | Endpoint provider policies |
+| `bing_webmaster.py` | Bing Webmaster Tools API (`ssl.bing.com`) | Domains you analyze | [Microsoft Privacy](https://privacy.microsoft.com/) |
+| `indexnow_submit.py` | `api.indexnow.org`, which passes the URLs to the engines that take part (Amazon / Bing / Internet Archive / Naver / Seznam / Yandex / Yep) | URLs submitted and key-verification URL data | Endpoint provider policies |
 | `commoncrawl_graph.py` | Common Crawl | No credentials needed and no domain sent: the public web-graph files are downloaded and filtered locally | [Common Crawl Terms](https://commoncrawl.org/terms-of-use) |
 | `verify_backlinks.py` | Target URLs directly | URLs to verify backlink existence | N/A (direct HTTP requests) |
 
@@ -85,14 +86,41 @@ When configured with Google API credentials, these scripts transmit data to Goog
 | `keyword_planner.py` | Google Ads (Keyword Planner) | Seed keywords for volume, CPC, and competition lookups |
 | `youtube_search.py` | YouTube Data API v3 | Search queries for YouTube SEO research |
 
+Hosts: `www.googleapis.com` and the API's own `*.googleapis.com` host, such as
+`language.googleapis.com`, `chromeuxreport.googleapis.com` and
+`generativelanguage.googleapis.com`. Sign-in uses `accounts.google.com` and
+`oauth2.googleapis.com`.
+
 Google API usage is governed by [Google's Privacy Policy](https://policies.google.com/privacy) and the [Google API Terms of Service](https://developers.google.com/terms).
+
+## Software downloads
+
+Setup and the installers download software and send nothing about your sites:
+Python packages from PyPI, Chromium from Playwright's download servers, npm
+packages (Lighthouse, Unlighthouse and MCP servers, only for the features that
+use them) from the npm registry, and this repository from `github.com`.
+
+## Approval records
+
+Before an action that costs money, publishes or deletes, the approval gate
+(`scripts/approval_gate.py`) writes a plan to `~/.local/state/skill-approvals`:
+the action, the target, the number of items, the highest cost, the settings,
+hashes of the content, and the command that made the plan. A prompt, text or
+keyword that was part of that command is therefore stored too; the content of
+files is not. Plans are plain text, contain no keys, and stay for up to two days;
+older ones are removed the next time the gate runs. The folder also holds a
+random secret that signs approvals, and it is shared with our other plugins that
+use the same gate. Nothing in it leaves your machine.
+
+Publishing an article sends the branch and the Pull Request text to the Git host
+of your own site repository, after you approve.
 
 ## DataForSEO spend records
 
 `scripts/dataforseo_costs.py` and the plugin's hook keep two files in
 `~/.config/claude-seo/` (or the directory set in `CLAUDE_SEO_CONFIG_DIR`):
 
-- `dataforseo-costs.json`: your budget settings (approval mode, approval threshold, daily limit, and the endpoints that always ask first).
+- `dataforseo-costs.json`: your budget settings (approval mode, approval threshold, daily limit, and the endpoints that always ask first), plus the date and the seal of your approval of that budget.
 - `dataforseo-ledger.json`: one entry per logged DataForSEO call with a timestamp, the endpoint name, the cost in USD and an optional note. It does not record the keywords, domains or URLs you queried.
 
 Both files stay on your machine. They are read and written by local scripts

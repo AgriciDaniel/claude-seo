@@ -199,8 +199,12 @@ jobs:
 
           # A partial install can contain sub-skills and agents without the
           # orchestrator. Its removal count must still be accurate.
-          New-Item -ItemType Directory -Force -Path (Join-Path $skills "seo-local"), (Join-Path $skills "seo-maps") | Out-Null
-          New-Item -ItemType File -Force -Path (Join-Path $agents "seo-local.md"), (Join-Path $agents "seo-maps.md") | Out-Null
+          # The uninstaller keeps files whose name field does not match.
+          foreach ($name in "seo-local", "seo-maps") {
+            New-Item -ItemType Directory -Force -Path (Join-Path $skills $name) | Out-Null
+            "---`nname: $name`n---" | Out-File -Encoding ascii (Join-Path $skills "$name\SKILL.md")
+            "---`nname: $name`n---" | Out-File -Encoding ascii (Join-Path $agents "$name.md")
+          }
           $partialOutput = & ./uninstall.ps1 6>&1 | Out-String
           $partialSummary = "claude-seo uninstalled (2 skill dirs, 2 agent files)"
           if ($partialOutput -notmatch [regex]::Escape($partialSummary)) {
@@ -366,8 +370,12 @@ jobs:
 
           # A partial install can contain sub-skills and agents without the
           # orchestrator. Its removal count must still be accurate.
-          New-Item -ItemType Directory -Force -Path (Join-Path $skills "seo-local"), (Join-Path $skills "seo-maps") | Out-Null
-          New-Item -ItemType File -Force -Path (Join-Path $agents "seo-local.md"), (Join-Path $agents "seo-maps.md") | Out-Null
+          # The uninstaller keeps files whose name field does not match.
+          foreach ($name in "seo-local", "seo-maps") {
+            New-Item -ItemType Directory -Force -Path (Join-Path $skills $name) | Out-Null
+            "---`nname: $name`n---" | Out-File -Encoding ascii (Join-Path $skills "$name\SKILL.md")
+            "---`nname: $name`n---" | Out-File -Encoding ascii (Join-Path $agents "$name.md")
+          }
           $partialOutput = & ./uninstall.ps1 6>&1 | Out-String
           $partialSummary = "claude-seo uninstalled (2 skill dirs, 2 agent files)"
           if ($partialOutput -notmatch [regex]::Escape($partialSummary)) {

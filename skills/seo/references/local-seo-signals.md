@@ -171,24 +171,17 @@ The **Google Verified badge** is not a profile feature. It belongs to Local Serv
 
 ---
 
-## Algorithm Updates Affecting Local (2025-2026)
+## Algorithm Updates Affecting Local
 
-| Update | Date | Impact | Source |
-|--------|------|--------|--------|
-| March 2025 Core | Mar 13-27 | Third-party reports: E-E-A-T emphasis, thin/AI content losses | Dates confirmed |
-| June 2025 Core | Jun 30-Jul 17 | General quality focus (third-party reading) | Dates confirmed |
-| August 2025 Spam | Aug 26-Sep 22 | Google named no target; third-party reports cite keyword stuffing, fake reviews, PBNs, with the Local Pack often stable | Dates confirmed |
-| December 2025 Core | Dec 11-29 | Broad core update (rollout confirmed; "impact" is third-party interpretation; Google gave only generic guidance) | Dates confirmed |
-| February 2026 Discover Update | Feb 5-27 | Discover-only; favored original/in-depth/local content, reduced clickbait | Dates confirmed |
-| March 2026 Spam | Mar 24 (~19.5h) | Fast spam refresh; no local-specific guidance | Dates confirmed |
-| March 2026 Core | Mar 27-Apr 8 | First core update of 2026 | Dates confirmed |
-| May 2026 Core | May 21-Jun 2 | Second core update of 2026 | Dates confirmed |
-| June 2026 Spam | Jun 24-26 | Normal spam update, all languages | Dates confirmed |
-| August 2026 Spam | Aug 18-21 | Normal spam update | Dates confirmed |
-| September 2026 Spam | Sep 24-Oct 8 (13 d 16 h) | Normal spam update; Google named no target | Dates confirmed |
-| "Diversity Update" | 2025 | Harder to rank in both map pack AND organic simultaneously | Study (Sterling Sky) |
+Names, dates and state of Google's core, spam and Discover updates have one home, `${CLAUDE_PLUGIN_ROOT}/data/google-updates.json`. Read it with:
 
-> **Note:** core-update *rollout dates* are Google-confirmed (Search Status Dashboard); the **"Impact" descriptions are third-party interpretation**; Google's only on-record statement for broad core updates is generic ("better surface relevant, satisfying content from all types of sites"). Do not present impact framing as Google fact.
+`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --since 2025 --kind core --kind spam --kind discover --limit 0 --json`
+
+If `freshness.stale` is true, check https://status.search.google.com/ before you link a ranking change to an update.
+
+Third-party readings, not Google statements: reports on the August 2025 spam update named keyword stuffing, fake reviews and PBNs, with the Local Pack often stable. Sterling Sky's 2025 study of a "Diversity Update" found it harder to rank in the map pack and in organic results at the same time.
+
+> **Note:** rollout dates are confirmed by Google (Search Status Dashboard). For broad core updates Google gives only a general statement ("better surface relevant, satisfying content from all types of sites"). Never present a third-party reading as a Google fact.
 
 ---
 

@@ -226,4 +226,89 @@ jobs:
         # it means a floor in requirements.txt needs raising. To land an
         # unavoidable advisory in the meantime, add
         # `--ignore-vuln GHSA-xxxx-xxxx-xxxx` with a comment naming the reason.
-        run: pip-audit -r requirements.txt --progress-spinner off
+        #
+        # Ignored, one advisory: GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940), Pillow up
+        # to 13.0.0, no fixed version on 2026-12-22. It crashes ImageMath integer
+        # division, and no script here uses ImageMath (tests/test_repo_rules.py
+        # checks that). Look again on 2027-01-22: the row
+        # pillow-imagemath-advisory in data/facts.json turns the weekly run red.
+        run: pip-audit -r requirements.txt --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
+
+  repo-rules:
+    name: Repository rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: No hidden Unicode characters
+        run: python3 -I .github/scripts/hidden_unicode.py . .github/scripts/hidden-unicode-allow.txt
+
+      - name: Repository rule and approval gate tests
+        # Also part of the full suite. Named here, so that a missing or renamed
+        # file is an error, and with PyYAML, without which the workflow and eval
+        # format tests skip themselves.
+        run: |
+          pip install pytest==9.2.0 pyyaml==6.0.5
+          pytest tests/test_repo_rules.py tests/test_approval_gate.py -q
+
+  plugin-validate:
+    # The CLI needs no login for this. The plugin's real name is reserved, so a
+    # renamed copy is checked; see the script.
+    name: Plugin manifest check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Claude Code CLI
+        # Pinned. npm 12 skips install scripts, so the package's own installer
+        # is started by hand and works with every npm version.
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund @anthropic-ai/claude-code@2.1.355
+          node "$RUNNER_TEMP/cli/node_modules/@anthropic-ai/claude-code/install.cjs"
+
+      - name: Validate a renamed copy
+        run: python3 -I .github/scripts/validate_plugin_copy.py . "$RUNNER_TEMP/cli/node_modules/.bin/claude"
+
+  review-notes:
+    # A list for the reviewer. It checks out the base branch and reads the pull
+    # request as git data only, so no code of the pull request runs here.
+    name: Review notes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: List what needs a look by hand
+        run: |
+          if [ ! -f .github/scripts/pr_review_notes.py ]; then
+            echo "::warning::The base branch has no review-notes script. Nothing was listed."
+            exit 0
+          fi
+          git fetch --no-tags --quiet origin "refs/pull/$PR_NUMBER/head"
+          python3 -I .github/scripts/pr_review_notes.py "$BASE_SHA" "$HEAD_SHA"
