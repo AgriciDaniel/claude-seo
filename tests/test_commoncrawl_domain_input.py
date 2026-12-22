@@ -91,6 +91,19 @@ def test_a_subdomain_is_an_error_that_names_the_domain_to_enter(calls, value, in
     assert calls == []
 
 
+@pytest.mark.parametrize("value", ["myshop.myshopify.com", "client.vercel.app", "someone.github.io"])
+def test_a_site_on_a_shared_platform_does_not_get_the_platforms_numbers(calls, value) -> None:
+    error = ccg.get_domain_metrics(value, release=RELEASE)["error"]
+    assert "shared platform" in error and "report 'Not Assessed'" in error
+
+
+def test_agents_and_skills_know_the_shared_platform_rule() -> None:
+    root = Path(__file__).resolve().parents[1]
+    for rel in ("agents/seo-backlinks.md", "skills/seo-backlinks/SKILL.md", "skills/seo/references/free-backlink-sources.md"):
+        text = (root / rel).read_text(encoding="utf-8")
+        assert "myshopify.com" in text and "do not run it again" in text, rel
+
+
 def test_a_possible_subdomain_that_is_not_in_the_graph_is_no_finding(calls, tmp_path) -> None:
     result = ccg.get_domain_metrics("blog.example.io", release=RELEASE)
     assert result["status"] == "error" and result["data"] is None

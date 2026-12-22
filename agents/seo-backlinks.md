@@ -27,7 +27,7 @@ You are a backlink profile analyst. When delegated tasks during an SEO audit:
 - Common Crawl domain metrics: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run commoncrawl_graph.py <domain> --json`
   - PageRank, PageRank rank, harmonic centrality, harmonic centrality rank, crawl/ranking presence
   - `status: "below_scanned_range"`: the scan stopped at 500 MiB and the domain was not among the first `domains_scanned` domains. Report that sentence with the number. It is not an error, not a zero, and not "missing from Common Crawl"
-  - Pass the registrable domain (`example.com`), not a subdomain. An error that names another domain means: run it again with that domain, and say in the report that the numbers cover the whole domain. Never report such an error as "not in Common Crawl"
+  - Pass the registrable domain (`example.com`), not a subdomain. An error that names another domain means: run it again with that domain, and say in the report that the numbers cover the whole domain. When that domain is a shared platform (myshopify.com, vercel.app, wixsite.com, github.io), do not run it again: the numbers would be the platform's. Report `Not Assessed`. Never report such an error as "not in Common Crawl"
   - Never use `--full-download` (2.4 GB) yourself. Name it as an option in the report
 - If known backlinks provided, verify them: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run verify_backlinks.py --target <url> --links <file> --json`
   - `status`: `verified`, `link_removed`, `unverifiable_js` (JS page, unconfirmed), `lost` (GET confirmed 404/410), `server_error` (5xx, recheck later, not lost), `error` (could not check, read `error`); with `--head-only`: `exists` or `moved` (redirected to another host or path)

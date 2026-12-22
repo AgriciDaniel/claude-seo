@@ -336,6 +336,10 @@ _SECOND_LEVEL = frozenset({
 })
 _FLAT_COUNTRY_TLDS = frozenset({"ch", "de", "dk", "eu", "nl"})  # registered directly under the TLD
 _TLDS_WITH_SUFFIXES = frozenset({"aero", "name", "pro"})
+_SHARED_NOTE = (
+    "Not on a shared platform such as myshopify.com, vercel.app or github.io: those numbers "
+    "belong to the platform, so report 'Not Assessed' for the site."
+)
 
 
 def _registrable(host: str) -> Optional[str]:
@@ -371,7 +375,7 @@ def _graph_domain(value: str) -> tuple:
     if registrable and registrable != host:
         raise ValueError(
             f"{host} is a subdomain, and the Common Crawl domain graph holds registrable domains "
-            f"only. Enter {registrable} instead; the result then covers that whole domain."
+            f"only. Enter {registrable} instead; the result then covers that whole domain. {_SHARED_NOTE}"
         )
     return host, registrable is not None
 
@@ -415,7 +419,7 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
         }
     subdomain_note = "" if surely_registrable else (
         f" {domain} may be a subdomain, and the graph holds registrable domains only: if it is one, "
-        f"enter the domain itself, for example {domain.split('.', 1)[1]}."
+        f"enter the domain itself, for example {domain.split('.', 1)[1]}. {_SHARED_NOTE}"
     )
 
     # Find release

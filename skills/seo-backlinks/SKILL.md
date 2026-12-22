@@ -57,7 +57,7 @@ Produce all 7 sections below. Each section lists data sources in preference orde
 
 **Common Crawl:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run commoncrawl_graph.py <domain> --json` → PageRank, harmonic centrality, and low-confidence rank/presence data.
 
-Pass the registrable domain (`example.com`): the graph holds no subdomains. For a subdomain the script stops with an error; run it again with the domain it names, and say that the numbers cover the whole domain.
+Pass the registrable domain (`example.com`): the graph holds no subdomains. For a subdomain the script stops with an error; run it again with the domain it names, and say that the numbers cover the whole domain. When that domain is a shared platform (myshopify.com, vercel.app, wixsite.com, github.io), do not run it again: the numbers would be the platform's. Report `Not Assessed`.
 
 The scan stops at 500 MiB of a 2.4 GB file. `status: "below_scanned_range"` means the domain was not among the first `domains_scanned` domains: write exactly that, with the number. It is not an error, not a zero, and not "missing from Common Crawl". Only when the user agrees to the 2.4 GB download, add `--full-download` and run it in the background.
 

@@ -68,7 +68,7 @@ a report (`status: FAIL`) that carries a score in any of these cases. See the
 - **No auth needed:** Public data, free to download
 - **Data:** PageRank, harmonic centrality, both rank positions and host count. Not referring domains
 - **Command:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run commoncrawl_graph.py`
-- **Input:** a registrable domain or a URL on it; international names are converted. A subdomain is an error that names the domain to enter, because the graph holds registrable domains only
+- **Input:** a registrable domain or a URL on it; international names are converted. A subdomain is an error that names the domain to enter, because the graph holds registrable domains only. When it names a shared platform (myshopify.com, vercel.app, wixsite.com, github.io), do not run it again; report `Not Assessed`
 - **Download limit:** the rank file is about 2.4 GB (HEAD request 2026-12-22) and lists the highest harmonic centrality first. The script stops after 500 MiB, which reached about the first 22 million of 126 million domains. A domain below that gets `status: "below_scanned_range"` and `domains_scanned`: report "not among the first N domains read", never "not in Common Crawl" and never zero
 - **Full download:** `--full-download` reads the whole file and prints the size first. Each new domain costs the download again. Ask the user before you use it, and run it in the background
 - **Cache:** `~/.cache/claude-seo/commoncrawl/` (90-day TTL)
