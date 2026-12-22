@@ -369,6 +369,31 @@ try {
         }
     }
 
+    # Copying over an earlier install leaves the files this release no longer
+    # ships. Delete each one whose text a release shipped; keep a changed one.
+    $retiredList = Join-Path $TempDir 'data\retired-files.txt'
+    if (Test-Path -LiteralPath $retiredList -PathType Leaf) {
+        $removedFiles = 0
+        foreach ($line in [System.IO.File]::ReadAllLines($retiredList)) {
+            $key, $blobs = $line.Trim() -split ' '
+            if ($key -cnotmatch '^skills/') { continue }
+            $path = Join-Path $ClaudeDir $key
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-IsLink $path)) { continue }
+            $blob = "$(git hash-object --no-filters -- $path)"
+            if ($blob.Length -ge 12 -and $blobs -ccontains $blob.Substring(0, 12)) {
+                Remove-Item -LiteralPath $path -Force
+                $folder = Split-Path -Parent $path
+                if (-not (Get-ChildItem -LiteralPath $folder -Force)) {
+                    Remove-Item -LiteralPath $folder -Force
+                }
+                $removedFiles++
+            } else {
+                Write-Host "  Left in place (changed since it was installed, no longer used): $path" -ForegroundColor Yellow
+            }
+        }
+        if ($removedFiles) { Write-Host "  Removed $removedFiles file(s) of an older release that are no longer used." }
+    }
+
     # Keep the earlier manifest's entries that are still on disk but that this
     # release no longer ships, so uninstall.ps1 can still remove them.
     foreach ($key in $script:OldManifest) {

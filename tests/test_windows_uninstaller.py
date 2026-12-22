@@ -72,8 +72,12 @@ def test_windows_installer_moves_a_users_item_and_never_deletes_it() -> None:
     claim = text[text.index("function Add-Claim"):text.index("# Clone to temp directory")]
     assert "Move-Item -LiteralPath $path -Destination $saved" in claim
     assert "Remove-Item" not in claim
-    # The only deletions in the installer are its own download folder.
-    assert set(re.findall(r"Remove-Item[^\n]*", text)) == {"Remove-Item -Recurse -Force $TempDir"}
+    # The only deletions in the installer are its own download folder, and the
+    # unchanged files of older releases (with the folder they leave empty).
+    retired = text[text.index("$retiredList = "):text.index("# Keep the earlier manifest")]
+    assert set(re.findall(r"Remove-Item[^\n]*", text.replace(retired, ""))) == {"Remove-Item -Recurse -Force $TempDir"}
+    assert re.findall(r"Remove-Item[^\n]*", retired) == [
+        "Remove-Item -LiteralPath $path -Force", "Remove-Item -LiteralPath $folder -Force"]
 
 
 def test_windows_uninstaller_follows_the_manifest_and_the_same_key_shapes() -> None:

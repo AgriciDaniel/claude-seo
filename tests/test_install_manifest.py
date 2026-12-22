@@ -8,6 +8,7 @@ a no-op so no Python environment or browser is downloaded.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -36,6 +37,7 @@ if [ "$1" = clone ]; then
     printf '#!/usr/bin/env bash\\nexit 0\\n' > "$dest/scripts/claude-seo"
     exit 0
 fi
+[ "$1" = hash-object ] && exec "$REAL_GIT" "$@"
 echo "unexpected git call: $*" >&2
 exit 1
 """
@@ -61,6 +63,7 @@ def sandbox(tmp_path: Path):
         "HOME": str(home),
         "PATH": f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}",
         "FAKE_GIT_SOURCE": str(source),
+        "REAL_GIT": shutil.which("git") or "git",
     }
     env.pop("CLAUDE_SEO_TAG", None)
     return home, env, source
@@ -378,6 +381,59 @@ def test_uninstall_leaves_a_link_that_replaced_an_installed_item(sandbox):
     assert (elsewhere / "SKILL.md").read_text(encoding="utf-8") == "mine\n"
 
 
+def _retired() -> dict[str, list[str]]:
+    """data/retired-files.txt: path below ~/.claude -> short blob ids of the shipped texts."""
+    lines = (ROOT / "data" / "retired-files.txt").read_text(encoding="utf-8").splitlines()
+    rows = [line.split() for line in lines if not line.startswith("#")]
+    assert len({row[0] for row in rows}) == len(rows)
+    return {row[0]: row[1:] for row in rows}
+
+
+def test_retired_list_is_well_formed_and_names_nothing_that_ships(sandbox):
+    home, env, _source = sandbox
+    retired = _retired()
+    assert "skills/seo/extensions/banana/scripts/setup_mcp.py" in retired
+    for path, blobs in retired.items():
+        assert re.fullmatch(r"skills/seo(-[a-z-]+)?/[A-Za-z0-9_./-]+", path) and ".." not in path
+        assert blobs and all(re.fullmatch(r"[0-9a-f]{12}", blob) for blob in blobs), path
+    assert _run("install.sh", env).returncode == 0
+    assert [path for path in retired if (home / ".claude" / path).exists()] == []
+
+
+def test_upgrade_removes_a_retired_file_only_when_it_is_unchanged(sandbox):
+    home, env, source = sandbox
+    claude = home / ".claude"
+    text = "print('old tool')\n"
+    blob = hashlib.sha1(f"blob {len(text)}\0{text}".encode()).hexdigest()[:12]
+    names = ["old/tool.py", "changed.py", "linked.py"]
+    with (source / "data" / "retired-files.txt").open("a", encoding="utf-8") as listing:
+        listing.writelines(f"skills/seo/scripts/{name} 000000000000 {blob}\n" for name in names)
+    assert _run("install.sh", env).returncode == 0
+    scripts = claude / "skills" / "seo" / "scripts"
+    _write(scripts / "old" / "tool.py", text)
+    _write(scripts / "changed.py", text + "# mine\n")
+    _write(home / "mine.py", text)
+    (scripts / "linked.py").symlink_to(home / "mine.py")
+
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not (scripts / "old").exists(), "the unchanged file and its empty folder go"
+    assert (scripts / "changed.py").read_text(encoding="utf-8").endswith("# mine\n")
+    assert (scripts / "linked.py").is_symlink() and (home / "mine.py").exists()
+    assert "Removed 1 file(s) of an older release" in result.stdout
+    left = [line for line in result.stdout.splitlines() if "Left in place (changed" in line]
+    assert len(left) == 1 and left[0].endswith("skills/seo/scripts/changed.py")
+
+
+def test_windows_installer_uses_the_same_retired_list():
+    """Text check only: PowerShell does not run here."""
+    text = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    block = text.split(r"'data\retired-files.txt'", 1)[1].split("# Keep the earlier manifest", 1)[0]
+    assert "git hash-object --no-filters" in block
+    assert block.index("Test-IsLink $path") < block.index("Remove-Item -LiteralPath $path -Force")
+    assert "Left in place (changed since it was installed, no longer used)" in block
+
+
 @pytest.mark.parametrize("tag", ["v2.7.1", "v3.0.0"])
 def test_upgrade_over_a_real_release_then_uninstall(sandbox, tmp_path, tag):
     """The released installer and files, not a reconstruction of them. v2.7.1 is
@@ -397,10 +453,14 @@ def test_upgrade_over_a_real_release_then_uninstall(sandbox, tmp_path, tag):
     _write(claude / "skills" / "seo" / ".venv" / "bin" / "marker", "existing runtime\n")
     _write(claude / "skills" / "seo-custom" / "SKILL.md", "---\nname: seo-custom\n---\nmine\n")
     _write(claude / "agents" / "seo-mine.md", "---\nname: seo-mine\n---\nmine\n")
+    old_files = [path for path in _retired() if (claude / path).exists()]
+    assert "skills/seo/extensions/banana/scripts/setup_mcp.py" in old_files
 
     result = _run("install.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Backed up" not in result.stdout
+    assert [path for path in old_files if (claude / path).exists()] == []
+    assert f"Removed {len(old_files)} file(s) of an older release" in result.stdout
     assert (claude / "skills" / "seo" / ".venv" / "bin" / "marker").exists()
     assert _shipped_keys() <= set(_manifest(claude))
 

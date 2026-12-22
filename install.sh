@@ -235,6 +235,28 @@ main() {
         done
     fi
 
+    # Copying over an earlier install leaves the files this release no longer
+    # ships. Delete each one whose text a release shipped; keep a changed one.
+    retired_list="${TEMP_DIR}/claude-seo/data/retired-files.txt"
+    if [ -f "${retired_list}" ]; then
+        removed_files=0
+        while read -r key blobs; do
+            case "${key}" in skills/*) ;; *) continue ;; esac
+            path="${HOME}/.claude/${key}"
+            [ -f "${path}" ] && [ ! -L "${path}" ] || continue
+            blob=$(git hash-object --no-filters -- "${path}" 2>/dev/null || true)
+            case " ${blobs} " in
+                *" ${blob:0:12} "*)
+                    rm -f -- "${path}"
+                    rmdir -- "$(dirname "${path}")" 2>/dev/null || true
+                    removed_files=$((removed_files + 1))
+                    ;;
+                *) echo "  Left in place (changed since it was installed, no longer used): ${path}" ;;
+            esac
+        done < "${retired_list}"
+        [ "${removed_files}" -eq 0 ] || echo "  Removed ${removed_files} file(s) of an older release that are no longer used."
+    fi
+
     # Keep the earlier manifest's entries that are still on disk but that this
     # release no longer ships, so uninstall.sh can still remove them.
     if [ -n "${OLD_MANIFEST}" ]; then

@@ -119,7 +119,9 @@ those items. A skill is removed as a whole folder, so keep your own files
 elsewhere. If a skill or agent of your own already uses one of these names,
 the installer moves it to `~/.claude/claude-seo-backup-<date>-<time>/`
 (for example `claude-seo-backup-20261212-143005`) before copying.
-An earlier Claude SEO install is upgraded in place and keeps its runtime.
+An earlier Claude SEO install is upgraded in place and keeps its runtime. Files
+that this release no longer ships are deleted; one that you changed stays, and
+the installer names it.
 The installers in `extensions/` follow the same rules, and they keep an MCP
 server of the same name in `~/.claude.json` that they did not write.
 
