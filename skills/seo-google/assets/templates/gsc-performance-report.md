@@ -5,7 +5,8 @@
 **Search Type:** {search_type}
 **Scope:** {scope}
 
-Write "not reported" where position is null (generative AI, Discover, Google News).
+Write "not reported" where position is null (generative AI, Discover, Google News). Those exports
+have no queries either: leave out "Top Queries" and "Quick Wins" and never call pages queries.
 
 ## Summary
 

@@ -226,16 +226,60 @@ def _to_number(val, default=None):
     return default
 
 
-def _gsc_row_query(row) -> str:
-    """Extract a query string safely from a GSC row dict."""
+def _gsc_row_query(row, key_index: int = 0) -> str:
+    """The query of a GSC row dict, or its key at ``key_index`` (the page of a page row)."""
     row = _as_dict(row)
     q = row.get("query")
     if q is not None and str(q) != "":
         return str(q)
     keys = _as_list(row.get("keys"))
-    if keys and keys[0] is not None and str(keys[0]) != "":
-        return str(keys[0])
+    if key_index < len(keys) and keys[key_index] is not None and str(keys[key_index]) != "":
+        return str(keys[key_index])
     return "?"
+
+
+# Search Console dimension -> (one, many) as a reader would name the rows.
+_GSC_ROW_NOUNS = {
+    "query": ("query", "queries"),
+    "page": ("page", "pages"),
+    "country": ("country", "countries"),
+    "device": ("device", "devices"),
+    "date": ("date", "dates"),
+    "hour": ("hour", "hours"),
+    "searchAppearance": ("search appearance", "search appearances"),
+}
+
+
+def _gsc_dimensions(gsc: dict) -> list[str]:
+    """The dimensions of the exported rows, in order, read from the row keys."""
+    for row in _as_list(_as_dict(gsc).get("rows")):
+        if isinstance(row, dict):
+            return [name for name in row if name in _GSC_ROW_NOUNS]
+    return []
+
+
+def _gsc_row_nouns(gsc: dict) -> tuple[str, str, str]:
+    """(one, many, counted) for the rows of a Search Console export.
+
+    ``one`` and ``many`` name what the first column shows. ``counted`` is what
+    ``row_count`` counts: with two dimensions a row is a combination, so it is
+    "rows" and not "queries". Exports that do not name their dimensions held
+    queries, except where Google returns none.
+    """
+    gsc = _as_dict(gsc)
+    dims = _gsc_dimensions(gsc)
+    if dims:
+        one, many = _GSC_ROW_NOUNS["query" if "query" in dims else dims[0]]
+    elif gsc.get("scope") == "generativeAi" or gsc.get("search_type") in ("discover", "googleNews"):
+        one, many = "row", "rows"
+    else:
+        one, many = _GSC_ROW_NOUNS["query"]
+    return one, many, "rows" if len(dims) > 1 else many
+
+
+def _gsc_ai_suffix(gsc: dict) -> str:
+    """Marks a total that counts generative AI features only."""
+    return " (Generative AI)" if _as_dict(gsc).get("scope") == "generativeAi" else ""
 
 
 def _mobile_pagespeed(data):
@@ -2909,7 +2953,7 @@ def _build_cover_fallback_panel(data, categories, meta_items, accent_color="#1e3
             if gsc_totals.get("ctr") is not None:
                 facts.append(("CTR", f"{gsc_totals.get('ctr')}%"))
             if gsc.get("row_count") is not None:
-                facts.append(("Queries Analyzed", str(gsc.get("row_count"))))
+                facts.append((f"{_gsc_row_nouns(gsc)[2].title()} Analyzed", str(gsc.get("row_count"))))
         insp = _as_dict(data.get("inspection")) or (data if "summary" in data and "pass" in _as_dict(data.get("summary")) else {})
         insp_sum = _as_dict(insp.get("summary"))
         if insp_sum and ("pass" in insp_sum or "fail" in insp_sum):
@@ -4181,10 +4225,11 @@ def _build_executive_summary(
         partial_totals = _gsc_totals_incomplete(gsc)
         clicks = int(round(_to_number(gsc_totals.get("clicks"), 0.0)))
         clicks_label = "Clicks in Returned Rows" if partial_totals else "Total Clicks"
-        cards.append(("clicks", f"{clicks:,}", clicks_label, accent))
+        ai_suffix = _gsc_ai_suffix(gsc)
+        cards.append(("clicks", f"{clicks:,}", clicks_label + ai_suffix, accent))
         impr = int(round(_to_number(gsc_totals.get("impressions"), 0.0)))
         impr_label = "Impressions in Returned Rows" if partial_totals else "Impressions"
-        cards.append(("impr", f"{impr:,}", impr_label, BRAND["secondary"]))
+        cards.append(("impr", f"{impr:,}", impr_label + ai_suffix, BRAND["secondary"]))
 
     inspection = _as_dict(data.get("inspection"))
     insp_summary = _as_dict(inspection.get("summary"))
@@ -4624,12 +4669,27 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
     totals = _as_dict(gsc_data.get("totals"))
     dr = _as_dict(gsc_data.get("date_range"))
     partial_totals = _gsc_totals_incomplete(gsc_data)
+    one, many, counted = _gsc_row_nouns(gsc_data)
+    dims = _gsc_dimensions(gsc_data)
+    # A quick win has only ``keys``. The rows show which of them is the query.
+    query_index = next((_as_list(row.get("keys")).index(row["query"])
+                        for row in _as_list(gsc_data.get("rows")) if isinstance(row, dict)
+                        and row.get("query") in _as_list(row.get("keys"))), 0)
+    ai_suffix = _gsc_ai_suffix(gsc_data)
 
     if totals:
         domain = escape(str(gsc_data.get("property", "?")))
+        # Older exports do not say which scope and search type they hold.
+        basis = ""
+        if gsc_data.get("scope"):
+            scope = {"generativeAi": "generative AI features only",
+                     "overall": "all results"}.get(str(gsc_data["scope"]), str(gsc_data["scope"]))
+            basis += f'| Scope: {escape(scope)} '
+        if gsc_data.get("search_type"):
+            basis += f'| Search type: {escape(str(gsc_data["search_type"]))} '
         lines.append(f'  <p>Period: {escape(str(dr.get("start", "?")))} '
                      f'to {escape(str(dr.get("end", "?")))} '
-                     f'| Property: {domain}</p>')
+                     f'{basis}| Property: {domain}</p>')
         if gsc_warning:
             lines.append(f'  <div class="highlight"><strong>GSC data warning:</strong> '
                          f'{escape(gsc_warning)}</div>')
@@ -4641,6 +4701,12 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
                          'and must not be treated as site-wide totals.</div>')
             lines.append(f'  <p>The <strong>{queries_count}</strong> returned rows contain '
                          f'<strong>{impr_total:,}</strong> impressions during this period.</p>')
+        elif counted != "queries":
+            combined = " and ".join(_GSC_ROW_NOUNS[d][0] for d in dims)
+            detail = f" ({combined} combinations)" if len(dims) > 1 else ""
+            lines.append(f'  <p>Search Console returned <strong>{queries_count}</strong> {counted}{detail} '
+                         f'for <strong>{domain}</strong>, with <strong>{impr_total:,}</strong> total '
+                         f'impressions during this period.</p>')
         else:
             lines.append(f'  <p><strong>{domain}</strong> appeared in <strong>{queries_count}</strong> unique search queries '
                          f'with <strong>{impr_total:,}</strong> total impressions during this period.</p>')
@@ -4657,30 +4723,31 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
 
         lines.append(f'  <h3>{section_num}.1 Key Metrics</h3>')
         lines.append('  <div class="four-col">')
-        lines.append(f'    <div class="col">{_metric_card(clicks_val, clicks_label, BRAND["primary"])}</div>')
-        lines.append(f'    <div class="col">{_metric_card(impr_val, impr_label, BRAND["secondary"])}</div>')
+        lines.append(f'    <div class="col">{_metric_card(clicks_val, clicks_label + ai_suffix, BRAND["primary"])}</div>')
+        lines.append(f'    <div class="col">{_metric_card(impr_val, impr_label + ai_suffix, BRAND["secondary"])}</div>')
         lines.append(f'    <div class="col">{_metric_card(ctr_val, ctr_label, BRAND["accent"])}</div>')
-        lines.append(f'    <div class="col">{_metric_card(rows_val, "Queries Found", BRAND["dark"])}</div>')
+        lines.append(f'    <div class="col">{_metric_card(rows_val, f"{counted.title()} Found", BRAND["dark"])}</div>')
         lines.append('  </div>')
         lines.append('  <hr class="divider">')
         lines.append('')
 
     queries_path = chart_paths.get("top_queries_path", "")
     if queries_path:
-        lines.append(f'  <h3>{section_num}.2 Top Queries by Impressions</h3>')
+        lines.append(f'  <h3>{section_num}.2 Top {many.title()} by Impressions</h3>')
         lines.append(_chart_html(
             queries_path,
-            "Top search queries ranked by impression volume from Google Search Console (28-day period).",
+            f"Top {'search queries' if many == 'queries' else many} ranked by impression volume "
+            "from Google Search Console.",
             next_fig(),
-            "Top queries bar chart",
+            f"Top {many} bar chart",
         ))
 
     rows = [r for r in _as_list(gsc_data.get("rows")) if isinstance(r, dict)]
     if rows:
-        lines.append(f'  <h3>{section_num}.3 Query Detail Table</h3>')
+        lines.append(f'  <h3>{section_num}.3 {one.title()} Detail Table</h3>')
         lines.append('  <table>')
         lines.append('    <thead>')
-        lines.append('      <tr><th class="num">#</th><th>Query</th><th class="num">Clicks</th>'
+        lines.append(f'      <tr><th class="num">#</th><th>{one.title()}</th><th class="num">Clicks</th>'
                      '<th class="num">Impressions</th><th class="num">CTR</th><th class="num">Position</th></tr>')
         lines.append('    </thead>')
         lines.append('    <tbody>')
@@ -4717,17 +4784,17 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
         top3 = len([p for p in valid_pos if p <= 3])
         top10 = len([p for p in valid_pos if p <= 10])
         beyond = len([p for p in valid_pos if p > 10])
-        lines.append(f'  <h3>{section_num}.4 Query Position Analysis</h3>')
+        lines.append(f'  <h3>{section_num}.4 {one.title()} Position Analysis</h3>')
         lines.append('  <div class="two-col">')
         lines.append('    <div class="col">')
-        lines.append(_metric_card(str(top3), "Queries in Top 3", BRAND["success"]))
+        lines.append(_metric_card(str(top3), f"{counted.title()} in Top 3", BRAND["success"]))
         lines.append('    </div>')
         lines.append('    <div class="col">')
-        lines.append(_metric_card(str(top10), "Queries in Top 10", BRAND["warning"]))
+        lines.append(_metric_card(str(top10), f"{counted.title()} in Top 10", BRAND["warning"]))
         lines.append('    </div>')
         lines.append('  </div>')
         if beyond:
-            lines.append(f'  <p>{beyond} queries rank beyond position 10 '
+            lines.append(f'  <p>{beyond} {counted} rank beyond position 10 '
                          f'and may benefit from content optimization.</p>')
         lines.append('')
 
@@ -4744,7 +4811,7 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
         lines.append('    </thead>')
         lines.append('    <tbody>')
         for w in qw:
-            query = _gsc_row_query(w)
+            query = _gsc_row_query(w, query_index)
             pos_num = _to_number(w.get("position"), 0.0)
             imp_num = int(round(_to_number(w.get("impressions"), 0.0)))
             clk_raw = w.get("clicks")
@@ -6654,7 +6721,7 @@ def _build_audit_methodology_section(
         if _as_dict(data.get("psi")) or _as_dict(data.get("crux")):
             lines.append('      <tr><td>PageSpeed Insights / CrUX</td><td>Lighthouse lab diagnostics and 28-day field Core Web Vitals where available.</td></tr>')
         if _as_dict(data.get("gsc")):
-            lines.append('      <tr><td>Google Search Console</td><td>Search Analytics query performance data (2-3 day reporting lag).</td></tr>')
+            lines.append('      <tr><td>Google Search Console</td><td>Search Analytics performance data (2-3 day reporting lag).</td></tr>')
         if _as_dict(data.get("inspection")):
             lines.append('      <tr><td>URL Inspection API</td><td>Per-URL Google index coverage and crawl state.</td></tr>')
         lines.append('    </tbody>')
@@ -7413,12 +7480,14 @@ def generate_report(
     elif report_type == "gsc-performance":
         gsc = _as_dict(data.get("gsc")) or data
         clicks = int(round(_to_number(_as_dict(gsc.get("totals")).get("clicks"), 0.0)))
+        gsc_one, gsc_many, _ = _gsc_row_nouns(gsc)
 
         sections.append(_build_title_page(
             domain, "Search Console Performance",
             "Google Search Analytics Report",
             score=f"{clicks:,}",
-            score_label="Clicks in Returned Rows" if _gsc_totals_incomplete(gsc) else "Total Clicks",
+            score_label=("Clicks in Returned Rows" if _gsc_totals_incomplete(gsc)
+                         else "Total Clicks") + _gsc_ai_suffix(gsc),
             meta_items=[cover_date, "Google Search Console API"],
             score_suffix="",
             audited_url=audited_url,
@@ -7436,8 +7505,8 @@ def generate_report(
             ]},
             {"num": 2, "title": "Search Console Performance", "subs": [
                 "Key Metrics",
-                "Top Queries by Impressions",
-                "Query Detail Table",
+                f"Top {gsc_many.title()} by Impressions",
+                f"{gsc_one.title()} Detail Table",
                 "Position Analysis & Quick Wins",
             ]},
             {"num": 3, "title": "Recommendations", "subs": [
@@ -7623,7 +7692,7 @@ def generate_report(
             toc_sections.append({
                 "num": current_sec,
                 "title": "Search Console Performance",
-                "subs": ["Key Metrics & Top Queries", "Position Analysis & Quick Wins"],
+                "subs": [f"Key Metrics & Top {_gsc_row_nouns(gsc_dict)[1].title()}", "Position Analysis & Quick Wins"],
             })
             body_sections.append(gsc_html)
             body_sections_standalone.append(gsc_html)
@@ -8844,8 +8913,9 @@ def generate_xlsx(
 
     queries = gsc.get("queries", gsc.get("rows", []))
     if queries and isinstance(queries, list):
-        ws2 = wb.create_sheet("Queries")
-        ws2.append(["Query", "Clicks", "Impressions", "CTR", "Position"])
+        one, many = ("query", "queries") if gsc.get("queries") else _gsc_row_nouns(gsc)[:2]
+        ws2 = wb.create_sheet(many.capitalize())
+        ws2.append([one.capitalize(), "Clicks", "Impressions", "CTR", "Position"])
         _style_header(ws2)
         for row_data in queries[:500]:
             if isinstance(row_data, dict):
