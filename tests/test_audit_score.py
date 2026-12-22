@@ -132,6 +132,8 @@ def _zero_performance(**extra) -> dict:
         _zero_performance(category={"status": "not_measured"}),
         _zero_performance(category={"note": "Not measured. The API answered 429."}),
         _zero_performance(limitations=["Performance: not measured in this run."]),
+        _zero_performance(psi={"error": "429"}),
+        _zero_performance(psi={"mobile": {"error": "429"}, "desktop": {"error": "429"}}),
     ],
 )
 def test_a_zero_for_an_unmeasured_category_is_rejected(data: dict) -> None:
@@ -147,6 +149,9 @@ def test_a_zero_for_an_unmeasured_category_is_rejected(data: dict) -> None:
         _zero_performance(unavailable=["CrUX"], category={"findings": [{"title": "LCP is 14 s in the lab"}]}),
         _zero_performance(unavailable=["CrUX"], psi={"lighthouse_scores": {"performance": 0}}),
         _zero_performance(unavailable=["GSC", "GA4"]),
+        _zero_performance(psi={"error": "429"}, category={"findings": [{"title": "LCP is 14 s in the field"}]}),
+        _zero_performance(psi={"error": "429"}, crux={"metrics": {"largest_contentful_paint": {"p75": 14000}}}),
+        _zero_performance(psi={"mobile": {"lighthouse_scores": {"performance": 0}}, "desktop": {"error": "429"}}),
         _zero_performance(limitations=["Images: 12 files were not checked."]),
     ],
 )

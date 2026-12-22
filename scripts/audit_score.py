@@ -198,6 +198,14 @@ def _entries(value: Any) -> list[str]:
     return [_entry_text(item) for item in items]
 
 
+def _psi_failed(psi: Any) -> bool:
+    """True when PageSpeed gave an error instead of data, for every device it was asked for."""
+    if not isinstance(psi, dict):
+        return False
+    devices = [psi[k] for k in ("mobile", "desktop") if isinstance(psi.get(k), dict)]
+    return bool(psi.get("error")) or (bool(devices) and all(d.get("error") for d in devices))
+
+
 def find_unmeasured_numbers(data: dict[str, Any]) -> list[str]:
     """Errors for numbers that stand in for a category the data says was not measured."""
     categories = data.get("categories")
@@ -207,7 +215,10 @@ def find_unmeasured_numbers(data: dict[str, Any]) -> list[str]:
     unavailable = _entries(meta.get("unavailable"))
     limitations = _entries(data.get("limitations")) + _entries(meta.get("limitations"))
     psi = data.get("psi")
-    has_lab_data = isinstance(psi, dict) and bool(psi) and not psi.get("error")
+    psi_failed = _psi_failed(psi)
+    has_lab_data = isinstance(psi, dict) and bool(psi) and not psi_failed
+    crux = data.get("crux")
+    has_field_data = isinstance(crux, dict) and bool(crux.get("metrics"))
 
     errors: list[str] = []
     for cat in categories:
@@ -236,6 +247,8 @@ def find_unmeasured_numbers(data: dict[str, Any]) -> list[str]:
                     _PERFORMANCE_SOURCE_RE.search(e) for e in unavailable
                 ):
                     reason = "meta.unavailable lists its data source and it has no finding"
+                elif canonical == "Performance (CWV)" and psi_failed and not has_field_data:
+                    reason = "psi holds an error instead of data and it has no finding"
         if reason:
             errors.append(
                 f"Category '{name}' has score={cat['score']!r}, but {reason}. "
