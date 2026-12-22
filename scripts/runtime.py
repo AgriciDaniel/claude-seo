@@ -597,7 +597,7 @@ def command_run(args: argparse.Namespace) -> int:
         print("Claude SEO runtime is not ready. Run `/seo setup` and retry.", file=sys.stderr)
         return 3
     result = subprocess.run(
-        [str(status["python_path"]), str(script), *args.script_args],
+        [str(status["python_path"]), *ISOLATED, str(script), *args.script_args],
         env=_safe_env(status),
     )
     if result.returncode < 0:

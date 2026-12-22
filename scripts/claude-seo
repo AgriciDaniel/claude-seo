@@ -39,7 +39,7 @@ range_text="3.${min_minor} to 3.${max_minor}"
 if [[ -n "${CLAUDE_SEO_PYTHON:-}" ]]; then
     found="$(probe_version "${CLAUDE_SEO_PYTHON}" || true)"
     if in_range "${found}"; then
-        exec "${CLAUDE_SEO_PYTHON}" "${runtime}" "$@"
+        exec "${CLAUDE_SEO_PYTHON}" -I "${runtime}" "$@"
     fi
     echo "CLAUDE_SEO_PYTHON must be Python ${range_text}. Found ${found:-no usable Python} at ${CLAUDE_SEO_PYTHON}." >&2
     exit 2
@@ -54,7 +54,7 @@ try_python() {
     command -v "$1" >/dev/null 2>&1 || return 1
     found="$(probe_version "$@")" || return 1
     if in_range "${found}"; then
-        exec "$@" "${runtime}" "${script_args[@]+"${script_args[@]}"}"
+        exec "$@" -I "${runtime}" "${script_args[@]+"${script_args[@]}"}"
     fi
     seen="${seen}${seen:+, }${found} ($*)"
     return 1

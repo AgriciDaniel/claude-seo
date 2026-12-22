@@ -119,7 +119,11 @@ Scripts that spend money, publish or delete call `scripts/approval_gate.py` righ
 
 Plans and one-time tickets are kept in `~/.local/state/skill-approvals`, in plain text, for up to two days; older ones are removed the next time the gate runs. They hold no API keys. The same folder has the random secret that signs approvals. The gate refuses that secret and that folder when other users of the computer could read or change them, and it says what to delete.
 
-The approval step stops a mistaken agent. It does not stop an agent that is told to get past it. Every program that runs with your user rights, and so every command an agent may run without asking you, could start the approval hook itself, read the approval key in `~/.local/state/skill-approvals`, or open a terminal of its own and approve there. This matters in bypass mode, in auto mode, and when you have allowed `python3`, `bash`, `script` or reading files in that folder in general. So do not put those on your allow list, read the prompt before you say yes, and use bypass mode only where a paid, public or deleting action could do no harm. The hook refuses these ways when it can read them in the command, but that is a check of text and can be dodged.
+The approval step stops a mistaken agent. It does not stop an agent that is told to get past it. Every program that runs with your user rights, and so every command an agent may run without asking you, could start the approval hook itself, read the approval key in `~/.local/state/skill-approvals`, or open a terminal of its own and approve there. This matters in bypass mode, in auto mode, and when you have allowed `python3`, `bash`, `script` or reading files in that folder in general. So do not put those on your allow list, read the prompt before you say yes, and use bypass mode only where a paid, public or deleting action could do no harm.
+
+The hook refuses these ways when it can read them in the command, but that is a check of text and can be dodged.
+
+Scripts started through our launcher (`scripts/claude-seo run`) and by our hooks run in Python's isolated mode, and so does the approved run of their plan: `PYTHONPATH` and your user package folder are not read. A script that you start yourself with plain `python3`, such as the printed budget command, has no such protection.
 
 ## Known residual risks
 

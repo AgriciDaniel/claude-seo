@@ -9,7 +9,7 @@ The approval gate keeps its key, plans and tickets in the account's own
 ~/.local/state/skill-approvals and lets no variable move that folder. Tests must
 never touch it, so the folder is redirected here: in this process by replacing
 the gate's home lookup, in Python children by a sitecustomize module that
-answers the same lookup with a temporary folder. The hook launcher starts Python
+answers the same lookup with a temporary folder. The launchers of hooks and scripts start Python
 in isolated mode, which skips sitecustomize, so tests that go through it name
 CLAUDE_SEO_TEST_HOOK_PYTHON as the interpreter: it does the same redirect first.
 """
@@ -62,6 +62,7 @@ if os.name == "posix":
         f"sys.path.insert(0, {str(_BOX / 'site')!r})\n"
         "import sitecustomize\n"
         "del sys.path[0]\n"
+        f"sys.executable = {str(_BOX / 'python-with-test-gate')!r}\n"  # what the script starts again keeps the redirect
         "while not sys.argv[1].endswith('.py'):\n"
         "    del sys.argv[1]\n"
         "del sys.argv[0]\n"

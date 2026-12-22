@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
 import re
 import signal
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -339,6 +341,34 @@ def test_run_propagates_child_signal(tmp_path: Path, monkeypatch: pytest.MonkeyP
     )
     assert rc == 128 + signal.SIGTERM
     assert delivered == [(os.getpid(), signal.SIGTERM)]
+
+
+def test_run_starts_the_script_isolated_and_in_utf8_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _fixture_root(tmp_path)
+    report = tmp_path / "report.txt"
+    (root / "scripts" / "render_page.py").write_text(
+        "import sys\nopen(sys.argv[1], 'w', encoding='utf-8').write("
+        "f'{sys.flags.isolated} {sys.flags.utf8_mode} {sys.argv[2]}')\n", encoding="utf-8")
+    monkeypatch.setattr(runtime, "_root", lambda: root)
+    monkeypatch.setattr(runtime, "_status", lambda _: {"ready": True, "python_path": sys.executable, "data_dir": tmp_path})
+    assert runtime.command_run(SimpleNamespace(script="render_page.py", extension=None, script_args=[str(report), "é"])) == 0
+    assert report.read_text(encoding="utf-8") == "1 1 é"
+
+
+def test_a_script_that_imports_a_neighbour_adds_its_folder_first() -> None:
+    """Isolated mode does not put the script's folder on sys.path, so a script must do it. `--help` would not show it."""
+    core = {path.stem for path in (ROOT / "scripts").glob("*.py")}
+    missing = []
+    for name in sorted(runtime.ALLOWED_CORE_SCRIPTS):
+        source = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        adds = any("sys.path.insert(" in ast.get_source_segment(source, node) for node in tree.body
+                   if not isinstance(node, (ast.FunctionDef, ast.ClassDef)))
+        if imported & core and not adds:
+            missing.append(name)
+    assert missing == []
 
 
 # Scripts run without an --extension flag are dispatched straight from the

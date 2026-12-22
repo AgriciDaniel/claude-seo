@@ -50,6 +50,10 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlparse
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 # A small file can declare a huge canvas (a decompression bomb). A 9x8
 # difference hash needs nothing near this, so an image that declares more

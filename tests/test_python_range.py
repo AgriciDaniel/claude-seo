@@ -93,7 +93,7 @@ def _stub_dir(tmp_path: Path, versions: dict[str, str]) -> Path:
         stub.write_text(
             "#!/bin/sh\n"
             f'if [ "$1 $2" = "-I -c" ]; then echo {version}; exit 0; fi\n'
-            f'echo "picked {name} $(basename "$1")"\n',
+            f'echo "picked {name} $1 $(basename "$2")"\n',
             encoding="utf-8",
         )
         stub.chmod(0o755)
@@ -117,13 +117,13 @@ def test_launcher_skips_unsupported_default_for_newest_supported(tmp_path) -> No
     bin_dir = _stub_dir(tmp_path, {"python3": "3.15", "python3.14": "3.14", "python3.12": "3.12"})
     result = _launch(bin_dir)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "picked python3.14 runtime.py"
+    assert result.stdout.strip() == "picked python3.14 -I runtime.py"
 
 
 @posix_only
 def test_launcher_keeps_a_supported_default(tmp_path) -> None:
     bin_dir = _stub_dir(tmp_path, {"python3": "3.12", "python3.14": "3.14"})
-    assert _launch(bin_dir).stdout.strip() == "picked python3 runtime.py"
+    assert _launch(bin_dir).stdout.strip() == "picked python3 -I runtime.py"
 
 
 @posix_only

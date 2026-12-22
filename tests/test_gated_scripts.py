@@ -725,7 +725,7 @@ def test_a_plan_made_through_the_launcher_starts_again_from_the_gate(tmp_path, m
     runtime = load("scripts/runtime.py")
     data = tmp_path / "config"
     env = {**os.environ, "CLAUDE_SEO_CONFIG_DIR": str(data), "BANANA_HOME": str(tmp_path / "banana")}
-    monkeypatch.setattr(runtime, "_status", lambda root: {"ready": True, "python_path": sys.executable})
+    monkeypatch.setattr(runtime, "_status", lambda root: {"ready": True, "python_path": os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]})
     monkeypatch.setattr(runtime, "_safe_env", lambda status: env)
     if extension:
         (tmp_path / "banana").mkdir()
