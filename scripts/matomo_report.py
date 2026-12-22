@@ -170,11 +170,60 @@ def _rows(data: Any) -> list:
     return []
 
 
-def _uniq(row: dict) -> int:
-    """Unique visitors across either day-period or range-period field names."""
-    if "nb_uniq_visitors" in row:
-        return _bounded_int(row.get("nb_uniq_visitors"))
-    return _bounded_int(row.get("sum_daily_nb_uniq_visitors"))
+def _optional_int(value: Any) -> Optional[int]:
+    """Like ``_bounded_int``, but a missing or unreadable value stays unknown."""
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _visitor_counts(row: dict, metric: str = "nb_uniq_visitors") -> dict:
+    """
+    Real unique visitors and the sum of the daily counts, kept apart.
+
+    Matomo sends ``sum_daily_<metric>`` for a date range. It counts a person
+    once per day of visit, so it is never reported as unique visitors.
+    """
+    return {
+        "unique_visitors": _optional_int(row.get(metric)),
+        "daily_unique_visitors_sum": _optional_int(row.get(f"sum_daily_{metric}")),
+    }
+
+
+# https://matomo.org/faq/how-to/faq_113/ (checked 2026-12-22)
+_ROW_VISITORS_NOTE = (
+    "unique_visitors is null where Matomo has no count: reports split by page, "
+    "device, country or channel have unique visitors for single days only. "
+    "daily_unique_visitors_sum adds up the days, so a person who came on "
+    "several days is counted several times."
+)
+_RANGE_VISITORS_NOTE = (
+    "Matomo returned no unique visitor count for this date range. This is the "
+    "default, and Matomo Cloud cannot change it. On a self-hosted instance an "
+    "admin can set enable_processing_unique_visitors_range = 1. "
+    "daily_unique_visitors_sum counts a person once per day of visit, so do "
+    "not report it as unique visitors."
+)
+
+
+def _range_unique_visitors(site_id: str, url: str, token: str,
+                           date_arg: str) -> tuple:
+    """Unique organic visitors over the whole range: (count or None, note or None)."""
+    resp = _request(url, token, {
+        "method": "API.get",
+        "columns": "nb_visits,nb_uniq_visitors",
+        "idSite": site_id,
+        "period": "range",
+        "date": date_arg,
+        "segment": "referrerType==search",
+    })
+    if resp["status"] != "success":
+        return None, ("The unique visitor count for this date range could not be "
+                      f"read: {resp.get('error')}")
+    data = resp["data"] if isinstance(resp["data"], dict) else {}
+    count = _optional_int(data.get("nb_uniq_visitors"))
+    return count, None if count is not None else _RANGE_VISITORS_NOTE
 
 
 def _bounce_rate_pct(bounce_count: Any, visits: int) -> float:
@@ -209,12 +258,15 @@ def _date_range(days: int) -> tuple:
 
 def organic_traffic_report(site_id: str, url: str, token: str,
                            days: int = DEFAULT_DAYS,
-                           limit: int = DEFAULT_LIMIT) -> dict:
+                           limit: int = DEFAULT_LIMIT,
+                           range_visitors: bool = True) -> dict:
     """
     Organic traffic trend from Matomo using the ``referrerType==search`` segment.
 
     Combines daily VisitsSummary and Actions metrics via API.get with the
     top organic landing pages. Page views stay unknown if the metric is absent.
+    Unique visitors for the whole range come from their own ``period=range``
+    query (skipped with ``range_visitors=False``), never from adding up days.
     Returns an envelope with date_range, totals, daily_data, and top_pages.
     """
     start, end = _date_range(days)
@@ -236,12 +288,13 @@ def organic_traffic_report(site_id: str, url: str, token: str,
 
     raw = summary_resp["data"] or {}
     daily_data = []
-    totals = {"visits": 0, "unique_visitors": 0, "pageviews": 0,
+    totals = {"visits": 0, "unique_visitors": None,
+              "daily_unique_visitors_sum": 0, "pageviews": 0,
               "bounce_count": 0, "sum_visit_length": 0, "actions": 0}
     for row in sorted(_rows(raw), key=lambda r: r.get("row_key", "")):
         date_str = row.get("row_key", "")
         visits = _bounded_int(row.get("nb_visits"))
-        uniq = _uniq(row)
+        uniq = _optional_int(row.get("nb_uniq_visitors"))
         actions = _bounded_int(row.get("nb_actions"))
         pageviews = (_bounded_int(row["nb_pageviews"])
                      if row.get("nb_pageviews") is not None else None)
@@ -257,7 +310,10 @@ def organic_traffic_report(site_id: str, url: str, token: str,
             "avg_time_on_site": round(sum_visit_length / visits, 1) if visits else 0.0,
         })
         totals["visits"] += visits
-        totals["unique_visitors"] += uniq
+        if uniq is None:
+            totals["daily_unique_visitors_sum"] = None
+        elif totals["daily_unique_visitors_sum"] is not None:
+            totals["daily_unique_visitors_sum"] += uniq
         if pageviews is None:
             totals["pageviews"] = None
         elif totals["pageviews"] is not None:
@@ -269,7 +325,7 @@ def organic_traffic_report(site_id: str, url: str, token: str,
     if totals["visits"]:
         totals["bounce_rate"] = round(totals["bounce_count"] / totals["visits"] * 100.0, 1)
         totals["avg_time_on_site"] = round(totals["sum_visit_length"] / totals["visits"], 1)
-        totals["avg_daily_visits"] = round(totals["visits"] / max(1, len(daily_data)), 1)
+        totals["avg_daily_visits"] = round(totals["visits"] / max(1, days), 1)
     else:
         totals["bounce_rate"] = 0.0
         totals["avg_time_on_site"] = 0.0
@@ -296,8 +352,7 @@ def organic_traffic_report(site_id: str, url: str, token: str,
             top_pages.append({
                 "url": row.get("label", ""),
                 "visits": entry_visits,
-                "unique_visitors": _bounded_int(row.get(
-                    "entry_nb_uniq_visitors", row.get("sum_daily_entry_nb_uniq_visitors"))),
+                **_visitor_counts(row, "entry_nb_uniq_visitors"),
                 "actions": _bounded_int(row.get("entry_nb_actions")),
                 "bounce_rate": _bounce_rate_pct(
                     row.get("entry_bounce_count"), entry_visits),
@@ -307,6 +362,11 @@ def organic_traffic_report(site_id: str, url: str, token: str,
     else:
         pages_error = pages_resp.get("error")
 
+    visitors_note: Optional[str] = None
+    if range_visitors:
+        totals["unique_visitors"], visitors_note = _range_unique_visitors(
+            site_id, url, token, date_arg)
+
     result = {
         "site_id": site_id,
         "date_range": {"start": start, "end": end},
@@ -314,7 +374,10 @@ def organic_traffic_report(site_id: str, url: str, token: str,
         "totals": totals,
         "daily_data": daily_data,
         "top_pages": top_pages,
+        "note": _ROW_VISITORS_NOTE,
     }
+    if visitors_note:
+        result["unique_visitors_note"] = visitors_note
     if pages_error:
         result["pages_error"] = pages_error
 
@@ -325,7 +388,8 @@ def top_pages_report(site_id: str, url: str, token: str,
                      days: int = DEFAULT_DAYS,
                      limit: int = DEFAULT_LIMIT) -> dict:
     """Top organic landing pages only."""
-    full = organic_traffic_report(site_id, url, token, days=days, limit=limit)
+    full = organic_traffic_report(site_id, url, token, days=days, limit=limit,
+                                  range_visitors=False)
     if full["status"] != "success":
         return full
     if pages_error := full["data"].get("pages_error"):
@@ -337,6 +401,7 @@ def top_pages_report(site_id: str, url: str, token: str,
         "segment": full["data"]["segment"],
         "total_organic_visits": full["data"]["totals"]["visits"],
         "pages": full["data"]["top_pages"],
+        "note": _ROW_VISITORS_NOTE,
     }, None, method="Actions.getEntryPageUrls")
 
 
@@ -363,7 +428,7 @@ def device_breakdown(site_id: str, url: str, token: str,
         devices.append({
             "device_type": row.get("label") or row.get("row_key", ""),
             "visits": visits,
-            "unique_visitors": _uniq(row),
+            **_visitor_counts(row),
             "bounce_rate": _bounce_rate_pct(row.get("bounce_count"), visits),
         })
     devices.sort(key=lambda d: d["visits"], reverse=True)
@@ -373,6 +438,7 @@ def device_breakdown(site_id: str, url: str, token: str,
         "date_range": {"start": start, "end": end},
         "segment": "referrerType==search",
         "devices": devices,
+        "note": _ROW_VISITORS_NOTE,
     }, None, method="DevicesDetection.getType")
 
 
@@ -402,7 +468,7 @@ def country_breakdown(site_id: str, url: str, token: str,
                 or row.get("row_key", ""),
             "country": row.get("label", ""),
             "visits": _bounded_int(row.get("nb_visits")),
-            "unique_visitors": _uniq(row),
+            **_visitor_counts(row),
         })
     countries.sort(key=lambda c: c["visits"], reverse=True)
 
@@ -411,6 +477,7 @@ def country_breakdown(site_id: str, url: str, token: str,
         "date_range": {"start": start, "end": end},
         "segment": "referrerType==search",
         "countries": countries[:limit],
+        "note": _ROW_VISITORS_NOTE,
     }, None, method="UserCountry.getCountry")
 
 
@@ -444,7 +511,7 @@ def referrers_report(site_id: str, url: str, token: str,
                 or row.get("referrer_type", ""),
             "channel": row.get("label", ""),
             "visits": _bounded_int(row.get("nb_visits")),
-            "unique_visitors": _uniq(row),
+            **_visitor_counts(row),
             "actions": _bounded_int(row.get("nb_actions")),
         })
     channels.sort(key=lambda c: c["visits"], reverse=True)
@@ -472,7 +539,8 @@ def referrers_report(site_id: str, url: str, token: str,
         "date_range": {"start": start, "end": end},
         "channels": channels,
         "search_engines": engines,
-    }, engines_error, method="Referrers.getReferrersType")
+        "note": _ROW_VISITORS_NOTE,
+    }, engines_error, method="Referrers.getReferrerType")
 
 
 # Matomo labels anonymized keywords with localized strings; the row's
@@ -678,9 +746,12 @@ def _print_human(result: dict, command: str) -> None:
 
     if command == "organic":
         totals = data.get("totals", {})
-        print(f"\nVisits: {totals.get('visits', 0):,} | "
-              f"Unique Visitors: {totals.get('unique_visitors', 0):,}")
-        print(f"Avg Daily Visits: {totals.get('avg_daily_visits', 0):,.0f} | "
+        unique = totals.get("unique_visitors")
+        print(f"\nVisits: {totals.get('visits', 0):,} | Unique Visitors: "
+              + (f"{unique:,}" if unique is not None else "not available"))
+        if data.get("unique_visitors_note"):
+            print(f"Note: {data['unique_visitors_note']}")
+        print(f"Avg Daily Visits: {totals.get('avg_daily_visits', 0):,.1f} | "
               f"Bounce: {totals.get('bounce_rate', 0)}%")
         print(f"Avg Time on Site: {totals.get('avg_time_on_site', 0):.1f}s")
         pages = data.get("top_pages", [])

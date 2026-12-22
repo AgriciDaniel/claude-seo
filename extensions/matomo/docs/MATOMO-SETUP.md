@@ -113,6 +113,15 @@ the Matomo version string. Any 401/403, network error, or Matomo
 `result=error` payload is surfaced as a friendly error with remediation
 hints.
 
+## Unique visitors
+
+Matomo counts unique visitors per day, week and month, not for a free date range.
+Our reports then show `unique_visitors: null` with a note, and the sum of the daily
+counts as `daily_unique_visitors_sum`. On a self-hosted instance an admin can turn the
+range count on with `enable_processing_unique_visitors_range = 1` in `config.ini.php`.
+It is slow on large sites, and Matomo Cloud does not offer it
+([Matomo FAQ](https://matomo.org/faq/how-to/faq_113/), checked 2026-12-22).
+
 ## Audit integration
 
 When `matomo_auth.py --check` succeeds, the `/seo audit` orchestrator

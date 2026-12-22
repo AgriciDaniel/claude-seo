@@ -9,7 +9,10 @@ credentials: authentication belongs to the MCP server.
 > flags and more). claude-seo only ever needs to read, and its read-only rule is
 > an instruction to the agent, not a technical limit. Authenticate the MCP
 > server with a read-only scoped personal API key, or sign in as a member whose
-> access to the project is read-only, so a write cannot succeed.
+> access to the project is read-only, so a write cannot succeed. The installer also
+> registers the server with `readonly=true`, which removes every tool that writes
+> ([PostHog docs](https://posthog.com/docs/model-context-protocol/faq), checked 2026-12-22).
+> If you registered it before, run `claude mcp remove posthog` and the installer again.
 
 ## 1. Install
 
@@ -30,12 +33,12 @@ In both cases it then offers to register the MCP server with `claude mcp add`.
 Manual equivalent:
 
 ```bash
-claude mcp add --transport http posthog https://mcp.posthog.com/mcp
+claude mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"
 ```
 
 Then run `/mcp` inside Claude Code and authenticate, with the read-only login
-or key recommended above. For EU Cloud or self-hosted PostHog, use the matching
-MCP URL from the PostHog docs. Check the PostHog MCP documentation for the
+or key recommended above. The same URL works for US and EU Cloud: your login
+decides the region. For self-hosted PostHog, see the PostHog docs. Check the PostHog MCP documentation for the
 current URL, auth options and how to scope a key to read-only.
 
 The server exposes one tool, `exec`. Registered as `posthog` (the command

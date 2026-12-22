@@ -29,16 +29,7 @@ DataForSEO uses a credit-based system:
 - Credits are purchased in advance
 - Monitor usage at [app.dataforseo.com/dashboard](https://app.dataforseo.com/dashboard)
 
-**Typical costs per call, verified as of 2026-07-10:**
-
-| Endpoint Type | Approximate Cost |
-|--------------|-----------------|
-| Google Organic Live (10 results) | $0.002, then $0.004 from 2026-12-21 unless you send `"resolve_poisoned_results": false` |
-| Keyword volume (per keyword) | $0.0005-0.002 |
-| Backlink summary | $0.002-0.005 |
-| Backlink list | $0.005-0.01 |
-| On-page crawl (per page) | $0.01-0.05 |
-| AI optimization (per call) | $0.05 |
+Prices per endpoint and budget presets: [cost-tiers.md](../skills/seo-dataforseo/references/cost-tiers.md).
 
 ## 4. Manual MCP Configuration
 

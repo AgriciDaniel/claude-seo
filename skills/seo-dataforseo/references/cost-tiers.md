@@ -3,14 +3,17 @@
 ## Pricing (USD, live mode unless noted)
 
 Source: the per-API pages under https://dataforseo.com/pricing, read 2026-11-15 and re-checked 2026-12-12.
+The Google Organic, Maps and Business Data reviews, profile, updates and Q&A rows: checked 2026-12-22.
 The cost script `dataforseo_costs.py` holds the same figures, keyed on the v3 path. The
 2.8.10 tool names in the third column are accepted as aliases. Lookup endpoints
 (`*_locations`, `*_available_filters`, LLM models, Google Trends categories) are priced at $0:
 the pricing pages do not list them, so that figure is not verified.
+Rows marked "(no tool on 2.8.10)" need a direct API call or the 3.x server's `api_request`. For a
+path the cost script does not know, `check` asks for approval.
 
 | Category | v3 path | 2.8.10 tool name | Price | Notes |
 |----------|---------|------------------|-------|-------|
-| **SERP** | `/v3/serp/google/organic/live/advanced`, `.../regular` | `serp_organic_live_*` | $0.002 per started page of 10 results | Depth 10 goes from $0.002 to $0.004 on 2026-12-21 |
+| **SERP** | `/v3/serp/google/organic/live/advanced`, `.../regular` | `serp_organic_live_*` | $0.002 per started page of 10 results, plus one page per task | Depth 10 costs $0.004, depth 100 $0.022 (surcharge since 2026-12-21, see below) |
 | **SERP Images** | `/v3/serp/google/images/live/advanced` | (no tool on 2.8.10) | $0.002 per 100 results | No `live/regular` endpoint in v3 |
 | **YouTube** | `/v3/serp/youtube/organic/live/advanced`, `.../video_comments/...` | `serp_youtube_*` | $0.002 per 20 results | `video_info`, `video_subtitles`: $0.006 per task |
 | **Keywords** | `/v3/keywords_data/google_ads/search_volume/live` | `kw_data_google_ads_search_volume` | $0.09 per task | Up to 1,000 keywords per task |
@@ -25,6 +28,14 @@ the pricing pages do not list them, so that figure is not verified.
 | **Content** | `/v3/content_analysis/search/live`, `.../phrase_trends/live` | `content_analysis_search`, `content_analysis_phrase_trends` | $0.024 + $0.000036 per row | Up to 1,000 rows |
 | **Content** | `/v3/content_analysis/summary/live` | `content_analysis_summary` | $0.024 per task | No per-row fee |
 | **Business** | `/v3/business_data/business_listings/search/live` | `business_data_business_listings_search` | $0.012 + $0.00036 per item | |
+| **Maps SERP** | `/v3/serp/google/maps/live/advanced` | (no tool on 2.8.10) | $0.002 per 100 results | Standard $0.0006, Priority $0.0012. Search operators cost 5x |
+| **Business** | `/v3/business_data/google/my_business_info/live` | (no tool on 2.8.10) | $0.0054 per profile | Standard $0.0015, Priority $0.003 |
+| **Business** | `/v3/business_data/google/my_business_updates/task_post` | (no tool on 2.8.10) | $0.0015 per task + $0.00075 per 10 updates | Standard queue; Priority $0.003 + $0.0015; no live mode |
+| **Business** | `/v3/business_data/google/reviews/task_post` | (no tool on 2.8.10) | $0.00075 per 10 reviews | Standard queue; Priority $0.0015; no live mode. Search operators cost 5x |
+| **Business** | `/v3/business_data/google/extended_reviews/task_post` | (no tool on 2.8.10) | $0.00075 per 20 reviews + $0.0015 (keyword) or $0.00075 (place_id, cid) per task | Standard queue; Priority doubles both. 40 reviews by keyword: $0.003. Search operators cost 5x |
+| **Business** | `/v3/business_data/google/questions_and_answers/live` | (no tool on 2.8.10) | $0.0054 per 20 questions | Standard $0.00075, Priority $0.0015 |
+| **Business** | `/v3/business_data/tripadvisor/reviews/task_post` | (no tool on 2.8.10) | $0.00075 per 10 reviews | Standard queue; Priority $0.0015; a language adds one block price |
+| **Business** | `/v3/business_data/trustpilot/reviews/task_post` | (no tool on 2.8.10) | $0.00075 per 20 reviews | Standard queue; Priority $0.0015 |
 | **AI/GEO** | `/v3/ai_optimization/llm_mentions/*/live` | `ai_opt_llm_ment_*` | $0.1 + $0.001 per row | 100 rows = $0.20 |
 | **AI/GEO** | `/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced` | `ai_optimization_chat_gpt_scraper` | $0.004 per result page | |
 | **AI/GEO** | `/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live` | `ai_optimization_keyword_data_search_volume` | $0.01 per task + $0.0001 per keyword | $0.02 per task + $0.0002 per keyword from 2027-01-13 UTC |
@@ -35,12 +46,15 @@ the pricing pages do not list them, so that figure is not verified.
 | **Domain** | `/v3/domain_analytics/whois/overview/live` | `domain_analytics_whois_overview` | $0.12 + $0.0012 per item | |
 | **Domain** | `/v3/domain_analytics/technologies/domain_technologies/live` | `domain_analytics_technologies_domain_technologies` | $0.012 per task | |
 
-From 2026-12-21 UTC, Google Organic alone enables `resolve_poisoned_results` by default.
-Every task costs one extra page of 10 results, even for clean results. Live depth 100
-goes from $0.020 to $0.022. At depth 10, Standard normal goes from $0.0006 to
-$0.0012 and Standard high from $0.0012 to $0.0024. Send `"resolve_poisoned_results": false`
-to keep the old price. DataForSEO recommends leaving it on for rank tracking because
-poisoned results can show other sites.
+Since 2026-12-21, Google Organic checks every task for poisoned results by default
+(`resolve_poisoned_results`). This costs one extra page of 10 results per task, also when
+the results are clean. At depth 10, the Standard queue costs $0.0012 and Priority $0.0024.
+
+Users of our install cannot switch this off: server 2.8.10 has no such parameter and
+drops it without a message. `"resolve_poisoned_results": false` works only in a direct
+API call or through the 3.x server's `api_request`. Leave it on for rank tracking,
+because poisoned results show unrelated sites.
+Source: https://dataforseo.com/pricing/google-serp/google-organic-serp-api (checked 2026-12-22).
 
 The CLI assumes the default charge even if you opt out.
 

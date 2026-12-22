@@ -656,7 +656,7 @@ Full-site crawling and URL discovery via Firecrawl MCP (extension).
 - `crawl` walks the site discovering URLs and capturing content
 - `map` returns the full URL inventory for a domain
 - `scrape` extracts a single page in a model-friendly format
-- `search` searches within a crawled site for a query
+- `search` searches the web for a query, limited to one site
 
 ---
 
@@ -691,7 +691,7 @@ Live SEO data via DataForSEO MCP server (extension). 23 data commands across 9 A
 /seo dataforseo intersection <domains>      # Keyword/backlink overlap
 /seo dataforseo traffic <domains>           # Traffic estimation
 /seo dataforseo subdomains <domain>         # Subdomains with ranking data
-/seo dataforseo top-searches <domain>       # Top queries mentioning domain
+/seo dataforseo top-searches <domain>       # Popular queries that contain the brand name
 ```
 
 **Technical / On-Page:**
@@ -703,7 +703,7 @@ Live SEO data via DataForSEO MCP server (extension). 23 data commands across 9 A
 
 **Content & Business Data:**
 ```
-/seo dataforseo content <keyword/url>       # Content analysis and trends
+/seo dataforseo content <keyword>           # Content analysis and trends
 /seo dataforseo listings <keyword>          # Business listings search
 ```
 

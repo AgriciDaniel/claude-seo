@@ -51,6 +51,15 @@ def extract_items(response: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+def task_errors(response: dict[str, Any]) -> list[str]:
+    """Describe the tasks DataForSEO did not complete. Their items are missing."""
+    return [
+        f"task {n} returned no items: {task.get('status_code')} {task.get('status_message') or ''}".rstrip()
+        for n, task in enumerate(response.get("tasks") or [], 1)
+        if task.get("status_code") != 20000
+    ]
+
+
 def truncate_for_context(
     data: list[dict[str, Any]],
     max_tokens: int = 4000,
@@ -324,8 +333,10 @@ def normalize_merchant(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             product["is_best_seller"] = bool(item["is_best_seller"])
 
         # Google-specific fields
-        if "product_id" in item:
-            product["product_id"] = item["product_id"]
+        # The sellers lookup needs one of these ids.
+        for key in ("product_id", "data_docid", "gid"):
+            if key in item:
+                product[key] = item[key]
         if "delivery_info" in item:
             product["delivery_info"] = str(item["delivery_info"])
 
@@ -408,6 +419,34 @@ def normalize_reviews(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # CLI
 # ---------------------------------------------------------------------------
 
+def read_input(source: str) -> Any:
+    """Load the JSON input (- for stdin). Raises ValueError with a clear message."""
+    name = "stdin" if source == "-" else source
+    try:
+        if source == "-":
+            raw = sys.stdin.buffer.read()
+        else:
+            with open(source, "rb") as f:
+                raw = f.read()
+    except OSError as exc:
+        raise ValueError(f"cannot read {name}: {exc.strerror or exc}") from exc
+    try:
+        # utf-8-sig: Windows tools put a byte order mark at the start.
+        data = json.loads(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{name} is not UTF-8 text. Save it as UTF-8 and try again.") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{name} is not valid JSON ({exc}).") from exc
+    if isinstance(data, dict):
+        tasks = data.get("tasks", [])
+        ok = tasks is None or (isinstance(tasks, list) and all(isinstance(t, dict) for t in tasks))
+    else:
+        ok = isinstance(data, list) and all(isinstance(item, dict) for item in data)
+    if not ok:
+        raise ValueError(f"{name} is not a DataForSEO response or a list of items.")
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Normalize DataForSEO API responses for claude-seo skills"
@@ -444,16 +483,25 @@ def main():
     args = parser.parse_args()
 
     # Read input
-    if args.input == "-":
-        data = json.load(sys.stdin)
-    else:
-        with open(args.input) as f:
-            data = json.load(f)
+    try:
+        data = read_input(args.input)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
     # Extract items from response envelope
-    items = extract_items(data) if "tasks" in data else data
-    if isinstance(items, dict):
-        items = [items]
+    errors: list[str] = []
+    if isinstance(data, dict) and "tasks" in data:
+        data["tasks"] = data["tasks"] or []
+        items = extract_items(data)
+        errors = task_errors(data)
+        if not data["tasks"]:
+            status = f"{data.get('status_code')} {data.get('status_message') or ''}".rstrip()
+            errors.append(f"the response has no tasks: {status}")
+        for error in errors:
+            print(f"Warning: {error}", file=sys.stderr)
+    else:
+        items = [data] if isinstance(data, dict) else data
 
     # Normalize
     normalizers = {
@@ -466,6 +514,9 @@ def main():
     # Truncate if requested
     if args.max_tokens > 0:
         normalized = truncate_for_context(normalized, max_tokens=args.max_tokens)
+        if len(normalized) < len(items):
+            print(f"Warning: {len(normalized)} of {len(items)} items fit in --max-tokens.",
+                  file=sys.stderr)
 
     # Output
     if args.table:
@@ -481,6 +532,10 @@ def main():
             "total_items": len(normalized),
             "items": normalized,
         }
+        if errors:
+            output["task_errors"] = errors
+        if len(normalized) < len(items):
+            output["truncated_from"] = len(items)
 
         if args.stats and args.module == "merchant":
             prices = [p["price"] for p in normalized if p.get("price") is not None]

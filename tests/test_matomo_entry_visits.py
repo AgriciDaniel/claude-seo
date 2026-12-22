@@ -26,7 +26,9 @@ def test_limited_landing_report_ranks_and_counts_entrances(monkeypatch, reporter
     def request(url, token, params, **kwargs):
         assert url == "https://analytics.example.com/"
         assert params["segment"] == "referrerType==search"
-        if params["method"] == "API.get":
+        if params["method"] == "API.get" and params["period"] == "range":
+            data = {"nb_visits": 110}  # no unique visitor count for a range
+        elif params["method"] == "API.get":
             # The daily summary: VisitsSummary and Actions metrics in one call.
             assert "nb_pageviews" in params["columns"].split(",")
             data = {"2026-11-01": {"nb_visits": 110, "nb_actions": 330}}
@@ -51,8 +53,12 @@ def test_limited_landing_report_ranks_and_counts_entrances(monkeypatch, reporter
     assert page["actions"] == 300
 
 
-@pytest.mark.parametrize("visitor_key", ["entry_nb_uniq_visitors", "sum_daily_entry_nb_uniq_visitors"])
-def test_entry_only_response_keeps_its_visit_count(monkeypatch, visitor_key):
+@pytest.mark.parametrize("visitor_key,unique,daily_sum", [
+    ("entry_nb_uniq_visitors", 60, None),
+    # A sum of daily counts is not a unique visitor count (#613).
+    ("sum_daily_entry_nb_uniq_visitors", None, 60),
+])
+def test_entry_only_response_keeps_its_visit_count(monkeypatch, visitor_key, unique, daily_sum):
     def request(url, token, params, **kwargs):
         data = {} if params["method"] == "API.get" else [{
             "label": "/landing", "entry_nb_visits": 80, "entry_bounce_count": 8,
@@ -65,5 +71,6 @@ def test_entry_only_response_keeps_its_visit_count(monkeypatch, visitor_key):
     result = matomo_report.top_pages_report("1", "https://analytics.example.com/", "fixture-token")
 
     assert result["data"]["pages"][0]["visits"] == 80
-    assert result["data"]["pages"][0]["unique_visitors"] == 60
+    assert result["data"]["pages"][0]["unique_visitors"] == unique
+    assert result["data"]["pages"][0]["daily_unique_visitors_sum"] == daily_sum
     assert result["data"]["pages"][0]["bounce_rate"] == 10.0

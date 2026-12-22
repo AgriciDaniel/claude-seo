@@ -354,6 +354,8 @@ def test_organic_report_builds_daily_and_pages(monkeypatch):
     responses = [
         _mock_response(200, daily),
         _mock_response(200, pages),
+        # One person came on both days: 90 people, not 80 + 40.
+        _mock_response(200, {"nb_visits": 150, "nb_uniq_visitors": 90}),
     ]
     with _patch_session(side_effect=responses):
         env = matomo_report.organic_traffic_report("1", "https://m.test",
@@ -362,7 +364,9 @@ def test_organic_report_builds_daily_and_pages(monkeypatch):
     data = env["data"]
     assert data["site_id"] == "1"
     assert data["totals"]["visits"] == 150
-    assert data["totals"]["unique_visitors"] == 120
+    assert data["totals"]["unique_visitors"] == 90
+    assert data["totals"]["daily_unique_visitors_sum"] == 120
+    assert "unique_visitors_note" not in data
     assert len(data["daily_data"]) == 2
     assert data["daily_data"][0]["bounce_rate"] == 30.0
     assert len(data["top_pages"]) == 2
@@ -473,7 +477,9 @@ def test_device_breakdown_handles_matomo5_array(monkeypatch):
     assert env["status"] == "success"
     devices = env["data"]["devices"]
     assert [d["device_type"] for d in devices] == ["Desktop", "Smartphone", "Tablet"]
-    assert devices[0]["unique_visitors"] == 549
+    assert devices[0]["unique_visitors"] is None
+    assert devices[0]["daily_unique_visitors_sum"] == 549
+    assert "counted several times" in env["data"]["note"]
     # 250 / 672 = 37.2%
     assert devices[0]["bounce_rate"] == round(250 / 672 * 100, 1)
 
@@ -494,7 +500,8 @@ def test_country_breakdown_handles_matomo5_array(monkeypatch):
     countries = env["data"]["countries"]
     assert [c["country_code"] for c in countries] == ["de", "us"]
     assert countries[0]["country"] == "Deutschland"
-    assert countries[0]["unique_visitors"] == 374
+    assert countries[0]["unique_visitors"] is None
+    assert countries[0]["daily_unique_visitors_sum"] == 374
 
 
 def test_referrers_report_uses_matomo5_method_and_shapes(monkeypatch):
@@ -523,7 +530,8 @@ def test_referrers_report_uses_matomo5_method_and_shapes(monkeypatch):
     channels = env["data"]["channels"]
     assert [c["channel_code"] for c in channels] == ["direct", "search"]
     assert channels[0]["channel"] == "Direkte Zugriffe"
-    assert channels[0]["unique_visitors"] == 426
+    assert channels[0]["unique_visitors"] is None
+    assert channels[0]["daily_unique_visitors_sum"] == 426
     engines_out = env["data"]["search_engines"]
     assert [e["search_engine"] for e in engines_out] == ["Google", "Bing"]
 

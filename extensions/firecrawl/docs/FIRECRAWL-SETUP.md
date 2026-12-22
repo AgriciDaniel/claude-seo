@@ -3,7 +3,7 @@
 ## 1. Get Your API Key
 
 1. Go to [firecrawl.dev/app/sign-up](https://www.firecrawl.dev/signup)
-2. Create a free account (500 credits/month included)
+2. Create a free account (1,000 credits per month included)
 3. Navigate to **API Keys** in the dashboard
 4. Copy your API key (starts with `fc-`)
 
@@ -47,13 +47,6 @@ You should see a list of discovered URLs. If you get a "tool not available" erro
 
 ## 5. Understanding Credits
 
-| Operation | Credits Used |
-|-----------|-------------|
-| `crawl` | 1 per page crawled |
-| `scrape` | 1 per page |
-| `map` | 0.5 per URL discovered |
-| `search` | 1 per result returned |
+Credits per operation: [the skill's Credits table](../skills/seo-firecrawl/SKILL.md#credits), from the [Firecrawl billing docs](https://docs.firecrawl.dev/billing).
 
-**Free tier**: 500 credits/month resets on your billing date.
-
-**Tip**: Use `map` first (cheap) to see how many pages a site has, then decide how many to `crawl` (more expensive).
+**Tip**: Use `map` first (1 credit) to see how many pages a site has, then decide how many to `crawl` (more expensive).

@@ -6,7 +6,7 @@ Full-site crawling, scraping, and site mapping powered by [Firecrawl](https://ww
 
 - [Claude SEO](https://github.com/AgriciDaniel/claude-seo) installed
 - Node.js 22+
-- Firecrawl API key ([sign up](https://www.firecrawl.dev/signup) -- free tier: 500 credits/month)
+- Firecrawl API key ([sign up](https://www.firecrawl.dev/signup) -- free plan: 1,000 credits per month)
 
 ## Installation
 
@@ -29,9 +29,9 @@ The installer will prompt for your Firecrawl API key and configure the MCP serve
 | Command | Purpose | Credits |
 |---------|---------|---------|
 | `/seo firecrawl crawl <url>` | Full-site crawl with content extraction | 1 per page |
-| `/seo firecrawl map <url>` | Discover site structure (URLs only) | 0.5 per URL |
+| `/seo firecrawl map <url>` | Discover site structure (URLs only) | 1 per call |
 | `/seo firecrawl scrape <url>` | Single-page deep scrape with JS rendering | 1 |
-| `/seo firecrawl search <query> <url>` | Search within a site | 1 per result |
+| `/seo firecrawl search <query> <url>` | Search within a site (`site:` operator) | 2 per 10 results |
 
 ## Integration with Claude SEO
 
@@ -44,14 +44,7 @@ When installed, other Claude SEO skills automatically leverage Firecrawl:
 
 ## Cost
 
-| Plan | Credits/month | Price |
-|------|--------------|-------|
-| Free | 500 | $0 |
-| Hobby | 3,000 | $16/mo |
-| Standard | 100,000 | $83/mo |
-| Growth | 500,000 | $333/mo |
-
-1 credit = 1 page crawled or scraped. Map operations use 0.5 credits per URL.
+Credits per operation: [the skill's Credits table](skills/seo-firecrawl/SKILL.md#credits). Plans and prices: [firecrawl.dev/pricing](https://www.firecrawl.dev/pricing) and [billing docs](https://docs.firecrawl.dev/billing).
 
 ## Troubleshooting
 

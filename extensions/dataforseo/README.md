@@ -38,7 +38,7 @@ The installer will:
 
 | Command | Description |
 |---------|-------------|
-| `/seo dataforseo serp <keyword>` | Google organic SERP results (also supports Bing/Yahoo via `se` parameter) |
+| `/seo dataforseo serp <keyword>` | Google organic SERP results (also Bing and Yahoo, with the `search_engine` parameter) |
 | `/seo dataforseo serp-images <keyword>` | Image elements from the organic SERP (the pinned MCP server has no Google Images tool) |
 | `/seo dataforseo serp-youtube <keyword>` | YouTube search results |
 | `/seo dataforseo youtube <video_id>` | YouTube video deep analysis (info, comments, subtitles) |
@@ -60,10 +60,10 @@ The installer will:
 | `/seo dataforseo backlinks <domain>` | Full backlink profile with spam scores |
 | `/seo dataforseo competitors <domain>` | Competing domains and traffic estimates |
 | `/seo dataforseo ranked <domain>` | Keywords a domain ranks for |
-| `/seo dataforseo intersection <domains>` | Keyword/backlink overlap (2-20 domains) |
+| `/seo dataforseo intersection <domains>` | Keyword and backlink overlap (keywords: two domains per call) |
 | `/seo dataforseo traffic <domains>` | Bulk traffic estimation |
 | `/seo dataforseo subdomains <domain>` | Subdomains with ranking data |
-| `/seo dataforseo top-searches <domain>` | Top queries mentioning domain |
+| `/seo dataforseo top-searches <domain>` | Popular queries that contain the brand name |
 
 ### Technical / On-Page
 
@@ -77,7 +77,7 @@ The installer will:
 
 | Command | Description |
 |---------|-------------|
-| `/seo dataforseo content <keyword/url>` | Content analysis, search, and phrase trends |
+| `/seo dataforseo content <keyword>` | Content analysis, search, and phrase trends |
 | `/seo dataforseo listings <keyword>` | Business listings search |
 
 ### AI Visibility / GEO
@@ -85,7 +85,7 @@ The installer will:
 | Command | Description |
 |---------|-------------|
 | `/seo dataforseo ai-scrape <query>` | ChatGPT web scraper for GEO visibility |
-| `/seo dataforseo ai-mentions <keyword>` | LLM mention tracking across AI platforms |
+| `/seo dataforseo ai-mentions <keyword>` | Mentions in ChatGPT and Google AI Overviews |
 
 ## API Modules
 
@@ -105,13 +105,7 @@ All 9 DataForSEO modules are enabled:
 
 ## API Credits
 
-DataForSEO charges per API call. Credit costs vary by endpoint:
-
-- **SERP** calls: ~0.001-0.003 per request
-- **Keyword** research: ~0.0005-0.002 per keyword
-- **Backlinks**: ~0.002-0.01 per request
-- **On-page** analysis: ~0.01-0.05 per page
-- **AI optimization**: ~0.05 per request
+DataForSEO charges per API call. Prices and budget presets are in one place: [cost-tiers.md](skills/seo-dataforseo/references/cost-tiers.md).
 
 New accounts include a free trial balance. See [DataForSEO pricing](https://dataforseo.com/pricing) for current rates.
 
@@ -137,7 +131,7 @@ When installed, other Claude SEO skills automatically detect DataForSEO availabi
 
 - **401 Unauthorized**: Check the username and the API password (not your account password) in ~/.claude.json
 - **402 Payment Required**: Add credits at [app.dataforseo.com](https://app.dataforseo.com)
-- **429 Rate Limited**: Wait and retry (DataForSEO has per-second limits)
+- **429 Rate Limited**: Wait and retry. The default limit is [10,000 requests per minute](https://dataforseo.com/update/api-rate-limit-10000-requests-per-minute) (checked 2026-12-22)
 
 ### Module not available
 
@@ -157,7 +151,7 @@ If a specific command fails, check that the module is in `ENABLED_MODULES` in yo
 .\extensions\dataforseo\uninstall.ps1
 ```
 
-This removes the skill, agent, field config, and MCP server entry from ~/.claude.json.
+This removes the skill, the agent, a field config left by an older version, and the MCP server entry in ~/.claude.json.
 
 ## Links
 
