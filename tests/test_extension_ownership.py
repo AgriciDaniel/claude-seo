@@ -288,6 +288,22 @@ def test_installers_find_a_plugin_install(sandbox, tmp_path: Path, ext: str, whe
     assert _paths(home, ext)[0].exists() is (ext == "firecrawl")
 
 
+@needs_bash
+@pytest.mark.parametrize("ext, key", [("bing-webmaster", "BING_WEBMASTER_API_KEY"), ("matomo", "MATOMO_API_TOKEN")])
+def test_uninstall_clears_an_old_key_from_a_linked_settings_file(sandbox, ext: str, key: str) -> None:
+    home, env = sandbox
+    real = home / "dotfiles" / "settings.json"
+    _write(real, json.dumps({"model": "opus", "env": {key: "old-secret", "MINE": "1"}}))
+    link = home / ".claude" / "settings.json"
+    link.symlink_to(real)
+    gone = _run(ext, "uninstall.sh", env)
+    assert gone.returncode == 0, gone.stdout + gone.stderr
+    assert "Cleared" in gone.stdout and key in gone.stdout
+    assert json.loads(real.read_text(encoding="utf-8")) == {"model": "opus", "env": {"MINE": "1"}}
+    assert link.is_symlink(), "a linked settings.json must stay a link"
+    assert [p.name for p in real.parent.iterdir()] == ["settings.json"], "temp file left behind"
+
+
 def test_posthog_is_registered_read_only() -> None:
     command = 'mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"'
     for name in ("install.sh", "install.ps1"):

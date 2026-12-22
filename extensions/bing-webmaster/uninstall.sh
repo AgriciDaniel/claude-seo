@@ -12,7 +12,8 @@ if [ -f "${SETTINGS_JSON}" ]; then
   python3 -I - "${SETTINGS_JSON}" <<'PY'
 import json, os, sys, tempfile
 
-path = sys.argv[1]
+# A linked settings.json (dotfiles) stays a link: write to its target.
+path = os.path.realpath(sys.argv[1])
 try:
     with open(path, "r", encoding="utf-8") as fh:
         data = json.load(fh)
