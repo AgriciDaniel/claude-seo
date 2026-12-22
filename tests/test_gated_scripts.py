@@ -502,6 +502,16 @@ def test_edit_reads_the_type_from_the_content(monkeypatch, tmp_path, capsys, sen
     assert len(sent) == 1
 
 
+def test_edit_refuses_a_gif_before_it_asks_for_approval(monkeypatch, tmp_path, capsys, sent):
+    """GIF is not on Google's list of image input types, so an approved edit could not work."""
+    module, base, request, _ = edit(monkeypatch, tmp_path, sent)
+    (tmp_path / "in.png").write_bytes(b"GIF89a" + b"0" * 9)
+    code, out = run_main(module, monkeypatch, capsys, base + request)[:2]
+    assert code == 1, out
+    assert "plan_id" not in out
+    assert sent == []
+
+
 def test_a_changed_image_is_another_request(monkeypatch, tmp_path, capsys, sent):
     module, base, request, _ = edit(monkeypatch, tmp_path, sent)
     plan_id = plan_of(run_main(module, monkeypatch, capsys, base + request)[1])["plan_id"]

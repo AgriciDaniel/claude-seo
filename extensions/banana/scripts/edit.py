@@ -38,12 +38,12 @@ def read_image(image_path):
         data = path.read_bytes()
     except OSError as exc:
         banana.fail(f"Cannot read {path}: {exc}")
-    for start, mime in ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF8", "image/gif")):
+    for start, mime in ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg")):
         if data.startswith(start):
             return path, mime, data
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return path, "image/webp", data
-    banana.fail(f"{path} is not a PNG, JPEG, WebP or GIF image. Nothing was sent.")
+    banana.fail(f"{path} is not a PNG, JPEG or WebP image. Nothing was sent.")
 
 
 def edit_image(image_path, prompt, model, api_key, resolution=banana.DEFAULT_RESOLUTION, body=None):
