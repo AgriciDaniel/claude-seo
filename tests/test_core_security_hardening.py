@@ -531,6 +531,8 @@ def test_ag5_lighthouse_agentic_local_mode_pinned_and_guarded(
         captured_cmd.extend(cmd)
         out_arg = next(a for a in cmd if a.startswith("--output-path="))
         out_file = Path(out_arg.split("=", 1)[1])
+        # npx prefers a package found in the current folder, so it starts in an empty one.
+        assert Path(kwargs["cwd"]).is_dir() and not list(Path(kwargs["cwd"]).iterdir())
         out_file.write_text(
             json.dumps(
                 {

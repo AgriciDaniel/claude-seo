@@ -528,6 +528,9 @@ def run_local(
             try:
                 proc = subprocess.run(
                     cmd,
+                    # npx prefers a package of that name in the current project, so
+                    # start it in this empty folder.
+                    cwd=tmpdir,
                     capture_output=True,
                     text=True,
                     encoding="utf-8",

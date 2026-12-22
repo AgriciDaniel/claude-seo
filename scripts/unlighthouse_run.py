@@ -249,10 +249,13 @@ def run(
 
     out_dir = Path(output_dir) if output_dir else Path(tempfile.mkdtemp(
         prefix="claude-seo-unlighthouse-"))
+    out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        with guarded_proxy() as proxy_url:
+        # npx prefers a package of that name in the current project, so start it
+        # in an empty folder.
+        with tempfile.TemporaryDirectory(prefix="claude-seo-npx-") as empty, guarded_proxy() as proxy_url:
             config = build_config(max_routes, page_timeout * 1000, proxy_url)
             config_path = write_config_file(out_dir, config)
             cmd = build_cmd(target, device=device, out_dir=out_dir, config_path=config_path)
@@ -262,6 +265,7 @@ def run(
             env["NODE_OPTIONS"] = f'{env.get("NODE_OPTIONS", "")} --require="{preload.as_posix()}"'.strip()
             proc = subprocess.run(
                 cmd,
+                cwd=empty,
                 env=env,
                 capture_output=True,
                 text=True,

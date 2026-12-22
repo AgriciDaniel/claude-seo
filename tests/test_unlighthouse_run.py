@@ -110,13 +110,17 @@ def test_run_keeps_guard_active_during_unlighthouse_process(monkeypatch, tmp_pat
         proxy = urlsplit(proxy_flag.removeprefix("--proxy-server="))
         assert kwargs["env"]["CLAUDE_SEO_GUARD_PROXY"] == proxy.geturl()
         assert "unlighthouse_http_proxy.cjs" in kwargs["env"]["NODE_OPTIONS"]
+        # npx prefers a package found in the current folder, so it starts in an empty one.
+        assert Path(kwargs["cwd"]).is_dir() and not list(Path(kwargs["cwd"]).iterdir())
+        assert Path(cmd[cmd.index("--output-path") + 1]).is_absolute() and config_path.is_absolute()
         with socket.create_connection((proxy.hostname, proxy.port), timeout=3) as client:
             client.sendall(b"GET http://127.0.0.1:9999/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
             assert b" 403 " in client.recv(1024)
         return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(ul.subprocess, "run", fake_run)
-    result = ul.run("https://example.com", output_dir=str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    result = ul.run("https://example.com", output_dir="report")
     assert result["ok"] is True
 
 
