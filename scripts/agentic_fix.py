@@ -437,7 +437,9 @@ def draft_webmcp(url: str, html: str) -> list:
         schema = {"type": "object", "properties": properties}
         if required:
             schema["required"] = required
-        annotations = {"readOnlyHint": not consequential}
+        # A form without a method is often one that a script handles, such as a
+        # signup form, so only an explicit GET counts as read-only.
+        annotations = {"readOnlyHint": method == "get" and bool(form.get("method"))}
         if consequential:
             annotations["consequentialHint"] = True
         imperative = IMPERATIVE_TEMPLATE.format(
@@ -452,6 +454,11 @@ def draft_webmcp(url: str, html: str) -> list:
             "Log SubmitEvent.agentInvoked server-side and rate-limit agent submissions.",
         ]
         review_notes[1:1] = field_notes
+        if not form.get("method"):
+            review_notes.insert(1, (
+                "The form has no method attribute, so a script may handle it. readOnlyHint "
+                "is false; set it to true only when submitting changes nothing (a search). "
+                "When it sends, buys or deletes something, add consequentialHint: true."))
         if flagged:
             review_notes.insert(
                 0,

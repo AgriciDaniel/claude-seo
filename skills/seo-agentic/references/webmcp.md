@@ -84,7 +84,9 @@ if (window.toolManager?.registerTool) {
 
 The origin-trial token enables the API for ordinary Chrome visitors during the
 trial. `agentic_fix.py webmcp <url>` drafts one tool per real form in this
-pattern, bound to the form's own submit handler.
+pattern, bound to the form's own submit handler. It sets `readOnlyHint: true`
+only for a form with `method="get"`. A form without a method may be handled by a
+script, so check what it does before you set either hint.
 
 `agentic_check.py` finds these entry points by scanning the page's text and its
 same-origin scripts, minified or not. It does not follow an alias

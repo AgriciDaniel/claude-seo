@@ -225,3 +225,16 @@ def test_review_notes_a_flagged_checkbox_the_tool_will_uncheck():
     joined = " ".join(review)
     assert "Field 'topics' had a flagged checkbox value left out of the enum" in joined
     assert "attacker@example.com" not in joined
+
+
+@pytest.mark.parametrize(
+    "attribute, read_only, consequential",
+    [('method="get"', True, False), ('method="GET"', True, False), ("", False, False), ('method="post"', False, True)],
+)
+def test_only_an_explicit_get_form_is_marked_read_only(attribute, read_only, consequential):
+    """A form without a method is often a signup form that a script handles."""
+    html = f'<form id="signup" {attribute}><input name="email" type="email"></form>'
+    tool = drafter.draft_webmcp("https://e.test/", html)[0]
+    assert f'"readOnlyHint": {str(read_only).lower()}' in tool["imperative_js"]
+    assert tool["consequential"] is consequential
+    assert any("no method attribute" in note for note in tool["review"]) is (attribute == "")
