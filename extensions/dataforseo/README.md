@@ -27,7 +27,7 @@ cd claude-seo
 ```
 
 The installer will:
-1. Prompt for your DataForSEO username and password
+1. Prompt for your DataForSEO username and [API password](docs/DATAFORSEO-SETUP.md#2-find-api-credentials) (not your account password)
 2. Install the skill and agent files
 3. Configure the MCP server in `~/.claude.json`
 4. Pre-download the `dataforseo-mcp-server` npm package
@@ -135,7 +135,7 @@ When installed, other Claude SEO skills automatically detect DataForSEO availabi
 
 ### API errors
 
-- **401 Unauthorized**: Check username/password in ~/.claude.json
+- **401 Unauthorized**: Check the username and the API password (not your account password) in ~/.claude.json
 - **402 Payment Required**: Add credits at [app.dataforseo.com](https://app.dataforseo.com)
 - **429 Rate Limited**: Wait and retry (DataForSEO has per-second limits)
 

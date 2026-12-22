@@ -3,35 +3,18 @@ set -euo pipefail
 
 main() {
     echo "→ Uninstalling DataForSEO extension..."
+    SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    # shellcheck source=extensions/common.sh
+    . "${SOURCE_DIR}/../common.sh"
 
-    # Remove skill
-    rm -rf "${HOME}/.claude/skills/seo-dataforseo"
+    ext_remove "agents/seo-dataforseo.md" "seo-dataforseo"
+    ext_remove "skills/seo-dataforseo" "seo-dataforseo"
 
-    # Remove agent
-    rm -f "${HOME}/.claude/agents/seo-dataforseo.md"
-
-    # Remove field config
+    # Field config that releases up to v3.0.0 installed
     rm -f "${HOME}/.claude/skills/seo/dataforseo-field-config.json"
 
-    # Remove MCP server entry from ~/.claude.json
-    MCP_CONFIG_FILE="${HOME}/.claude.json"
-    if [ -f "${MCP_CONFIG_FILE}" ]; then
-        python3 - "${MCP_CONFIG_FILE}" <<'PY' 2>/dev/null || echo "  ⚠  Could not auto-remove MCP config. Remove 'dataforseo' from ~/.claude.json manually."
-import json, os, sys
-settings_path = sys.argv[1]
-with open(settings_path, 'r') as f:
-    settings = json.load(f)
-if 'mcpServers' in settings and 'dataforseo' in settings['mcpServers']:
-    del settings['mcpServers']['dataforseo']
-    if not settings['mcpServers']:
-        del settings['mcpServers']
-    with open(settings_path, 'w') as f:
-        json.dump(settings, f, indent=2)
-    print('  ✓ Removed dataforseo from ~/.claude.json')
-else:
-    print('  ✓ No dataforseo entry in ~/.claude.json')
-PY
-    fi
+    ext_remove_mcp dataforseo dataforseo-mcp-server \
+        DATAFORSEO_PASSWORD DATAFORSEO_USERNAME ENABLED_MODULES FIELD_CONFIG_PATH
 
     echo "✓ DataForSEO extension uninstalled."
 }

@@ -56,11 +56,14 @@ $BingPlain = [System.Net.NetworkCredential]::new("", $BingKey).Password
 if (-not $BingPlain -and -not $IdxKey) { throw "Provide at least one of: Bing API key, IndexNow key." }
 if ($InstallMode -eq "manual") {
     $SkillTarget = Join-Path $SkillDir "seo-bing"
+    . (Join-Path (Split-Path -Parent $SourceDir) "common.ps1")
+    Protect-ExtItem "skills/seo-bing" "seo-bing"
     New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
     # Same rewrite the main installer applies; Claude Code's Bash tool expands $HOME on Windows too.
     $Doc = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-bing/SKILL.md"))
     $Doc = $Doc.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
     [System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $Doc, (New-Object System.Text.UTF8Encoding $false))
+    Save-ExtRecord "seo-bing" @("skills/seo-bing")
     Write-Host "Installed skill: $SkillTarget"
 }
 $ConfigParent = Split-Path -Parent $ConfigJson

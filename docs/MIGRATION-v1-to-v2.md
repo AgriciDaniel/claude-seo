@@ -166,11 +166,8 @@ git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.g
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 
-# Verify the new requirements pin landed
-pip install -r claude-seo/requirements.txt
-
-# Confirm Playwright Chromium is installed (used by render_page)
-playwright install chromium
+# Install the Python packages and Chromium into the managed runtime
+~/.claude/skills/seo/scripts/claude-seo setup
 
 # Verify manifest consistency
 python3 -m pytest claude-seo/tests/test_manifest_consistency.py -v

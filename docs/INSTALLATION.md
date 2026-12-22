@@ -4,7 +4,7 @@
 
 - **Python 3.11 to 3.14** with pip. Python 3.10 reached end of life in October 2026, and 3.15 waits on the Google Ads client library
 - **Git** for cloning the repository
-- **Claude Code CLI** installed and configured
+- **Claude Code 2.1.295 or newer** for the plugin install. Older versions do not know the hook setting `onFailure`, so a safety hook that cannot start would let the action through ([Claude Code changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), checked 2026-12-22)
 - **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json`, including the PreToolUse security and DataForSEO budget guard, is started through `node`; without it the hooks do not run, and under Claude Code tool calls go through unguarded (under GitHub Copilot CLI the guarded tool calls are denied instead). Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
 
 Optional:
@@ -12,7 +12,7 @@ Optional:
 
 ## Quick Install
 
-### Plugin Install (Claude Code 1.0.33+)
+### Plugin Install (Claude Code 2.1.295 or newer)
 
 The recommended path. Inside Claude Code:
 
@@ -24,7 +24,18 @@ The recommended path. Inside Claude Code:
 
 Plugin installation does not run package managers. `/seo setup` is an explicit,
 one-time provisioning step that writes the virtual environment and browser only
-to Claude's persistent plugin data. Use `/seo doctor` for a read-only check.
+to Claude SEO's own data folder. Use `/seo doctor` for a read-only check.
+
+That folder is the one in `CLAUDE_PLUGIN_DATA`, but only when its name is
+`claude-seo` or starts with `claude-seo-`. Another plugin can export its own
+folder in that variable; Claude SEO then ignores it, says so, and uses the
+folder below. Set `CLAUDE_SEO_DATA_DIR` to choose a folder yourself.
+
+| System | Folder without a usable `CLAUDE_PLUGIN_DATA` |
+|--------|------|
+| Linux | `~/.local/share/claude-seo/` (or under `XDG_DATA_HOME`) |
+| macOS | `~/Library/Application Support/claude-seo/` |
+| Windows | `%LOCALAPPDATA%\claude-seo\` |
 
 ### Manual Install (Unix, macOS, Linux)
 
@@ -99,12 +110,15 @@ The installer copies files to:
 | Runtime launcher | `~/.claude/skills/seo/scripts/claude-seo` |
 | Isolated Python | `~/.claude/skills/seo/.venv/` |
 
-On macOS and Linux, `install.sh` lists what it installed in
-`~/.claude/skills/seo/.claude-seo-manifest`, and `uninstall.sh` removes only
-those items. If a skill or agent of your own already uses one of these names,
+The installer lists what it installed in
+`~/.claude/skills/seo/.claude-seo-manifest`, and the uninstaller removes only
+those items. A skill is removed as a whole folder, so keep your own files
+elsewhere. If a skill or agent of your own already uses one of these names,
 the installer moves it to `~/.claude/claude-seo-backup-<date>-<time>/`
 (for example `claude-seo-backup-20261212-143005`) before copying.
 An earlier Claude SEO install is upgraded in place and keeps its runtime.
+The installers in `extensions/` follow the same rules, and they keep an MCP
+server of the same name in `~/.claude.json` that they did not write.
 
 ## Verify Installation
 
@@ -138,7 +152,9 @@ git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/uninstall.sh
 ```
 
-On macOS and Linux, `uninstall.sh` removes the skills and agents listed in `~/.claude/skills/seo/.claude-seo-manifest`, and nothing else. For an install made by v2.7.1 or earlier, which has no manifest, it removes `~/.claude/skills/seo/` and the `seo-*` skills and agents those releases shipped, each only when its frontmatter `name:` matches, and lists any other `seo-*` item it leaves in place. On Windows, `uninstall.ps1` still removes `~/.claude/skills/seo/`, every `~/.claude/skills/seo-*/` directory and every `~/.claude/agents/seo-*.md` file. Do not maintain a hand-coded `rm` list. The shipped uninstaller is the canonical source.
+On Windows, run `powershell -ExecutionPolicy Bypass -File claude-seo\uninstall.ps1` instead.
+
+The uninstaller removes the skills and agents listed in `~/.claude/skills/seo/.claude-seo-manifest`, and nothing else. An older install has no manifest (v2.7.1 or earlier on macOS and Linux, v3.0.0 or earlier on Windows). There it removes `~/.claude/skills/seo/` and the `seo-*` skills and agents those releases shipped, each only when its frontmatter `name:` matches, and lists any other `seo-*` item it leaves in place. Do not maintain a hand-coded `rm` list. The shipped uninstaller is the canonical source.
 
 Credentials and DataForSEO spend records in `~/.config/claude-seo/` (or your `CLAUDE_SEO_PROFILE_DIR` directory) and extension MCP server entries in `~/.claude.json` are left in place. Delete that directory yourself, and remove each MCP entry with that extension's own `uninstall.sh` (for example `bash claude-seo/extensions/dataforseo/uninstall.sh`) or with `claude mcp remove <name>`.
 

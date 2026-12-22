@@ -47,6 +47,10 @@ main() {
     read -rp "Default site ID (idSite, optional, e.g. 1): " MATOMO_SITE_ID
     echo
 
+    # shellcheck source=extensions/common.sh
+    . "${SOURCE_DIR}/../common.sh"
+    ext_claim "agents/seo-matomo.md" "seo-matomo"
+    ext_claim "skills/seo-matomo" "seo-matomo"
     mkdir -p "${SKILL_DIR}/seo-matomo"
     sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
         "${SOURCE_DIR}/skills/seo-matomo/SKILL.md" > "${SKILL_DIR}/seo-matomo/SKILL.md"
@@ -55,6 +59,7 @@ main() {
     mkdir -p "${AGENTS_DIR}"
     sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
         "${SOURCE_DIR}/agents/seo-matomo.md" > "${AGENTS_DIR}/seo-matomo.md"
+    ext_record "seo-matomo" "skills/seo-matomo" "agents/seo-matomo.md"
     echo "✓ Installed agent: ${AGENTS_DIR}/seo-matomo.md"
 
     # Credentials go to matomo.json (0600, atomic) in ~/.config/claude-seo/,

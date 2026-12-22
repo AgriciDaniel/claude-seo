@@ -7,7 +7,6 @@ set -euo pipefail
 main() {
     SKILL_DIR="${HOME}/.claude/skills/seo-dataforseo"
     AGENT_DIR="${HOME}/.claude/agents"
-    SEO_SKILL_DIR="${HOME}/.claude/skills/seo"
     # MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
     # NOT ~/.claude/settings.json - `mcpServers` is not a key Claude Code reads
     # there, so entries written to settings.json silently never load.
@@ -19,21 +18,25 @@ main() {
     echo "════════════════════════════════════════"
     echo ""
 
-    # Support both manual (~/.claude/skills/seo) and marketplace
-    # (plugin install -> ~/.claude/plugins/cache/.../skills/seo) installations.
-    # Resolve early using BASH_SOURCE so it works even when run from the plugin cache.
-    _EARLY_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    _PLUGIN_SEO_DIR="$(cd "${_EARLY_SCRIPT_DIR}/../.." 2>/dev/null && pwd)/skills/seo"
-    if [ ! -d "${SEO_SKILL_DIR}" ] && [ -d "${_PLUGIN_SEO_DIR}" ]; then
-        SEO_SKILL_DIR="${_PLUGIN_SEO_DIR}"
+    # Determine script directory (works from repo or standalone path)
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+    # Check if running from repo or standalone
+    if [ -f "${SCRIPT_DIR}/skills/seo-dataforseo/SKILL.md" ]; then
+        SOURCE_DIR="${SCRIPT_DIR}"
+    elif [ -f "${SCRIPT_DIR}/extensions/dataforseo/skills/seo-dataforseo/SKILL.md" ]; then
+        SOURCE_DIR="${SCRIPT_DIR}/extensions/dataforseo"
+    else
+        echo "✗ Cannot find extension source files."
+        echo "  Run this script from the claude-seo repo: ./extensions/dataforseo/install.sh"
+        exit 1
     fi
-    if [ ! -d "${SEO_SKILL_DIR}" ]; then
-        _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/*/claude-seo/"*/skills/seo 2>/dev/null | tail -n1 || true)
-        [ -n "${_GLOB_MATCH}" ] && [ -d "${_GLOB_MATCH}" ] && SEO_SKILL_DIR="${_GLOB_MATCH}"
-    fi
+    # shellcheck source=extensions/common.sh
+    . "${SOURCE_DIR}/../common.sh"
 
     # Check prerequisites
-    if [ ! -d "${SEO_SKILL_DIR}" ]; then
+    ext_find_claude_seo "${SOURCE_DIR}"
+    if [ -z "${INSTALL_MODE}" ]; then
         echo "✗ Claude SEO is not installed."
         echo "  Install it first:"
         echo "    git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git"
@@ -74,44 +77,16 @@ main() {
         exit 1
     fi
 
-    read -rsp "DataForSEO password: " DFSE_PASSWORD
+    echo "DataForSEO creates the API password itself. It is not your account password."
+    echo "Find it at: https://app.dataforseo.com/api-access"
+    read -rsp "DataForSEO API password: " DFSE_PASSWORD
     echo ""
     if [ -z "${DFSE_PASSWORD}" ]; then
-        echo "✗ Password cannot be empty."
+        echo "✗ API password cannot be empty."
         exit 1
     fi
 
-    # Determine script directory (works from repo or standalone path)
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-    # Check if running from repo or standalone
-    if [ -f "${SCRIPT_DIR}/skills/seo-dataforseo/SKILL.md" ]; then
-        SOURCE_DIR="${SCRIPT_DIR}"
-    elif [ -f "${SCRIPT_DIR}/extensions/dataforseo/skills/seo-dataforseo/SKILL.md" ]; then
-        SOURCE_DIR="${SCRIPT_DIR}/extensions/dataforseo"
-    else
-        echo "✗ Cannot find extension source files."
-        echo "  Run this script from the claude-seo repo: ./extensions/dataforseo/install.sh"
-        exit 1
-    fi
-
-    # Install skill
     echo ""
-    echo "→ Installing DataForSEO skill..."
-    mkdir -p "${SKILL_DIR}"
-    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
-        "${SOURCE_DIR}/skills/seo-dataforseo/SKILL.md" > "${SKILL_DIR}/SKILL.md"
-
-    # Install agent
-    echo "→ Installing DataForSEO agent..."
-    mkdir -p "${AGENT_DIR}"
-    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
-        "${SOURCE_DIR}/agents/seo-dataforseo.md" > "${AGENT_DIR}/seo-dataforseo.md"
-
-    # Older releases installed a field config that the pinned server rejects.
-    # The entry written below no longer names it, so the old copy can go.
-    rm -f "${SEO_SKILL_DIR}/dataforseo-field-config.json"
-
     # Merge MCP config into ~/.claude.json
     echo "→ Configuring MCP server..."
 
@@ -120,20 +95,49 @@ main() {
     CLAUDE_SEO_USERNAME="${DFSE_USERNAME}" CLAUDE_SEO_SECRET="${DFSE_PASSWORD}" python3 - "${MCP_CONFIG_FILE}" <<'PY'
 import json, os, sys, tempfile
 
-settings_path = sys.argv[1]
+# A linked ~/.claude.json (dotfiles) stays a link: write to its target.
+settings_path = os.path.realpath(sys.argv[1])
 username = os.environ["CLAUDE_SEO_USERNAME"]
 password = os.environ["CLAUDE_SEO_SECRET"]
+NAME = 'dataforseo'
+PACKAGE = 'dataforseo-mcp-server'
+# FIELD_CONFIG_PATH was written by releases up to v3.0.0.
+ENV_NAMES = {'DATAFORSEO_USERNAME', 'DATAFORSEO_PASSWORD', 'ENABLED_MODULES', 'FIELD_CONFIG_PATH'}
 
 if os.path.exists(settings_path):
     try:
-        with open(settings_path) as f:
+        with open(settings_path, encoding='utf-8') as f:
             settings = json.load(f)
-    except json.JSONDecodeError:
+    except ValueError:
         sys.exit(f"✗ {settings_path} is not valid JSON. Nothing was changed; fix it and rerun.")
 else:
     settings = {}
 
-settings.setdefault('mcpServers', {})['dataforseo'] = {
+
+def written_by_installer(entry):
+    if not isinstance(entry, dict) or set(entry) != {'command', 'args', 'env'}:
+        return False
+    args, env = entry['args'], entry['env']
+    return (
+        entry['command'] == 'npx'
+        and isinstance(args, list) and len(args) == 2 and args[0] == '-y'
+        and str(args[1]).split('@')[0] == PACKAGE
+        and isinstance(env, dict) and 'DATAFORSEO_PASSWORD' in env and set(env) <= ENV_NAMES
+    )
+
+
+if not isinstance(settings, dict) or not isinstance(settings.get('mcpServers') or {}, dict):
+    sys.exit(f"✗ {settings_path} does not have the expected structure. Nothing was changed; fix it and rerun.")
+servers = settings.get('mcpServers') or {}
+settings['mcpServers'] = servers
+if NAME in servers and not written_by_installer(servers[NAME]):
+    print(f"  ! ~/.claude.json already has a {NAME} server that this installer did not write. It was kept,")
+    print("    and the credentials you entered were not saved. To replace it, run:")
+    print(f"    claude mcp remove {NAME}")
+    print("    and then run this installer again.")
+    sys.exit(0)
+
+servers['dataforseo'] = {
     'command': 'npx',
     'args': ['-y', 'dataforseo-mcp-server@2.8.10'],
     'env': {
@@ -159,10 +163,23 @@ except BaseException:
 
 print('  ✓ MCP server configured in ~/.claude.json')
 PY
-    if [ $? -ne 0 ]; then
-        echo "  ⚠  Could not auto-configure MCP server."
-        echo "  Add the dataforseo server manually to ~/.claude.json"
-        echo "  See: extensions/dataforseo/docs/DATAFORSEO-SETUP.md"
+
+    if [ "${INSTALL_MODE}" = "manual" ]; then
+        echo "→ Installing DataForSEO skill and agent..."
+        ext_claim "agents/seo-dataforseo.md" "seo-dataforseo"
+        ext_claim "skills/seo-dataforseo" "seo-dataforseo"
+        mkdir -p "${SKILL_DIR}" "${AGENT_DIR}"
+        sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+            "${SOURCE_DIR}/skills/seo-dataforseo/SKILL.md" > "${SKILL_DIR}/SKILL.md"
+        sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+            "${SOURCE_DIR}/agents/seo-dataforseo.md" > "${AGENT_DIR}/seo-dataforseo.md"
+        ext_record "seo-dataforseo" "skills/seo-dataforseo" "agents/seo-dataforseo.md"
+        # Older releases installed a field config that the pinned server rejects.
+        # The entry written above no longer names it, so the old copy can go.
+        rm -f "${HOME}/.claude/skills/seo/dataforseo-field-config.json"
+    else
+        # A copy would call a launcher path that only a manual install has.
+        echo "✓ claude-seo plugin detected: its own DataForSEO skill and agent are used, nothing to copy."
     fi
 
     # Pre-warm npm package without starting the MCP server binary.

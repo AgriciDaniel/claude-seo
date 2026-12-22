@@ -34,6 +34,9 @@ if ($InstallMode -eq "plugin") {
 if ($InstallMode -eq "manual") {
     # Neither file carries a ${CLAUDE_PLUGIN_ROOT} launcher path, so a plain copy is correct.
     $SkillTarget = Join-Path $SkillDir "seo-posthog"
+    . (Join-Path (Split-Path -Parent $SourceDir) "common.ps1")
+    Protect-ExtItem "agents/seo-posthog.md" "seo-posthog"
+    Protect-ExtItem "skills/seo-posthog" "seo-posthog"
     New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
     Copy-Item (Join-Path $SourceDir "skills/seo-posthog/SKILL.md") (Join-Path $SkillTarget "SKILL.md") -Force
     Write-Host "Installed skill: $SkillTarget"
@@ -41,14 +44,17 @@ if ($InstallMode -eq "manual") {
     New-Item -ItemType Directory -Path $AgentsDir -Force | Out-Null
     $AgentTarget = Join-Path $AgentsDir "seo-posthog.md"
     Copy-Item (Join-Path $SourceDir "agents/seo-posthog.md") $AgentTarget -Force
+    Save-ExtRecord "seo-posthog" @("skills/seo-posthog", "agents/seo-posthog.md")
     Write-Host "Installed agent: $AgentTarget"
 }
 
+# readonly=true makes the server leave out every tool that writes.
+# https://posthog.com/docs/model-context-protocol/faq (checked 2026-12-22)
 if (Get-Command claude -ErrorAction SilentlyContinue) {
     Write-Host ""
-    $Reply = Read-Host "Register the PostHog MCP server now (https://mcp.posthog.com/mcp)? [y/N]"
+    $Reply = Read-Host "Register the PostHog MCP server now, read-only (https://mcp.posthog.com/mcp)? [y/N]"
     if ($Reply -match '^[Yy]$') {
-        & claude mcp add --transport http posthog https://mcp.posthog.com/mcp
+        & claude mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"
         # A native command's non-zero exit does not throw, even with Stop.
         if ($LASTEXITCODE -eq 0) {
             Write-Host "MCP server registered. Run /mcp in Claude Code to authenticate."
@@ -59,10 +65,11 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 } else {
     Write-Host ""
     Write-Host "! 'claude' CLI not found. Register the MCP server manually:"
-    Write-Host "  claude mcp add --transport http posthog https://mcp.posthog.com/mcp"
+    Write-Host '  claude mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"'
 }
 
 Write-Host ""
-Write-Host "Use read-only PostHog access when you authenticate (see the setup doc)."
+Write-Host "Use read-only PostHog access when you authenticate too (see the setup doc)."
+Write-Host "Registered without readonly=true before? Run 'claude mcp remove posthog', then this installer."
 Write-Host "Done. Verify inside Claude Code with: /seo posthog check"
 Write-Host "Full docs: extensions/posthog/docs/POSTHOG-SETUP.md"

@@ -99,7 +99,8 @@ For diagnosis, execute
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" doctor --json`; its output
 intentionally omits absolute paths and environment values. If any
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run` command reports that setup is
-required, suggest `/seo setup` and do not improvise a `pip install`.
+required, suggest `/seo setup` and do not improvise a `pip install`. If it prints a
+notice about another plugin's folder, pass it on and never delete those files yourself.
 
 ## Orchestration Logic
 

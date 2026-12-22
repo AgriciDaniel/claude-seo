@@ -7,10 +7,13 @@ $SkillDir = Join-Path $HOME ".claude/skills"
 if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "claude-seo not installed" }
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SkillTarget = Join-Path $SkillDir "seo-unlighthouse"
+. (Join-Path (Split-Path -Parent $SourceDir) "common.ps1")
+Protect-ExtItem "skills/seo-unlighthouse" "seo-unlighthouse"
 New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
 $skillRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-unlighthouse/SKILL.md"))
 $skillRewritten = $skillRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
 [System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $skillRewritten, (New-Object System.Text.UTF8Encoding $false))
+Save-ExtRecord "seo-unlighthouse" @("skills/seo-unlighthouse")
 try {
     $ErrorActionPreference = "Continue"
     & npx --yes --package=unlighthouse@0.13.5 unlighthouse-ci --help *> $null

@@ -150,7 +150,7 @@ def test_posthog_installers_register_only_the_mcp_server_for_plugin_installs():
     ps = (ROOT / "extensions/posthog/install.ps1").read_text(encoding="utf-8")
     for text in (sh, ps):
         assert "registering the MCP server only" in text
-        assert "mcp add --transport http posthog https://mcp.posthog.com/mcp" in text
+        assert 'mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"' in text
         assert "API key" not in text and "token" not in text.lower()
     # Neither file carries a launcher path, so the manual copy needs no rewrite.
     for rel in ("skills/seo-posthog/SKILL.md", "agents/seo-posthog.md"):
@@ -234,7 +234,7 @@ def test_posthog_manual_install_copies_skill_and_agent(tmp_path):
         ROOT / "agents/seo-posthog.md"
     ).read_bytes()
     # No claude CLI on PATH: the installer prints the manual command instead.
-    assert "claude mcp add --transport http posthog https://mcp.posthog.com/mcp" in proc.stdout
+    assert 'claude mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"' in proc.stdout
 
 
 @_NEEDS_BASH

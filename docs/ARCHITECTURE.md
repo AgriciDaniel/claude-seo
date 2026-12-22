@@ -257,7 +257,8 @@ when the plugin root contains spaces. Manual installers (`install.sh`,
 and rewrite that canonical token to the absolute path in every Markdown file
 they install, because a manual install has no plugin root.
 
-Plugin environments live under persistent `CLAUDE_PLUGIN_DATA`. Manual installs
+Plugin environments live under persistent `CLAUDE_PLUGIN_DATA`
+when that folder is Claude SEO's own, otherwise a `claude-seo` folder in the user's data directory. Manual installs
 keep the compatible `~/.claude/skills/seo/.venv` location. A state marker records
 the runtime schema, requirements SHA-256, Python major and minor version, public
 plugin version, and browser state. Requirements, runtime-schema, or Python ABI

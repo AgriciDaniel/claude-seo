@@ -250,6 +250,16 @@ main() {
         done <<< "${OLD_MANIFEST}"
     fi
 
+    # An install from before the manifest can hold skills and agents that this
+    # release no longer ships. Record those too, or uninstall.sh would leave them.
+    if [ "${LEGACY_INSTALL}" -eq 1 ]; then
+        for key in $(printf 'skills/%s ' ${LEGACY_SKILLS}; printf 'agents/%s.md ' ${LEGACY_AGENTS}); do
+            if owned_by_claude_seo "${HOME}/.claude/${key}" "${key}" && ! grep -qxF -- "${key}" "${NEW_MANIFEST}"; then
+                echo "${key}" >> "${NEW_MANIFEST}"
+            fi
+        done
+    fi
+
     # Record what this install owns, for the next install and for uninstall.sh.
     cp "${NEW_MANIFEST}" "${SKILL_DIR}/${MANIFEST_NAME}"
     if [ -d "${BACKUP_DIR}" ]; then

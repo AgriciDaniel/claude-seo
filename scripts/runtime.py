@@ -7,6 +7,10 @@ dispatches work through the managed virtual environment created by ``setup``.
 Skills, agents, and hooks invoke that launcher as
 ``"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"``; the repository keeps no
 top-level ``bin/`` directory because hosted marketplaces reject one.
+
+Exit codes: 0 success; 1 setup failed and the previous environment was kept;
+2 usage error, unsupported Python or unknown script; 3 setup is required;
+10 setup finished without Chromium. ``run`` passes on the script's own code.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+PLUGIN_NAME = "claude-seo"
 RUNTIME_SCHEMA = 1
 # Supported interpreter range. scripts/claude-seo and install.ps1 repeat these
 # bounds, and tests/test_python_range.py keeps every copy in step. 3.15 waits
@@ -103,8 +108,29 @@ def _requirements_hash(root: Path) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _plugin_data_env() -> tuple[str | None, Path | None]:
+    """Split CLAUDE_PLUGIN_DATA into (our folder, another plugin's folder).
+
+    Another plugin can export its own value into the shell that starts this
+    script. Claude Code names the folder ``<plugin>-<marketplace>``, so only
+    ``claude-seo`` and ``claude-seo-*`` are ours. The name is read before
+    symlinks are resolved, because a user may keep the folder on another disk.
+    """
+    raw = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not raw:
+        return None, None
+    path = Path(raw)
+    if path.name == PLUGIN_NAME or path.name.startswith(f"{PLUGIN_NAME}-"):
+        return raw, None
+    return None, path
+
+
 def _is_plugin(root: Path) -> bool:
-    if os.environ.get("CLAUDE_PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_ROOT"):
+    if _plugin_data_env()[0]:
+        return True
+    # CLAUDE_PLUGIN_ROOT can belong to another plugin as well.
+    plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    if plugin_root and Path(plugin_root).resolve() == root.resolve():
         return True
     return (root / ".claude-plugin" / "plugin.json").is_file() and not (root / ".git").exists()
 
@@ -126,7 +152,7 @@ def _data_dir(root: Path) -> tuple[Path, str]:
     override = os.environ.get("CLAUDE_SEO_DATA_DIR")
     if override:
         return _configured_data_dir(override), "override"
-    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    plugin_data = _plugin_data_env()[0]
     if plugin_data:
         return _configured_data_dir(plugin_data), "plugin"
     if _is_plugin(root):
@@ -156,6 +182,18 @@ def _load_state(data_dir: Path) -> dict[str, Any]:
         return {}
 
 
+def _leftover_runtime(folder: Path) -> list[Path]:
+    """List what an older Claude SEO setup wrote into another plugin's folder.
+
+    Read-only. The state file identifies the runtime as ours; without it
+    nothing is reported, because the files may belong to that plugin.
+    """
+    if not {"runtime_schema", "plugin_version", "requirements_sha256"} <= _load_state(folder).keys():
+        return []
+    names = (".venv", ".venv.previous", "ms-playwright", "runtime-state.json")
+    return [folder / name for name in names if (folder / name).exists()]
+
+
 def _expected(root: Path) -> dict[str, Any]:
     return {
         "runtime_schema": RUNTIME_SCHEMA,
@@ -180,6 +218,10 @@ def _python_range_message() -> str:
 
 def _status(root: Path) -> dict[str, Any]:
     data_dir, mode = _data_dir(root)
+    foreign_data = _plugin_data_env()[1]
+    leftover: list[Path] = []
+    if foreign_data and foreign_data.expanduser().resolve() != data_dir:
+        leftover = _leftover_runtime(foreign_data.expanduser())
     venv = data_dir / ".venv"
     python = _venv_python(venv)
     state = _load_state(data_dir)
@@ -212,7 +254,35 @@ def _status(root: Path) -> dict[str, Any]:
         "python_path": python,
         "state": state,
         "expected": expected,
+        "foreign_data": foreign_data,
+        "leftover": leftover,
     }
+
+
+def _print_data_notice(status: dict[str, Any]) -> None:
+    """Say on stderr that another plugin's data folder was ignored.
+
+    Printed by setup, doctor and a blocked run. A run that works stays quiet:
+    the notice would be repeated for every script and mixed into its output.
+    """
+    foreign = status["foreign_data"]
+    lines: list[str] = []
+    if foreign and status["mode"] != "override":
+        lines.append(
+            f"Claude SEO notice: CLAUDE_PLUGIN_DATA names another plugin's folder ({foreign.name!r}). "
+            "It is ignored; Claude SEO uses its own folder."
+        )
+    if status["leftover"]:
+        lines += [
+            f"Claude SEO notice: an earlier Claude SEO setup left its runtime in {foreign.name!r}. Nothing was deleted.",
+            "To clean up by hand (agents: tell the user, do not delete these files yourself):",
+            "  1. Run `/seo setup`, then check that `/seo doctor` reports ready.",
+            "  2. Close other sessions that use Claude SEO.",
+            "  3. Check that the other plugin does not use these items, then delete only them, not the folder:",
+            *(f"     {_display_path(path)}" for path in status["leftover"]),
+        ]
+    if lines:
+        print("\n".join(lines), file=sys.stderr)
 
 
 # dyld's own default fallback list. Setting DYLD_FALLBACK_LIBRARY_PATH
@@ -278,6 +348,14 @@ def _redact(text: str) -> str:
     return text
 
 
+def _display_path(path: Path) -> str:
+    """Path for the user, with the home folder written as ``~``."""
+    try:
+        return f"~/{path.relative_to(Path.home()).as_posix()}"
+    except (RuntimeError, ValueError):
+        return str(path)
+
+
 def _tail(text: str, limit: int = 30, width: int = 400) -> str:
     lines = [line.rstrip()[:width] for line in text.splitlines() if line.strip()]
     return "\n".join(f"  {line}" for line in lines[-limit:])
@@ -300,26 +378,39 @@ def _run_checked(
 class SetupLock:
     def __init__(self, path: Path):
         self.path = path
+        self.token = f"{os.getpid()}\n{time.time_ns()}\n"
+
+    def _create(self) -> None:
+        with self.path.open("x", encoding="utf-8") as handle:
+            handle.write(self.token)
 
     def __enter__(self) -> "SetupLock":
         self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with self.path.open("x", encoding="utf-8") as handle:
-                handle.write(f"{os.getpid()}\n{int(time.time())}\n")
+            self._create()
         except FileExistsError:
             try:
                 age = time.time() - self.path.stat().st_mtime
             except OSError:
                 age = 0
             if age <= LOCK_STALE_SECONDS:
-                raise RuntimeError("another Claude SEO setup is already running")
+                raise RuntimeError(
+                    "another Claude SEO setup is already running. Wait for it to finish. If none is "
+                    f"running, the lock expires {LOCK_STALE_SECONDS // 60} minutes after that setup started"
+                )
             self.path.unlink(missing_ok=True)
-            with self.path.open("x", encoding="utf-8") as handle:
-                handle.write(f"{os.getpid()}\n{int(time.time())}\n")
+            self._create()
         return self
 
     def __exit__(self, *_: object) -> None:
-        self.path.unlink(missing_ok=True)
+        # A setup that outlived the stale limit may have lost the lock to
+        # another one, so remove it only while it is still ours.
+        try:
+            ours = self.path.read_text(encoding="utf-8") == self.token
+        except OSError:
+            return
+        if ours:
+            self.path.unlink(missing_ok=True)
 
 
 def _replace_with_retry(source: Path, target: Path, attempts: int = 8) -> None:
@@ -339,85 +430,126 @@ def _replace_with_retry(source: Path, target: Path, attempts: int = 8) -> None:
             time.sleep(0.25 * (attempt + 1))
 
 
+def _interpreter_candidates() -> list[str]:
+    """Paths of the running Python to build the environment from, in order.
+
+    ``python -m venv`` records the path it was started through. When that is a
+    link into another folder, such as the ~/.local/bin/python3.13 that uv
+    creates, the new Python looks for its standard library beside the link and
+    cannot start. The resolved path always works, but it comes last: Homebrew's
+    names a version folder that the next upgrade deletes.
+    """
+    base = getattr(sys, "_base_executable", None) or sys.executable
+    return list(dict.fromkeys((sys.executable, base, os.path.realpath(base))))
+
+
+def _create_venv(staged: Path, env: dict[str, str]) -> Path:
+    """Create a venv without pip and return its Python, checked to start."""
+    python = _venv_python(staged)
+    failure: Exception | None = None
+    for interpreter in _interpreter_candidates():
+        shutil.rmtree(staged, ignore_errors=True)
+        try:
+            _run_checked(
+                [interpreter, "-m", "venv", "--without-pip", str(staged)],
+                env=env,
+                stage="virtual environment creation",
+            )
+            _run_checked([str(python), "-c", "import encodings"], env=env, stage="virtual environment start check")
+            return python
+        except (OSError, RuntimeError) as exc:
+            failure = failure or exc
+    raise RuntimeError(f"{failure}\nSet CLAUDE_SEO_PYTHON to another supported Python and retry.")
+
+
+def _install_runtime(root: Path, status: dict[str, Any], *, skip_browser: bool) -> bool:
+    """Build the environment, swap it in and return whether Chromium is ready.
+
+    The caller holds the setup lock. Rollback and cleanup happen here, so no
+    other setup can start before they are done.
+    """
+    data_dir: Path = status["data_dir"]
+    final_venv: Path = status["venv"]
+    staged = data_dir / f".venv.next-{os.getpid()}"
+    backup = data_dir / ".venv.previous"
+    temp_state = data_dir / ".runtime-state.next"
+    env = _safe_env(status)
+    browser_ready = False
+    previous_moved = False
+    swapped = False
+    committed = False
+    try:
+        print("Creating isolated Claude SEO environment...", flush=True)
+        # venv bootstraps pip itself but discards ensurepip's output, so a
+        # failing bootstrap would surface only as "ensurepip returned 1".
+        # Running it as its own stage keeps pip's diagnostics visible.
+        staged_python = _create_venv(staged, env)
+        _run_checked(
+            [str(staged_python), "-m", "ensurepip", "--upgrade", "--default-pip"],
+            env=env,
+            stage="pip bootstrap",
+        )
+        _run_checked(
+            [str(staged_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(root / "requirements.txt")],
+            env=env,
+            stage="dependency installation",
+        )
+        if not skip_browser:
+            try:
+                _run_checked(
+                    [str(staged_python), "-m", "playwright", "install", "chromium"],
+                    env=env,
+                    stage="Chromium installation",
+                )
+                browser_ready = True
+            except RuntimeError as exc:
+                print(f"Browser setup incomplete: {_redact(str(exc))}", file=sys.stderr)
+        _run_checked(
+            [
+                str(staged_python),
+                "-c",
+                "import bs4, lxml, lxml_html_clean, playwright, requests, trafilatura",
+            ],
+            env=env,
+            stage="runtime import validation",
+        )
+        shutil.rmtree(backup, ignore_errors=True)
+        if final_venv.exists():
+            _replace_with_retry(final_venv, backup)
+            previous_moved = True
+        _replace_with_retry(staged, final_venv)
+        swapped = True
+        state = dict(status["expected"])
+        state["browser_ready"] = browser_ready
+        temp_state.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        temp_state.replace(_state_path(data_dir))
+        committed = True
+        shutil.rmtree(backup, ignore_errors=True)
+    except BaseException:  # Ctrl-C included: never leave a half-swapped runtime
+        shutil.rmtree(staged, ignore_errors=True)
+        temp_state.unlink(missing_ok=True)
+        if not committed:
+            if swapped:
+                shutil.rmtree(final_venv, ignore_errors=True)
+            if previous_moved and backup.exists():
+                _replace_with_retry(backup, final_venv)
+        raise
+    return browser_ready
+
+
 def command_setup(args: argparse.Namespace) -> int:
     if not _python_supported():
         print(_python_range_message(), file=sys.stderr)
         return 2
     root = _root()
     status = _status(root)
-    data_dir: Path = status["data_dir"]
-    final_venv: Path = status["venv"]
-    staged = data_dir / f".venv.next-{os.getpid()}"
-    backup = data_dir / ".venv.previous"
-    temp_state = data_dir / ".runtime-state.next"
-    shutil.rmtree(staged, ignore_errors=True)
-    env = _safe_env(status)
-    browser_ready = False
-    previous_moved = False
-    swapped = False
-    committed = False
-    had_previous = final_venv.exists()
+    _print_data_notice(status)
     try:
-        with SetupLock(data_dir / ".setup.lock"):
-            print("Creating isolated Claude SEO environment...", flush=True)
-            # venv bootstraps pip itself but discards ensurepip's output, so a
-            # failing bootstrap would surface only as "ensurepip returned 1".
-            # Running it as its own stage keeps pip's diagnostics visible.
-            _run_checked(
-                [sys.executable, "-m", "venv", "--without-pip", str(staged)],
-                env=env,
-                stage="virtual environment creation",
-            )
-            staged_python = _venv_python(staged)
-            _run_checked(
-                [str(staged_python), "-m", "ensurepip", "--upgrade", "--default-pip"],
-                env=env,
-                stage="pip bootstrap",
-            )
-            _run_checked(
-                [str(staged_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(root / "requirements.txt")],
-                env=env,
-                stage="dependency installation",
-            )
-            if not args.skip_browser:
-                try:
-                    _run_checked(
-                        [str(staged_python), "-m", "playwright", "install", "chromium"],
-                        env=env,
-                        stage="Chromium installation",
-                    )
-                    browser_ready = True
-                except RuntimeError as exc:
-                    print(f"Browser setup incomplete: {_redact(str(exc))}", file=sys.stderr)
-            _run_checked(
-                [
-                    str(staged_python),
-                    "-c",
-                    "import bs4, lxml, lxml_html_clean, playwright, requests, trafilatura",
-                ],
-                env=env,
-                stage="runtime import validation",
-            )
-            shutil.rmtree(backup, ignore_errors=True)
-            if final_venv.exists():
-                _replace_with_retry(final_venv, backup)
-                previous_moved = True
-            _replace_with_retry(staged, final_venv)
-            swapped = True
-            state = dict(status["expected"])
-            state["browser_ready"] = browser_ready
-            temp_state.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            temp_state.replace(_state_path(data_dir))
-            committed = True
-            shutil.rmtree(backup, ignore_errors=True)
+        # Everything that writes happens under the lock, so a second setup that
+        # is refused changes nothing.
+        with SetupLock(status["data_dir"] / ".setup.lock"):
+            browser_ready = _install_runtime(root, status, skip_browser=args.skip_browser)
     except (OSError, RuntimeError) as exc:
-        shutil.rmtree(staged, ignore_errors=True)
-        temp_state.unlink(missing_ok=True)
-        if not committed:
-            if swapped:
-                shutil.rmtree(final_venv, ignore_errors=True)
-            if previous_moved and had_previous and backup.exists():
-                _replace_with_retry(backup, final_venv)
         print(f"Claude SEO setup failed: {_redact(str(exc))}", file=sys.stderr)
         return 1
     if browser_ready or args.skip_browser:
@@ -456,6 +588,7 @@ def command_run(args: argparse.Namespace) -> int:
         return 2
     status = _status(root)
     if not status["ready"]:
+        _print_data_notice(status)
         print("Claude SEO runtime is not ready. Run `/seo setup` and retry.", file=sys.stderr)
         return 3
     result = subprocess.run(
@@ -477,7 +610,9 @@ def command_doctor(args: argparse.Namespace) -> int:
         "python_version": status["python_version"],
         "browser_ready": status["browser_ready"],
         "reasons": status["reasons"],
+        "leftover_runtime": bool(status["leftover"]),
     }
+    _print_data_notice(status)
     if args.json:
         print(json.dumps(public, indent=2, sort_keys=True))
     else:
@@ -491,7 +626,15 @@ def command_doctor(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="claude-seo", description="Claude SEO managed Python runtime")
+    parser = argparse.ArgumentParser(
+        prog="claude-seo",
+        description="Claude SEO managed Python runtime",
+        epilog=(
+            "Exit codes: 0 success; 1 setup failed, previous environment kept; 2 usage error, "
+            "unsupported Python or unknown script; 3 setup required; 10 setup finished without "
+            "Chromium. run passes on the script's own exit code."
+        ),
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     setup = sub.add_parser("setup", help="create or refresh the isolated runtime")
     setup.add_argument("--skip-browser", action="store_true")

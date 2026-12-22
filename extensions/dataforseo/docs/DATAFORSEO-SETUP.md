@@ -16,7 +16,7 @@ New accounts include a free trial balance for testing.
 2. Go to **API Access** in the left sidebar
 3. Your credentials are:
    - **Username**: Your registered email address
-   - **Password**: Your API password (set during registration)
+   - **Password**: Your API password, shown on the [API Access page](https://app.dataforseo.com/api-access). DataForSEO creates it for you; it is not your account password, and the account password gives a 401 error ([DataForSEO docs](https://docs.dataforseo.com/v3/auth/), checked 2026-12-22)
 
 These are the values you'll enter when running the extension installer.
 

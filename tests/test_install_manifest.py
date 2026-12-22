@@ -356,3 +356,56 @@ def test_upgrade_keeps_manifest_entries_a_newer_release_no_longer_ships(sandbox)
     assert _run("uninstall.sh", env).returncode == 0
     assert not (claude / "skills" / "seo-retired").exists()
     assert not (claude / "agents" / "seo-retired.md").exists()
+
+
+def test_uninstall_leaves_a_link_that_replaced_an_installed_item(sandbox):
+    """install.sh creates real folders, so a link listed in the manifest is the user's."""
+    home, env, _source = sandbox
+    claude = home / ".claude"
+    assert _run("install.sh", env).returncode == 0
+    elsewhere = home / "my-skills" / "seo-local"
+    _write(elsewhere / "SKILL.md", "mine\n")
+    shutil.rmtree(claude / "skills" / "seo-local")
+    (claude / "skills" / "seo-local").symlink_to(elsewhere, target_is_directory=True)
+    (claude / "agents" / "seo-geo.md").unlink()
+    (claude / "agents" / "seo-geo.md").symlink_to(elsewhere / "SKILL.md")
+
+    result = _run("uninstall.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("Left in place") == 2
+    assert [p.name for p in (claude / "skills").iterdir()] == ["seo-local"]
+    assert [p.name for p in (claude / "agents").iterdir()] == ["seo-geo.md"]
+    assert (elsewhere / "SKILL.md").read_text(encoding="utf-8") == "mine\n"
+
+
+@pytest.mark.parametrize("tag", ["v2.7.1", "v3.0.0"])
+def test_upgrade_over_a_real_release_then_uninstall(sandbox, tmp_path, tag):
+    """The released installer and files, not a reconstruction of them. v2.7.1 is
+    the last release without a manifest, v3.0.0 the first with one."""
+    home, env, _source = sandbox
+    claude = home / ".claude"
+    archive = subprocess.run(["git", "archive", tag], cwd=ROOT, capture_output=True)
+    if archive.returncode:
+        pytest.skip(f"no {tag} tag in this checkout")
+    release = tmp_path / "release"
+    release.mkdir()
+    subprocess.run(["tar", "-x", "-C", str(release)], input=archive.stdout, check=True)
+    old = subprocess.run([BASH, str(release / "install.sh")], env={**env, "FAKE_GIT_SOURCE": str(release)},
+                         capture_output=True, text=True, timeout=300)
+    assert old.returncode == 0, old.stdout + old.stderr
+    assert (claude / "skills" / "seo" / ".claude-seo-manifest").exists() is (tag == "v3.0.0")
+    _write(claude / "skills" / "seo" / ".venv" / "bin" / "marker", "existing runtime\n")
+    _write(claude / "skills" / "seo-custom" / "SKILL.md", "---\nname: seo-custom\n---\nmine\n")
+    _write(claude / "agents" / "seo-mine.md", "---\nname: seo-mine\n---\nmine\n")
+
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Backed up" not in result.stdout
+    assert (claude / "skills" / "seo" / ".venv" / "bin" / "marker").exists()
+    assert _shipped_keys() <= set(_manifest(claude))
+
+    assert _run("uninstall.sh", env).returncode == 0
+    assert (claude / "skills" / "seo-custom" / "SKILL.md").read_text(encoding="utf-8").endswith("mine\n")
+    assert (claude / "agents" / "seo-mine.md").exists()
+    left = {p.name for p in (claude / "skills").iterdir()} | {p.name for p in (claude / "agents").iterdir()}
+    assert left == {"seo-custom", "seo-mine.md"}

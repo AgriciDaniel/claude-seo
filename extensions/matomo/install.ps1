@@ -50,6 +50,9 @@ if (Test-Path $MatomoAuth) {
     }
 }
 $SkillTarget = Join-Path $SkillDir "seo-matomo"
+. (Join-Path (Split-Path -Parent $SourceDir) "common.ps1")
+Protect-ExtItem "agents/seo-matomo.md" "seo-matomo"
+Protect-ExtItem "skills/seo-matomo" "seo-matomo"
 New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
 $skillRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-matomo/SKILL.md"))
 $skillRewritten = $skillRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
@@ -59,6 +62,7 @@ New-Item -ItemType Directory -Path $AgentsDir -Force | Out-Null
 $agentRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "agents/seo-matomo.md"))
 $agentRewritten = $agentRaw.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
 [System.IO.File]::WriteAllText($AgentTarget, $agentRewritten, (New-Object System.Text.UTF8Encoding $false))
+Save-ExtRecord "seo-matomo" @("skills/seo-matomo", "agents/seo-matomo.md")
 # Credentials go to matomo.json (0600 on POSIX, an icacls-restricted ACL on
 # Windows, written atomically via os.replace) in ~/.config/claude-seo/, or in
 # $env:CLAUDE_SEO_PROFILE_DIR when it is set, not into ~/.claude/settings.json:

@@ -45,9 +45,13 @@ main() {
     echo "→ Pre-warming unlighthouse..."
     npx --yes --package=unlighthouse@0.13.5 unlighthouse-ci --help >/dev/null 2>&1 || true
 
+    # shellcheck source=extensions/common.sh
+    . "${SOURCE_DIR}/../common.sh"
+    ext_claim "skills/seo-unlighthouse" "seo-unlighthouse"
     mkdir -p "${SKILL_DIR}/seo-unlighthouse"
     sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
         "${SOURCE_DIR}/skills/seo-unlighthouse/SKILL.md" > "${SKILL_DIR}/seo-unlighthouse/SKILL.md"
+    ext_record "seo-unlighthouse" "skills/seo-unlighthouse"
     echo "✓ Installed skill: ${SKILL_DIR}/seo-unlighthouse"
     echo "Done. Try: /seo unlighthouse https://example.com"
 }

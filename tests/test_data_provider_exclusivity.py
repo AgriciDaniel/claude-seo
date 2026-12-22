@@ -52,17 +52,22 @@ ALLOWED_LINES = {
     ("scripts/validate_audit_data.py", '"no semrush",'),
 }
 
-# The installers list the skill names that releases up to v2.7.1 installed, so
-# an old manual install can be cleaned. Only these removed names may appear,
-# and only on the LEGACY_SKILLS line of these two files.
-LEGACY_SKILL_FILES = ("install.sh", "uninstall.sh")
+# The installers list the skill names that earlier releases installed, so an old
+# manual install can be cleaned. Only these removed names may appear, and only
+# on the legacy skills line of these four files.
+LEGACY_SKILL_LINES = {
+    "install.sh": 'LEGACY_SKILLS="',
+    "uninstall.sh": 'LEGACY_SKILLS="',
+    "install.ps1": "$LegacySkills = '",
+    "uninstall.ps1": "$LegacySkills = '",
+}
 LEGACY_SKILL_NAMES = ("seo-ahrefs", "seo-profound", "seo-seranking")
 
 
 def _allowed(rel: str, stripped: str) -> bool:
     if (rel, stripped) in ALLOWED_LINES:
         return True
-    if rel in LEGACY_SKILL_FILES and stripped.startswith('LEGACY_SKILLS="'):
+    if rel in LEGACY_SKILL_LINES and stripped.startswith(LEGACY_SKILL_LINES[rel]):
         rest = stripped
         for name in LEGACY_SKILL_NAMES:
             rest = rest.replace(f" {name} ", " ")

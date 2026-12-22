@@ -405,7 +405,15 @@ def test_dataforseo_uninstall_ps1_uses_sys_argv_and_atomic_replace(tmp_path):
     settings = tmp_path / "weird 'quote' claude.json"
     settings.write_text(json.dumps({
         "keep": True,
-        "mcpServers": {"dataforseo": {"command": "npx"}, "other": {"command": "node"}},
+        "mcpServers": {
+            # The shape install.ps1 writes; anything else stays (test_extension_ownership.py).
+            "dataforseo": {
+                "command": "npx",
+                "args": ["-y", "dataforseo-mcp-server@2.8.10"],
+                "env": {"DATAFORSEO_USERNAME": "u", "DATAFORSEO_PASSWORD": "p", "ENABLED_MODULES": "SERP"},
+            },
+            "other": {"command": "node"},
+        },
     }))
     res = subprocess.run(
         [sys.executable, str(script), str(settings)],
@@ -465,6 +473,8 @@ def test_extension_uninstall_sh_removes_config_json_and_legacy_settings(
     skill_path = fake_home / ".claude" / "skills" / skill_dir
     skill_path.mkdir(parents=True)
     (skill_path / "SKILL.md").write_text("# skill\n", encoding="utf-8")
+    # The installer's record: without it the folder counts as the user's own.
+    (skill_path / ".claude-seo-manifest").write_text(f"skills/{skill_dir}\n", encoding="utf-8")
 
     config_dir = fake_home / ".config" / "claude-seo"
     config_dir.mkdir(parents=True)

@@ -74,9 +74,13 @@ main() {
         # no ${CLAUDE_PLUGIN_ROOT}, so the launcher token becomes the absolute
         # manual-install path. In a basic regular expression "$" is literal
         # unless it ends the expression, so the token needs no escaping.
+        # shellcheck source=extensions/common.sh
+        . "${SOURCE_DIR}/../common.sh"
+        ext_claim "skills/seo-bing" "seo-bing"
         mkdir -p "${SKILL_DIR}/seo-bing"
         sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
             "${SOURCE_DIR}/skills/seo-bing/SKILL.md" > "${SKILL_DIR}/seo-bing/SKILL.md"
+        ext_record "seo-bing" "skills/seo-bing"
         echo "✓ Installed skill: ${SKILL_DIR}/seo-bing/SKILL.md"
     fi
 
