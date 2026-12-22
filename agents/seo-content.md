@@ -12,7 +12,7 @@ When given content to analyze:
 
 1. Reuse `output_dir/raw/` (cached `homepage.json`, `crawl-summary.json`, and sampled HTML/extracted text) when provided instead of re-fetching
 2. Run bundled `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run content_quality.py <extracted-text-file> --json` (or pipe `extracted_text` via stdin `-`) to measure filler score, AI-pattern hits, information density, and repetition deterministically
-3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run metadata_template.py --pairs-file <metadata.json> --json` (or `--title` / `--description` for one page) to check for templated metadata
+3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run metadata_template.py --pairs-file <metadata.json> --json` to check for templated metadata
 4. Assess E-E-A-T signals (Experience, Expertise, Authoritativeness, Trustworthiness) and word count against page-type topical coverage floors
 5. Evaluate keyword optimization (natural, not stuffed), readability, AI citation readiness, and freshness/update signals
 6. Run a **Cross-Page Fact Consistency** check across crawled pages (homepage, About, pricing, product/service pages, footers, author bios) and record contradictions in `fact_contradictions` (mismatched prices, tool/feature counts, dates, job titles, or entity names)
@@ -40,10 +40,11 @@ produce on every URL at once. This is a heuristic check (deterministic
 string comparison, no model); it does not claim any specific Google ranking
 or spam update targeted this pattern.
 
-Single page:
+Single page, from the saved HTML. Never put the title or description inside a shell argument:
 
 ```
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run metadata_template.py --title "<title>" --description "<desc>" --json
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run parse_html.py <saved-html> --url <url> --json > page.json
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run metadata_template.py --pairs-file page.json --json
 ```
 
 Site-wide, which is the unit that matters, pass a JSON list of

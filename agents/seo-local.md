@@ -101,4 +101,5 @@ If `output_dir` is provided by the audit orchestrator, write a partial findings
 file after the first analysis pass and overwrite it with the complete findings
 before finishing, so a turn-budget stop never loses completed work:
 - `output_dir/findings/local.md`: GBP, NAP, reviews, local schema, citation, and location-page findings
+- `output_dir/findings/local.json`: the same findings as compact structured JSON for `audit-data.json`
 - Structured JSON-compatible findings for `audit-data.json` under the Local SEO category

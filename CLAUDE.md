@@ -159,6 +159,7 @@ claude-seo/
     indexnow_submit.py           # IndexNow submitter
     ucp_check.py                 # UCP (Universal Commerce Protocol) profile auditor
     unlighthouse_run.py          # Unlighthouse CLI wrapper (site-wide Lighthouse, runs behind the egress guard via unlighthouse_http_proxy.cjs)
+    audit_score.py               # SEO Health Score over the measured category weights (null = not measured)
     validate_audit_data.py       # Audit envelope validator (score math, unmeasured keyword nulls, fix-kit placeholders)
     validate_backlink_report.py  # Backlink report validation
     portability_check.py         # Cross-platform portability lint for SKILL.md files

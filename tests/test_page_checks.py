@@ -262,7 +262,7 @@ def test_clean_page_raises_nothing():
     result = run()
     assert result["findings"] == []
     assert result["not_checked"] == []
-    assert result["summary"] == {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "total": 0, "checks_run": 49}
+    assert result["summary"] == {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Info": 0, "total": 0, "checks_run": 49}
     assert result["facts"]["title_length"] == len(TITLE)
     assert result["facts"]["canonical_status"] == "self"
     assert result["facts"]["word_count"] >= 200
@@ -610,7 +610,7 @@ def test_site_chrome_is_not_body_text():
 
 
 def test_severity_mapping_lives_in_one_place():
-    assert page_checks.SEVERITY_BY_TONE == {"attention": "High", "review": "Medium"}
+    assert page_checks.SEVERITY_BY_TONE == {"attention": "High", "review": "Medium", "info": "Info"}
     assert set(page_checks.SEVERITY_OVERRIDES) <= set(page_checks.CHECKS)
     for check_id, (tone, _message) in page_checks.CHECKS.items():
         assert tone in page_checks.SEVERITY_BY_TONE

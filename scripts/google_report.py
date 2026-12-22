@@ -49,6 +49,7 @@ except ImportError:
             _validate_audit_mod = None
 
 validate_audit_data = getattr(_validate_audit_mod, "validate_audit_data", None)
+_audit_score = getattr(_validate_audit_mod, "audit_score", None)
 _is_live_assistant_visibility_source = getattr(
     _validate_audit_mod, "is_live_assistant_visibility_source", None
 )
@@ -2656,6 +2657,7 @@ def _build_cover_score_ring_svg(
     score_label=None,
     score_suffix="/100",
     accent_color="#1e3a5f",
+    partial=None,
 ) -> str:
     """Build an inline SVG radial score donut ring for the executive cover."""
     accent = _sanitize_hex_color(accent_color, default=BRAND["primary"])
@@ -2690,6 +2692,14 @@ def _build_cover_score_ring_svg(
         status_text = str(score_label or "Score")
         pill_bg, pill_fg = "#f1f5f9", "#4a5568"
 
+    partial_html = ""
+    if partial:
+        status_text, pill_bg, pill_fg = partial["label"].capitalize(), "#fdf8ef", "#9a5209"
+        partial_html = (
+            f'  <div style="font-size: 7.5pt; color: #4a5568; margin-top: 1.5mm;">Not measured: '
+            f'{escape(", ".join(partial["unmeasured"]))}</div>\n'
+        )
+
     font_sz = 36 if len(center_text) <= 4 else (28 if len(center_text) <= 6 else 22)
     text_y = 95 if is_hundred else 100
     arc_svg = ""
@@ -2721,7 +2731,10 @@ def _build_cover_score_ring_svg(
         )
         badge_html = ""
 
-    aria = escape(f"{score_label or 'Score'}: {center_text}{'/100' if is_hundred else ''}")
+    aria = escape(
+        f"{score_label or 'Score'}: {center_text}{'/100' if is_hundred else ''}"
+        + (f" ({partial['label']})" if partial else "")
+    )
     return (
         f'  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" '
         f'style="width: 42mm; height: 42mm; display: block; margin: 0 auto;" '
@@ -2734,6 +2747,7 @@ def _build_cover_score_ring_svg(
         f'  </svg>\n'
         f'{label_html}'
         f'{badge_html}'
+        f'{partial_html}'
     )
 
 
@@ -2970,7 +2984,7 @@ def _build_cover_kpi_strip(data, accent_color="#1e3a5f") -> str:
         t1_val = f"{int(round(pc_num)):,}" if pc_num is not None else str(pages_crawled)
         t1_lbl = "Pages Crawled"
     else:
-        t1_val = str(len(categories))
+        t1_val = str(sum(1 for c in categories if _to_number(c.get("score")) is not None))
         t1_lbl = "Categories Scored"
 
     if sev["critical"] or sev["high"]:
@@ -3132,6 +3146,7 @@ def _build_title_page(
             score_label=score_label or "Lighthouse Performance Score",
             score_suffix=score_suffix,
             accent_color=accent,
+            partial=_partial_score(data_dict) if summary.get("health_score") is not None else None,
         )
         hero_html = (
             '    <div class="cover-hero">\n'
@@ -3306,6 +3321,37 @@ def _category_weight_pct(category: dict, is_fraction_scale: Optional[bool] = Non
             return num * 100.0 if 0 < num <= 1.0 else num
     name_key = str(category.get("name", "")).strip().lower()
     return _DEFAULT_CATEGORY_WEIGHTS.get(name_key)
+
+
+def _partial_score(data) -> Optional[dict]:
+    """Coverage of the SEO Health Score when a category was not measured, else None.
+
+    Returns ``label`` ("partial, 90% of the weight measured") and ``unmeasured``
+    (category names). The categories decide, not a label stored in the data.
+    """
+    cats = [c for c in _as_list(_as_dict(data).get("categories")) if isinstance(c, dict)]
+    if not cats:
+        return None
+    use_fraction = _categories_use_fraction_weights(cats)
+    names = [str(c.get("name") or f"Category {i}") for i, c in enumerate(cats, 1)]
+    scores = [_to_number(c.get("score")) for c in cats]
+    if _audit_score is not None:
+        weighted = [
+            {"name": n, "score": sc, "weight": _category_weight_pct(c, is_fraction_scale=use_fraction)}
+            for n, sc, c in zip(names, scores, cats)
+        ]
+        try:
+            result = _audit_score.compute_score(weighted)
+        except _audit_score.ScoreError:
+            pass
+        else:
+            if not result["unmeasured_categories"]:
+                return None
+            return {"label": result["score_label"], "unmeasured": result["unmeasured_categories"]}
+    unmeasured = [n for n, sc in zip(names, scores) if sc is None]
+    if not unmeasured:
+        return None
+    return {"label": "partial, share of the weight measured is unknown", "unmeasured": unmeasured}
 
 
 def _build_category_score_svg(categories, accent_color="#1e3a5f") -> str:
@@ -3722,11 +3768,13 @@ def _build_effort_impact_quadrant_svg(data: dict, accent_color="#1e3a5f") -> str
 
 
 def _build_weighted_score_table(categories, summary=None) -> str:
-    """Build a weighted score breakdown table from audit categories."""
-    cats = [c for c in _as_list(categories) if isinstance(c, dict) and _to_number(c.get("score")) is not None]
+    """Build a weighted score breakdown table; unmeasured categories are listed without points."""
+    all_cats = [c for c in _as_list(categories) if isinstance(c, dict)]
+    cats = [c for c in all_cats if _to_number(c.get("score")) is not None]
     if not cats:
         return ""
-    use_fraction = _categories_use_fraction_weights(cats)
+    use_fraction = _categories_use_fraction_weights(all_cats)
+    partial = _partial_score({"categories": all_cats})
     lines = [
         '  <table class="compact-table">',
         '    <thead>',
@@ -3760,13 +3808,29 @@ def _build_weighted_score_table(categories, summary=None) -> str:
             f'<td class="num">{weight_str}</td><td class="num">{weighted_str}</td>'
             f'<td class="{cls}">{status_label}</td><td class="num">{finding_count}</td></tr>'
         )
+    unscored = {
+        str(c.get("name") or f"Category {i}"): c
+        for i, c in enumerate(all_cats, 1)
+        if _to_number(c.get("score")) is None
+    }
+    for name in partial["unmeasured"] if partial else ():
+        cat = unscored.get(name)
+        weight = _category_weight_pct(cat, is_fraction_scale=use_fraction) if cat else None
+        weight_str = f"{weight:g}%" if weight is not None else "n/a"
+        finding_count = len(_coerce_items(cat.get("findings"))) if cat else 0
+        lines.append(
+            f'      <tr><td>{escape(name)}</td><td class="num">Not measured</td>'
+            f'<td class="num">{weight_str}</td><td class="num">n/a</td>'
+            f'<td>Left out of the score</td><td class="num">{finding_count}</td></tr>'
+        )
+    overall_label = f"Weighted Overall ({partial['label']})" if partial else "Weighted Overall"
     if any_weight and total_weight > 0:
         overall = _to_number(_as_dict(summary).get("health_score"))
         if overall is None:
             overall = round((total_weighted / total_weight) * 100.0, 1)
         overall_cls = "status-pass" if overall >= 80 else ("status-warn" if overall >= 50 else "status-fail")
         lines.append(
-            f'      <tr><td><strong>Weighted Overall</strong></td>'
+            f'      <tr><td><strong>{escape(overall_label)}</strong></td>'
             f'<td class="num {overall_cls}"><strong>{overall:g}/100</strong></td>'
             f'<td class="num"><strong>{total_weight:g}%</strong></td>'
             f'<td class="num"><strong>{total_weighted:.1f}</strong></td>'
@@ -3881,6 +3945,8 @@ def _build_full_audit_categories(data, section_num=2, accent_color="#1e3a5f"):
                 lines.append(f'  <p><strong>Score:</strong> <span class="{cls}">{score_val:g}/100</span></p>')
             else:
                 lines.append(f'  <p><strong>Score:</strong> {escape(str(score))}</p>')
+        elif "score" in category:
+            lines.append('  <p><strong>Score:</strong> Not measured (left out of the SEO Health Score)</p>')
 
         what_works = _coerce_items(category.get("what_works"))
         if what_works:
@@ -4066,6 +4132,15 @@ def _build_executive_summary(
         lines.append('  </div>')
         lines.append('')
 
+    partial = _partial_score(data)
+    if partial:
+        lines.append(
+            f'  <div class="highlight" data-partial-score="true"><strong>SEO Health Score: '
+            f'{escape(partial["label"])}.</strong> Not measured: {escape(", ".join(partial["unmeasured"]))}. '
+            f'A category that was not measured is left out of the score. It is not a zero and not a pass.</div>'
+        )
+        lines.append('')
+
     # Metric cards row
     cards = []
 
@@ -4073,7 +4148,8 @@ def _build_executive_summary(
     if health_score is not None:
         health_num = _to_number(health_score)
         health_disp = f"{health_num:g}/100" if health_num is not None else str(health_score)
-        cards.append(("health", health_disp, "SEO Health Score", _audit_score_color(health_num)))
+        health_label = f"SEO Health Score ({partial['label']})" if partial else "SEO Health Score"
+        cards.append(("health", health_disp, health_label, _audit_score_color(health_num)))
 
     mobile = _mobile_pagespeed(data)
     mobile_scores = _as_dict(mobile.get("lighthouse_scores"))
@@ -8217,6 +8293,10 @@ def generate_xlsx(
     if is_audit and summary:
         if summary.get("health_score") is not None:
             _xlsx_append_row(ws, ["SEO Health Score", summary.get("health_score")])
+        partial = _partial_score(data)
+        if partial:
+            _xlsx_append_row(ws, ["Score Coverage", partial["label"]])
+            _xlsx_append_row(ws, ["Not Measured", ", ".join(partial["unmeasured"])])
         if summary.get("business_type"):
             _xlsx_append_row(ws, ["Business Type", summary.get("business_type")])
     ws.append([])
@@ -8286,7 +8366,8 @@ def generate_xlsx(
             row_num = ws_scores.max_row + 1
             _xlsx_append_row(ws_scores, [
                 name,
-                sc_num if sc_num is not None else cat.get("score", ""),
+                sc_num if sc_num is not None
+                else ("Not measured" if cat.get("score") is None else cat.get("score")),
                 weight if weight is not None else "",
                 w_pts,
                 len(_coerce_items(cat.get("findings"))),
@@ -8296,6 +8377,10 @@ def generate_xlsx(
                 ws_scores.cell(row=row_num, column=2).fill = _severity_fill(
                     "pass" if sc_num >= 80 else ("warning" if sc_num >= 50 else "fail")
                 )
+        listed = {str(cat.get("name", f"Category {i}")) for i, cat in enumerate(categories, 1)}
+        for name in (_partial_score(data) or {}).get("unmeasured", ()):
+            if name not in listed:
+                _xlsx_append_row(ws_scores, [name, "Not measured", "", "", 0, 0])
         ws_scores.auto_filter.ref = f"A1:F{ws_scores.max_row}"
         ws_scores.freeze_panes = "A2"
         _auto_width(ws_scores)

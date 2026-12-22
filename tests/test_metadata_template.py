@@ -412,3 +412,43 @@ def test_findings_do_not_claim_a_specific_spam_update_caused_or_targeted_this() 
         assert "spam update" not in text
         assert "2026 spam" not in text
         assert "demoted" not in text
+
+
+# ---------------------------------------------------------------------------
+# Titles with more than one separator
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "cta"),
+    [
+        (
+            "Wool Socks | Warm Merino Hiking Socks for Cold Weather | Acme Wool",
+            "Wool Socks | Warm Merino Hiking Socks for Cold Weather. Shop now!",
+            "shop now",
+        ),
+        (
+            "Wool Socks | Warm Merino Hiking Socks for Cold Weather | Acme Wool",
+            "Wool Socks | Warm Merino Hiking Socks for Cold Weather | Acme Wool. Buy today.",
+            "buy today",
+        ),
+        (
+            "Wool Socks | Soft and Warm Merino Hiking Socks for Cold Weather in Every Season | Acme",
+            "Wool Socks | Soft and Warm Merino Hiking Socks for Cold Weather in Every Season. Shop now!",
+            "shop now",
+        ),
+    ],
+)
+def test_a_repeated_title_with_a_brand_and_a_subtitle_is_templated(title, description, cta):
+    result = metadata_template.analyse(title, description)
+    assert result["templated"] is True
+    assert result["cta_phrase"] == cta
+
+
+def test_a_short_product_name_before_the_separator_is_not_an_echo():
+    result = metadata_template.analyse(
+        "Wool Socks | Warm Merino Hiking Socks for Cold Weather | Acme Wool",
+        "Wool socks for winter walks, knitted in one piece without a toe seam. Shop now!",
+    )
+    assert result["templated"] is False
+    assert "description-echoes-title" not in result["flags"]

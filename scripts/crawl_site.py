@@ -10,6 +10,11 @@ Usage:
     python crawl_site.py https://example.com --json
     python crawl_site.py https://example.com --max-pages 50 --max-depth 3 --output crawl-summary.json
     python crawl_site.py https://example.com --no-sitemap --json
+    python crawl_site.py https://example.com --user-agent 'ExampleAuditBot/1.0' --json
+
+``--user-agent`` is only for sites you are authorised to audit, for example a
+site that allowlists your audit crawler by name. Never use it to get past a
+block: a 403, a challenge page or a robots.txt rule stays the answer.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ import time
 import urllib.robotparser
 import zlib
 from collections import Counter, deque
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Union
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 try:
@@ -40,11 +45,13 @@ if _SCRIPTS_DIR not in sys.path:
 import parse_html as _parse_html  # noqa: E402
 import requests  # noqa: E402
 from url_safety import (  # noqa: E402
+    DEFAULT_USER_AGENT,
     MAX_PAGE_BYTES,
     URLSafetyError,
     decode_body,
     read_bounded_until,
     safe_requests_get,
+    validate_custom_headers,
     validate_url,
 )
 
@@ -56,7 +63,13 @@ MAX_DECLARED_SITEMAPS = 10
 MAX_SITEMAP_CHILDREN = 10
 MAX_SITEMAP_URLS = 50_000
 MAX_OUTLINKS_PER_PAGE = 2000
+# Links looked at per page before robots.txt and the outlink cap. It bounds the
+# robots.txt work a hostile page can cause; a page that hits it is reported.
+MAX_LINKS_SCANNED_PER_PAGE = 20_000
 THIN_WORD_THRESHOLD = 300
+# A page with no title, no H1 and fewer words than this is an empty shell.
+SHELL_WORD_THRESHOLD = 50
+MAX_USER_AGENT_CHARS = 512
 # Page-controlled strings are capped before they reach crawl-summary.json and stdout.
 MAX_TITLE_CHARS = 512
 MAX_DESCRIPTION_CHARS = 1024
@@ -69,6 +82,7 @@ ROBOTS_UNREACHABLE = "unreachable_disallow_all"
 ROBOTS_SERVER_ERROR = "server_error_disallow_all"
 ROBOTS_USER_AGENT = "ClaudeSEO"
 
+_UA_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _TRACKING_PARAMS = frozenset({"fbclid", "gclid", "ref", "mc_cid", "mc_eid"})
 _SITEMAP_LINE_RE = re.compile(r"^\s*sitemap\s*:\s*(\S+)\s*$", re.IGNORECASE)
 _SCHEME_PREFIX_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -292,11 +306,53 @@ def _extract_schema_types(schema_items: list[Any]) -> list[str]:
     return sorted(types)
 
 
+class _LiveFetcher:
+    """Marks a live crawl that sends extra request headers (``--user-agent``)."""
+
+    def __init__(self, extra_headers: dict[str, str]) -> None:
+        self.extra_headers = extra_headers
+
+
+class _RobotsGate:
+    """robots.txt rules for this crawler plus the names in a custom User-Agent.
+
+    A URL must be allowed for ``ClaudeSEO`` and also for every group that names
+    a token of the custom User-Agent, so the option can only add rules, never
+    lift one.
+    """
+
+    def __init__(self, parser: urllib.robotparser.RobotFileParser, user_agent: Optional[str]) -> None:
+        self._parser = parser
+        tokens = dict.fromkeys(_UA_TOKEN_RE.findall(user_agent or ""))
+        self._named = [t for t in tokens if any(entry.applies_to(t) for entry in parser.entries)]
+
+    def can_fetch(self, user_agent: str, url: str) -> bool:
+        return all(self._parser.can_fetch(agent, url) for agent in [user_agent, *self._named])
+
+
+Fetcher = Union[Callable[..., dict[str, Any]], _LiveFetcher, None]
+
+
+def _validated_user_agent(user_agent: Optional[str]) -> Optional[str]:
+    """Return a clean custom User-Agent, or None when the option is not used."""
+    if user_agent is None:
+        return None
+    clean = validate_custom_headers({"User-Agent": user_agent})["User-Agent"]
+    if not clean:
+        raise ValueError("--user-agent must not be empty")
+    if not clean.isascii():
+        raise ValueError("--user-agent must contain ASCII characters only")
+    if len(clean) > MAX_USER_AGENT_CHARS:
+        raise ValueError(f"--user-agent must be at most {MAX_USER_AGENT_CHARS} characters")
+    return clean
+
+
 def _live_fetch(
     url: str,
     timeout: int,
     max_bytes: int,
     deadline: float,
+    extra_headers: Optional[dict[str, str]] = None,
 ) -> dict[str, Any]:
     """Perform a single non-redirecting bounded GET through url_safety."""
     remaining = deadline - time.monotonic()
@@ -305,11 +361,13 @@ def _live_fetch(
 
     req_timeout = max(1.0, min(float(timeout), remaining))
     req_deadline = min(deadline, time.monotonic() + max(req_timeout * 2.0, 5.0))
+    header_kwargs: dict[str, Any] = {"extra_headers": extra_headers} if extra_headers else {}
     resp = safe_requests_get(
         url,
         timeout=req_timeout,
         allow_redirects=False,
         stream=True,
+        **header_kwargs,
     )
     try:
         raw, too_large, timed_out = read_bounded_until(resp, max_bytes, req_deadline)
@@ -333,7 +391,7 @@ def _invoke_fetcher(
     timeout: int,
     max_bytes: int,
     deadline: float,
-    fetcher: Optional[Callable[..., dict[str, Any]]],
+    fetcher: Fetcher,
 ) -> dict[str, Any]:
     """Validate URL safety and fetch one HTTP response without auto-redirects."""
     if not validate_url(url):
@@ -355,6 +413,8 @@ def _invoke_fetcher(
     try:
         if fetcher is None:
             return _live_fetch(url, timeout, max_bytes, deadline)
+        if isinstance(fetcher, _LiveFetcher):
+            return _live_fetch(url, timeout, max_bytes, deadline, fetcher.extra_headers)
         raw_res = fetcher(url)
         if not isinstance(raw_res, dict):
             return {"status": None, "headers": {}, "body": b"", "url": url, "error": "invalid fetcher response"}
@@ -392,11 +452,11 @@ def _fetch_with_redirects(
     allowed_host: str,
     allowed_scheme: str = "",
     allowed_port: Optional[int] = None,
-    robots_parser: Optional[urllib.robotparser.RobotFileParser] = None,
+    robots_parser: Optional[_RobotsGate] = None,
     timeout: int,
     max_bytes: int,
     deadline: float,
-    fetcher: Optional[Callable[..., dict[str, Any]]],
+    fetcher: Fetcher,
     max_redirects: int = MAX_REDIRECTS,
 ) -> dict[str, Any]:
     """Follow up to max_redirects hops safely within allowed_host, scheme/port, and robots.txt."""
@@ -512,7 +572,7 @@ def _parse_robots(
     canonical_port: int,
     timeout: int,
     deadline: float,
-    fetcher: Optional[Callable[..., dict[str, Any]]],
+    fetcher: Fetcher,
 ) -> tuple[urllib.robotparser.RobotFileParser, list[str], dict[str, Any]]:
     """Fetch and parse /robots.txt, returning (RobotFileParser, declared_sitemaps, outcome).
 
@@ -682,7 +742,7 @@ def _discover_sitemap_urls(
     declared_sitemaps: list[str],
     timeout: int,
     deadline: float,
-    fetcher: Optional[Callable[..., dict[str, Any]]],
+    fetcher: Fetcher,
 ) -> set[str]:
     """Fetch sitemaps from robots.txt declarations or /sitemap.xml and return normalized same-site URLs."""
     candidates: list[str] = list(declared_sitemaps[:MAX_DECLARED_SITEMAPS])
@@ -785,7 +845,8 @@ def crawl_site(
     max_depth: int = 4,
     timeout: int = 15,
     include_sitemap: bool = True,
-    fetcher: Optional[Callable[..., dict[str, Any]]] = None,
+    fetcher: Fetcher = None,
+    user_agent: Optional[str] = None,
 ) -> dict[str, Any]:
     """Run a deterministic BFS static crawl of start_url.
 
@@ -797,7 +858,17 @@ def crawl_site(
         include_sitemap: Discover sitemap URLs to detect orphans and uncrawled URLs.
         fetcher: Optional mock callable(url) -> {"status", "headers", "body", "url"}
             for offline tests without network access.
+        user_agent: Opt-in User-Agent for every request of this crawl. Only for
+            sites you are authorised to audit, never to get past a block.
+
+    Raises:
+        URLSafetyError: the start URL is unsafe or invalid.
+        ValueError: the user agent is empty or not a valid header value.
     """
+    custom_user_agent = _validated_user_agent(user_agent)
+    if custom_user_agent and fetcher is None:
+        fetcher = _LiveFetcher({"User-Agent": custom_user_agent})
+
     raw_start = (start_url or "").strip()
     if raw_start and not _SCHEME_PREFIX_RE.match(raw_start):
         raw_start = f"https://{raw_start}"
@@ -832,15 +903,17 @@ def crawl_site(
         fetcher=fetcher,
     )
 
+    robots = _RobotsGate(rp, custom_user_agent)
+
     first_res: Optional[dict[str, Any]] = None
-    if rp.can_fetch(ROBOTS_USER_AGENT, fetch_start) and rp.can_fetch(ROBOTS_USER_AGENT, norm_start):
+    if robots.can_fetch(ROBOTS_USER_AGENT, fetch_start) and robots.can_fetch(ROBOTS_USER_AGENT, norm_start):
         # Probe the entry URL so apex <-> www canonical host is established.
         first_res = _fetch_with_redirects(
             fetch_start,
             allowed_host=start_host,
             allowed_scheme=start_scheme,
             allowed_port=start_port,
-            robots_parser=rp,
+            robots_parser=robots,
             timeout=bounded_timeout,
             max_bytes=MAX_PAGE_BYTES,
             deadline=deadline,
@@ -860,6 +933,7 @@ def crawl_site(
                 deadline=deadline,
                 fetcher=fetcher,
             )
+            robots = _RobotsGate(rp, custom_user_agent)
     else:
         initial_final_norm = norm_start
         canonical_host = start_host
@@ -886,14 +960,24 @@ def crawl_site(
     inlinks_map: dict[str, set[str]] = {}
     link_edges: list[tuple[str, str]] = []
     redirect_chains: list[dict[str, Any]] = []
-    robots_skipped = 0
+    robots_blocked: set[str] = set()  # each URL once, however many pages link to it
+    robots_decisions: dict[tuple[str, str], bool] = {}
     errors_count = 0
     queue_capped = False
+    outlinks_capped = False
     depth_limited = False
     timed_out = bool(first_res and first_res.get("error") == "crawl timeout exceeded")
 
+    def _robots_allows(target_norm: str, target_fetch: str) -> bool:
+        key = (target_norm, target_fetch)
+        if key not in robots_decisions:
+            robots_decisions[key] = robots.can_fetch(ROBOTS_USER_AGENT, target_fetch) and (
+                target_fetch == target_norm or robots.can_fetch(ROBOTS_USER_AGENT, target_norm)
+            )
+        return robots_decisions[key]
+
     def _record_and_expand(page_url: str, depth: int, res: dict[str, Any]) -> None:
-        nonlocal errors_count, queue_capped, depth_limited
+        nonlocal errors_count, queue_capped, outlinks_capped, depth_limited, timed_out
         visited.add(page_url)
         final_norm = normalize_url(res["final_url"]) or page_url
         already_seen_final = final_norm in visited and final_norm != page_url
@@ -934,6 +1018,7 @@ def crawl_site(
         ai_directives_count = 0
         outlink_targets: set[str] = set()
         outlink_fetch_urls: dict[str, str] = {}
+        blocked_targets: set[str] = set()
         is_html = False
 
         headers = res.get("headers") or {}
@@ -990,8 +1075,12 @@ def crawl_site(
                 schema_types = _extract_schema_types(parsed.get("schema") or [])
                 ai_directives_count = len((parsed.get("hidden_text") or {}).get("ai_directives") or [])
 
-                for link in (parsed.get("links") or {}).get("internal") or []:
-                    if len(outlink_targets) >= MAX_OUTLINKS_PER_PAGE:
+                for link_index, link in enumerate((parsed.get("links") or {}).get("internal") or []):
+                    if link_index >= MAX_LINKS_SCANNED_PER_PAGE:
+                        outlinks_capped = True
+                        break
+                    if time.monotonic() >= deadline:
+                        timed_out = True
                         break
                     href = link.get("href", "")
                     if not href:
@@ -1008,9 +1097,20 @@ def crawl_site(
                     target_fetch = _prepare_fetch_url(href)
                     if not target_norm or not target_fetch or _looks_like_non_html_path(target_norm):
                         continue
-                    if target_norm not in (page_url, final_norm):
-                        outlink_targets.add(target_norm)
-                        outlink_fetch_urls.setdefault(target_norm, target_fetch)
+                    if target_norm in (page_url, final_norm) or target_norm in outlink_targets:
+                        continue
+                    # robots.txt comes before both caps, so blocked links never use up
+                    # an outlink or queue slot that an allowed page needs.
+                    if not _robots_allows(target_norm, target_fetch):
+                        blocked_targets.add(target_norm)
+                        continue
+                    if len(outlink_targets) >= MAX_OUTLINKS_PER_PAGE:
+                        outlinks_capped = True
+                        break
+                    outlink_targets.add(target_norm)
+                    outlink_fetch_urls[target_norm] = target_fetch
+                blocked_targets -= outlink_targets
+                robots_blocked.update(blocked_targets)
 
                 if not already_seen_final:
                     for target_norm in sorted(outlink_targets):
@@ -1027,6 +1127,9 @@ def crawl_site(
                         if target_norm in queued or target_norm in visited or target_norm in sitemap_urls:
                             inlinks_map.setdefault(target_norm, set()).add(page_url)
                             link_edges.append((page_url, target_norm))
+                    # A blocked sitemap URL that has a link pointing to it is not an orphan.
+                    for target_norm in sorted(blocked_targets & sitemap_urls):
+                        inlinks_map.setdefault(target_norm, set()).add(page_url)
 
         record: dict[str, Any] = {
             "url": page_url,
@@ -1043,7 +1146,7 @@ def crawl_site(
             "word_count": word_count,
             "canonical": canonical,
             "inlinks": 0,
-            "outlinks": len(outlink_targets),
+            "outlinks": len(outlink_targets) + len(blocked_targets),
             "images_total": images_total,
             "images_content_total": images_content_total,
             "images_missing_alt": images_missing_alt,
@@ -1060,17 +1163,17 @@ def crawl_site(
 
     # Process the initial entry page (respecting robots.txt on entry and final target).
     if first_res is None or first_res.get("robots_blocked"):
-        robots_skipped += 1
+        robots_blocked.add(norm_start)
     else:
         initial_urls_to_check = [fetch_start, norm_start, initial_final_norm] + list(
             first_res.get("chain") or []
         )
-        if all(rp.can_fetch(ROBOTS_USER_AGENT, u) for u in initial_urls_to_check):
+        if all(robots.can_fetch(ROBOTS_USER_AGENT, u) for u in initial_urls_to_check):
             queued.add(norm_start)
             queued.add(initial_final_norm)
             _record_and_expand(norm_start, 0, first_res)
         else:
-            robots_skipped += 1
+            robots_blocked.add(norm_start)
 
     # BFS loop up to bounded_max_pages (with consecutive 429/503 circuit breaker).
     consecutive_rate_limits = 0
@@ -1082,10 +1185,8 @@ def crawl_site(
         next_norm, next_fetch, depth = queue.popleft()
         if next_norm in visited:
             continue
-        if not rp.can_fetch(ROBOTS_USER_AGENT, next_fetch) or not rp.can_fetch(
-            ROBOTS_USER_AGENT, next_norm
-        ):
-            robots_skipped += 1
+        if not _robots_allows(next_norm, next_fetch):
+            robots_blocked.add(next_norm)
             visited.add(next_norm)
             continue
         res = _fetch_with_redirects(
@@ -1093,14 +1194,15 @@ def crawl_site(
             allowed_host=canonical_host,
             allowed_scheme=canonical_scheme,
             allowed_port=canonical_port,
-            robots_parser=rp,
+            robots_parser=robots,
             timeout=bounded_timeout,
             max_bytes=MAX_PAGE_BYTES,
             deadline=deadline,
             fetcher=fetcher,
         )
         if res.get("robots_blocked"):
-            robots_skipped += 1
+            # The link itself was allowed; it redirects to a blocked URL.
+            robots_blocked.add(next_norm)
             visited.add(next_norm)
             chain_tail = (res.get("chain") or [])[-1:]
             for blocked_u in chain_tail:
@@ -1156,6 +1258,7 @@ def crawl_site(
     missing_descriptions: list[str] = []
     thin_pages: list[str] = []
     ai_directive_pages: list[str] = []
+    empty_shell_pages: list[str] = []
 
     for rec in sorted(reps_by_final.values(), key=lambda r: r["url"]):
         url_key = rec["url"]
@@ -1182,6 +1285,13 @@ def crawl_site(
 
             if rec["word_count"] < THIN_WORD_THRESHOLD:
                 thin_pages.append(url_key)
+
+            if (
+                not (rec["title"] or "").strip()
+                and not any(h.strip() for h in rec["h1"])
+                and rec["word_count"] < SHELL_WORD_THRESHOLD
+            ):
+                empty_shell_pages.append(url_key)
 
         if rec["ai_directives_count"] > 0:
             ai_directive_pages.append(url_key)
@@ -1224,10 +1334,20 @@ def crawl_site(
         for rec in pages_by_url.values()
     )
     has_pending = any(u not in visited for u, _, _ in queue)
-    truncated = bool(timed_out or queue_capped or has_pending or depth_limited or rate_limited)
+    truncated = bool(timed_out or queue_capped or outlinks_capped or has_pending or depth_limited or rate_limited)
     crawl_complete = bool(
         not truncated and errors_count == 0 and not has_rate_limit_or_5xx and html_2xx_count > 0
     )
+
+    empty_shell_warning: Optional[str] = None
+    if len(empty_shell_pages) * 2 > html_2xx_count:
+        empty_shell_warning = (
+            f"{len(empty_shell_pages)} of {html_2xx_count} crawled HTML pages are empty shells: no title, "
+            f"no H1 and under {SHELL_WORD_THRESHOLD} words in the raw HTML. The content is probably rendered "
+            "with JavaScript or served only to some visitors, so missing titles, thin pages and low link "
+            "counts here describe the shell, not the site. Check a few pages with render_page.py before "
+            "you report any of them as a defect."
+        )
 
     entry_urls = {norm_start, initial_final_norm}
     crawled_url_set = set(pages_by_url.keys()) | {
@@ -1282,13 +1402,18 @@ def crawl_site(
             "canonical_host": canonical_host,
             "pages_crawled": len(sorted_pages),
             "max_pages": bounded_max_pages,
-            "robots_skipped": robots_skipped,
+            "user_agent": custom_user_agent or DEFAULT_USER_AGENT,
+            "custom_user_agent": custom_user_agent is not None,
+            "robots_skipped": len(robots_blocked - set(pages_by_url)),
             "robots_status": robots_outcome["status"],
             "robots_http_status": robots_outcome["http_status"],
             "robots_error": robots_outcome["error"],
             "crawl_blocked_reason": crawl_blocked_reason,
             "errors_count": errors_count,
             "sitemap_urls_count": len(sitemap_urls),
+            "empty_shell_warning": empty_shell_warning,
+            "queue_capped": queue_capped,
+            "outlinks_capped": outlinks_capped,
             "depth_limited": depth_limited,
             "rate_limited": rate_limited,
             "truncated": truncated,
@@ -1309,6 +1434,7 @@ def crawl_site(
             "unverified_orphan_candidates": unverified_orphan_candidates,
             "uncrawled_sitemap_urls": uncrawled_sitemap_urls,
             "ai_directive_pages": sorted(ai_directive_pages),
+            "empty_shell_pages": sorted(empty_shell_pages),
             "top_linked_pages": top_linked,
             "least_linked_pages": least_linked,
         },
@@ -1353,6 +1479,14 @@ def main() -> int:
         help="Disable sitemap discovery",
     )
     parser.add_argument(
+        "--user-agent",
+        help=(
+            "Send this User-Agent on every request, for example 'ExampleAuditBot/1.0'. Only for sites "
+            "you are authorised to audit; never use it to get past a block. robots.txt rules for "
+            "ClaudeSEO still apply, plus any group that names this agent. Recorded in the output."
+        ),
+    )
+    parser.add_argument(
         "--output",
         "-o",
         help="Write crawl summary JSON to this file path",
@@ -1381,9 +1515,11 @@ def main() -> int:
             max_depth=args.max_depth,
             timeout=args.timeout,
             include_sitemap=args.include_sitemap,
+            user_agent=args.user_agent,
         )
-    except URLSafetyError as exc:
-        err = {"error": f"url_safety: {exc}"}
+    except (URLSafetyError, ValueError) as exc:
+        prefix = "url_safety: " if isinstance(exc, URLSafetyError) else ""
+        err = {"error": f"{prefix}{exc}"}
         if args.json:
             print(json.dumps(err, indent=2))
         else:
@@ -1405,6 +1541,13 @@ def main() -> int:
         summary = result["summary"]
         if meta.get("crawl_blocked_reason"):
             print(f"CRAWL BLOCKED: {meta['crawl_blocked_reason']}")
+        if meta.get("empty_shell_warning"):
+            print(f"WARNING: {meta['empty_shell_warning']}")
+        caps = [k for k in ("queue_capped", "outlinks_capped", "depth_limited", "rate_limited") if meta.get(k)]
+        if meta.get("truncated"):
+            print(f"PARTIAL CRAWL: {', '.join(caps) or 'page or time limit reached'}")
+        if meta.get("custom_user_agent"):
+            print(f"Custom User-Agent: {meta['user_agent']}")
         print(f"Crawled {meta['pages_crawled']} page(s) on {meta['canonical_host']}")
         print(f"  Status counts:         {summary['status_counts']}")
         print(f"  Robots skipped:        {meta['robots_skipped']}")

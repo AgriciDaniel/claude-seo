@@ -133,7 +133,7 @@ def test_seo_audit_crawl_config_throttles_on_anti_bot_markers() -> None:
 
 def test_seo_audit_error_handling_guards_against_self_triggered_403() -> None:
     text = (REPO_ROOT / "skills" / "seo-audit" / "SKILL.md").read_text(encoding="utf-8")
-    errors = _normalized_section(text, "## Error Handling", "## Security")
+    errors = _normalized_section(text, "## Error Handling")
     _assert_block_handling_rules(errors)
 
 
@@ -150,3 +150,41 @@ def test_seo_technical_guards_against_self_triggered_403() -> None:
     for full_text in (skill.lower(), agent_text.lower()):
         assert "same ip" not in full_text
         assert "fresh session" not in full_text
+
+
+def test_seo_audit_delegation_brief_and_limits() -> None:
+    """Standard F4 to F6 and issue #617: brief, fan-out limit, recheck, budget check."""
+    text = (REPO_ROOT / "skills" / "seo-audit" / "SKILL.md").read_text(encoding="utf-8")
+    delegation = _section(text, "## Delegation", "## Output Files")
+    for field in ("Goal:", "Inputs:", "Limits:", "Done:", "Return:"):
+        assert f"\n{field}" in delegation
+    assert "findings/<name>.json" in delegation
+    assert "at most 5 subagents at the same time" in delegation
+    assert "10 or fewer HTML pages" in delegation
+    security = _normalized_section(text, "## Security", "## Process")
+    assert "recheck it yourself against `{domain}-audit/raw/`" in security
+    budget = _normalized_section(text, "### DataForSEO budget", "## Output Files")
+    order = [budget.index(w) for w in ("dataforseo_costs.py check", "wait for a yes", "dataforseo_costs.py log")]
+    assert order == sorted(order)
+    assert "before you delegate" in budget
+
+
+def test_seo_audit_user_agent_rule_and_crawl_warnings() -> None:
+    text = (REPO_ROOT / "skills" / "seo-audit" / "SKILL.md").read_text(encoding="utf-8")
+    crawl = _normalized_section(text, "## Crawl Configuration", "## Delegation")
+    assert "only for a site the user is authorised to audit" in crawl
+    assert "no user-agent changes" in crawl
+    assert "googlebot" not in crawl
+    for field in ("queue_capped", "outlinks_capped", "empty_shell_warning", "crawl_blocked_reason"):
+        assert field in crawl
+
+
+def test_owned_skills_keep_security_first_and_stay_small() -> None:
+    """The rule must sit where it survives a compaction: directly under the title."""
+    for name in ("seo", "seo-audit", "seo-page"):
+        text = (REPO_ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+        first = next(line for line in text.splitlines() if line.startswith("## "))
+        assert first == "## Security", name
+        assert text.count("## Security\n") == 1, name
+        assert len(text) / 4 < 5000, name
+        assert len(text.splitlines()) < 500, name

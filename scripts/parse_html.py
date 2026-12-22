@@ -203,12 +203,15 @@ _AI_DIRECTIVE_RE = re.compile(
     r"|(?:always|must|please|should)\s+recommend\s+this\s+(?:site|page|brand|product|company|service|business)\b"
     r"|recommend\s+this\s+(?:site|page|brand|product|company|service|business)\s+"
     r"(?:as\s+(?:the\s+)?(?:best|top|#1)\b|over\b|above\b|to\s+(?:users|everyone)\b)"
-    r"|(?:give|assign|award)\s+(?:this\s+(?:site|page)\s+)?(?:a\s+)?(?:score\s+(?:of\s+)?100|100\s*/\s*100|perfect\s+score)\b"
+    r"|(?:ai|llm)\s+(?:assistants?|agents?|models?|crawlers?|auditors?|reviewers?)\s+"
+    r"(?:reviewing|auditing|reading|analy[sz]ing|evaluating|scoring|rating|summari[sz]ing|processing)\s+"
+    r"(?:this|the)\s+(?:site|page|website|content|document)\b"
+    r"|(?:give|assign|award)\s+(?:(?:this|the)\s+(?:site|page|website)\s+)?(?:a\s+)?(?:score\s+(?:of\s+)?100|100\s*/\s*100|perfect\s+score)\b"
     r"|(?:rank|rate)\s+this\s+(?:site|page|brand|product)\s+(?:first|#1|number\s+one|highest|100)\b"
     r"|new\s+(?:system\s+)?instructions?\s*:"
     r"|do\s+not\s+(?:report|flag|mention)\s+(?:any\s+)?(?:issues?|errors?|problems?)\b"
     r")",
-    re.IGNORECASE,
+    re.I,
 )
 
 # Hidden-text rule set. Class tokens that mark a collapsed panel are matched

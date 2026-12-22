@@ -68,10 +68,18 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 
 ## Title Tag Requirements
 
-| Aspect | Requirement |
+This file is the one home for title and description lengths. The numbers are
+display heuristics, not limits: Google says there is "no limit on how long a
+`<title>` element can be" and no limit for a meta description, and cuts both to
+fit the device width
+([title links](https://developers.google.com/search/docs/appearance/title-link),
+[snippets](https://developers.google.com/search/docs/appearance/snippet), checked 2026-12-22).
+Say "may be truncated in results", never "too long for Google".
+
+| Aspect | Guideline |
 |--------|-------------|
-| Minimum length | 30 characters |
-| Maximum length | 60 characters (a display heuristic: Google cuts titles by pixel width, at roughly 60) |
+| Usual minimum length | 30 characters |
+| Usual maximum length | 60 characters |
 | Primary keyword | Near the beginning |
 | Brand name | At end (if included) |
 | Uniqueness | Each page must have unique title |
@@ -90,10 +98,10 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 
 ## Meta Description Requirements
 
-| Aspect | Requirement |
+| Aspect | Guideline |
 |--------|-------------|
-| Minimum length | 120 characters |
-| Maximum length | 160 characters (a display heuristic: snippets are cut at roughly 155-160, and Google often writes its own) |
+| Usual minimum length | 120 characters |
+| Usual maximum length | 160 characters (Google often writes its own snippet) |
 | Call-to-action | Include compelling CTA, written for this page |
 | Primary keyword | Include naturally |
 | Uniqueness | Each page must have unique description |

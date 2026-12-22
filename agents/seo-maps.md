@@ -93,4 +93,5 @@ If `output_dir` is provided by the audit orchestrator, write a partial findings
 file after the first analysis pass and overwrite it with the complete findings
 before finishing, so a turn-budget stop never loses completed work:
 - `output_dir/findings/maps.md`: Maps visibility, GBP completeness, review, competitor, and cross-platform NAP findings
+- `output_dir/findings/maps.json`: the same findings as compact structured JSON for `audit-data.json`
 - Structured JSON-compatible findings for `audit-data.json` under the Maps Visibility category
