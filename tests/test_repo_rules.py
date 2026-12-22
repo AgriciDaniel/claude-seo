@@ -416,6 +416,23 @@ def test_eval_case_format(case):
     assert results, "grade the result, not only the steps"
 
 
+# --- Commands named in the texts -------------------------------------------
+
+def test_named_google_and_bing_commands_exist() -> None:
+    known = {
+        name: set(re.findall(rf"^\| `/seo {name} ([a-z0-9-]+)", _text(f"skills/seo-{name}/SKILL.md"), re.M))
+        for name in ("google", "bing")
+    }
+    assert "pagespeed" in known["google"] and "submit" in known["bing"]
+    unknown = []
+    for folder in ("skills", "agents", "extensions", "docs"):
+        for path in sorted((ROOT / folder).rglob("*.md")):
+            for name, command in re.findall(r"`(?:/seo |seo-)(google|bing) ([a-z][a-z0-9-]*)", path.read_text(encoding="utf-8")):
+                if command not in known[name] | {"report"}:
+                    unknown.append(f"{path.relative_to(ROOT)}: {name} {command}")
+    assert unknown == []
+
+
 # --- Python started in the user's project folder ---------------------------
 
 def test_python_never_loads_modules_from_the_current_folder() -> None:

@@ -508,7 +508,7 @@ SEO drift monitoring. Captures baselines of SEO-critical page elements and compa
 
 **What it tracks:** title, meta description, canonical, hreflang, Open Graph, schema, headings, internal links, robots, sitemap entry, indexability, Core Web Vitals, response status, redirect chain.
 
-**17 comparison rules** classify changes by severity (CRITICAL, HIGH, MEDIUM). SQLite-backed baselines.
+**17 comparison rules** classify changes by severity (CRITICAL, WARNING, INFO). SQLite-backed baselines.
 
 ---
 

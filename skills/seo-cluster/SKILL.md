@@ -390,4 +390,4 @@ After cluster planning or execution completes, offer:
 
 ## FLOW Framework Integration
 
-For prompt-guided keyword research and gap analysis, use `/seo flow find [url|topic]`: FLOW's 5 find-stage prompts complement the SERP-overlap clustering methodology with structured discovery prompts.
+For prompt-guided keyword research and gap analysis, use `/seo flow find [url|topic]`. Its find stage complements the SERP-overlap clustering methodology with structured discovery prompts.

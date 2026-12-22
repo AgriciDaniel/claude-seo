@@ -320,4 +320,4 @@ If DataForSEO MCP tools are available, use `business_data_business_listings_sear
 
 ## FLOW Framework Integration
 
-For prompt-guided local optimization, use `/seo flow local <url>`, FLOW's 11 local-stage prompts cover GBP optimization, meta descriptions, title tags, and structured local audit workflows.
+For prompt-guided local optimization, use `/seo flow local <url>`. Its local stage covers business profile categories, services and description, local page rewrites, and titles and meta descriptions.

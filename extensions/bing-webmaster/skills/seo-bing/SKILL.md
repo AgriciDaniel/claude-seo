@@ -89,6 +89,6 @@ tags and does nothing defaults to Allow.
 ## Cross-skill delegation
 
 - For Google indexing (very different model, sitemap-driven, no
-  IndexNow), use `seo-google indexing`.
+  IndexNow), use `/seo google index <url>`.
 - For multi-source backlink confidence weighting, fall back to
   `seo-backlinks` which already integrates Bing + CC + DataForSEO.
