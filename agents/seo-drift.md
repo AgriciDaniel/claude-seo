@@ -65,6 +65,9 @@ For comparisons, present:
 
 ## Audit Persistence
 
+Write findings files only under `output_dir`. Without one (a standalone run), write none and
+return the results in your reply.
+
 If `output_dir` is provided by the audit orchestrator, write a partial findings
 file after the first analysis pass and overwrite it with the complete findings
 before finishing, so a turn-budget stop never loses completed work:

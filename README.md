@@ -68,7 +68,7 @@ Type `/seo` in Claude Code to see every command:
 
 Run a full audit and watch the agents fan out across the site:
 
-<img src="screenshots/seo-audit-demo.webp" width="1040" height="678" alt="Running /seo audit in Claude Code: a local crawl, twelve specialist agents in parallel, then category scores and the report files" />
+<img src="screenshots/seo-audit-demo.webp" width="1040" height="678" alt="Running /seo audit in Claude Code: a local crawl, specialist agents in parallel, then category scores and the report files" />
 
 [Watch the full demo on YouTube](https://www.youtube.com/watch?v=COMnNlUakQk)
 
@@ -426,7 +426,7 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 <summary><b>Good to know: requirements, limits and uninstall</b></summary>
 <br />
 
-**Requirements.** Claude Code 2.1.295 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's hooks, including the security and DataForSEO budget guard, are started through `node` and do not run without it. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
+**Requirements.** Claude Code 2.1.295 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's guards, including the security and DataForSEO budget guard, are started through `node` and do not run without it. The approval question starts `python3` itself. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
 
 **Cost of a full audit.** All specialist agents default to Sonnet for faster, more affordable parallel audits; a full `/seo audit` still uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
 

@@ -54,7 +54,7 @@ If missing, read `references/auth-setup.md` and walk the user through setup.
 
 - A gcloud sign-in counts for Search Console only, so it stays at Tier 1 without `index`.
 - `keywords` and `volume` do not depend on the tier. The check reports them under
-  `keyword_planner`: `ads_customer_id` plus `google_auth.py --auth --ads`.
+  `keyword_planner`: `ads_customer_id` plus `google_auth.py --auth --ads --creds <client file>`.
 
 Tell the user the detected tier, and Keyword Planner's status when it matters, before running commands.
 

@@ -5,7 +5,7 @@
 - **Python 3.11 to 3.14** with pip. Python 3.10 reached end of life in October 2026, and 3.15 waits on the Google Ads client library
 - **Git** for cloning the repository
 - **Claude Code 2.1.295 or newer** for the plugin install. Older versions do not know the hook setting `onFailure`, so a safety hook that cannot start would let the action through ([Claude Code changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), checked 2026-12-22)
-- **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json`, including the PreToolUse security and DataForSEO budget guard, is started through `node`; without it the hooks do not run, and under Claude Code tool calls go through unguarded (under GitHub Copilot CLI the guarded tool calls are denied instead). Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
+- **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json` except the approval question (which starts `python3` itself), including the PreToolUse security and DataForSEO budget guard, is started through `node`; without it those hooks do not run, and under Claude Code tool calls go through unguarded (under GitHub Copilot CLI the guarded tool calls are denied instead). Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
 
 Optional:
 - **Playwright Chromium** - install.sh attempts this automatically; failure is non-fatal; needed only for SPA rendering and screenshots

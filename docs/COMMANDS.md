@@ -608,7 +608,7 @@ Use Indexing API commands only for pages with JobPosting or BroadcastEvent embed
 - Tier 1 (+ OAuth or Service Account): GSC, URL Inspection, Indexing API. A gcloud sign-in covers Search Console only
   (an OAuth sign-in is read-only by default; add `--indexing` to `google_auth.py --auth` for the Indexing API)
 - Tier 2 (+ GA4 property config): GA4 organic traffic
-- Keyword Planner, separate from the tiers: `ads_customer_id`, `google_auth.py --auth --ads`, and Basic access to the Google Ads API for your Cloud project
+- Keyword Planner, separate from the tiers: `ads_customer_id`, `google_auth.py --auth --ads --creds <client file>`, and Basic access to the Google Ads API for your Cloud project
 
 PDF and HTML reports generated via WeasyPrint and matplotlib.
 
