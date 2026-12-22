@@ -302,3 +302,31 @@ def test_refresh_passes_a_timeout(isolated, monkeypatch):
     refreshed = google_auth._refresh_oauth_token(CLIENT, {"refresh_token": "rt"})
     assert refreshed and refreshed["access_token"] == "at"
     assert calls[0]["timeout"] == 30
+
+
+def test_a_sign_in_names_the_permissions_it_removes(isolated, monkeypatch, capsys):
+    """Claude Blog uses the same saved sign-in, so its permissions can be the ones that go."""
+    ads, blog_only = google_auth.ADS_SCOPE, "https://www.googleapis.com/auth/webmasters"
+    saved = " ".join([*google_auth.oauth_scopes().split(), ads, blog_only])
+    google_auth._save_oauth_token({"access_token": "a", "refresh_token": "r", "scope": saved})
+
+    def browser(url):
+        state = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["state"][0]
+        _get(_redirect({"state": state, "code": "the-code"}))
+
+    _run_flow_with_browser(isolated, monkeypatch, browser)
+    err = capsys.readouterr().err
+    assert "replaces the saved one" in err and "Claude Blog" in err
+    assert ads in err and blog_only in err and "add --ads" in err
+
+    google_auth._save_oauth_token({"access_token": "a", "refresh_token": "r", "scope": google_auth.oauth_scopes()})
+    _run_flow_with_browser(isolated, monkeypatch, browser)
+    assert "replaces the saved one" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("text", ["README.md", "docs/INSTALLATION.md"])
+def test_the_uninstall_advice_names_claude_blog(text):
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, text), encoding="utf-8") as fh:
+        line = next(x for x in fh if "Credentials and DataForSEO spend records in" in x)
+    assert "Claude Blog" in line

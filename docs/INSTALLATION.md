@@ -161,7 +161,7 @@ On Windows, run `powershell -ExecutionPolicy Bypass -File claude-seo\uninstall.p
 
 The uninstaller removes the skills and agents listed in `~/.claude/skills/seo/.claude-seo-manifest`, and nothing else. An older install has no manifest (v2.7.1 or earlier on macOS and Linux, v3.0.0 or earlier on Windows). There it removes `~/.claude/skills/seo/` and the `seo-*` skills and agents those releases shipped, each only when its frontmatter `name:` matches, and lists any other `seo-*` item it leaves in place. Do not maintain a hand-coded `rm` list. The shipped uninstaller is the canonical source.
 
-Credentials and DataForSEO spend records in `~/.config/claude-seo/` (or your `CLAUDE_SEO_PROFILE_DIR` directory) and extension MCP server entries in `~/.claude.json` are left in place. Delete that directory yourself, and remove each MCP entry with that extension's own `uninstall.sh` (for example `bash claude-seo/extensions/dataforseo/uninstall.sh`) or with `claude mcp remove <name>`.
+Credentials and DataForSEO spend records in `~/.config/claude-seo/` (or your `CLAUDE_SEO_PROFILE_DIR` directory) and extension MCP server entries in `~/.claude.json` are left in place. Delete that directory yourself, and keep it if you still use Claude Blog, which reads its Google key and sign-in there. Also remove each MCP entry with that extension's own `uninstall.sh` (for example `bash claude-seo/extensions/dataforseo/uninstall.sh`) or with `claude mcp remove <name>`.
 
 ## Upgrading
 

@@ -697,6 +697,22 @@ def _token_has_scope(token_data: Optional[dict], scope: str) -> Optional[bool]:
     return scope in granted.split()
 
 
+def _warn_about_lost_scopes(new_scopes: str) -> None:
+    """Say which permissions of the saved sign-in the new one will not have."""
+    granted = (_load_oauth_token() or {}).get("scope")
+    lost = [s for s in granted.split() if s not in new_scopes.split()] if isinstance(granted, str) else []
+    if not lost:
+        return
+    print(
+        "Note: this sign-in replaces the saved one, which Claude Blog uses too. "
+        f"The new one will not have: {', '.join(lost)}.",
+        file=sys.stderr,
+    )
+    flags = [f for f, s in (("--indexing", INDEXING_SCOPE), ("--ads", ADS_SCOPE)) if s in lost]
+    if flags:
+        print(f"To keep that access, stop and add {' '.join(flags)}.", file=sys.stderr)
+
+
 def _reauth_command(token_data: Optional[dict], wanted_scope: str) -> str:
     """The sign-in command that adds ``wanted_scope``.
 
@@ -808,6 +824,8 @@ def run_oauth_flow(
         ALLOWED_TOKEN_URIS,
         "token_uri",
     )
+
+    _warn_about_lost_scopes(oauth_scopes(include_indexing, include_ads))
 
     # state binds the redirect to this run (CSRF); PKCE binds the code to
     # this machine. Both are kept on disk for the manual --exchange path.
