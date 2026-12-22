@@ -47,7 +47,7 @@ Opera and Comet agent actions is unverified.
 | Chrome WebMCP origin trial | M149 to M162; an extension to M166 was requested 2026-12-11 (approval not checked). Chrome plans to ship the new API before 166 | P |
 | `navigator.modelContext` | removed in Chrome 152. `document.modelContext` works and is planned for removal after 161 | P (Lighthouse 13.9.1 source) |
 | Web Bot Auth | `draft-ietf-webbotauth-httpsig-protocol-01` (2026-10-29) | P |
-| Shared training preference `__usage_ai-training` | individual draft, expires 2027-05-03; details in `ai-crawlers.md` | P |
+| Shared training preference `__usage_ai-training` | individual draft, expires 2027-05-20; details in `ai-crawlers.md` | P |
 | Content-Signal | Cloudflare policy; the IETF individual draft expired 2026-04-04. Not among the fields Google's robots.txt spec supports | P |
 | MCP Server Card | SEP-2127 is **Final** (2026-10-06, Extensions Track) | P |
 | ARD | spec 0.91; new publishers should use the `ai-catalog` names | P |

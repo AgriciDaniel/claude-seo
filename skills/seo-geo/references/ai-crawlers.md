@@ -76,7 +76,7 @@ Disallow: /
   keep the vendor tokens beside it.
 - Who acts on it: Anthropic since 2026-10-30; Microsoft from 2027-02-01; Google
   intends early 2027; OpenAI "in the coming months" (announced 2026-10-30).
-- Source status: individual draft, not a standard; it expires 2027-05-03.
+- Source status: individual draft, not a standard; it expires 2027-05-20.
 - Never add it without asking the site owner which preference they want.
   `agentic_check.py` reports it as `ai-training-preference`, and
   `agentic_fix.py robots <url> --training-preference disallow|allow` drafts it.
