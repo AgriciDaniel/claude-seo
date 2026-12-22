@@ -299,11 +299,11 @@ claude                                   # start Claude Code
 
 ## Safety, costs and hosts
 
-No script of this plugin spends money, publishes or deletes something on the word of the model alone. It stops with a plan: what it will do, where, how many items and the highest cost. You approve it in Claude Code's own prompt, or in your own terminal window with the command it prints. An approval counts once, for exactly that plan.
+No script of this plugin spends money, publishes or deletes something on the word of the model alone. It stops with a plan: what it will do, where, how many items and the highest cost. You approve it in Claude Code's own prompt, or in your own terminal window with the command it prints. An approval counts once, for exactly that plan. This stops a mistaken agent, not one that is told to get past it, so do not allow `python3` or `bash` in general, and be careful with bypass and auto mode. [SECURITY.md](SECURITY.md) explains why.
 
 | Rule | Enforced by | Not covered |
 |---|---|---|
-| Paid, public and deleting scripts need an approved plan | `scripts/approval_gate.py`, called inside each script | Somebody who edits the scripts, or calls the API without them |
+| Paid, public and deleting scripts need an approved plan | `scripts/approval_gate.py`, called inside each script | Somebody who edits the scripts or calls the API without them, and an agent that is told to approve itself |
 | DataForSEO calls over MCP ask, unless they fit a daily budget you approved | `hooks/pretool-guard.py`, `scripts/dataforseo_costs.py` | Installs without hooks (script installs, Codex), a server under another name. Prices are estimates, so set a limit in your DataForSEO account too |
 | Firecrawl calls that use credits ask | `hooks/pretool-guard.py` | A server that is not named `firecrawl` or `firecrawl-mcp`, for example a claude.ai connector |
 | PostHog is read-only | `hooks/pretool-guard.py`, and the read-only server address | A server under another name |
@@ -330,7 +330,7 @@ The plugin is free. These need your own account and bill you directly:
 
 The plugin starts no server of its own. It adds these [hooks](hooks/hooks.json):
 
-- **Before a tool call:** guards for DataForSEO, Firecrawl, PostHog and the old image server; a guard that keeps file tools away from stored keys; the approval question for Bash commands that name the approval gate.
+- **Before a tool call:** guards for DataForSEO, Firecrawl, PostHog and the old image server; a guard that keeps file tools away from stored keys; the approval question for shell commands that name the approval gate; a guard that keeps file writes out of the approval folder.
 - **After a tool call:** a check of JSON-LD in files that were just edited, and the log of DataForSEO spend.
 
 The DataForSEO, Firecrawl and PostHog extensions each register that vendor's MCP server, only when you run their installer.

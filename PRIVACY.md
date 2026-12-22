@@ -107,7 +107,7 @@ use them) from the npm registry (`registry.npmjs.org`), and this repository from
 Before an action that costs money, publishes or deletes, the approval gate
 (`scripts/approval_gate.py`) writes a plan to `~/.local/state/skill-approvals`:
 the action, the target, the number of items, the highest cost, the settings,
-hashes of the content, and the command that made the plan. A prompt, text or
+hashes of the content and of the script, and the command that made the plan. A prompt, text or
 keyword that was part of that command is therefore stored too; the content of
 files is not. Plans are plain text, contain no keys, and stay for up to two days;
 older ones are removed the next time the gate runs. The folder also holds a

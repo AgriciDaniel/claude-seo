@@ -21,7 +21,9 @@ source on 2026-12-22.
   The DataForSEO merchant script does the same, unless the call fits a daily budget that a person
   approved. A person approves the plan in Claude Code's prompt or in their own terminal window. An
   approval counts once, for exactly that plan, and the plan ends 15 minutes after it was written. No
-  flag, variable or chat message replaces it. `--confirm` is gone from the reset and delete commands.
+  flag, variable or chat message replaces it. It stops a mistaken agent, not one that is told to get past
+  it; `SECURITY.md` says what that means for allow lists, bypass mode and auto mode. `--confirm` is gone
+  from the reset and delete commands.
 - **DataForSEO budget.** On a plugin install, calls over MCP ask, unless they fit a daily budget that a
   person approved with `dataforseo_costs.py config`. A call over the daily limit is blocked, and a call
   without a known price always asks. Script installs have no hook that can ask. Existing budgets count

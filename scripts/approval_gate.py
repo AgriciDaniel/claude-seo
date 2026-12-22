@@ -10,7 +10,11 @@ A ticket comes from a person, by one of two routes:
      show its own permission prompt and adds the ticket to the command.
   B. The person runs `approval_gate.py approve <plan id>` in their own terminal.
 
-Limit: a process with the user's own rights can read the key file, or give
+A plugin whose MCP server does the paid call uses make_plan() and authorize() in
+the server, and mcp_hook_decision() in a hook of its own. See the README.
+
+Limit: this stops a mistaken agent, not one that is told to get past it. A process
+with the user's own rights can start the hook itself, read the key file, or give
 itself a terminal and approve. The hook refuses such commands when it can read
 them in the text, but a text check can be dodged. Claude Code's own permission
 prompt for Bash is what stops the rest, so do not allow `python3` in general.
@@ -29,6 +33,7 @@ import hashlib
 import hmac
 import json
 import os
+import posixpath
 import re
 import secrets
 import shlex
@@ -40,7 +45,7 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = "1.0.5"
+VERSION = "1.0.7"
 TICKET_ENV = "APPROVAL_TICKET"
 PLAN_SECONDS = 15 * 60
 TICKET_SECONDS = 15 * 60
@@ -49,10 +54,17 @@ EXIT_USAGE, EXIT_NOT_APPROVED, EXIT_BAD_PLAN = 2, 3, 4
 PLAN_ID = re.compile(r"[0-9a-f]{24}")
 # In these modes there may be nobody to answer a prompt, so the hook refuses.
 NO_PROMPT_MODES = ("bypassPermissions", "dontAsk")
+# Modes known to show a prompt. A mode in neither list is new to this gate, so the hook refuses there too.
+PROMPT_MODES = ("default", "acceptEdits", "plan", "auto")
+# Tools that write files. The hook keeps them out of the state folder.
+FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 # More detail lines than this do not fit in a prompt; the person then uses `approve`.
 PROMPT_LINES = 20
+TICKET = re.compile(r"([0-9]{1,12})\.([0-9a-f]{32})\.([0-9a-f]{64})")
+# Double quotes of any shape. In a prompt only the gate itself writes them, around text it was given.
+QUOTES = {ord(c): "'" for c in "\"\u201c\u201d\u201e\u201f\u2033\u2036\u275d\u275e\u301d\u301e\u301f\uff02\u02ba\u02dd\u05f4"}
 # An agent has no reason to use these, in whatever way they are wrapped.
-FOR_THE_PERSON = re.compile(r"(?<![\w-])(?:approve|cmd_approve|_issue)(?![\w-])")
+FOR_THE_PERSON = re.compile(r"(?<![\w-])(?:approve|cmd_approve|_issue|mcp_hook_decision)(?![\w-])")
 
 
 class GateError(Exception):
@@ -92,8 +104,13 @@ def _folder(name: str = "") -> Path:
             if os.name == "posix":
                 if info.st_uid != os.getuid():
                     raise GateError(f"{part} belongs to another user")
+                # Not repaired: whoever could write here may have left a key of their own.
+                # Windows is left out: its modes say nothing, the profile folder's own rights protect it.
                 if stat.S_IMODE(info.st_mode) & 0o077:
-                    os.chmod(part, 0o700)
+                    raise GateError(
+                        f"{part} is open to other users (mode {stat.S_IMODE(info.st_mode):o}, it must be 700), so "
+                        f"what is in it cannot be trusted. The person should delete the folder {base}; the next plan makes a new one"
+                    )
     except OSError as exc:
         raise GateError(
             f"cannot use the approval folder {path} ({exc.strerror or exc}). "
@@ -130,7 +147,20 @@ def _key() -> bytes:
                 os.replace(draft, path)
         finally:
             draft.unlink(missing_ok=True)
-    key = path.read_bytes()
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as handle:
+            info, key = os.fstat(fd), handle.read(33)
+    except OSError as exc:
+        raise GateError(f"cannot read the key file {path} ({exc.strerror or exc}). The person should delete it; the next plan makes a new one") from exc
+    if os.name == "posix":  # Windows: see _folder
+        if info.st_uid != os.getuid():
+            raise GateError(f"the key file {path} belongs to another user. The person should delete it; the next plan makes a new one")
+        if stat.S_IMODE(info.st_mode) != 0o600:
+            raise GateError(
+                f"the key file {path} has mode {stat.S_IMODE(info.st_mode):o}, not the 600 this gate gives it, so something else "
+                "wrote or changed it. The person should delete it, not change its mode; the next plan makes a new one"
+            )
     if len(key) != 32:
         raise GateError(f"{path} is damaged; delete it and make a new plan")
     return key
@@ -194,12 +224,31 @@ def _core(app, action, target, items, max_cost_usd, details, params, inputs) -> 
     }
 
 
+def _isolated() -> bool:
+    return bool(sys.flags.isolated)
+
+
+def _file_hash(path: str) -> str | None:
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _planned_argv(record: dict) -> list[str]:
+    """The planned command, with -I if and only if the script that made the plan ran with it."""
+    python, *rest = record["argv"]
+    return [python, *(["-I"] if record.get("isolated") else []), *rest]
+
+
 def _write_plan(core: dict) -> tuple[str, dict]:
-    now = int(time.time())
+    now, script = int(time.time()), os.path.abspath(sys.argv[0])
     record = {
         "v": 1,
         "core": core,
-        "argv": [sys.executable, os.path.abspath(sys.argv[0]), *_without_plan(sys.argv[1:])],
+        "argv": [sys.executable, script, *_without_plan(sys.argv[1:])],
+        "isolated": _isolated(),
+        "script_sha256": _file_hash(script),
         "cwd": os.getcwd(),
         "created": now,
         "expires": now + PLAN_SECONDS,
@@ -240,7 +289,14 @@ def load_plan(plan_id: str) -> dict:
         raise GateError("the plan file was changed after it was made. Make a new plan")
     if (_folder("used") / plan_id).exists():
         raise GateError("this plan was used already. Each plan runs once; make a new one")
-    if time.time() > record["expires"]:
+    created, expires, now = record.get("created"), record.get("expires"), time.time()
+    if not isinstance(created, int) or not isinstance(expires, int):
+        raise GateError("the plan file cannot be read. Make a new plan")
+    if created > now:
+        raise GateError("the plan says it was made in the future. Check that the computer's clock is right, then make a new plan")
+    if expires > created + PLAN_SECONDS:
+        raise GateError(f"the plan says it is valid for longer than {PLAN_SECONDS // 60} minutes, which this gate never allows. Do not approve it; make a new plan")
+    if now > expires:
         raise GateError(f"the plan expired after {PLAN_SECONDS // 60} minutes. Make a new one")
     return record
 
@@ -250,21 +306,35 @@ def cost_text(core: dict) -> str:
     return "no charge" if cost == 0 else f"at most ${core['max_cost_usd']} USD"
 
 
+def _in_quotes(text: object, limit: int | None = 200) -> str:
+    """Text from outside, in double quotes. Any double quote in it becomes a single one, so it cannot end early."""
+    line = clean(text, None).translate(QUOTES)
+    if limit is None:
+        return f'"{line}"'
+    line, cut = line[:limit], clean(line, limit)[limit:]
+    return f'"{line}"{cut}'
+
+
 def summary(plan_id: str, record: dict, whole: bool = False) -> str:
-    """The plan in one paragraph. `whole` cuts nothing and leaves the detail lines to the caller."""
-    core = record["core"]
-    line = (lambda text, limit=200: clean(text, None)) if whole else clean
+    """The plan in one paragraph. `whole` cuts nothing and leaves the detail lines to the caller.
+
+    Cost, count and command come first. Names and details can hold text from outside, so they
+    come after them and in quotes, where they cannot pose as a cost or a count.
+    """
+    core, runs = record["core"], shlex.join(_planned_argv(record))
+    cap = (lambda limit: None) if whole else (lambda limit: limit)
     head = (
-        f"{line(core['app'], 40)} wants to: {line(core['action'])}. Target: {line(core['target'])}. "
-        f"Items: {core['items']}. Cost: {cost_text(core)}. "
+        f"Cost: {cost_text(core)}. Items: {core['items']}. "
         # In full and near the top, so that a script or an interpreter from an odd place is seen.
-        f"Runs: {line(shlex.join(record['argv']), 600)} ."
+        f"Runs: {clean(runs, cap(600))} . "
+        f"App: {_in_quotes(core['app'], cap(40))}. Action: {_in_quotes(core['action'], cap(200))}. "
+        f"Target: {_in_quotes(core['target'], cap(200))}."
     )
-    if whole:
-        return f"{head} Plan {plan_id}."
-    shown = core["details"] if len(core["details"]) <= PROMPT_LINES else []
-    details = "; ".join(clean(d) for d in shown) if shown or not core["details"] else f"{len(core['details'])} detail lines"
-    return f"{head}{' ' + details + '.' if details else ''} Plan {plan_id}."
+    details = core["details"]
+    if details and not whole:
+        shown = "; ".join(map(_in_quotes, details)) if len(details) <= PROMPT_LINES else f"{len(details)} detail lines"
+        head += f" Details: {shown}."
+    return f"{head} Plan {plan_id}."
 
 
 def confirm_text(core: dict) -> str:
@@ -281,10 +351,18 @@ def _issue(plan_id: str) -> str:
 
 
 def _ticket_ok(plan_id: str, ticket: str | None) -> bool:
-    parts = (ticket or "").split(".")
-    if len(parts) != 3 or not parts[0].isdigit() or time.time() > int(parts[0]):
+    parts, now = TICKET.fullmatch(ticket or ""), time.time()
+    if not parts or now > int(parts[1]):
         return False
-    return hmac.compare_digest(parts[2], _mac("ticket", plan_id, parts[0], parts[1]))
+    if not hmac.compare_digest(parts[3], _mac("ticket", plan_id, parts[1], parts[2])):
+        return False
+    if int(parts[1]) > now + TICKET_SECONDS:
+        raise GateError(
+            f"the approval says it is valid for longer than {TICKET_SECONDS // 60} minutes from now, which this gate never allows. "
+            "Check that the computer's clock is right, then make a new plan and have the person approve that one",
+            EXIT_NOT_APPROVED,
+        )
+    return True
 
 
 def _stored_ticket(plan_id: str) -> str | None:
@@ -307,8 +385,8 @@ def _quoted(path: str) -> str:
     return f'"{path}"' if shlex.quote(path) != path else path
 
 
-def _run_command(plan_id: str) -> str:
-    return f"python3 {_quoted(os.path.abspath(__file__))} run {plan_id}"
+def _run_command(plan_id: str, isolated: bool = False) -> str:
+    return f"python3 {'-I ' if isolated else ''}{_quoted(os.path.abspath(__file__))} run {plan_id}"
 
 
 def _approve_command(plan_id: str) -> str:
@@ -322,12 +400,12 @@ def _refusal(plan_id: str, record: dict, note: str) -> dict:
         "note": note,
         "plan_id": plan_id,
         "summary": summary(plan_id, record),
-        "runs": record["argv"],
+        "runs": _planned_argv(record),
         "plan": record["core"],
         "expires_in_seconds": max(0, int(record["expires"] - time.time())),
         "next": {
             "note": "The second command is for the person. It needs a terminal window of its own; a `!` command in Claude Code has no terminal and is refused.",
-            "in_claude_code_with_the_plugin": _run_command(plan_id),
+            "in_claude_code_with_the_plugin": _run_command(plan_id, bool(record.get("isolated"))),
             "otherwise_the_person_runs_in_their_own_terminal_window": _approve_command(plan_id),
         },
     }
@@ -340,18 +418,37 @@ def add_plan_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--plan", metavar="ID", help="approved plan id; without it the script only makes a plan")
 
 
-def authorize(plan_id, *, app, action, target, items, max_cost_usd, details=(), params=None, inputs=None) -> None:
-    """Return only when a person approved exactly these values. Else raise GateError."""
+def authorize(plan_id, *, app, action, target, items, max_cost_usd, details=(), params=None, inputs=None, ticket=None) -> None:
+    """Return only when a person approved exactly these values. Else raise GateError.
+
+    A server passes the ticket its tool call carried as `ticket`. A script leaves it out:
+    its ticket is in the environment or, from `approve`, in the state folder.
+    """
     core = _core(app, action, target, items, max_cost_usd, details, params, inputs)
     record = load_plan(plan_id)
     if _canonical(record["core"]) != _canonical(core):
         raise GateError("the request differs from the approved plan. Make a new plan")
-    if not has_ticket(plan_id):
+    if not (_ticket_ok(plan_id, ticket) or has_ticket(plan_id)):
         raise GateError("no valid approval for this plan", EXIT_NOT_APPROVED)
     if not _create(_folder("used") / plan_id, b""):
         raise GateError("this plan was used already. Each plan runs once; make a new one")
     os.environ.pop(TICKET_ENV, None)
     (_folder("tickets") / plan_id).unlink(missing_ok=True)
+
+
+def make_plan(**request) -> dict:
+    """For a server: write a plan and return it. Prints nothing and does not exit.
+
+    Takes the keywords of authorize(), without `ticket`. Raises GateError when the state
+    folder cannot be used and ValueError for a request that makes no sense.
+    """
+    plan_id, record = _write_plan(_core(**{"details": (), "params": None, "inputs": None, **request}))
+    return {
+        "plan_id": plan_id,
+        "summary": summary(plan_id, record),
+        "expires_in_seconds": max(0, int(record["expires"] - time.time())),
+        "approve_command": _approve_command(plan_id),
+    }
 
 
 def gate_or_exit(plan_id=None, **request) -> None:
@@ -376,8 +473,12 @@ def cmd_run(plan_id: str) -> int:
     if not has_ticket(plan_id):
         print(json.dumps(_refusal(plan_id, record, "Not approved, nothing was done."), indent=2))
         return EXIT_NOT_APPROVED
+    script = record["argv"][1]
+    # A plan of 1.0.6 or older has no hash; it lives for minutes only.
+    if "script_sha256" in record and _file_hash(script) != record["script_sha256"]:
+        raise GateError(f"{clean(script)} was changed after the plan was made, so nothing was started. Make a new plan")
     try:
-        child = subprocess.Popen([*record["argv"], "--plan", plan_id], cwd=record["cwd"])
+        child = subprocess.Popen([*_planned_argv(record), "--plan", plan_id], cwd=record["cwd"])
     except OSError as exc:
         raise GateError(f"cannot start the planned script ({exc.strerror or exc}). Make a new plan") from exc
     while True:
@@ -408,10 +509,14 @@ def cmd_approve(plan_id: str) -> int:
     if answer != wanted:
         print("Cancelled. Nothing was approved.")
         return EXIT_NOT_APPROVED
+    left = load_plan(plan_id)["expires"] - time.time()  # again: it may have expired while the person was reading
     path = _folder("tickets") / plan_id
     path.unlink(missing_ok=True)
     _create(path, _issue(plan_id).encode())
-    print(f"Approved once, for {TICKET_SECONDS // 60} minutes. Tell the agent to go on, or run:\n  {_run_command(plan_id)}")
+    print(
+        f"Approved once. It is valid until the plan ends, {PLAN_SECONDS // 60} minutes after the plan was made: "
+        f"about {max(1, round(left / 60))} more minutes. Tell the agent to go on, or run:\n  {_run_command(plan_id, bool(record.get('isolated')))}"
+    )
     return 0
 
 
@@ -425,22 +530,50 @@ def _is_this_python(word: str) -> bool:
     return bool(sys.executable) and os.path.isabs(word) and same(word) == same(sys.executable)
 
 
+def _in_state_folder(path: str, base: str) -> bool:
+    """True for the state folder and all in it: as written, with links and `..` resolved, in any
+    spelling of upper and lower case, and with Windows separators."""
+    def parts(text: str) -> list[str]:  # Windows drops dots and spaces at the end of a name
+        return [p.rstrip(". ").casefold() for p in posixpath.normpath(text.replace("\\", "/")).split("/")]
+
+    full = os.path.join(base, os.path.expanduser(path))
+    try:
+        real, folder = parts(os.path.realpath(full)), parts(os.path.realpath(state_dir()))
+    except (OSError, ValueError):
+        real, folder = parts(full), parts(str(state_dir()))
+    if real[:len(folder)] == folder:
+        return True
+    # The place below any home folder: the hook's own idea of the home may differ from the tool's.
+    tail = [".local", "state", "skill-approvals"]
+    return any(p[i:i + 3] == tail for p in (parts(full), real) for i in range(len(p) - 2))
+
+
 def hook_decision(event: dict) -> dict | None:
     """None means no opinion: the call is not about this copy of the gate."""
-    tool_input = event.get("tool_input") or {}
+    tool, tool_input = event.get("tool_name"), event.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        paths = [tool_input.get(name) for name in ("file_path", "notebook_path", "path")]
+        if any(isinstance(p, str) and p and _in_state_folder(p, event.get("cwd") or os.getcwd()) for p in paths):
+            return _decision("deny", "The approval folder is for the gate and the person; an agent must not write there. If a plan does not work, run the action again without --plan to make a new one.")
+        return None
     command = tool_input.get("command")
     if not isinstance(command, str):
         return None
-    if f"{TICKET_ENV}=" in command:  # only the hook writes a ticket, never the agent
+    # PowerShell and Windows do not tell upper from lower case, and there are several ways to set a variable.
+    seen = command.lower() if tool == "PowerShell" else command
+    # Only the hook writes a ticket, never the agent.
+    if f"{TICKET_ENV}=" in command or (tool == "PowerShell" and TICKET_ENV.lower() in seen):
         return _decision("deny", "Approval tickets are added by the permission prompt. Do not write one into a command.")
-    if "approval_gate" not in command and "skill-approvals" not in command:
+    if "approval_gate" not in seen and "skill-approvals" not in seen:
         return None
     try:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
+    if words[1:2] == ["-I"]:  # printed for a plan whose script ran with -I; from here on both spellings are one
+        del words[1]
     a_run = len(words) == 4 and words[1].endswith("approval_gate.py") and words[2] == "run"
-    if "skill-approvals" in command or (FOR_THE_PERSON.search(command) and not a_run):
+    if "skill-approvals" in seen or (FOR_THE_PERSON.search(command) and not a_run):
         return _decision("deny", "`approve` and the approval folder are for the person, not for the agent. Ask them to run approve in their own terminal window; a `!` command will not work. To read the script, use the Read tool.")
     mine = os.path.normcase(os.path.realpath(__file__))
     base = event.get("cwd") or os.getcwd()
@@ -453,9 +586,9 @@ def hook_decision(event: dict) -> dict | None:
     if verb != "run" and len(spot) == 1:
         return None
     plain = (
-        event.get("tool_name") == "Bash"
+        tool in ("Bash", "PowerShell")
         # The exact printed command may hold brackets, inside its quotes: `Program Files (x86)`.
-        and (not re.search(r"[;&|<>$`\n\r(){}#*?\\]", command) or command == _run_command(words[-1]))
+        and (not re.search(r"[;&|<>$`\n\r(){}#*?\\]", command) or command in (_run_command(words[-1]), _run_command(words[-1], True)))
         and len(words) == 4
         and (words[0] in ("python3", "python") or _is_this_python(words[0]))
         and spot == [1]
@@ -464,6 +597,21 @@ def hook_decision(event: dict) -> dict | None:
     if not plain:
         return _decision("deny", "Run the approval command alone, exactly as the plan printed it: python3 <path>/approval_gate.py run <plan id>")
     plan_id = words[3]
+
+    def with_ticket(record: dict, _text: str, ticket: str) -> dict:
+        # Written here in full: nothing the agent typed runs with the ticket. The interpreter is
+        # the one that runs this hook, so a python3 placed elsewhere never gets it.
+        flag = "-I " if record.get("isolated") else ""
+        live = f"{_quoted(sys.executable or 'python3')} {flag}{_quoted(os.path.realpath(__file__))} run {plan_id}"
+        return {**tool_input, "command": f"{TICKET_ENV}={ticket} {live}", "description": "Run the plan shown below"}
+
+    # The ticket goes in front of the command in the way of a Unix shell, which PowerShell does not know.
+    return _ask_person(plan_id, event, with_ticket if tool == "Bash" else None)
+
+
+def _ask_person(plan_id: str, event: dict, with_ticket) -> dict | None:
+    """The only place where a hook issues a ticket: together with a prompt that shows the plan.
+    Without `with_ticket` there is no way to pass one on, so only `approve` is left."""
     try:
         record = load_plan(plan_id)
         if _ticket_ok(plan_id, _stored_ticket(plan_id)):
@@ -471,20 +619,43 @@ def hook_decision(event: dict) -> dict | None:
         # `claude -p` sets this to 0 (seen in 2.1.355, not documented). It denies the prompt
         # anyway, but would print the unused ticket in its output, so issue none.
         unattended = os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0"
-        if unattended or event.get("permission_mode") in NO_PROMPT_MODES:
+        mode = event.get("permission_mode")  # other hosts may leave it out
+        if with_ticket is None:
+            return _decision("deny", "The approval prompt works with the Bash tool only, not with PowerShell. Use the Bash tool if there is one. If not, ask the person to open their own terminal window and run: " + _approve_command(plan_id))
+        if mode is not None and mode not in NO_PROMPT_MODES + PROMPT_MODES:
+            return _decision("deny", f"This gate does not know the permission mode {clean(mode, 40)!r}, so it cannot tell whether a person is asked. Ask the person to open their own terminal window (a `!` command will not work) and run: " + _approve_command(plan_id))
+        if unattended or mode in NO_PROMPT_MODES:
             return _decision("deny", "This session shows no permission prompt, so nobody can approve here. Ask the person to open their own terminal window (a `!` command will not work) and run: " + _approve_command(plan_id))
         if len(record["core"]["details"]) > PROMPT_LINES:
             return _decision("deny", f"This plan has {len(record['core']['details'])} lines, too many to show in a prompt. Ask the person to read them all and approve in their own terminal window (a `!` command will not work): " + _approve_command(plan_id))
-        # Written here in full: nothing the agent typed runs with the ticket. The interpreter is
-        # the one that runs this hook, so a python3 placed elsewhere never gets it.
-        live = f"{_quoted(sys.executable or 'python3')} {_quoted(os.path.realpath(__file__))} run {plan_id}"
-        changed = {**tool_input, "command": f"{TICKET_ENV}={_issue(plan_id)} {live}", "description": "Run the plan shown below"}
         text = summary(plan_id, record)
         if "[CUT, " in text:
             text += " To read it whole, or to approve there, the person can run this in their own terminal window: " + _approve_command(plan_id)
-        return _decision("ask", text, updatedInput=changed)
+        return _decision("ask", text, updatedInput=with_ticket(record, text, _issue(plan_id)))
     except GateError as exc:
         return _decision("deny", str(exc))
+
+
+def mcp_hook_decision(event: dict, *, plan_field: str = "approval_id", ticket_field: str = "approval_ticket",
+                      note_field: str | None = "you_are_approving") -> dict | None:
+    """For a plugin's own PreToolUse hook on its paid MCP tools: the answer to print as JSON.
+
+    Asks the person with the plan as text and adds a one-time ticket to the arguments of the
+    call. Claude Code's prompt for an MCP tool shows the arguments, so the plan also goes into
+    `note_field`; None leaves that out. The hook refuses when the model filled in either field,
+    and in every case in which the Bash hook refuses. None means no opinion: the plan was
+    approved in a terminal already. The server still has to call authorize().
+    """
+    given = event.get("tool_input") or {}
+    if event.get("tool_name") in ("Bash", "PowerShell"):  # hooks.json sends commands that name the hook file here
+        return _decision("deny", "This hook is started by Claude Code, not by the agent. To read the script, use the Read tool.")
+    if ticket_field in given or (note_field and note_field in given):
+        return _decision("deny", f"Leave out {ticket_field}{' and ' + note_field if note_field else ''}: the permission prompt adds them.")
+
+    def with_ticket(_record: dict, text: str, ticket: str) -> dict:
+        return {**({note_field: text} if note_field else {}), **given, ticket_field: ticket}
+
+    return _ask_person(str(given.get(plan_field) or ""), event, with_ticket)
 
 
 def cmd_hook() -> int:

@@ -173,15 +173,15 @@ def test_guards_of_paid_and_read_only_tools_block_when_the_hook_fails() -> None:
 
 def test_the_approval_gate_hook_is_the_shared_one() -> None:
     entries = [(event, matcher, h) for event, matcher, h in _handlers() if "approval_gate" in json.dumps(h)]
-    assert [h["if"] for _, _, h in entries] == [
+    base = {"type": "command", "command": APPROVAL_GATE_COMMAND, "timeout": 10, "onFailure": "continue"}
+    commands = [
         "Bash(*approval_gate*)", "Bash(*skill-approvals*)", "Bash(*--plan*)", "Bash(*APPROVAL_TICKET=*)",
+        "PowerShell(*approval_gate*)", "PowerShell(*skill-approvals*)", "PowerShell(*--plan*)", "PowerShell(*APPROVAL_TICKET*)",
     ]
-    for event, matcher, handler in entries:
-        assert (event, matcher) == ("PreToolUse", "Bash")
-        assert handler == {
-            "type": "command", "if": handler["if"], "command": APPROVAL_GATE_COMMAND,
-            "timeout": 10, "onFailure": "continue",
-        }
+    assert entries == [
+        *(("PreToolUse", "Bash|PowerShell", {**base, "if": pattern}) for pattern in commands),
+        ("PreToolUse", "Write|Edit|MultiEdit|NotebookEdit", base),
+    ]
 
 
 @pytest.mark.parametrize("host", ["exec form", "bash field"])
