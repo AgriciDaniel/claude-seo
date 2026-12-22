@@ -192,6 +192,31 @@ def test_hook_has_no_opinion_on_other_commands_and_other_copies(g, capsys, tmp_p
         assert decision(g.hook_decision(event(g, f"python3 {GATE} {verb} {p}"))) == "deny"
 
 
+def test_a_wrapped_approve_is_refused_too(g, capsys):
+    p = plan(g, capsys)
+    for c in (f"echo 0.11 | script -qec \"env -u CLAUDE_CODE_CHILD_SESSION python3 {GATE} approve {p}\" /dev/null",
+              f"bash -c 'python3 {GATE} approve {p}'", f"cd scripts && python3 ./approval_gate.py approve {p}",
+              f"python3 -c 'import approval_gate as a; a.cmd_approve(\"{p}\")'", f"python3 -c 'import approval_gate as a; print(a._issue(\"{p}\"))'",
+              "cat ~/.local/state/skill-approvals/key"):
+        assert decision(g.hook_decision(event(g, c))) == "deny", c
+    assert decision(g.hook_decision(event(g, cmd(p)))) == "ask"
+
+
+def test_a_run_from_a_folder_named_approve_still_works(g, capsys, monkeypatch):
+    p = plan(g, capsys)
+    monkeypatch.setattr(g, "__file__", "/x/approve/approval_gate.py")
+    assert decision(g.hook_decision(event(g, f"python3 /x/approve/approval_gate.py run {p}"))) == "ask"
+
+
+def test_a_plan_with_too_many_lines_for_a_prompt_goes_to_the_terminal(g, capsys):
+    lines = [f"address {i}" for i in range(g.PROMPT_LINES + 1)]
+    fits, long = plan(g, capsys, details=lines[:-1]), plan(g, capsys, details=lines)
+    ask = g.hook_decision(event(g, cmd(fits)))["hookSpecificOutput"]
+    assert ask["permissionDecision"] == "ask" and all(f"{x};" in ask["permissionDecisionReason"] + ";" or f"{x}." in ask["permissionDecisionReason"] for x in lines[:-1])
+    no = g.hook_decision(event(g, cmd(long)))
+    assert decision(no) == "deny" and " approve " in json.dumps(no) and "APPROVAL_TICKET" not in json.dumps(no)
+
+
 def test_an_agent_cannot_write_a_ticket_into_any_command(g, capsys):
     p = plan(g, capsys)
     for c in (f"APPROVAL_TICKET=1.2.3 python3 send.py --plan {p}", f"env APPROVAL_TICKET=1.2.3 {cmd(p)}"):

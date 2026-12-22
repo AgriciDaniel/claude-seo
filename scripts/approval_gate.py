@@ -10,8 +10,10 @@ A ticket comes from a person, by one of two routes:
      show its own permission prompt and adds the ticket to the command.
   B. The person runs `approval_gate.py approve <plan id>` in their own terminal.
 
-Limit: a process with the user's own rights can read the key file. The gate
-stops a mistaken or misled agent. It does not stop malware.
+Limit: a process with the user's own rights can read the key file, or give
+itself a terminal and approve. The hook refuses such commands when it can read
+them in the text, but a text check can be dodged. Claude Code's own permission
+prompt for Bash is what stops the rest, so do not allow `python3` in general.
 
 Keep this file identical in every repository that ships it.
 
@@ -38,7 +40,7 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 TICKET_ENV = "APPROVAL_TICKET"
 PLAN_SECONDS = 15 * 60
 TICKET_SECONDS = 15 * 60
@@ -47,6 +49,10 @@ EXIT_USAGE, EXIT_NOT_APPROVED, EXIT_BAD_PLAN = 2, 3, 4
 PLAN_ID = re.compile(r"[0-9a-f]{24}")
 # In these modes there may be nobody to answer a prompt, so the hook refuses.
 NO_PROMPT_MODES = ("bypassPermissions", "dontAsk")
+# More detail lines than this do not fit in a prompt; the person then uses `approve`.
+PROMPT_LINES = 20
+# An agent has no reason to use these, in whatever way they are wrapped.
+FOR_THE_PERSON = re.compile(r"(?<![\w-])(?:approve|cmd_approve|_issue)(?![\w-])")
 
 
 class GateError(Exception):
@@ -250,10 +256,8 @@ def summary(plan_id: str, record: dict) -> str:
         # In full and near the top, so that a script or an interpreter from an odd place is seen.
         f"Runs: {clean(shlex.join(record['argv']), 600)} ."
     )
-    details = "; ".join(clean(d) for d in core["details"][:8])
-    more = len(core["details"]) - 8
-    if more > 0:
-        details += f"; and {more} more, see `show`"
+    shown = core["details"] if len(core["details"]) <= PROMPT_LINES else []
+    details = "; ".join(clean(d) for d in shown) if shown or not core["details"] else f"{len(core['details'])} detail lines"
     return f"{head}{' ' + details + '.' if details else ''} Plan {plan_id}."
 
 
@@ -418,20 +422,23 @@ def hook_decision(event: dict) -> dict | None:
         return None
     if f"{TICKET_ENV}=" in command:  # only the hook writes a ticket, never the agent
         return _decision("deny", "Approval tickets are added by the permission prompt. Do not write one into a command.")
-    if "approval_gate.py" not in command:
+    if "approval_gate" not in command and "skill-approvals" not in command:
         return None
     try:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
+    a_run = len(words) == 4 and words[1].endswith("approval_gate.py") and words[2] == "run"
+    if "skill-approvals" in command or (FOR_THE_PERSON.search(command) and not a_run):
+        return _decision("deny", "`approve` and the approval folder are for the person, not for the agent. Ask them to run approve in their own terminal window; a `!` command will not work. To read the script, use the Read tool.")
     mine = os.path.normcase(os.path.realpath(__file__))
     base = event.get("cwd") or os.getcwd()
     spot = [i for i, w in enumerate(words) if w.endswith("approval_gate.py") and os.path.normcase(os.path.realpath(os.path.join(base, w))) == mine]
     if not spot:
         return None
     verb = words[spot[0] + 1] if len(words) > spot[0] + 1 else ""
-    if verb in ("approve", "hook"):
-        return _decision("deny", f"`{verb}` is for the person, not for the agent. Ask them to run approve in their own terminal window; a `!` command will not work.")
+    if verb == "hook":
+        return _decision("deny", "`hook` is started by Claude Code, not by the agent.")
     if verb != "run" and len(spot) == 1:
         return None
     plain = (
@@ -454,6 +461,8 @@ def hook_decision(event: dict) -> dict | None:
         unattended = os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0"
         if unattended or event.get("permission_mode") in NO_PROMPT_MODES:
             return _decision("deny", "This session shows no permission prompt, so nobody can approve here. Ask the person to open their own terminal window (a `!` command will not work) and run: " + _approve_command(plan_id))
+        if len(record["core"]["details"]) > PROMPT_LINES:
+            return _decision("deny", f"This plan has {len(record['core']['details'])} lines, too many to show in a prompt. Ask the person to read them all and approve in their own terminal window (a `!` command will not work): " + _approve_command(plan_id))
         # Written here in full: nothing the agent typed runs with the ticket. The interpreter is
         # the one that runs this hook, so a python3 placed elsewhere never gets it.
         live = f"{_quoted(sys.executable or 'python3')} {_quoted(os.path.realpath(__file__))} run {plan_id}"

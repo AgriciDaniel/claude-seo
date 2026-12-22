@@ -174,7 +174,7 @@ def test_guards_of_paid_and_read_only_tools_block_when_the_hook_fails() -> None:
 def test_the_approval_gate_hook_is_the_shared_one() -> None:
     entries = [(event, matcher, h) for event, matcher, h in _handlers() if "approval_gate" in json.dumps(h)]
     assert [h["if"] for _, _, h in entries] == [
-        "Bash(*approval_gate.py*)", "Bash(*--plan*)", "Bash(*APPROVAL_TICKET=*)",
+        "Bash(*approval_gate*)", "Bash(*skill-approvals*)", "Bash(*--plan*)", "Bash(*APPROVAL_TICKET=*)",
     ]
     for event, matcher, handler in entries:
         assert (event, matcher) == ("PreToolUse", "Bash")

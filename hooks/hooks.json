@@ -77,7 +77,14 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*approval_gate.py*)",
+            "if": "Bash(*approval_gate*)",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "Bash(*skill-approvals*)",
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
             "timeout": 10,
             "onFailure": "continue"

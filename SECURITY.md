@@ -115,9 +115,9 @@ What protects you:
 
 ## Approval gate
 
-Scripts that spend money, publish or delete call `scripts/approval_gate.py` right before they act. Without an approval they write a plan, print it and stop. The plugin's `PreToolUse` hook on Bash shows you the plan as a yes or no question. Where no question can be shown (bypass mode, `claude -p`, script installs without hooks), you approve in your own terminal window with the command that is printed. An approval counts once, for exactly that plan, for 15 minutes.
+Scripts that spend money, publish or delete call `scripts/approval_gate.py` right before they act. Without an approval they write a plan, print it and stop. The plugin's `PreToolUse` hook on Bash shows you the plan as a yes or no question. Where no question can be shown (bypass mode, `claude -p`, script installs without hooks), you approve in your own terminal window with the command that is printed. An approval counts once, for exactly that plan, for 15 minutes. A plan with more than 20 detail lines does not fit in a question, so you approve it in your terminal, where every line is listed.
 
-Plans and one-time tickets are kept in `~/.local/state/skill-approvals`, in plain text, for up to two days; older ones are removed the next time the gate runs. They hold no API keys. The same folder has the random secret that signs approvals. The gate stops a mistaken or misled agent. It does not stop malware: any program with your rights can read that folder.
+Plans and one-time tickets are kept in `~/.local/state/skill-approvals`, in plain text, for up to two days; older ones are removed the next time the gate runs. They hold no API keys. The same folder has the random secret that signs approvals. The gate stops a mistaken or misled agent. It does not stop malware: any program with your rights can read that folder. The hook also refuses commands that name the approval step or that folder, but it can only read the text of a command. So do not put `python3` or `bash` on your allow list in general.
 
 ## Known residual risks
 
