@@ -4,7 +4,9 @@ $nodeMajor = [int](((node -v) -replace 'v', '') -split '\.')[0]
 if ($nodeMajor -lt 22)                                       { throw "Node.js 22+ required (found v$nodeMajor)" }
 if (-not (Get-Command npx -ErrorAction SilentlyContinue))    { throw "Node 22+ / npx required" }
 $SkillDir = Join-Path $HOME ".claude/skills"
-if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "claude-seo not installed" }
+if (-not (Test-Path (Join-Path $SkillDir "seo"))) {
+    throw "The Unlighthouse extension needs a script install of Claude SEO (~/.claude/skills/seo). Its skill cannot run the scripts of a plugin install. Nothing was installed. To make a script install, run install.ps1 of claude-seo. See docs/INSTALLATION.md."
+}
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SkillTarget = Join-Path $SkillDir "seo-unlighthouse"
 . (Join-Path (Split-Path -Parent $SourceDir) "common.ps1")

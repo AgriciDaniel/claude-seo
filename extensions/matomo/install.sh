@@ -18,7 +18,14 @@ main() {
     echo "════════════════════════════════════════"
 
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
-    [ ! -d "${SKILL_DIR}/seo" ] && { echo "✗ claude-seo base not installed."; exit 1; }
+    # The plugin does not ship this skill, and a copy has no ${CLAUDE_PLUGIN_ROOT}
+    # to find the plugin's launcher with, so a plugin install is refused.
+    if [ ! -d "${SKILL_DIR}/seo" ]; then
+        echo "✗ The Matomo extension needs a script install of Claude SEO (${SKILL_DIR}/seo)."
+        echo "  Its skill cannot run the scripts of a plugin install. Nothing was installed."
+        echo "  To make a script install, run install.sh of claude-seo. See docs/INSTALLATION.md."
+        exit 1
+    fi
 
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     REPO_ROOT="$(cd "${SOURCE_DIR}/../.." >/dev/null 2>&1 && pwd)"

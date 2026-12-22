@@ -12,9 +12,9 @@ extensions/unlighthouse/install.sh:
 (b) ``ci-result.json`` was parsed assuming a dict; the default
     ``jsonSimple`` reporter (used whenever ``--reporter`` isn't passed)
     writes a flat JSON array of per-route results instead.
-(c) install.sh required ``~/.claude/skills/seo`` to exist, which is never
-    true for a marketplace/plugin install, so the installer always
-    aborted in that path.
+(c) install.sh stopped on a marketplace/plugin install without saying why.
+    A copied skill cannot run there, so it still stops, but explains it
+    (covered in test_extension_ownership.py).
 
 These tests exercise the pure argument-builder and JSON-normalization
 functions directly with fixture data: no network, no unlighthouse install,
@@ -291,16 +291,3 @@ def test_normalize_tolerates_garbage_input():
     assert ul.normalize_ci_result([1, 2, "not-a-dict"]) == {
         "routes": [], "route_count": 0, "aggregate_scores": {},
     }
-
-
-# --------------------------------------------------------------------------
-# (c) installer no longer hard-requires the manual skill directory
-# --------------------------------------------------------------------------
-
-
-def test_installer_detects_plugin_install_paths():
-    text = (ROOT / "extensions" / "unlighthouse" / "install.sh").read_text(encoding="utf-8")
-    assert "CLAUDE_PLUGIN_ROOT" in text
-    assert "plugins/cache" in text
-    # The old unconditional abort before any plugin-path check is gone.
-    assert '[ ! -d "${SKILL_DIR}/seo" ] && { echo "✗ claude-seo base not installed."; exit 1; }' not in text

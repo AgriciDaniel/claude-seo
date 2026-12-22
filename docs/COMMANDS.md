@@ -738,7 +738,7 @@ Bing Webmaster Tools + IndexNow (extension). The `seo-bing` skill ships with the
 
 ### `/seo matomo [command] [site-id]`
 
-Matomo Reporting API (extension). **Prerequisites:** Matomo extension installed (`./extensions/matomo/install.sh`), which writes the instance URL, API token, and optional default site ID to `~/.config/claude-seo/matomo.json` (0600), or to `matomo.json` in `CLAUDE_SEO_PROFILE_DIR` when it is set. `MATOMO_URL`, `MATOMO_API_TOKEN`, and `MATOMO_SITE_ID` in the environment override the file. Works against self-hosted Matomo or Matomo Cloud; an instance on a private address must be named in `CLAUDE_SEO_LOCAL_TARGETS`.
+Matomo Reporting API (extension). **Prerequisites:** a script install of Claude SEO (not the plugin) with the Matomo extension installed (`./extensions/matomo/install.sh`), which writes the instance URL, API token, and optional default site ID to `~/.config/claude-seo/matomo.json` (0600), or to `matomo.json` in `CLAUDE_SEO_PROFILE_DIR` when it is set. `MATOMO_URL`, `MATOMO_API_TOKEN`, and `MATOMO_SITE_ID` in the environment override the file. Works against self-hosted Matomo or Matomo Cloud; an instance on a private address must be named in `CLAUDE_SEO_LOCAL_TARGETS`.
 
 Use as a GA4 alternative or supplement when you want full data ownership, no Google dependency, or privacy-first analytics.
 ```
@@ -778,7 +778,7 @@ spawns the `seo-posthog` agent automatically when the MCP is connected.
 
 ### `/seo unlighthouse <url>`
 
-Multi-page Lighthouse audit via Unlighthouse (extension, MIT, no API quota). **Prerequisites:** Node.js 22+ and the unlighthouse npm package (`./extensions/unlighthouse/install.sh`).
+Multi-page Lighthouse audit via Unlighthouse (extension, MIT, no API quota). **Prerequisites:** a script install of Claude SEO (not the plugin), Node.js 22+ and the unlighthouse npm package (`./extensions/unlighthouse/install.sh`).
 ```
 /seo unlighthouse https://example.com
 /seo unlighthouse https://example.com --device desktop

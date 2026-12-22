@@ -326,6 +326,20 @@ def test_dataforseo_on_a_plugin_install_keeps_a_users_own_files(sandbox) -> None
 
 
 @needs_bash
+@pytest.mark.parametrize("ext", ["matomo", "unlighthouse"])
+def test_installers_whose_skill_needs_a_script_install_refuse_a_plugin_install(sandbox, ext: str) -> None:
+    """Their skill is not in the plugin, and a copy calls ~/.claude/skills/seo/scripts/claude-seo."""
+    home, env = sandbox
+    (home / ".claude" / "skills" / "seo").rmdir()
+    done = _run(ext, "install.sh", env, EXTENSIONS[ext][2])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "needs a script install of Claude SEO" in done.stdout
+    assert "Nothing was installed" in done.stdout
+    assert not _paths(home, ext)[0].exists()
+    assert not (home / ".config").exists()
+
+
+@needs_bash
 @pytest.mark.parametrize("ext", EXTENSIONS)
 def test_installed_docs_point_into_the_script_install(sandbox, ext: str) -> None:
     """A script install has no ${CLAUDE_PLUGIN_ROOT}, and the Read tool expands no variables."""
@@ -429,6 +443,16 @@ def test_windows_dataforseo_installer_retires_old_copies_on_a_plugin_install() -
     assert agent < plugin.index('Move-ExtOldCopy "skills/seo-dataforseo" "seo-dataforseo"')
     helper = _ps1("common.ps1").split("function Move-ExtOldCopy", 1)[1].split("\n}\n", 1)[0]
     assert helper.index("Test-ExtOwned $Key $Skill") < helper.index("Move-Item")
+
+
+@pytest.mark.parametrize("ext", ["matomo", "unlighthouse"])
+def test_script_install_requirement_is_stated(ext: str) -> None:
+    text = _ps1(f"{ext}/install.ps1")
+    assert text.index("needs a script install of Claude SEO") < text.index("Protect-ExtItem")
+    guide = (ROOT / "docs" / "INSTALLATION.md").read_text(encoding="utf-8")
+    assert "The Unlighthouse and Matomo extensions need a script install" in guide
+    setup = (EXT / ext / "docs" / f"{ext.upper()}-SETUP.md").read_text(encoding="utf-8")
+    assert "needs a script install of Claude SEO" in setup
 
 
 @pytest.mark.parametrize("ext", MCP)

@@ -37,6 +37,9 @@ folder below. Set `CLAUDE_SEO_DATA_DIR` to choose a folder yourself.
 | macOS | `~/Library/Application Support/claude-seo/` |
 | Windows | `%LOCALAPPDATA%\claude-seo\` |
 
+The Unlighthouse and Matomo extensions need a script install (`install.sh` or
+`install.ps1`, below). Their installers stop on a plugin install.
+
 ### Manual Install (Unix, macOS, Linux)
 
 ```bash

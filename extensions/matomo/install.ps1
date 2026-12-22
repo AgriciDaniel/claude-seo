@@ -22,7 +22,9 @@ function Resolve-Python {
 $PyCmd = Resolve-Python
 $SkillDir = Join-Path $HOME ".claude/skills"
 $AgentsDir = Join-Path $HOME ".claude/agents"
-if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "claude-seo not installed" }
+if (-not (Test-Path (Join-Path $SkillDir "seo"))) {
+    throw "The Matomo extension needs a script install of Claude SEO (~/.claude/skills/seo). Its skill cannot run the scripts of a plugin install. Nothing was installed. To make a script install, run install.ps1 of claude-seo. See docs/INSTALLATION.md."
+}
 $MatomoUrl  = Read-Host "Matomo instance URL (e.g. https://analytics.example.com)"
 if (-not $MatomoUrl) { throw "Matomo URL required" }
 $TokenSecure = Read-Host "Matomo API token_auth (32-char hex)" -AsSecureString
