@@ -1066,6 +1066,7 @@ def crawl_site(
     errors_count = 0
     queue_capped = False
     outlinks_capped = False
+    pages_cut = 0  # pages over MAX_PAGE_BYTES: links behind the cut were not seen
     depth_limited = False
     timed_out = bool(first_res and first_res.get("error") == "crawl timeout exceeded")
 
@@ -1078,7 +1079,7 @@ def crawl_site(
         return robots_decisions[key]
 
     def _record_and_expand(page_url: str, depth: int, res: dict[str, Any]) -> None:
-        nonlocal errors_count, queue_capped, outlinks_capped, depth_limited, timed_out
+        nonlocal errors_count, queue_capped, outlinks_capped, pages_cut, depth_limited, timed_out
         visited.add(page_url)
         final_norm = normalize_url(res["final_url"]) or page_url
         already_seen_final = final_norm in visited and final_norm != page_url
@@ -1140,6 +1141,10 @@ def crawl_site(
                 parsed = None
                 err_msg = f"html parse error: {exc}"
                 errors_count += 1
+
+            if res.get("too_large"):
+                pages_cut += 1
+                truncated_fields.append("body")
 
             if parsed is not None:
                 title_len = len(parsed.get("title") or "")
@@ -1439,6 +1444,7 @@ def crawl_site(
         timed_out
         or queue_capped
         or outlinks_capped
+        or pages_cut
         or has_pending
         or depth_limited
         or rate_limited
@@ -1537,6 +1543,7 @@ def crawl_site(
             "empty_shell_warning": empty_shell_warning,
             "queue_capped": queue_capped,
             "outlinks_capped": outlinks_capped,
+            "pages_cut": pages_cut,
             "depth_limited": depth_limited,
             "rate_limited": rate_limited,
             "truncated": truncated,

@@ -162,3 +162,14 @@ def test_the_audit_skill_names_the_sitemap_fields() -> None:
     text = (ROOT / "skills" / "seo-audit" / "SKILL.md").read_text(encoding="utf-8")
     for field in ("sitemap_status", "sitemap_capped", "sitemap_errors", "orphans_verified"):
         assert field in text
+
+
+def test_a_page_cut_at_the_size_limit_makes_the_crawl_partial(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The links behind the cut were never seen, so the page must not pass as read in full."""
+    monkeypatch.setattr(crawl_site, "MAX_PAGE_BYTES", 2000)
+    long_page = "<html><head><title>Home</title></head><body>" + "x " * 2000 + '<a href="/late">late</a></body></html>'
+    meta, _ = _crawl({"/": long_page})
+    assert meta["pages_cut"] == 1
+    assert meta["truncated"] is True and meta["crawl_complete"] is False
+    skill = (Path(__file__).resolve().parents[1] / "skills/seo-audit/SKILL.md").read_text(encoding="utf-8")
+    assert "`pages_cut`" in skill
