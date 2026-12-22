@@ -284,6 +284,42 @@ def test_status_lookup_needs_no_approval(monkeypatch, tmp_path, capsys, sent):
     assert run_main(module, monkeypatch, capsys, [*base, "--status", "https://example.com/job/1"])[0] == 0
 
 
+@pytest.mark.parametrize("as_json", [True, False])
+@pytest.mark.parametrize("how", ["single", "batch", "status"])
+def test_a_failed_sign_in_is_not_a_success(monkeypatch, tmp_path, capsys, sent, how, as_json):
+    module, *_ = indexing(monkeypatch, tmp_path, sent)
+    monkeypatch.setattr(module, "_build_indexing_service", lambda: None)
+    (tmp_path / "urls.txt").write_text("https://example.com/job/1\n", encoding="utf-8")
+    argv = {"single": ["https://example.com/job/1"], "batch": ["--batch", str(tmp_path / "urls.txt")],
+            "status": ["--status", "https://example.com/job/1"]}[how]
+    code, out, err = run_main(module, monkeypatch, capsys,
+                              ["indexing_notify.py", *argv, *(["--json"] if as_json else [])])
+    assert code == 1 and sent == []
+    assert "Could not build Indexing service" in (out if as_json else err)
+
+
+def test_a_batch_with_a_failed_url_is_not_a_success(monkeypatch, tmp_path, capsys, sent):
+    module, base, *_ = indexing(monkeypatch, tmp_path, sent)
+    monkeypatch.setattr(approval_gate, "gate_or_exit", lambda *a, **k: None)
+    monkeypatch.setattr(module, "_publish", lambda service, url, action: module._result(
+        url, action, error="Permission denied." if url.endswith("2") else None))
+    (tmp_path / "urls.txt").write_text("https://example.com/1\nhttps://example.com/2\n", encoding="utf-8")
+    code, out, _ = run_main(module, monkeypatch, capsys, [*base, "--batch", str(tmp_path / "urls.txt")])
+    assert code == 1 and json.loads(out)["summary"] == {"success": 1, "error": 1}
+
+
+def test_status_of_a_url_google_was_never_told_about_is_an_answer(monkeypatch, tmp_path, capsys, sent):
+    module, base, *_ = indexing(monkeypatch, tmp_path, sent)
+
+    class NotFound:
+        def urlNotifications(self):
+            raise RuntimeError("HttpError 404 Requested entity was not found")
+
+    monkeypatch.setattr(module, "_build_indexing_service", NotFound)
+    code, out, _ = run_main(module, monkeypatch, capsys, [*base, "--status", "https://example.com/job/1"])
+    assert code == 0 and json.loads(out)["error_code"] == "no_notification"
+
+
 # ---------------------------------------------------------------- DataForSEO Merchant
 
 

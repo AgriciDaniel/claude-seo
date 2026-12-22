@@ -20,6 +20,9 @@ Usage:
     python indexing_notify.py https://example.com/jobs/123 --action URL_DELETED
     python indexing_notify.py --batch urls.txt
     python indexing_notify.py --status https://example.com/jobs/123
+
+Exit codes: 0 done, 1 when the sign-in or at least one URL failed, 3 when the
+plan waits for approval, 4 when an approval does not fit the request.
 """
 
 import argparse
@@ -267,6 +270,7 @@ def get_notification_metadata(url: str) -> dict:
             result["error_code"] = "missing_indexing_scope"
             result["error"] = _missing_scope_message()
         elif "404" in str(e):
+            result["error_code"] = "no_notification"
             result["error"] = "No notification metadata found for this URL."
         else:
             result["error"] = f"Error fetching metadata: {e}"
@@ -435,6 +439,11 @@ def main():
                 print(f"Notified: {result['url']} ({result['action']}) at {result['notify_time']}")
             elif not result.get("error"):
                 print(f"Notification sent for: {result['url']} ({result['action']})")
+
+    # "Google was never told about this URL" is an answer to --status, not a failure.
+    failed = result.get("error") and result.get("error_code") != "no_notification"
+    if failed or result.get("summary", {}).get("error"):
+        sys.exit(1)
 
 
 if __name__ == "__main__":
