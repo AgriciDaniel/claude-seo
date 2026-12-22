@@ -152,6 +152,16 @@ def test_configured_data_dir_rejects_filesystem_root_and_user_home(
         runtime._configured_data_dir(str(Path.cwd()))
 
 
+def test_an_updated_3_0_0_install_stays_ready() -> None:
+    """The file's hash decides whether everybody has to run /seo setup again after the update.
+
+    When a dependency really changes, say so under "Breaking changes" and in the release notes.
+    """
+    if runtime._plugin_version(ROOT) != "4.0.0":
+        pytest.skip("only the update from 3.0.0 to 4.0.0 promises this")
+    assert runtime._requirements_hash(ROOT) == "e617628e4e1101d589c38a07c7413d355f8e67416bb96f2ec86de891997559f6"
+
+
 def test_version_only_change_does_not_stale_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture_root(tmp_path)
     data = tmp_path / "claude-seo-inline"
