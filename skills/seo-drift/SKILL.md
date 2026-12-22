@@ -130,7 +130,7 @@ Fetches the current page state and diffs it against the most recent baseline.
 
 After comparison, offer to generate an HTML report:
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_report.py <comparison_json_file> --output drift-report.html
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_report.py <comparison_json_file> --output drift-report.html --overwrite
 ```
 
 ---

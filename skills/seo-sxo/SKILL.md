@@ -48,8 +48,8 @@ well-optimized it is.
 
 ### Step 1: Target Acquisition
 
-1. Fetch the target URL once via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --output page.html --json --max-text 2000` (SPA-aware and SSRF-safe)
-2. Parse the saved HTML with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run parse_html.py page.html --url <URL> --json` (passes `--url` as `base_url` without re-fetching) to extract: title, H1, meta description,
+1. Fetch the target URL once via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --output sxo-page.html --overwrite --json --max-text 2000` (SPA-aware and SSRF-safe)
+2. Parse the saved HTML with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run parse_html.py sxo-page.html --url <URL> --json` (passes `--url` as `base_url` without re-fetching) to extract: title, H1, meta description,
    headings hierarchy, word count, schema markup, CTAs, media elements
 3. If no keyword provided, extract primary keyword from title tag + H1 overlap
 4. Validate keyword is non-empty before proceeding

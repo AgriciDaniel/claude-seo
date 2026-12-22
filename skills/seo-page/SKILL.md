@@ -35,8 +35,8 @@ For saved HTML (no network request; `--headers-json` is optional):
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run page_checks.py --file page.html --base-url <url> --headers-json headers.json`
 
 For a JavaScript-rendered page, save the rendered HTML first with
-`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run fetch_page.py <url> --render auto --output page.html`,
-then use `--file`.
+`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run fetch_page.py <url> --render auto --output fetched-page.html --overwrite`,
+then use `--file fetched-page.html`.
 
 The JSON holds `facts` (lengths and counts), `findings` (each with a stable
 `id`, a `severity`, a `message` and the `evidence` that triggered it),
@@ -96,8 +96,8 @@ finding id for an item, use its result; the rest still needs your own analysis.
 - Title tag: 30-60 characters (see quality-gates.md), includes primary keyword, unique
 - Meta description: 120-160 characters (see quality-gates.md), compelling, includes keyword
 - Meta description is not a restatement of the title. With the page saved as
-  `page.html`, pass the title and description by file, never as shell arguments:
-  `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run parse_html.py page.html --url <url> --json > page.json`, then
+  `fetched-page.html`, pass the title and description by file, never as shell arguments:
+  `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run parse_html.py fetched-page.html --url <url> --json > page.json`, then
   `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run metadata_template.py --pairs-file page.json --json`
   (heuristic, deterministic string comparison). A description that opens by
   repeating its own title and closes on a stock CTA ("Try it free now.",
@@ -179,5 +179,5 @@ If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real
 | Scenario | Action |
 |----------|--------|
 | URL unreachable (DNS failure, connection refused) | Report the error clearly. Do not guess page content. Suggest the user verify the URL and try again. |
-| Page requires authentication (401/403) | Report that the page is behind authentication. Suggest the user provide the rendered HTML directly or a publicly accessible URL. For a staging site behind an access header the user gives you, fetch it with `fetch_page.py <url> --header 'Name: Value' --output page.html` (raw HTTP only; `--render` refuses headers) and run `page_checks.py --file`. Never repeat the header's value in the report. |
+| Page requires authentication (401/403) | Report that the page is behind authentication. Suggest the user provide the rendered HTML directly or a publicly accessible URL. For a staging site behind an access header the user gives you, fetch it with `fetch_page.py <url> --header 'Name: Value' --output fetched-page.html --overwrite` (raw HTTP only; `--render` refuses headers) and run `page_checks.py --file`. Never repeat the header's value in the report. |
 | JavaScript-rendered content (empty body in HTML) | Note that key content may be rendered client-side. Analyze the available HTML and flag that results may be incomplete. Suggest using a browser-rendered snapshot if available. |
