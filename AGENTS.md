@@ -82,7 +82,7 @@ integration + 3 extension mirrors), and Python execution scripts.
 | `/seo ecommerce <url>` | E-commerce SEO: product schema, marketplace intelligence |
 | `/seo programmatic [url]` | Programmatic SEO at scale |
 | `/seo competitor-pages [url]` | Competitor comparison pages |
-| `/seo flow [stage]` | FLOW framework prompts (Find, Leverage, Optimize, Win, Local; prompts/sync utilities.) |
+| `/seo flow [stage]` | FLOW framework prompts (Find, Leverage, Optimize, Win, Local) |
 | `/seo local <url>` | Local SEO analysis (GBP, citations, reviews) |
 | `/seo maps [cmd] [args]` | Maps intelligence (geo-grid, GBP audit, competitors) |
 | `/seo hreflang <url>` | Hreflang/i18n SEO audit, cultural profiles, content parity |

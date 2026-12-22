@@ -87,13 +87,6 @@ When configured with Google API credentials, these scripts transmit data to Goog
 
 Google API usage is governed by [Google's Privacy Policy](https://policies.google.com/privacy) and the [Google API Terms of Service](https://developers.google.com/terms).
 
-## Flow references
-
-`sync_flow.py` downloads the public Flow framework references from
-`api.github.com` (the `AgriciDaniel/flow` repository) when you run a Flow sync.
-It sends no data about your sites; the request carries only a GitHub token if
-you have one set for the `gh` CLI.
-
 ## DataForSEO spend records
 
 `scripts/dataforseo_costs.py` and the plugin's hook keep two files in

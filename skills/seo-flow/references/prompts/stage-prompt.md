@@ -1,18 +1,17 @@
-<!-- Source: github.com/AgriciDaniel/flow | License: CC BY 4.0 | Synced: 2026-04-26 -->
+<!-- Source: github.com/AgriciDaniel/flow | License: CC BY 4.0 | Adapted for Claude SEO -->
 ---
-title: "Content planning for Topical Relevance Prompt"
-description: "Content planning for Topical Relevance Prompt"
+title: "Stage Prompt"
+description: "One prompt for the Find, Leverage, Optimize and Local stages"
 updated: 2026-04-25
 tags:
   - prompts
-  - find
 ---
 
-# Content planning for Topical Relevance Prompt
+# Stage Prompt
 
 ## Use This When
 
-Use this prompt when you need a structured find deliverable and want the model to separate observations, assumptions, recommended actions, and claims that need verification.
+Use this prompt when you need a structured Find, Leverage, Optimize or Local deliverable and want the model to separate observations, assumptions, recommended actions, and claims that need verification.
 
 ## AI Compatibility
 
@@ -20,6 +19,8 @@ Works with long-context reasoning models. For smaller models, provide narrower i
 
 ## Inputs
 
+- `[STAGE]`: Find, Leverage, Optimize or Local.
+- `[TOPIC]`: the subject, such as keyword research, title tags, schema or business profile categories.
 - Business or website name.
 - Target page, profile, query set, or campaign.
 - Audience and geography where relevant.
@@ -31,7 +32,7 @@ Works with long-context reasoning models. For smaller models, provide narrower i
 ```text
 Act as a senior SEO strategist using the FLOW model.
 
-Task: create a find deliverable for: [BUSINESS OR ASSET].
+Task: create a [STAGE] stage deliverable on [TOPIC] for: [BUSINESS OR ASSET].
 
 Use only the supplied inputs and clearly label any assumption. Do not invent statistics. Do not reuse private examples. Build the answer around:
 1. Searcher or buyer intent.
@@ -61,9 +62,9 @@ Expected output: a prioritized rewrite brief, facts to reconcile, internal links
 
 ## See Also
 
-- [Prompt Library](../README.md)
-- [FLOW Framework](../../flow-framework.md)
-- [Bibliography](../../bibliography.md)
+- [Prompt Library](README.md)
+- [FLOW Framework](../flow-framework.md)
+- [Bibliography](../bibliography.md)
 
 ## Source Note
 

@@ -25,9 +25,9 @@ into v1.9.0 with the contributors' permission.
 
 | Source | Type | License | Integrated As |
 |--------|------|---------|--------------|
-| **[FLOW](https://github.com/AgriciDaniel/flow)** by Daniel Agrici | 41 AI prompts + framework doc + bibliography | CC BY 4.0 | `seo-flow` skill + `skills/seo-flow/references/` |
+| **[FLOW](https://github.com/AgriciDaniel/flow)** by Daniel Agrici | Stage prompts, framework doc and bibliography | CC BY 4.0 | `seo-flow` skill + `skills/seo-flow/references/` |
 
-Attribution header on every bundled prompt file (automated by `scripts/sync_flow.py`).
+Attribution header on every bundled prompt file (kept by hand since 4.0.0).
 
 ## Community Pull Requests
 

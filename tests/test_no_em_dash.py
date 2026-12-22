@@ -7,16 +7,11 @@ parentheses or conjunction) so the codebase reads consistently. This test is
 the regression gate: it fails if a future edit reintroduces one. tests/ joined
 the gate on 2026-11-10, after two new test files shipped em dashes unseen.
 
-Three kinds of exception exist:
+Two kinds of exception exist:
 
-1. Paths that are synced upstream and hash-locked (skills/seo-flow/references/
-   prompts/** and skills/seo-flow/references/flow-prompts.lock). Those files
-   are never touched by this house-style rule.
-2. A small allowlist of occurrences that are functional, not stylistic: a
-   character class in a regex that detects or strips em dashes, and one
-   generated-file header string that must keep matching the (excluded,
-   hash-locked) lock file it writes.
-3. Test files that predate the tests/ gate (LEGACY_TEST_LINE_COUNTS). Each may
+1. A small allowlist of occurrences that are functional, not stylistic: a
+   character class in a regex that detects or strips em dashes.
+2. Test files that predate the tests/ gate (LEGACY_TEST_LINE_COUNTS). Each may
    keep the em dash lines it had, never more, and is delisted at zero.
 
 En dashes (U+2013) are not gated yet.
@@ -50,9 +45,6 @@ TARGET_PREFIXES = (
 )
 TARGET_FILES = {"README.md", "CLAUDE.md", "AGENTS.md"}
 
-EXCLUDED_PREFIXES = ("skills/seo-flow/references/prompts/",)
-EXCLUDED_FILES = {"skills/seo-flow/references/flow-prompts.lock"}
-
 # (relative path, exact line content) pairs that are allowed to keep an em
 # dash because it is functional, not prose.
 ALLOWLIST = {
@@ -63,10 +55,6 @@ ALLOWLIST = {
     (
         "scripts/metadata_template.py",
         '    return description[len(core):].strip(" -' + EN_DASH + EM_DASH + ':|.")',
-    ),
-    (
-        "scripts/sync_flow.py",
-        '        "# flow-prompts.lock ' + EM_DASH + ' SHA-256 baseline for synced FLOW prompts",',
     ),
 }
 
@@ -80,7 +68,6 @@ LEGACY_TEST_LINE_COUNTS = {
     "tests/test_phase_j_executable.py": 5,
     "tests/test_portability.py": 2,
     "tests/test_render_page.py": 8,
-    "tests/test_sync_flow.py": 3,
     "tests/test_technical_depth.py": 7,
     "tests/test_url_safety.py": 2,
 }
@@ -101,8 +88,6 @@ def _tracked_target_files() -> list[str]:
             files.append(rel)
             continue
         if not rel.startswith(TARGET_PREFIXES):
-            continue
-        if rel in EXCLUDED_FILES or any(rel.startswith(p) for p in EXCLUDED_PREFIXES):
             continue
         files.append(rel)
     return files
@@ -148,11 +133,3 @@ def test_legacy_test_baseline_is_not_stale() -> None:
     """A cleaned-up test file must leave the baseline so it is fully gated again."""
     clean = [rel for rel in LEGACY_TEST_LINE_COUNTS if not _em_dash_hits(rel)]
     assert not clean, "no em dash left, remove from LEGACY_TEST_LINE_COUNTS:\n" + "\n".join(clean)
-
-
-def test_excluded_paths_are_still_excluded_for_a_reason() -> None:
-    """The FLOW prompt mirror is upstream-synced and hash-locked; sanity-check it exists."""
-    lock = ROOT / "skills/seo-flow/references/flow-prompts.lock"
-    prompts_dir = ROOT / "skills/seo-flow/references/prompts"
-    assert lock.exists(), "flow-prompts.lock should exist; if it was removed, drop the exclusion too"
-    assert prompts_dir.is_dir(), "seo-flow prompts mirror should exist; if it was removed, drop the exclusion too"

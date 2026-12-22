@@ -80,10 +80,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      # sync_flow tests need an authenticated gh CLI to bypass the
-      # 60/hr anonymous rate limit. Identical to ci.yml.
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

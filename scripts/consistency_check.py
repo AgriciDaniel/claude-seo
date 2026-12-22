@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repository consistency checker: dead references, orphans, routing, lock integrity.
+"""Repository consistency checker: dead references, orphans, routing.
 
 Complements tests/test_manifest_consistency.py (counts and version triangulation) with
 reference-graph checks that no other tool covers:
@@ -16,8 +16,7 @@ reference-graph checks that no other tool covers:
    other and with the skill directories on disk.
 5. ``agents/<name>.md`` path mentions exist in ``agents/`` or in any
    ``extensions/<ext>/agents/`` tree (``seo-newagent`` doc example whitelisted).
-6. ``skills/seo-flow/references/flow-prompts.lock`` SHA-256 integrity.
-7. Orphan-file candidates (tracked files whose basename is mentioned nowhere else);
+6. Orphan-file candidates (tracked files whose basename is mentioned nowhere else);
    reported as warnings, never errors.
 
 Usage:
@@ -27,7 +26,6 @@ Exit codes: 0 = no errors (warnings allowed unless --strict), 1 = errors found.
 """
 import argparse
 import glob
-import hashlib
 import json
 import os
 import re
@@ -43,7 +41,6 @@ ORPHAN_SCRIPT_WHITELIST = {
 GENERIC_BASENAMES = {"README.md", "SKILL.md", "__init__.py", "LICENSE", "LICENSE.txt",
                      "plugin.json", "marketplace.json", "hooks.json"}
 DOC_EXAMPLE_AGENTS = {"seo-newagent"}
-LOCK_PATH = "skills/seo-flow/references/flow-prompts.lock"
 RUNTIME_UTILITY_COMMANDS = {"setup", "doctor"}
 
 
@@ -248,44 +245,6 @@ def check_agent_refs(files, texts):
     return errors
 
 
-def _normalise_newlines(data):
-    """Hash lock inputs as LF text so a CRLF checkout matches the baseline.
-
-    The lock is written from LF content (sync_flow.py hashes the fetched text
-    directly). Git for Windows defaults to core.autocrlf=true, which checks the
-    same files out with CRLF, so a byte-for-byte hash flagged every locked file
-    as tampered on a stock Windows clone. Only CRLF is folded; any other change
-    still fails the check.
-    """
-    return data.replace(b"\r\n", b"\n")
-
-
-def check_flow_lock(files):
-    errors = []
-    locked = {}
-    for line in read(LOCK_PATH).splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        parts = line.split()
-        if len(parts) == 2:
-            locked[parts[1]] = parts[0]
-    for rel, want in locked.items():
-        full = os.path.join(REPO, rel)
-        if not os.path.exists(full):
-            errors.append(f"flow lock: missing {rel}")
-            continue
-        with open(full, "rb") as fh:
-            got = hashlib.sha256(_normalise_newlines(fh.read())).hexdigest()
-        if got != want:
-            errors.append(f"flow lock: hash mismatch {rel}")
-    extra = {f for f in files
-             if f.startswith("skills/seo-flow/references/prompts/") and f.endswith(".md")} - set(locked)
-    for rel in sorted(extra):
-        errors.append(f"flow lock: unlocked prompt file {rel}")
-    return errors
-
-
 def check_orphan_files(files, texts):
     warnings = []
     prefixes = ("skills/", "docs/", "research/", "data/", "schema/")
@@ -318,8 +277,7 @@ def main():
     errors = (ref_errors + check_research_refs(fileset, texts) + script_errors
               + check_skill_dir_script_refs(fileset, texts)
               + check_runtime_invocations(texts)
-              + check_routing(fileset) + check_agent_refs(fileset, texts)
-              + check_flow_lock(fileset))
+              + check_routing(fileset) + check_agent_refs(fileset, texts))
     warnings = script_orphans + check_orphan_files(fileset, texts)
     result = {"errors": errors, "warnings": warnings, "info": ref_infos,
               "files_checked": len(files),

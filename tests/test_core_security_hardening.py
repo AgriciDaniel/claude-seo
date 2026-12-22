@@ -16,14 +16,11 @@ Covers:
     unless explicitly opted in; unlighthouse_run enforces Node 22+; preload supports proxy auth.
   - AG5 + SEC-3: lighthouse_agentic --local uses pinned lighthouse@13.8.0 behind guarded_proxy
     and Node 22+ check; --api-key warns on stderr; --api-key-stdin reads key safely.
-  - V3 + TI-2: sync_flow confines record_write to references dir, validates filenames, blocks
-    cross-host redirects and strips Authorization, and warns when --ref is not a 40-char SHA.
 """
 
 from __future__ import annotations
 
 import gzip
-import importlib.util
 import io
 import json
 import re
@@ -52,14 +49,6 @@ import render_page as rp  # noqa: E402
 import schema_generate as sg  # noqa: E402
 import unlighthouse_run as ul  # noqa: E402
 import url_safety as us  # noqa: E402
-
-
-def _load_sync_flow():
-    spec = importlib.util.spec_from_file_location("sync_flow_test_mod", SCRIPTS / "sync_flow.py")
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _html_resp(html: str, url: str, status: int = 200) -> dict:
@@ -690,58 +679,3 @@ def test_sec3_lighthouse_agentic_api_key_warning_and_stdin(
     captured2 = capsys.readouterr()
     assert "deprecated" not in captured2.err.lower()
     assert seen_keys[-1] == "stdin-secret-key"
-
-
-# ---------------------------------------------------------------------------
-# V3 + TI-2: sync_flow.py
-# ---------------------------------------------------------------------------
-
-
-def test_v3_ti2_sync_flow_containment_filename_redirect_and_sha_warning(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    sf = _load_sync_flow()
-
-    # 1. record_write confines writes strictly to skills/seo-flow/references/
-    root = tmp_path / "repo"
-    refs = root / "skills" / "seo-flow" / "references"
-    refs.mkdir(parents=True)
-    changes = {"added": [], "updated": [], "unchanged": [], "hashes": {}}
-
-    with pytest.raises(ValueError, match="Path traversal blocked"):
-        sf.record_write(root, root / "scripts" / "evil.py", "bad", dry_run=True, changes=changes)
-
-    sf.record_write(root, refs / "ok.md", "good", dry_run=True, changes=changes)
-    assert "skills/seo-flow/references/ok.md" in changes["added"]
-
-    # 2. list_markdown_files rejects traversal filenames
-    monkeypatch.setattr(
-        sf,
-        "api_get",
-        lambda *_a, **_kw: [{"type": "file", "path": "docs/x", "name": "../../evil.md"}],
-    )
-    with pytest.raises(ValueError, match="Unsafe filename"):
-        sf.list_markdown_files("docs/09-prompts/find", None, sf._base_headers())
-
-    # 3. _StrictGitHubRedirectHandler refuses cross-host redirects and strips Authorization
-    handler = sf._StrictGitHubRedirectHandler()
-    req = sf.urllib.request.Request(
-        "https://api.github.com/repos/AgriciDaniel/flow/contents/a",
-        headers={"Authorization": "Bearer secret-token"},
-    )
-    with pytest.raises(ValueError, match="Blocked"):
-        handler.redirect_request(req, None, 302, "Found", {}, "https://evil.example/steal")
-
-    same_host = handler.redirect_request(
-        req, None, 302, "Found", {}, "https://api.github.com/repos/AgriciDaniel/flow/contents/b"
-    )
-    assert same_host is not None
-    assert same_host.get_header("Authorization") is None
-
-    # 4. Warning emitted when --ref is not a 40-char hex SHA
-    monkeypatch.setattr(sf, "script_root", lambda: root)
-    monkeypatch.setattr(sf, "STATIC_FILES", [])
-    monkeypatch.setattr(sf, "PROMPT_STAGES", [])
-    sf.sync(types.SimpleNamespace(dry_run=True, ref="main"))
-    err = capsys.readouterr().err
-    assert "40-character hex commit SHA" in err

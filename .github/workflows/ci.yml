@@ -69,13 +69,6 @@ jobs:
         run: pip install -r requirements.txt pytest==9.2.0
 
       - name: Run pytest
-        env:
-          # The live GitHub API tests run on the 3.11 leg only, so the matrix
-          # does not triple the calls (the portability job also runs them on
-          # Windows and macOS). gh honors GH_TOKEN, which keeps sync_flow.py
-          # clear of the anonymous 60/hr per-IP rate limit on shared runners.
-          CLAUDE_SEO_NETWORK_TESTS: ${{ matrix.python-version == '3.11' && '1' || '' }}
-          GH_TOKEN: ${{ github.token }}
         run: pytest tests/ -v
 
   secret-scan:
@@ -136,9 +129,6 @@ jobs:
         # The whole suite, not a hand-picked subset. The tests that assert
         # POSIX mode bits (the executable bit, chmod 0o600/0o644) skip on
         # Windows via os.name; everything else must hold on every platform.
-        env:
-          CLAUDE_SEO_NETWORK_TESTS: "1"
-          GH_TOKEN: ${{ github.token }}
         run: pytest tests/ -v
 
   browser-guard:
