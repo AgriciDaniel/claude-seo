@@ -23,8 +23,8 @@ before you update. Everything else is fixes and facts checked at their source on
 - **DataForSEO budget.** Calls over MCP ask, unless they fit a daily budget that a person approved
   with `dataforseo_costs.py config`. Existing budgets count as not approved until you do that
   once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect any more.
-- Firecrawl calls that use credits ask. Where nobody can answer a prompt (`claude -p`, bypass mode),
-  calls that would ask are blocked.
+- Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
+  Where nobody can answer a prompt (`claude -p`, bypass mode), calls that would ask are blocked.
 - `/seo publish` starts only when you ask for it by name, and pushes only through the new
   `publish_pr.py`.
 - **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
@@ -35,17 +35,19 @@ before you update. Everything else is fixes and facts checked at their source on
   a country, such as `en_US`.
 - **Matomo.** `totals.unique_visitors` is the real count for the period, or null with a note. The
   old sum of daily visitors, which counted people more than once, is `daily_unique_visitors_sum`.
-- Product markup without a price, with price 0 or without a currency now fails validation.
-  ClaimReview is a warning instead of a critical error.
+- Product markup without a price or a currency, with price 0, or with a price or currency Google cannot
+  read (`1,299.00`, `$`, an unfilled template) now fails validation. ClaimReview is a warning instead
+  of a critical error. Related products and vehicles in correct markup no longer fail.
 - `keyword_planner.py` needs the Google Ads permission: sign in again with
   `google_auth.py --auth --ads`. It no longer needs a developer token.
-- Claude Code 2.1.295 or newer is recommended. Older versions ignore the setting that blocks a paid
+- The plugin needs Claude Code 2.1.295 or newer. Older versions ignore the setting that blocks a paid
   call when its guard cannot start.
 
 ### Removed
 
 - `parasite_risk.py`, `domain_history.py` and `analyze_visual.py`: no command used them, and the first
   two gave wrong advice.
+- `/seo flow sync` and `sync_flow.py`. The prompts now change only with a release.
 - The DataForSEO field config, which the pinned server refuses.
 - Two internal documents, and the second copy of the image references.
 
@@ -71,7 +73,9 @@ before you update. Everything else is fixes and facts checked at their source on
   you have many skills. `/seo publish` is started through the `seo` skill.
 - An audit runs at most 10 agents at the same time, and works without agents on sites with 10 or fewer
   pages.
-- `/seo flow` uses one prompt with the stage as input instead of 38 copies. The sync script is gone.
+- `/seo flow` uses one prompt with the stage as input instead of 38 copies.
+- `/seo maps`: the geo-grid, live profile and live reviews need DataForSEO server 3.x, which you
+  install yourself. The server our installer adds has only business listings, and the skill says so.
 - Prices, limits and other dated facts live in reference files with their source.
 - Word counts are planning numbers, not minimums. Text length no longer adds points to the content
   score.
@@ -93,7 +97,9 @@ before you update. Everything else is fixes and facts checked at their source on
 - A refused second setup no longer breaks the first one. Reported by jonxsong (#558).
 - Setup works when Python is a link made by uv.
 - The crawler no longer stops early on sites with many blocked links, and says when a limit was hit.
-  Reported by chrisballam (#615), with a fix idea by ducnt3 (#616).
+  Reported by chrisballam (#615), with a fix idea by ducnt3 (#616). A sitemap that could not be read,
+  or was cut at a limit, no longer passes as a complete crawl. A site whose robots.txt keeps our
+  crawler out is reported as blocked, with the reason.
 - Sign-in with gcloud counts for Search Console. Reported by divya0795 (#495).
 - Domains such as netflix.com no longer count as social media, and Matomo visitors are no longer
   added up day by day. Reported by davidcelekli (#612, #613).
@@ -110,9 +116,28 @@ before you update. Everything else is fixes and facts checked at their source on
 - Overpass refused our requests for free maps data (HTTP 406).
 - Installers and uninstallers on every system keep files, agents and MCP servers that are yours.
 - The guard hook blocks when it gets no input.
+- Search Console reports call pages pages, and print the scope and the search type.
+- `agentic_fix.py robots` starts a new file only when the site answers 404 or 410, not when robots.txt
+  is blocked. AI catalog drafts give every entry its own identifier, and WebMCP drafts call a form
+  read-only only when it says `method="get"`.
+- Common Crawl lookups accept addresses and international names. A subdomain is an error that names the
+  domain to enter. The backlink validator refuses a score that rests on Common Crawl alone.
+- Audits from older versions with rounded weights are labelled partial, and a Performance score of 0
+  beside a PageSpeed error is refused as not measured.
+- `seo_updates.py --since` finds updates that ended inside the window, and says when an end date is
+  unknown.
+- `indexing_notify.py` exits with code 1 when the sign-in or a URL failed.
+- Keyword Planner says "no data" instead of 0 when Google sent no number, and accepts a customer id
+  written as a number.
+- `seo-cluster` also finds the blog plugin when it is installed as `blog-engine`.
 
 ### Security
 
+- Setup, installers and hooks start Python with `-I`, and Lighthouse and Unlighthouse start in an empty
+  folder. A file or package in your project can no longer take the place of the real one.
+- `seo-maps`, `seo-cluster` and `seo-sxo` no longer take a yes in the chat as approval for paid
+  DataForSEO calls, and no text describes calls that go around the budget check.
+- `PRIVACY.md` says that Google's PageSpeed Insights gets the audited address, also without a key.
 - `SECURITY.md` lists each agent that reads outside content and holds broad tools.
 - Page text no longer goes into shell commands in our instructions.
 - New checks for each pull request: hidden Unicode, a renamed copy through `claude plugin validate`,
