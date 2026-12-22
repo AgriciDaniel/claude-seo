@@ -222,6 +222,32 @@ def test_a_wrapped_phrase_matches_but_a_paragraph_break_does_not():
     assert humanize("We delve\n\ninto it.")["cleaned"] == "We delve\n\ninto it."
 
 
+@pytest.mark.parametrize("draft", [
+    "When it comes to a stop, the car locks.",
+    "When it comes to a complete stop, open the door.",
+    "When it comes to the boil, add salt.",
+    "When it comes to an end, we archive it.",
+    "When it comes to rest, measure the distance.",
+])
+def test_something_that_really_comes_to_a_stop_is_left_alone(draft):
+    result = humanize(draft)
+    assert result["cleaned"] == draft and result["change_count"] == 0
+
+
+@pytest.mark.parametrize("draft,expected", [
+    ("It\u2019s worth noting that prices vary.", "Prices vary."),
+    ("It\u2019s important to note that prices vary.", "Prices vary."),
+    ("However, it\u2019s worth noting that prices vary.", "However, prices vary."),
+    ("However, it\u2019s important to note that prices vary.", "However, prices vary."),
+    ("Let\u2019s dive into pricing.", "Let\u2019s look at pricing."),
+    ("Let\u2019s take a closer look at pricing.", "Let\u2019s look at pricing."),
+    ("In today\u2019s digital world, speed helps.", "Today, speed helps."),
+])
+def test_curly_apostrophes_match_like_straight_ones(draft, expected):
+    assert humanize(draft)["cleaned"] == expected
+    assert humanize(draft.replace("\u2019", "'"))["cleaned"] == expected.replace("\u2019", "'")
+
+
 def test_a_long_draft_stays_fast():
     start = time.monotonic()
     humanize("In essence, a `b` delve into c  d. " * 20_000)

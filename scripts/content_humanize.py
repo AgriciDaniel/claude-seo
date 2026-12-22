@@ -77,16 +77,22 @@ _REPLACEMENTS: tuple[tuple[str, str, str], ...] = (
     (r"a game-?changer(?=[.,;:!?]| (?:for|in|because|when)\b|\s*$)", "a big step forward", "game-changer"),
     (r"cutting-?edge" + _NEXT_NOUN, "modern", "cutting-edge"),
     (r"state-of-the-art" + _NEXT_NOUN, "modern", "state-of-the-art"),
-    (r"in today'?s (?:fast-paced|digital|competitive) (?:world|age|landscape)(?=[.,;:!?]|\s*$)",
+    (r"in today['\u2019]?s (?:fast-paced|digital|competitive) (?:world|age|landscape)(?=[.,;:!?]|\s*$)",
      "today", "today-cliche"),
-    (r"(let'?s) dive into", r"\1 look at", "let-us-dive"),
-    (r"(let'?s) take a (?:closer|deeper) look at", r"\1 look at", "let-us-take-look"),
+    (r"(let['\u2019]?s) dive into", r"\1 look at", "let-us-dive"),
+    (r"(let['\u2019]?s) take a (?:closer|deeper) look at", r"\1 look at", "let-us-take-look"),
+)
+
+# "When it comes to a stop" is about something that moves, not an introduction.
+_NOT_AN_ARRIVAL = (
+    r"(?! (?:[^\W\d_]+ ){0,2}"
+    r"(?:stop|standstill|end|close|conclusion|rest|boil|simmer|life|light|pass|fruition)\b)"
 )
 
 # Changed only at the start of a sentence, where the phrase is an introduction.
 # "This is first and foremost a test" must stay as it is.
 _OPENER_REPLACEMENTS: tuple[tuple[str, str, str], ...] = (
-    (r"When it comes to", "For", "when-it-comes-to"),
+    (r"When it comes to" + _NOT_AN_ARRIVAL, "For", "when-it-comes-to"),
     (r"First and foremost,", "First,", "first-and-foremost"),
     (r"Last but not least,", "Finally,", "last-but-not-least"),
 )
@@ -103,14 +109,14 @@ _OPENER_DELETIONS: tuple[tuple[str, str], ...] = (
     (r"Ultimately,", "ultimately-comma"),
     (r"Moreover,", "moreover-comma"),
     (r"Furthermore,", "furthermore-comma"),
-    (r"It'?s worth noting that", "worth-noting"),
-    (r"It'?s important to note that", "important-note"),
+    (r"It['\u2019]?s worth noting that", "worth-noting"),
+    (r"It['\u2019]?s important to note that", "important-note"),
 )
 
 # Removed after an introduction: "However, it's worth noting that prices vary".
 _CLAUSE_DELETIONS = [
-    (re.compile(r"(?<=, )it'?s worth noting that[^\S\n]+(?=\w)"), "worth-noting"),
-    (re.compile(r"(?<=, )it'?s important to note that[^\S\n]+(?=\w)"), "important-note"),
+    (re.compile(r"(?<=, )it['\u2019]?s worth noting that[^\S\n]+(?=\w)"), "worth-noting"),
+    (re.compile(r"(?<=, )it['\u2019]?s important to note that[^\S\n]+(?=\w)"), "important-note"),
 ]
 
 _GAP = r"(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)"
