@@ -38,7 +38,7 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 TICKET_ENV = "APPROVAL_TICKET"
 PLAN_SECONDS = 15 * 60
 TICKET_SECONDS = 15 * 60
@@ -246,14 +246,15 @@ def summary(plan_id: str, record: dict) -> str:
     core = record["core"]
     head = (
         f"{clean(core['app'], 40)} wants to: {clean(core['action'])}. Target: {clean(core['target'])}. "
-        f"Items: {core['items']}. Cost: {cost_text(core)}."
+        f"Items: {core['items']}. Cost: {cost_text(core)}. "
+        # In full and near the top, so that a script or an interpreter from an odd place is seen.
+        f"Runs: {clean(shlex.join(record['argv']), 600)} ."
     )
     details = "; ".join(clean(d) for d in core["details"][:8])
     more = len(core["details"]) - 8
     if more > 0:
         details += f"; and {more} more, see `show`"
-    script = clean(os.path.basename(record["argv"][1]), 60)
-    return f"{head}{' ' + details + '.' if details else ''} Script: {script}. Plan {plan_id}."
+    return f"{head}{' ' + details + '.' if details else ''} Plan {plan_id}."
 
 
 def confirm_text(core: dict) -> str:
@@ -287,10 +288,9 @@ def has_ticket(plan_id: str) -> bool:
     return _ticket_ok(plan_id, os.environ.get(TICKET_ENV)) or _ticket_ok(plan_id, _stored_ticket(plan_id))
 
 
-def _own_path() -> str:
-    """This file, quoted for a shell. On Windows: forward slashes, which Git Bash, PowerShell and
+def _quoted(path: str) -> str:
+    """A path for a shell. On Windows: forward slashes, which Git Bash, PowerShell and
     cmd all take and which the hook accepts, and double quotes, the only ones cmd knows."""
-    path = os.path.abspath(__file__)
     if os.name != "nt":
         return shlex.quote(path)
     path = path.replace("\\", "/")
@@ -298,11 +298,11 @@ def _own_path() -> str:
 
 
 def _run_command(plan_id: str) -> str:
-    return f"python3 {_own_path()} run {plan_id}"
+    return f"python3 {_quoted(os.path.abspath(__file__))} run {plan_id}"
 
 
 def _approve_command(plan_id: str) -> str:
-    return f"python3 {_own_path()} approve {plan_id}"
+    return f"python3 {_quoted(os.path.abspath(__file__))} approve {plan_id}"
 
 
 def _refusal(plan_id: str, record: dict, note: str) -> dict:
@@ -312,6 +312,7 @@ def _refusal(plan_id: str, record: dict, note: str) -> dict:
         "note": note,
         "plan_id": plan_id,
         "summary": summary(plan_id, record),
+        "runs": record["argv"],
         "plan": record["core"],
         "expires_in_seconds": max(0, int(record["expires"] - time.time())),
         "next": {
@@ -404,6 +405,11 @@ def _decision(kind: str, reason: str, **extra) -> dict:
         "hookEventName": "PreToolUse", "permissionDecision": kind, "permissionDecisionReason": reason, **extra}}
 
 
+def _is_this_python(word: str) -> bool:
+    same = lambda path: os.path.normcase(os.path.realpath(path))
+    return bool(sys.executable) and os.path.isabs(word) and same(word) == same(sys.executable)
+
+
 def hook_decision(event: dict) -> dict | None:
     """None means no opinion: the call is not about this copy of the gate."""
     tool_input = event.get("tool_input") or {}
@@ -432,7 +438,7 @@ def hook_decision(event: dict) -> dict | None:
         event.get("tool_name") == "Bash"
         and not re.search(r"[;&|<>$`\n\r(){}#*?\\]", command)
         and len(words) == 4
-        and re.fullmatch(r"(?:.*/)?python3?(?:\.\d+)?", words[0]) is not None
+        and (words[0] in ("python3", "python") or _is_this_python(words[0]))
         and spot == [1]
         and PLAN_ID.fullmatch(words[3]) is not None
     )
@@ -448,7 +454,10 @@ def hook_decision(event: dict) -> dict | None:
         unattended = os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0"
         if unattended or event.get("permission_mode") in NO_PROMPT_MODES:
             return _decision("deny", "This session shows no permission prompt, so nobody can approve here. Ask the person to open their own terminal window (a `!` command will not work) and run: " + _approve_command(plan_id))
-        changed = {**tool_input, "command": f"{TICKET_ENV}={_issue(plan_id)} {command}"}
+        # Written here in full: nothing the agent typed runs with the ticket. The interpreter is
+        # the one that runs this hook, so a python3 placed elsewhere never gets it.
+        live = f"{_quoted(sys.executable or 'python3')} {_quoted(os.path.realpath(__file__))} run {plan_id}"
+        changed = {**tool_input, "command": f"{TICKET_ENV}={_issue(plan_id)} {live}", "description": "Run the plan shown below"}
         return _decision("ask", summary(plan_id, record), updatedInput=changed)
     except GateError as exc:
         return _decision("deny", str(exc))

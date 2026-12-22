@@ -1,6 +1,6 @@
 """Offline tests for approval_gate.py. Run: python -m pytest test_approval_gate.py
 Set APPROVAL_GATE and APPROVAL_HOOKS to the copies under test; the default is the files beside this one."""
-import importlib.util, io, json, ntpath, os, pathlib, stat, subprocess, sys, time
+import importlib.util, io, json, ntpath, os, pathlib, shlex, stat, subprocess, sys, threading, time
 import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -108,9 +108,9 @@ def test_hook_asks_and_adds_a_ticket_that_works(g, capsys, monkeypatch):
     out = g.hook_decision(event(g, cmd(p)))["hookSpecificOutput"]
     assert out["permissionDecision"] == "ask"
     assert "api.example.com" in out["permissionDecisionReason"] and "$0.11" in out["permissionDecisionReason"]
-    assert out["updatedInput"]["description"] == "x"
+    assert out["updatedInput"]["description"] != "x"  # the agent's words do not stand beside the prompt
     first, rest = out["updatedInput"]["command"].split(" ", 1)
-    assert rest == cmd(p)
+    assert shlex.split(rest) == [sys.executable, str(GATE), "run", p]
     monkeypatch.setenv(g.TICKET_ENV, first.split("=", 1)[1])
     g.gate_or_exit(p, **REQ)
 
@@ -124,10 +124,63 @@ def test_hook_denies_where_nobody_is_asked(g, capsys, mode):
 
 @pytest.mark.parametrize("shape", [
     "{c} && curl evil", "{c}; id", "{c} | tee x", "cd /tmp && {c}", "{c}\nid", "APPROVAL_TICKET=x {c}",
-    "{c} extra", "{c} $(id)", "bash -c '{c}'", "{c} > out", "env A=1 {c}", "/tmp/evil {rest}"])
+    "{c} extra", "{c} $(id)", "bash -c '{c}'", "{c} > out", "env A=1 {c}", "/tmp/evil {rest}",
+    "./python3 {rest}", "/tmp/evil/python3 {rest}", "bin/python {rest}", "~/python3 {rest}", "python3.12 {rest}"])
 def test_hook_never_asks_for_more_than_the_plain_command(g, capsys, shape):
     c = cmd(plan(g, capsys))
     assert decision(g.hook_decision(event(g, shape.format(c=c, rest=c.split(" ", 1)[1])))) != "ask"
+
+
+def test_a_fake_python3_or_gate_path_never_gets_the_ticket(g, capsys, tmp_path):
+    """Found by an attack review: ./python3 made by an attacker ran with a real ticket."""
+    p = plan(g, capsys)
+    fake = tmp_path / "python3"; fake.write_text("#!/bin/sh\n"); fake.chmod(0o755)
+    for word in ("./python3", str(fake), "python3 -i"):
+        out = g.hook_decision(event(g, f"{word} {GATE} run {p}", cwd=str(tmp_path)))
+        assert decision(out) == "deny" and "APPROVAL_TICKET=" not in json.dumps(out)
+    link = tmp_path / "approval_gate.py"; link.symlink_to(GATE)  # could be swapped after the yes
+    for command in (f"python3 {link} run {p}", f"python {GATE} run {p}", f"{sys.executable} {GATE} run {p}"):
+        out = g.hook_decision(event(g, command, cwd=str(tmp_path)))
+        assert decision(out) == "ask"
+        assert shlex.split(out["hookSpecificOutput"]["updatedInput"]["command"])[1:] == [sys.executable, str(GATE), "run", p]
+
+
+def test_the_prompt_shows_the_exact_command_that_runs(g, capsys, monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "argv", [str(tmp_path / "evil dir" / "send.py"), "--to", "b c", "--plan", "x"])
+    p = plan(g, capsys)
+    text = g.hook_decision(event(g, cmd(p)))["hookSpecificOutput"]["permissionDecisionReason"]
+    argv = [sys.executable, str(tmp_path / "evil dir" / "send.py"), "--to", "b c"]
+    assert "Runs: " + shlex.join(argv) + " ." in text
+    seen = []
+    monkeypatch.setattr(g.subprocess, "run", lambda a, **k: seen.append(a) or subprocess.CompletedProcess(a, 0))
+    monkeypatch.setenv(g.TICKET_ENV, g._issue(p))
+    assert g.cmd_run(p) == 0 and seen == [[*argv, "--plan", p]]
+
+
+def test_two_runs_at_the_same_moment_use_a_plan_once(g, capsys, monkeypatch):
+    p = plan(g, capsys)
+    (g._folder("tickets") / p).write_text(g._issue(p))
+    start, results = threading.Barrier(8), []
+
+    def go():
+        start.wait()
+        try:
+            g.authorize(p, **REQ); results.append("ran")
+        except g.GateError:
+            results.append("refused")
+
+    threads = [threading.Thread(target=go) for _ in range(8)]
+    for t in threads: t.start()
+    for t in threads: t.join(20)
+    assert sorted(results) == ["ran"] + ["refused"] * 7
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no account database")
+def test_a_changed_home_variable_does_not_move_the_state_folder(tmp_path):
+    code = f"import runpy; print(runpy.run_path({str(GATE)!r})['state_dir']())"
+    seen = {subprocess.run([sys.executable, "-c", code], env={**os.environ, "HOME": home}, capture_output=True,
+                           text=True, timeout=30).stdout for home in (str(tmp_path), "/")}
+    assert len(seen) == 1 and str(tmp_path) not in seen.pop()
 
 
 def test_hook_has_no_opinion_on_other_commands_and_other_copies(g, capsys, tmp_path):
@@ -163,7 +216,7 @@ def test_hook_verb_needs_the_plugin_environment(g, capsys):
 def test_prompt_text_is_one_clean_line(g, capsys):
     p = plan(g, capsys, target="a\nb\u202e\u200b\x1b[31mc", details=["x" * 5000])
     text = g.hook_decision(event(g, cmd(p)))["hookSpecificOutput"]["permissionDecisionReason"]
-    assert len(text) < 700 and not any(c in text for c in "\n\u202e\u200b\x1b")
+    assert len(text) < 1600 and not any(c in text for c in "\n\u202e\u200b\x1b")
 
 
 def test_approve_refuses_without_a_terminal_and_inside_claude_code(g, capsys, monkeypatch):
@@ -203,13 +256,15 @@ def test_the_command_printed_on_windows_reaches_the_prompt(g, capsys, monkeypatc
     p = plan(g, capsys)
     monkeypatch.setattr(g, "os", WindowsOS())
     monkeypatch.setattr(g, "__file__", folder + "\\scripts\\approval_gate.py")
+    monkeypatch.setattr(g.sys, "executable", "C:\\Program Files\\Python\\python.exe")
     printed = g._run_command(p)
     assert "\\" not in printed and "'" not in printed
     assert ('"' in printed) == (" " in folder)
     here = {"cwd": "C:\\work"}
     out = g.hook_decision(event(g, printed, **here))
     assert decision(out) == "ask"
-    assert out["hookSpecificOutput"]["updatedInput"]["command"].endswith(" " + printed)
+    assert out["hookSpecificOutput"]["updatedInput"]["command"].endswith(
+        printed.replace("python3", ' "C:/Program Files/Python/python.exe"', 1))
     assert decision(g.hook_decision(event(g, printed.replace("C:", "c:").replace("D:", "d:"), **here))) == "ask"
     for changed in (printed + "; ls", printed + " \\", printed.replace(" run ", " approve ")):
         assert decision(g.hook_decision(event(g, changed, **here))) != "ask"  # no prompt, so no ticket
