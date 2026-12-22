@@ -1,7 +1,10 @@
 """Tests for content_humanize.py: phrase swaps + invisible-character strip."""
 
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -128,3 +131,98 @@ def test_indentation_survives_a_phrase_swap_on_the_same_line():
 
 def test_spacing_inside_a_line_is_still_tidied():
     assert humanize("Roofs  and gutters , all year.")["cleaned"] == "Roofs and gutters, all year."
+
+
+# Sentences the 3.0.0 table broke (audit of 2026-12-22), and the class behind
+# them: a swap that needs another article, verb form, word order or capital.
+@pytest.mark.parametrize(
+    ("draft", "expected"),
+    [
+        ("This tool is a game-changer for teams.", "This tool is a big step forward for teams."),
+        ("Unlock the potential of your data.", "Make better use of your data."),
+        ("First and foremost, we test.", "First, we test."),
+        ("Last but not least, call us.", "Finally, call us."),
+        ("Prix : 10", "Prix : 10"),
+        ("Est-ce vrai ? Oui !", "Est-ce vrai ? Oui !"),
+        # Article.
+        ("It is an ever-evolving field.", "It is a changing field."),
+        ("An ever-changing market.", "A changing market."),
+        ("There is a world of possibilities.", "There is a range of options."),
+        # A removed opener hands its capital to the next word.
+        ("In essence, we ship features.", "We ship features."),
+        ("It works. Moreover, it lasts.", "It works. It lasts."),
+        ("- In summary, **we win**", "- **We win**"),
+        ("In conclusion, iPhone sales rose.", "iPhone sales rose."),
+        ("Ultimately, example.com grew.", "example.com grew."),
+        ("It's worth noting that prices vary.", "Prices vary."),
+        ("However, it's worth noting that prices vary.", "However, prices vary."),
+        # Verb form.
+        ("Let's dive into the details.", "Let's look at the details."),
+        ("Let's take a closer look at pricing.", "Let's look at pricing."),
+        ("In today's digital age, brands compete.", "Today, brands compete."),
+        ("When it comes to SEO, speed helps.", "For SEO, speed helps."),
+        ("We use cutting-edge tools.", "We use modern tools."),
+    ],
+)
+def test_a_swap_leaves_a_correct_sentence(draft, expected):
+    assert humanize(draft)["cleaned"] == expected
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        "Let's dive in.",
+        "Let's take a closer look.",
+        "This is first and foremost a test.",
+        "This is, in essence, a test.",
+        "She was last but not least on the list.",
+        "Transform your data into charts.",
+        "Elevate your leg above your heart.",
+        "The hotel is at the heart of Paris.",
+        "The shop closes at the end of the day.",
+        "He laid the cornerstone of the church.",
+        "The museum shows a tapestry of the hunt.",
+        "They embark on a journey of discovery.",
+        "Labs work at the cutting-edge of science.",
+        "This beats the state-of-the-art in translation.",
+        "It will revolutionize the way in which we work.",
+        "Unlock the potential for growth.",
+        "Brands win in today's digital landscape of apps.",
+        "While we agree, be careful when it comes to money.",
+        "In conclusion,\n\nWe win.",
+        "Ultimately, <b>we</b> win.",
+    ],
+)
+def test_a_phrase_without_a_safe_swap_is_left_alone(draft):
+    result = humanize(draft)
+    assert result["cleaned"] == draft
+    assert result["change_count"] == 0
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        "See [the guide](https://example.com/cutting-edge tools/x).",
+        "https://example.com/ever-evolving/game-changer.",
+        "Run `delve into  x` now.",
+        "```\ndelve into  x ,\n```\nDone.",
+        "<a title=\"delve into\">x</a>",
+        "slug: ever-evolving-seo",
+        "Use .NET here.",
+        "| a  | b |",
+        "    foo  --check",
+    ],
+)
+def test_code_links_and_layout_are_not_changed(draft):
+    assert humanize(draft)["cleaned"] == draft
+
+
+def test_a_wrapped_phrase_matches_but_a_paragraph_break_does_not():
+    assert humanize("We delve\ninto it.")["cleaned"] == "We explore it."
+    assert humanize("We delve\n\ninto it.")["cleaned"] == "We delve\n\ninto it."
+
+
+def test_a_long_draft_stays_fast():
+    start = time.monotonic()
+    humanize("In essence, a `b` delve into c  d. " * 20_000)
+    assert time.monotonic() - start < 10

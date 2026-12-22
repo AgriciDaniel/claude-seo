@@ -44,7 +44,7 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 | New | What it does |
 |---|---|
 | `python3 scripts/content_quality.py` | QRG-aligned filler / AI-pattern / information-density scorer |
-| `python3 scripts/content_humanize.py` | 40+ deterministic AI-phrasing replacements |
+| `python3 scripts/content_humanize.py` | Deterministic AI-phrasing cleanup |
 | `python3 scripts/content_verify.py` | Claim extraction + citation-gap detection |
 | `python3 scripts/seo_updates.py` | Primary-source Google updates changelog |
 | `data/google-updates.json` | 18 confirmed Google updates 2024-03 → 2025-12 |

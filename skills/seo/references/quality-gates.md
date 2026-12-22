@@ -1,9 +1,41 @@
 # Content Quality Gates
 
-## Minimum Word Counts by Page Type
+## Planning Word Counts by Page Type
 
-| Page Type | Min Words | Unique Content % | Notes |
-|-----------|-----------|-----------------|-------|
+This is the one table of word counts in the plugin. The numbers are **this
+plugin's own planning guide**, not a rule from Google, which says "there's no
+magical word count target, minimum or maximum"
+([SEO starter guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide),
+page dated 2026-12-01, checked 2026-12-22) and lists writing to a word count as
+a warning sign.
+
+| Page Type | Usual words | Unique Content % | Notes |
+|-----------|-------------|-----------------|-------|
+| Homepage | 500 | 100% | Must clearly communicate value proposition |
+| Service / Feature / Industry Page | 800 | 100% | Detailed explanation of offering |
+| Location (Primary) | 600 | 60%+ | City headquarters or main service area |
+| Location (Secondary) | 500 | 40%+ | Satellite locations |
+| Blog Post | 1,500 | 100% | Depends on the question; a direct answer can be short |
+| Pillar Page (cluster hub) | 2,500-4,000 | 100% | Overview of every subtopic in the cluster |
+| Cluster Post (spoke) | 1,200-1,800 | 100% | One subtopic in depth |
+| Comparison Page | 1,500 | 100% | The verified comparison data matters, not the length |
+| Case Study | 1,000 | 100% | Problem, approach, measured result |
+| Product Page | 300-400 | 80%+ | Unique descriptions, specs; more for complex products |
+| Category Page | 400 | 100% | Unique intro, not just product listings |
+| About Page | 400 | 100% | Company story, team, values |
+| Landing Page | 600 | 100% | Focused conversion content |
+| FAQ Page | 800 | 100% | Real questions with full answers |
+
+How to use it:
+
+- A page below the number is a reason to look, not a finding. Name the question
+  or subtopic that is missing. If nothing is missing, the length is fine.
+- Never advise adding text to reach a number, and never fail, replace or rewrite
+  a finished page because it is short. Ask the user first.
+- Padding is a fault of its own: a large amount of filler fits a Low rating in
+  Google's rater guidelines (section 5.2.2).
+
+-----------|-----------|-----------------|-------|
 | Homepage | 500 | 100% | Must clearly communicate value proposition |
 | Service / Feature Page | 800 | 100% | Detailed explanation of offering |
 | Location (Primary) | 600 | 60%+ | City headquarters or main service area |
@@ -14,8 +46,6 @@
 | About Page | 400 | 100% | Company story, team, values |
 | Landing Page | 600 | 100% | Focused conversion content |
 | FAQ Page | 800 | 100% | Comprehensive Q&A |
-
----
 
 ## Location Page Thresholds
 
@@ -43,8 +73,6 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 - No local business signals
 - Keyword-stuffed URLs
 
----
-
 ## Safe vs. Risky Programmatic Pages
 
 ### Safe at Scale ✅
@@ -63,8 +91,6 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 | "Best [tool] for [industry]" | Often thin, no industry-specific value |
 | "[Competitor] alternative" | Requires genuine comparison data |
 | AI-generated mass content | No unique value, E-E-A-T failure |
-
----
 
 ## Title Tag Requirements
 
@@ -94,8 +120,6 @@ Say "may be truncated in results", never "too long for Google".
 - "Best Plumbing Services for All Your Plumbing Needs in Austin Texas and Surrounding Areas" (too long)
 - "ABC Plumbing - Plumbing - Plumber - Plumbing Services" (keyword stuffing)
 
----
-
 ## Meta Description Requirements
 
 | Aspect | Guideline |
@@ -119,8 +143,6 @@ Say "may be truncated in results", never "too long for Google".
 > The CTA requirement above means a CTA written for this page, not one
 > appended to every page by a template.
 
----
-
 ## Image Alt Text Requirements
 
 | Aspect | Requirement |
@@ -141,8 +163,6 @@ Say "may be truncated in results", never "too long for Google".
 - "plumber plumbing plumber services" (keyword stuffing)
 - "Click here" (not descriptive)
 
----
-
 ## Internal Linking Guidelines
 
 | Page Type | Internal Links Target |
@@ -158,8 +178,6 @@ Say "may be truncated in results", never "too long for Google".
 - Link to relevant, related content
 - Ensure no orphan pages (every page linked from at least one other page)
 
----
-
 ## Content Freshness Signals
 
 | Content Type | Update Frequency |
@@ -172,5 +190,8 @@ Say "may be truncated in results", never "too long for Google".
 
 ### Required Elements
 - Publication date visible (for articles/blogs)
-- Last updated date (if significantly revised)
+- Last updated date (only when the content really changed; a new date on old
+  content is a fake date, see `eeat-framework.md`)
+- An old page that is clearly dated and not meant to be updated (news archive,
+  event report) needs no refresh
 - Changelog for major updates (optional but good)

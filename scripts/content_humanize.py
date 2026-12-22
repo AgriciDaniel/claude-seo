@@ -4,8 +4,9 @@ AI-pattern remover. Rewrites filler / AI-typical phrasings into
 direct prose, and strips invisible Unicode artifacts ("text
 watermarks") that AI tools and copy-paste pipelines leave behind:
 zero-width characters, directional marks, exotic spaces, and Unicode
-tag characters. Conservative by design: only replaces phrases listed
-in ``_REPLACEMENTS``, and keeps zero-width joiners / variation
+tag characters. Conservative by design: only changes phrases listed in
+the tables below, only where the sentence stays correct, never inside
+code, links or HTML tags, and keeps zero-width joiners / variation
 selectors that are part of real emoji sequences. Unknown idiom?
 Leave it alone.
 
@@ -16,7 +17,8 @@ claim to.
 
 Use case: a content editor running last-mile cleanup on a draft. This
 is NOT a paraphraser or a translation tool; it does not introduce new
-content. Every replacement is a deterministic 1:1 swap.
+content. Every change is a fixed swap or a removed opener, and is logged.
+Quotations are changed like any other prose, so check them afterwards.
 
 Attribution
 ===========
@@ -39,68 +41,120 @@ import json
 import re
 import sys
 import unicodedata
+from bisect import bisect_left
 from pathlib import Path
 
-# Replacements run in order. Each entry is (pattern, replacement, label).
-# Patterns are compiled with re.IGNORECASE and \b word boundaries where
-# appropriate. The replacement preserves the original case of the first
-# character (e.g. "Leverage X" -> "Use X", not "use X").
+# A replacement must leave a correct sentence wherever its pattern matches.
+# A phrase that needs a rewrite (another verb form, article or word order) is
+# not in this table; content_quality.py still lists it for a human to fix.
+#
+# In a pattern, a space matches spaces or one line wrap, never a blank line.
+# Each entry is (pattern, replacement, label); replacements may use groups.
+_NEXT_NOUN = (  # an adjective is swapped only when the word it describes follows
+    r"(?= (?!(?:of|in|on|at|for|and|or|but|with|by|to|as|is|are|was|were|that|which|where|when)\b)"
+    r"[^\W\d_])"
+)
 _REPLACEMENTS: tuple[tuple[str, str, str], ...] = (
-    (r"\bdelve\s+deeper\s+into\b", "explore", "delve-deeper-into"),
-    (r"\bdelve\s+into\b", "explore", "delve-into"),
-    (r"\bin\s+the\s+ever-evolving\s+landscape\s+of\b", "in", "ever-evolving-landscape"),
-    (r"\bin\s+the\s+ever-evolving\s+world\s+of\b", "in", "ever-evolving-world"),
-    (r"\bever-evolving\b", "changing", "ever-evolving"),
-    (r"\bever-changing\b", "changing", "ever-changing"),
-    (r"\bnavigating\s+the\s+complexities\s+of\b", "handling", "navigating-complexities"),
-    (r"\btapestry\s+of\b", "range of", "tapestry-of"),
-    (r"\b(rich|intricate|complex)\s+tapestry\b", "range", "rich-tapestry"),
-    (r"\bembark\s+on\s+a\s+journey\b", "begin", "embark-journey"),
-    (r"\ba\s+testament\s+to\b", "evidence of", "testament-to"),
-    (r"\ba\s+beacon\s+of\b", "a leader in", "beacon-of"),
-    (r"\b(the\s+|a\s+)?cornerstone\s+of\b", "central to", "cornerstone-of"),
-    (r"\bat\s+the\s+heart\s+of\b", "central to", "at-the-heart-of"),
-    (r"\bin\s+essence,\s*", "", "in-essence"),
-    (r"\bin\s+conclusion,\s*", "", "in-conclusion"),
-    (r"\bultimately,\s*", "", "ultimately-comma"),
-    (r"\bmoreover,\s*", "", "moreover-comma"),
-    (r"\bfurthermore,\s*", "", "furthermore-comma"),
-    (r"\bhowever,\s+it'?s\s+worth\s+noting\s+that\b", "however,", "worth-noting-clause"),
-    (r"\bit'?s\s+worth\s+noting\s+that\b", "note:", "worth-noting"),
-    (r"\bby\s+leveraging\b", "by using", "by-leveraging"),
-    (r"\bleverage\s+the\s+power\s+of\b", "use", "leverage-power"),
-    (r"\bleveraging\s+the\s+power\s+of\b", "using", "leveraging-power"),
-    (r"\bharness\s+the\s+power\s+of\b", "use", "harness-power"),
-    (r"\bunlock\s+(?:the\s+(?:full\s+)?)?potential\b", "use", "unlock-potential"),
-    (r"\bopen\s+up\s+a\s+world\s+of\b", "enable", "open-world"),
-    (r"\ba\s+world\s+of\s+possibilities\b", "options", "world-possibilities"),
-    (r"\belevate\s+your\b", "improve your", "elevate-your"),
-    (r"\btransform\s+your\b", "improve your", "transform-your"),
-    (r"\brevolutionize\s+the\s+way\b", "change how", "revolutionize-the-way"),
-    (r"\bgame-?changer\b", "important", "game-changer"),
-    (r"\bcutting-?edge\b", "modern", "cutting-edge"),
-    (r"\bstate-of-the-art\b", "modern", "state-of-the-art"),
-    (r"\bin\s+summary,\s*", "", "in-summary"),
-    (r"\bto\s+summarize,\s*", "", "to-summarize"),
-    (r"\bto\s+put\s+it\s+simply,\s*", "", "to-put-simply"),
-    (r"\bin\s+a\s+nutshell,\s*", "", "in-nutshell"),
-    (r"\bit'?s\s+important\s+to\s+note\s+that\b", "note:", "important-note"),
-    (r"\bin\s+today'?s\s+(fast-paced|digital|competitive)\s+(world|age|landscape)\b",
+    (r"delve deeper into", "explore", "delve-deeper-into"),
+    (r"delve into", "explore", "delve-into"),
+    (r"in the ever-evolving landscape of", "in", "ever-evolving-landscape"),
+    (r"in the ever-evolving world of", "in", "ever-evolving-world"),
+    (r"an ever-(?:evolving|changing)", "a changing", "ever-evolving"),
+    (r"ever-evolving", "changing", "ever-evolving"),
+    (r"ever-changing", "changing", "ever-changing"),
+    (r"navigating the complexities of", "handling", "navigating-complexities"),
+    (r"a rich tapestry of", "a mix of", "rich-tapestry"),
+    (r"a testament to", "evidence of", "testament-to"),
+    (r"by leveraging", "by using", "by-leveraging"),
+    (r"leverage the power of", "use", "leverage-power"),
+    (r"leveraging the power of", "using", "leveraging-power"),
+    (r"harness the power of", "use", "harness-power"),
+    (r"unlock the potential of", "make better use of", "unlock-potential"),
+    (r"unlock the full potential of", "make full use of", "unlock-potential"),
+    (r"a world of possibilities", "a range of options", "world-possibilities"),
+    (r"revolutionize the way(?= (?:we|you|they|people|businesses|companies|teams|your|our|their|the)\b)",
+     "change how", "revolutionize-the-way"),
+    (r"a game-?changer(?=[.,;:!?]| (?:for|in|because|when)\b|\s*$)", "a big step forward", "game-changer"),
+    (r"cutting-?edge" + _NEXT_NOUN, "modern", "cutting-edge"),
+    (r"state-of-the-art" + _NEXT_NOUN, "modern", "state-of-the-art"),
+    (r"in today'?s (?:fast-paced|digital|competitive) (?:world|age|landscape)(?=[.,;:!?]|\s*$)",
      "today", "today-cliche"),
-    (r"\bneedless\s+to\s+say,?\s*", "", "needless-to-say"),
-    (r"\bat\s+the\s+end\s+of\s+the\s+day\b", "ultimately", "end-of-the-day"),
-    (r"\bwhen\s+it\s+comes\s+to\b", "for", "when-it-comes-to"),
-    (r"\bfirst\s+and\s+foremost,?\s*", "first,", "first-and-foremost"),
-    (r"\blast\s+but\s+not\s+least,?\s*", "finally,", "last-but-not-least"),
-    (r"\blet'?s\s+dive\s+(in|into)\b", "starting with", "let-us-dive"),
-    (r"\blet'?s\s+take\s+a\s+(closer|deeper)\s+look\b", "look at", "let-us-take-look"),
+    (r"(let'?s) dive into", r"\1 look at", "let-us-dive"),
+    (r"(let'?s) take a (?:closer|deeper) look at", r"\1 look at", "let-us-take-look"),
 )
 
+# Changed only at the start of a sentence, where the phrase is an introduction.
+# "This is first and foremost a test" must stay as it is.
+_OPENER_REPLACEMENTS: tuple[tuple[str, str, str], ...] = (
+    (r"When it comes to", "For", "when-it-comes-to"),
+    (r"First and foremost,", "First,", "first-and-foremost"),
+    (r"Last but not least,", "Finally,", "last-but-not-least"),
+)
 
-_PATTERNS = [
-    (re.compile(p, re.IGNORECASE), repl, label)
-    for p, repl, label in _REPLACEMENTS
+# Removed at the start of a sentence; the next word then gets the capital.
+_OPENER_DELETIONS: tuple[tuple[str, str], ...] = (
+    (r"In essence,", "in-essence"),
+    (r"In conclusion,", "in-conclusion"),
+    (r"In summary,", "in-summary"),
+    (r"To summarize,", "to-summarize"),
+    (r"To put it simply,", "to-put-simply"),
+    (r"In a nutshell,", "in-nutshell"),
+    (r"Needless to say,", "needless-to-say"),
+    (r"Ultimately,", "ultimately-comma"),
+    (r"Moreover,", "moreover-comma"),
+    (r"Furthermore,", "furthermore-comma"),
+    (r"It'?s worth noting that", "worth-noting"),
+    (r"It'?s important to note that", "important-note"),
+)
+
+# Removed after an introduction: "However, it's worth noting that prices vary".
+_CLAUSE_DELETIONS = [
+    (re.compile(r"(?<=, )it'?s worth noting that[^\S\n]+(?=\w)"), "worth-noting"),
+    (re.compile(r"(?<=, )it'?s important to note that[^\S\n]+(?=\w)"), "important-note"),
 ]
+
+_GAP = r"(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)"
+
+
+def _compile(pattern: str, *, ignore_case: bool = True) -> re.Pattern:
+    """Compile a table pattern; it never matches inside a slug or a longer word."""
+    body = pattern.replace(" ", _GAP)
+    end = r"(?![\w/-])" if body[-1].isalpha() else ""
+    return re.compile(rf"(?<![\w/.@#-]){body}{end}", re.IGNORECASE if ignore_case else 0)
+
+
+_PATTERNS = [(_compile(p), repl, label) for p, repl, label in _REPLACEMENTS]
+_OPENERS = [(_compile(p, ignore_case=False), repl, label)
+            for p, repl, label in _OPENER_REPLACEMENTS]
+# After a removed opener: spaces on the same line, opening markup or quotes,
+# then the word that needs the capital. "<" is excluded: an HTML tag there
+# hides the word.
+_DELETIONS = [
+    (re.compile(_compile(p, ignore_case=False).pattern
+                + r"[^\S\n]+(?=[^\s<])(?P<open>[*_\"'\u201c\u2018(\[]*)(?P<word>\w*)"), label)
+    for p, label in _OPENER_DELETIONS
+]
+
+# Text that is not prose: a swap here would break a link or code.
+_PROTECTED = re.compile(
+    r"^[ ]{0,3}(?P<fence>`{3,}|~{3,}).*?(?:^[ ]{0,3}(?P=fence)|\Z)"  # fenced code
+    r"|(?P<tick>`+)(?!`)[^\n]+?(?<!`)(?P=tick)(?!`)"                 # inline code
+    r"|\]\([^)\n]*\)"                                              # link target
+    r"|(?:https?://|www\.)[^\s<>]+"                                 # bare address
+    r"|<(?P<tag>pre|code|script|style)\b[^>]*>.*?</(?P=tag)>"        # HTML code
+    r"|<[^<>\n]+>",                                                 # HTML tag
+    re.MULTILINE | re.DOTALL | re.IGNORECASE,
+)
+
+_DOUBLE_SPACE = re.compile(r"(?<=\S)  +(?=\S)")
+_SPACE_BEFORE_STOP = re.compile(r"(?<=\w) (?=[,.](?:\s|$))", re.MULTILINE)
+
+# What may stand between the start of a line, or the end of a sentence, and
+# the first word: list, heading and quote markers, table bars, emphasis.
+_LINE_START = re.compile(
+    r"^\s*(?:(?:[>*+|-]|#{1,6}|\d+[.)]|\[[ xX]\])[^\S\n]+|[*_\"'\u201c\u2018(\[])*$"
+)
+_SENTENCE_END = re.compile(r"[.!?:\u2026][\"'\u201d\u2019)\]*_]*\s+[*_\"'\u201c\u2018(\[]*$")
 
 
 # Invisible / format characters deleted outright. They render as
@@ -231,34 +285,102 @@ def _preserve_case(match_text: str, replacement: str) -> str:
     return replacement
 
 
+def _at_sentence_start(text: str, position: int) -> bool:
+    """True when a capitalised phrase at ``position`` opens a sentence."""
+    # 200 characters hold any marker, and keep one huge line from being rescanned.
+    before = text[max(0, position - 200):position]
+    line = before.rsplit("\n", 1)[-1]
+    whole_line = "\n" in before or position <= 200
+    return bool((whole_line and _LINE_START.match(line)) or _SENTENCE_END.search(line))
+
+
+def _in_plain_line(text: str, position: int) -> bool:
+    """False inside an indented line (code) or a table row."""
+    start = text.rfind("\n", 0, position) + 1
+    return not re.match(r" {4}|\t|\s*\|", text[start:start + 200])
+
+
+def _capitalise_next(match: re.Match) -> str:
+    """Return the opening markup and first word left after a removed opener."""
+    word = match["word"]
+    following = match.string[match.end():match.end() + 3]
+    # iPhone, snake_case, example.com and https:// keep their spelling.
+    is_name = (
+        any(ch.isupper() for ch in word)
+        or "_" in word
+        or bool(re.match(r"\.\w|://", following))
+    )
+    if word and not is_name:
+        word = word[0].upper() + word[1:]
+    return match["open"] + word
+
+
+def _swap(text: str, pattern: re.Pattern, build, accept=None) -> str:
+    """Apply one pattern to the prose in ``text``, skipping code and links."""
+    if not pattern.search(text):
+        return text
+    protected = [m.span() for m in _PROTECTED.finditer(text)]
+    starts = [low for low, _high in protected]
+
+    def _replace(match):
+        start, end = match.span()
+        # Protected spans are ordered and separate, so only the last one that
+        # begins before the end of this match can touch it.
+        i = bisect_left(starts, end) - 1
+        if i >= 0 and protected[i][1] > start:
+            return match.group(0)
+        if accept is not None and not accept(text, start):
+            return match.group(0)
+        return build(match)
+
+    return pattern.sub(_replace, text)
+
+
+def _tidy_spacing(text: str) -> str:
+    """Collapse double spaces and drop a space before a comma or full stop.
+
+    Only runs between two non-space characters are touched, so Markdown
+    indentation and trailing hard line breaks survive. Other punctuation is
+    left alone: French puts a space before ``: ; ! ?``. A comma or full stop
+    must be followed by a space, so ``.NET`` keeps its space. Indented lines (code) and
+    table rows are skipped.
+    """
+    text = _swap(text, _DOUBLE_SPACE, lambda _m: " ", _in_plain_line)
+    return _swap(text, _SPACE_BEFORE_STOP, lambda _m: "", _in_plain_line)
+
+
 def humanize(text: str) -> dict:
     """Apply every replacement; return the cleaned text plus a change log."""
     changes: list[dict] = []
     # Strip invisible characters first: zero-width codepoints inside
-    # words would otherwise defeat the \b boundaries below.
+    # words would otherwise defeat the word boundaries below.
     cleaned, invisible_removed = strip_invisible(text)
 
-    for pattern, replacement, label in _PATTERNS:
-        def _repl(match):
-            original = match.group(0)
-            new = _preserve_case(original, replacement)
-            changes.append({
-                "label": label,
-                "from": original,
-                "to": new,
-            })
-            return new
-        cleaned = pattern.sub(_repl, cleaned)
+    def _log(label: str, original: str, new: str) -> None:
+        changes.append({"label": label, "from": original, "to": new})
 
-    # Collapse double spaces introduced by deleted phrases, but leave
-    # newlines and intentional spacing alone: only runs between two
-    # non-space characters are touched, so Markdown indentation (code
-    # blocks, nested lists) and trailing hard line breaks survive.
-    cleaned = re.sub(r"(?<=\S)  +(?=\S)", " ", cleaned)
-    cleaned = re.sub(r"(?<=\S) ([,.;:!?])", r"\1", cleaned)
+    swaps = [(*row, None) for row in _PATTERNS] + [(*row, _at_sentence_start) for row in _OPENERS]
+    for pattern, replacement, label, accept in swaps:
+        def _build(match, replacement=replacement, label=label):
+            new = _preserve_case(match.group(0), match.expand(replacement))
+            _log(label, match.group(0), new)
+            return new
+        cleaned = _swap(cleaned, pattern, _build, accept)
+
+    for pattern, label in _CLAUSE_DELETIONS:
+        def _drop(match, label=label):
+            _log(label, match.group(0), "")
+            return ""
+        cleaned = _swap(cleaned, pattern, _drop)
+
+    for pattern, label in _DELETIONS:
+        def _drop_opener(match, label=label):
+            _log(label, match.group(0)[:match.start("open") - match.start()], "")
+            return _capitalise_next(match)
+        cleaned = _swap(cleaned, pattern, _drop_opener, _at_sentence_start)
 
     return {
-        "cleaned": cleaned,
+        "cleaned": _tidy_spacing(cleaned),
         "changes": changes,
         "change_count": len(changes),
         "invisible_removed": invisible_removed,

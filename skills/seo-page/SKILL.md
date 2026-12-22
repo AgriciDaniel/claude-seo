@@ -81,7 +81,7 @@ How to use the result:
   `--file`; word counts on Chinese, Japanese or Thai text). Report them as not
   checked, never as passed.
 - `word_count` is checked against one type-blind floor. Compare it with the
-  page type minimum in quality-gates.md yourself.
+  planning numbers in quality-gates.md yourself; short alone is not a finding.
 - `bing-ai-preferences` is information, not a defect: the page limits Bing's AI
   training or grounding use, or relies on `noarchive` or `nocache`, which stop
   counting for that after 2027-03-01. Give the dates and ask what the owner wants.
@@ -113,7 +113,7 @@ finding id for an item, use its result; the rest still needs your own analysis.
 - External links: to authoritative sources, reasonable count
 
 ### Content Quality
-- Word count vs page type minimums (see quality-gates.md)
+- Topic coverage: which question stays open? (planning lengths: quality-gates.md)
 - Readability: Flesch Reading Ease score, grade level
 - Keyword use: natural use of the topic, entities, and variations; no target density (Google publishes none); flag unnatural repetition as keyword stuffing
 - E-E-A-T signals: author bio, credentials, first-hand experience markers

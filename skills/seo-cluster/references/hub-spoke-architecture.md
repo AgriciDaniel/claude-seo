@@ -23,7 +23,7 @@ coverage; spokes provide deep dives into subtopics.
 
 | Attribute | Requirement |
 |-----------|-------------|
-| Word count | 2,500-4,000 words |
+| Planning length | Pillar row in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md` |
 | Keyword | Broadest, highest-volume keyword in the set |
 | Content type | Comprehensive overview covering all cluster subtopics |
 | Template | `ultimate-guide` (default) |
@@ -36,7 +36,7 @@ coverage; spokes provide deep dives into subtopics.
 
 | Attribute | Requirement |
 |-----------|-------------|
-| Word count | 1,200-1,800 words |
+| Planning length | Cluster post row in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md` |
 | Keyword | Specific subtopic keyword (unique per post) |
 | Content type | Deep-dive into a single subtopic |
 | Template | Selected by intent (see template mapping below) |

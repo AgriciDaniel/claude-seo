@@ -58,7 +58,7 @@ When invoking `blog-write` for each post, pass a structured context block:
 | `primary_keyword` | The main target keyword for this post |
 | `secondary_keywords` | Additional keywords to naturally incorporate |
 | `template` | Content template to follow (how-to, listicle, comparison, etc.) |
-| `word_count_target` | Target word count (not a hard limit, a guideline) |
+| `word_count_target` | Planning length, an estimate. Do not pad to reach it or cut a complete post to fit it |
 | `outgoing_links` | Links this post MUST include, with suggested anchor text |
 | `incoming_link_placeholder` | HTML comment marker for future backward link injection |
 | `differentiation_note` | How this post differs from siblings targeting similar topics |
@@ -117,8 +117,10 @@ Execution can be interrupted and resumed. The resume algorithm:
 
 - If the pillar is missing but spokes exist, write the pillar first and then
   inject backward links into existing spokes
-- If a spoke file exists but is incomplete (under 50% of target word count),
-  treat it as unwritten and recreate
+- If a spoke file exists but looks unfinished (planned subtopics missing, a
+  placeholder left in, text that stops in the middle), show the user what is
+  missing and ask: keep it, extend it, or write it again? A short post can be
+  finished on purpose. Never overwrite or recreate a file without a yes
 - If `cluster-plan.json` has been modified since last execution, re-validate
   the plan before resuming
 
@@ -139,7 +141,7 @@ After execution completes (or on demand), generate `cluster-scorecard.md`:
 | Cannibalization | Count of posts sharing a primary keyword | 0 |
 | Image Count | Posts with at least one image / total posts | >= 90% |
 | Content Gaps | Planned posts not yet written | 0 |
-| Avg Word Count | Mean word count across all written posts | Within 10% of targets |
+| Topic Coverage | Posts that cover every subtopic planned for them / written posts | 100%, or the gap is listed |
 
 ### Scorecard Output Format
 
@@ -174,7 +176,8 @@ Before marking execution as complete, verify:
 3. No post has fewer than 3 incoming internal links
 4. No two posts share the same primary keyword
 5. No orphan pages exist
-6. All posts meet minimum word count (80% of target)
+6. Every post covers the subtopics planned for it. List what is missing and ask the
+   user before changing a finished post; length alone never fails this gate
 
 If any gate fails, flag it in the scorecard and provide specific remediation
 instructions. Do NOT silently pass a failing cluster.

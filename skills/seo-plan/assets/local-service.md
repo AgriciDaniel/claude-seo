@@ -41,11 +41,13 @@
 - 🛑 **HARD STOP** at 50+ location pages
 
 ### Unique Content Requirements
-| Page Type | Min Words | Unique % |
-|-----------|-----------|----------|
-| Primary Location | 600 | 60%+ |
-| Service Area | 500 | 40%+ |
-| Service Page | 800 | 100% |
+| Page Type | Unique % |
+|-----------|----------|
+| Primary Location | 60%+ |
+| Service Area | 40%+ |
+| Service Page | 100% |
+
+Planning lengths, which are not minimums: `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`.
 
 ### What Makes Location Pages Unique
 - Local landmarks and neighborhoods
@@ -118,7 +120,7 @@ To optimize for AI local visibility:
 - Ensure presence on expert-curated "best of" lists (ranked #1 AI visibility factor in Whitespark 2026 report)
 - Maintain consistent NAP (Name, Address, Phone) across all platforms
 - Build genuine review volume and quality, within Google's limits on asking for reviews
-- Use LocalBusiness schema with complete properties (geo, openingHours, priceRange, areaServed)
+- Show address, opening hours, prices and service area in visible text, with matching LocalBusiness schema for Google Search features; Google does not require schema for generative AI search
 
 ## Content Priorities
 
@@ -152,7 +154,7 @@ To optimize for AI local visibility:
 ## Generative Engine Optimization (GEO) for Local
 
 - [ ] Include clear, quotable service descriptions and pricing ranges
-- [ ] Use LocalBusiness schema with complete geo, openingHours, and areaServed
+- [ ] Keep hours, address and service area correct in the text and in LocalBusiness schema
 - [ ] Build presence on curated "best of" and local directory lists
 - [ ] Maintain consistent NAP across all platforms (Google, Yelp, Apple Maps)
 - [ ] Include original photos of work, team, and location

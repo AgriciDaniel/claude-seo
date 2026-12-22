@@ -91,8 +91,8 @@ Key actionable test: **Who / How / Why**:
   process where readers would reasonably ask.
 - **Why** it exists: "to help people," not "to attract search clicks."
 
-YMYL ("Your Money or Your Life") topics get extra weight: health, finance,
-safety. Sept 2025 QRG expanded YMYL to include political / social topics.
+YMYL ("Your Money or Your Life") topics get extra weight: see the four
+groups in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/eeat-framework.md`.
 
 Google's listed warning signs to self-audit against:
 

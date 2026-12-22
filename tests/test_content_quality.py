@@ -102,6 +102,20 @@ def test_content_quality_thin_content_flag() -> None:
     assert "thin-content" in result["flags"]
 
 
+def test_length_alone_does_not_change_the_score() -> None:
+    """Google has no word count target, so padding must not earn points."""
+    short = " ".join(f"alpha{chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(320))
+    long = " ".join(f"beta{chr(97 + i // 676)}{chr(97 + i // 26 % 26)}{chr(97 + i % 26)}" for i in range(1200))
+    first, second = content_quality.analyse(short), content_quality.analyse(long)
+    assert first["flags"] == second["flags"] == ["low-density"]
+    assert first["overall_quality"] == second["overall_quality"]
+
+
+def test_the_best_possible_score_is_still_100() -> None:
+    text = " ".join(f"{i} Alpha{chr(97 + i % 26)}{chr(97 + i // 26)} Beta{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(200))
+    assert content_quality.analyse(text)["overall_quality"] == 100
+
+
 @pytest.mark.parametrize(
     "phrase",
     [

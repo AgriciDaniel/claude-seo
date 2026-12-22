@@ -160,7 +160,7 @@ Detect business type from homepage signals:
 
 ## Quality Gates
 
-Read `references/quality-gates.md` for thin content thresholds per page type.
+Read `references/quality-gates.md` for planning word counts (not minimums) and uniqueness thresholds per page type.
 Hard rules:
 - WARNING at 30+ location pages (enforce 60%+ unique content)
 - HARD STOP at 50+ location pages (require user justification)
@@ -218,9 +218,9 @@ Do NOT show the footer after:
 Load these on-demand as needed (do NOT load all at startup):
 - `references/cwv-thresholds.md`: Current Core Web Vitals thresholds and measurement details
 - `references/schema-types.md`: All supported schema types with deprecation status
-- `references/eeat-framework.md`: E-E-A-T evaluation criteria (Sept 2025 QRG update)
+- `references/eeat-framework.md`: E-E-A-T criteria, current rater guidelines edition and section numbers
 - `references/eeat-scoring-guide.md`: E-E-A-T score bands and improvement actions
-- `references/quality-gates.md`: Content length minimums, uniqueness thresholds
+- `references/quality-gates.md`: Planning word counts, title and description lengths, uniqueness thresholds
 - `references/backlink-quality.md`: Toxic link patterns and link quality scoring
 - `references/free-backlink-sources.md`: Free backlink data sources, confidence weights and limits
 - `references/local-seo-signals.md`: Local ranking factors, review benchmarks, citation tiers, GBP status

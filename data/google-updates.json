@@ -6,7 +6,7 @@
     "https://developers.google.com/search/updates",
     "https://blog.google/products/search/"
   ],
-  "last_verified": "2026-11-30",
+  "last_verified": "2026-12-22",
   "policy": "Every entry must cite a Google-owned URL. Third-party-only claims belong in unverified[]. Bump last_verified each time an entry is added or revised.",
   "_schema_doc": {
     "updates[]": {
@@ -93,7 +93,7 @@
       "name": "QRG update (Jan 2025)",
       "kind": "qrg",
       "source": "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf",
-      "notes": "Adds formal definition of generative AI (§2.1). Defines scaled content abuse, expired-domain abuse, filler content under §4.6 Spammy Webpages. Lowest rating triggered when all/almost all MC is copied, paraphrased, or AI-generated. The live PDF is now the September 11, 2025 edition, so the January 2025 wording can no longer be checked against it."
+      "notes": "Change log: Page Quality Lowest and Low sections aligned with the Search spam policies. In the December 2026 edition these are expired domain abuse 4.6.3, scaled content abuse 4.6.5, and main content made with little to no effort, originality and added value 4.6.6 (Lowest); filler is 5.2.2 (Low). The January 2025 wording itself can no longer be checked: the live PDF is a newer edition."
     },
     {
       "date": "2025-03-05",
@@ -149,7 +149,7 @@
       "name": "QRG update (Sept 2025)",
       "kind": "qrg",
       "source": "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf",
-      "notes": "Adds AI Overview rating examples. Expands YMYL to include political/social topics. Google: 'no change to rating guidance'."
+      "notes": "Change log: updated YMYL definitions, additional examples, minor changes. The wording of this edition can no longer be checked: the live PDF is the December 10, 2026 edition."
     },
     {
       "date": "2025-12-11",
@@ -514,6 +514,34 @@
       "kind": "documentation",
       "source": "https://developers.google.com/search/updates",
       "notes": "Expanded 404 error handling guidance and documented sitemap clarifications (nested sitemap index files are unsupported; HTML sitemaps cannot be submitted in Search Console)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Preferred Sources unified into favorites",
+      "kind": "documentation",
+      "source": "https://developers.google.com/search/docs/appearance/favorites",
+      "notes": "Preferred sources and Search profile follows now use one name, favorites. For users who marked a site as a favorite, it is more likely to appear in Top Stories and as a supporting link in AI Mode and AI Overviews, with a Favorite badge. Custom buttons and deeplinks must say 'Add to favorites'. Since December 4 the button attribute is google-favorites-btn; google-add-preferred-source-btn still works."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Clicks and CTR in the generative AI performance reports",
+      "kind": "product",
+      "source": "https://developers.google.com/search/blog/2026/12/search-generative-ai-insights",
+      "notes": "Search Console shows clicks and CTR next to impressions for generative AI features in Search and Discover, generative AI data for platform properties, and an overview for property groups. AI query groups with an impression share range roll out gradually. Individual queries are not shown."
+    },
+    {
+      "date": "2026-12-09",
+      "name": "Generative AI scope and platform properties in the Search Console API",
+      "kind": "product",
+      "source": "https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms",
+      "notes": "The Search Analytics API takes scope generativeAi and returns clicks, impressions and CTR for web, web multimodal and Discover, from May 18, 2026. It returns no position and no queries. Platform properties are available in the API."
+    },
+    {
+      "date": "2026-12-10",
+      "name": "QRG update (Dec 2026)",
+      "kind": "qrg",
+      "source": "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf",
+      "notes": "Edition of December 10, 2026, 189 pages. Change log: Page Quality guidance for outdated content (9.4) and mildly misleading content (5.2.3), Needs Met guidance for multi-part queries (12.7.6), clearer query interpretation and intent. No single rating can directly change how a page ranks."
     }
   ],
   "unverified": [

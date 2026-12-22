@@ -1,4 +1,4 @@
-<!-- Updated: 2026-02-07 -->
+<!-- Updated: 2026-12-22 -->
 # Agency/Consultancy SEO Strategy Template
 
 ## Industry Characteristics
@@ -130,7 +130,9 @@
 
 ## Content Strategy
 
-### Service Pages (min 800 words)
+Planning lengths, which are not minimums: `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`.
+
+### Service Pages
 - Clear value proposition
 - Methodology overview
 - Deliverables list
@@ -138,14 +140,14 @@
 - Team members who deliver this service
 - CTA to schedule consultation
 
-### Industry Pages (min 800 words)
+### Industry Pages
 - Industry-specific challenges
 - How you solve them differently
 - Relevant case studies
 - Industry credentials/experience
 - Client logos (with permission)
 
-### Case Studies (min 1,000 words)
+### Case Studies
 - Executive summary
 - Client background
 - Challenge details
@@ -166,8 +168,8 @@
 ## Generative Engine Optimization (GEO) for Agencies
 
 - [ ] Publish original case studies with specific, citable metrics and results
-- [ ] Use Person schema with sameAs links for all team members (builds entity authority)
-- [ ] Use ProfilePage schema for team member pages
+- [ ] Show who each team member is in visible text: real name, role, credentials, linked profiles
+- [ ] Add Person and ProfilePage schema that matches it; Google does not require schema for generative AI search
 - [ ] Include clear, quotable expertise statements in service page descriptions
 - [ ] Produce original industry research and surveys AI systems can cite
 - [ ] Structure thought leadership content with clear headings and extractable insights
