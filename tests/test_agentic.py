@@ -501,7 +501,7 @@ def test_webmcp_draft_binds_to_form_and_marks_consequential():
     assert '"enum": [\n' in js or '"enum": ["sales"]' in js.replace("\n", "").replace("  ", "")
 
 
-def test_fix_output_never_overwrites(tmp_path, monkeypatch):
+def test_fix_output_keeps_a_file_without_overwrite(tmp_path, monkeypatch):
     target = tmp_path / "robots.txt"
     target.write_text("keep", encoding="utf-8")
     src = tmp_path / "in.txt"

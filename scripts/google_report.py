@@ -48,6 +48,10 @@ except ImportError:
         except ImportError:
             _validate_audit_mod = None
 
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import output_file  # noqa: E402
+
 validate_audit_data = getattr(_validate_audit_mod, "validate_audit_data", None)
 _audit_score = getattr(_validate_audit_mod, "audit_score", None)
 _is_live_assistant_visibility_source = getattr(
@@ -9003,7 +9007,7 @@ def main():
     )
     parser.add_argument("--data", "-d", help="Path to JSON data file (or pipe via stdin)")
     parser.add_argument("--domain", required=True, help="Domain name for the report header")
-    parser.add_argument("--output-dir", "-o", default=".", help="Output directory (default: current)")
+    parser.add_argument("--output-dir", "-o", default=".", help="Output directory in the working or temporary folder (default: current)")
     parser.add_argument(
         "--format", "-f",
         choices=["pdf", "html", "xlsx", "both", "all"],
@@ -9038,6 +9042,8 @@ def main():
     )
 
     args = parser.parse_args()
+    args.output_dir = output_file.folder_or_error(
+        parser, args.output_dir, "SEO-Audit-Report-*", "Google-SEO-Report-*", "charts", "charts/*")
 
     # Load data
     if args.data:

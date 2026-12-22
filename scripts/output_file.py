@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-One rule for the --output option of the scripts that save page text or results.
+One rule for every option that names a file or a folder to write.
 
 What a script saves can hold text a stranger wrote, and the file name can come
 from a misled step. So the file must be a data file, in the working folder or the
@@ -12,6 +12,12 @@ Usage:
     target = output_file.target_or_error(parser, args.output, output_file.PAGE, args.overwrite)
     ...
     output_file.write_text(target, text, args.overwrite)
+
+A script that fills a folder uses the same places, and names the files it will
+write there, so that none of them is a link to somewhere else:
+    folder = output_file.folder_or_error(parser, args.out, "summary.json", "html")
+
+tests/test_output_file.py fails when a new option of this kind does not use the rule.
 """
 
 from __future__ import annotations
@@ -33,6 +39,8 @@ REFUSED_NAMES = (
     "claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md", "requirements*.txt", "constraints*.txt",
     "cmakelists.txt", "package.json", "composer.json", "tsconfig.json", "deno.json", "pom.xml", "build.xml",
 )
+REFUSED_PARENTS = ("requirements", "constraints")  # requirements/dev.txt
+START_PAGES = ("index.html", "index.htm")  # the front of a site; new is fine, replacing is not
 
 
 class OutputRefused(ValueError):
@@ -46,21 +54,44 @@ def _roots() -> list[Path]:
     return [folder for folder in resolved if folder != folder.parent]
 
 
+def _check_place(path: str, target: Path, roots: list[Path], places: str = "the working folder and the temporary folder") -> None:
+    inside = [target.relative_to(root).parts for root in roots if target.is_relative_to(root)]
+    if not inside:
+        raise OutputRefused(f"{path}: outside {places}; change to the folder you want first")
+    if all(any(part.startswith(".") for part in parts) for parts in inside):
+        raise OutputRefused(f"{path}: hidden files and folders (.git, .claude, .config) are not output folders")
+
+
+def check_folder(path: str, *written: str, roots: list[Path] | None = None) -> Path:
+    """The resolved path of an allowed output folder. `written` are the names (patterns) the script writes there."""
+    target = Path(os.path.realpath(os.path.expanduser(path)))
+    if roots is None:
+        _check_place(path, target, _roots())
+    else:
+        _check_place(path, target, roots, " and ".join(map(str, roots)))
+    if os.path.lexists(target) and not target.is_dir():
+        raise OutputRefused(f"{path}: not a folder")
+    for pattern in written:
+        folder = target / os.path.dirname(pattern)
+        for name in os.listdir(folder) if folder.is_dir() else ():
+            if fnmatch.fnmatch(name, os.path.basename(pattern)) and (folder / name).is_symlink():
+                raise OutputRefused(f"{folder / name}: is a link, and the script would write through it; use another folder")
+    return target
+
+
 def check(path: str, suffixes: tuple[str, ...], overwrite: bool = False) -> Path:
     """The resolved path of an allowed output file. Raises OutputRefused with the reason."""
     given = Path(os.path.abspath(os.path.expanduser(path)))
     name = given.name.lower()
     if given.suffix.lower() not in suffixes:
         raise OutputRefused(f"{path}: the file name must end in {', '.join(suffixes)}")
-    if any(fnmatch.fnmatchcase(name, pattern) for pattern in REFUSED_NAMES):
+    if any(fnmatch.fnmatchcase(name, pattern) for pattern in REFUSED_NAMES) or (
+        given.suffix.lower() == ".txt" and given.parent.name.lower() in REFUSED_PARENTS
+    ):
         raise OutputRefused(f"{path}: other tools run or follow a file with this name; choose another name")
     # The folder is resolved, so a linked folder counts as the place it leads to.
     target = Path(os.path.realpath(given.parent)) / given.name
-    inside = [target.relative_to(root).parts for root in _roots() if target.is_relative_to(root)]
-    if not inside:
-        raise OutputRefused(f"{path}: outside the working folder and the temporary folder; change to the folder you want first")
-    if all(any(part.startswith(".") for part in parts) for parts in inside):
-        raise OutputRefused(f"{path}: hidden files and folders (.git, .claude, .config) are not output folders")
+    _check_place(path, target, _roots())
     try:
         mode = target.lstat().st_mode
     except FileNotFoundError:
@@ -71,6 +102,8 @@ def check(path: str, suffixes: tuple[str, ...], overwrite: bool = False) -> Path
         raise OutputRefused(f"{path}: is a link or a folder, not a plain file")
     if not overwrite:
         raise OutputRefused(f"{path}: exists already; choose a new name, or add --overwrite to replace it")
+    if name in START_PAGES:
+        raise OutputRefused(f"{path}: is the start page of a site and is never replaced; choose another name")
     return target
 
 
@@ -86,6 +119,14 @@ def target_or_error(
         return None
     try:
         return check(path, suffixes, overwrite)
+    except OutputRefused as exc:
+        parser.error(str(exc))
+
+
+def folder_or_error(parser: argparse.ArgumentParser, path: str, *written: str, roots: list[Path] | None = None) -> Path:
+    """Check an output folder before any work starts. A refused folder ends the script with exit code 2."""
+    try:
+        return check_folder(path, *written, roots=roots)
     except OutputRefused as exc:
         parser.error(str(exc))
 

@@ -34,6 +34,10 @@ import sys
 import tempfile
 from typing import Any, Optional
 
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import output_file  # noqa: E402
+
 # The table in skills/seo-audit/SKILL.md, "Scoring Weights". Tests keep both equal.
 DOCUMENTED_WEIGHTS: dict[str, float] = {
     "Technical SEO": 22.0,
@@ -288,7 +292,6 @@ def apply_score(data: Any) -> dict[str, Any]:
 
 def _write_json(path: str, data: Any) -> None:
     """Replace the file in one step, so a failed write never leaves half a file."""
-    path = os.path.realpath(path)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".audit-score-", suffix=".json")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -309,6 +312,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--write", action="store_true", help="Store the score, weights and coverage in the file")
     parser.add_argument("--json", "-j", action="store_true", help="Output the result as JSON")
     args = parser.parse_args(argv)
+    if args.write:
+        args.audit_file = str(output_file.target_or_error(parser, args.audit_file, output_file.DATA, overwrite=True))
     try:
         with open(args.audit_file, encoding="utf-8-sig") as fh:
             data = json.load(fh)

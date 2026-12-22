@@ -17,6 +17,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import capture_screenshot  # noqa: E402
 
 
+def allowed(path):
+    """The resolved folder, or None when the script refuses it."""
+    try:
+        return str(capture_screenshot.output_file.check_folder(path, roots=capture_screenshot.output_roots()))
+    except capture_screenshot.output_file.OutputRefused:
+        return None
+
+
 @pytest.fixture
 def roots(tmp_path, monkeypatch):
     home = tmp_path / "home" / "user"
@@ -30,19 +38,24 @@ def roots(tmp_path, monkeypatch):
 
 def test_paths_inside_cwd_or_home_are_allowed(roots):
     _tmp, home, work = roots
-    assert capture_screenshot.safe_output_dir("screenshots") == os.path.realpath(work / "screenshots")
-    assert capture_screenshot.safe_output_dir(str(home / "shots")) == os.path.realpath(home / "shots")
-    assert capture_screenshot.safe_output_dir(str(home)) == os.path.realpath(home)
+    assert allowed("screenshots") == os.path.realpath(work / "screenshots")
+    assert allowed(str(home / "shots")) == os.path.realpath(home / "shots")
+    assert allowed(str(home)) == os.path.realpath(home)
 
 
 def test_sibling_with_a_shared_prefix_is_refused(roots):
     tmp, _home, _work = roots
-    assert capture_screenshot.safe_output_dir(str(tmp / "home" / "user2" / "shots")) is None
-    assert capture_screenshot.safe_output_dir(str(tmp / "home" / "user-evil")) is None
+    assert allowed(str(tmp / "home" / "user2" / "shots")) is None
+    assert allowed(str(tmp / "home" / "user-evil")) is None
+
+
+def test_hidden_folders_of_the_home_are_refused(roots):
+    _tmp, home, _work = roots
+    assert allowed(str(home / ".config" / "shots")) is None
 
 
 def test_traversal_out_of_the_roots_is_refused(roots):
-    assert capture_screenshot.safe_output_dir("../../../outside") is None
+    assert allowed("../../../outside") is None
 
 
 @pytest.mark.skipif(os.name != "posix", reason="symlinks need POSIX here")
@@ -52,7 +65,7 @@ def test_symlinked_home_still_matches(tmp_path, monkeypatch):
     (tmp_path / "home").symlink_to(tmp_path / "var" / "home")
     monkeypatch.setenv("HOME", str(tmp_path / "home" / "user"))
     monkeypatch.chdir(tmp_path)
-    assert capture_screenshot.safe_output_dir(str(tmp_path / "home" / "user" / "shots")) == str(real / "shots")
+    assert allowed(str(tmp_path / "home" / "user" / "shots")) == str(real / "shots")
 
 
 def test_main_writes_into_the_resolved_directory(roots, monkeypatch):

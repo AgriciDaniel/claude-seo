@@ -69,6 +69,7 @@ from typing import Any
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 from browser_proxy import guarded_proxy  # noqa: E402
 from url_safety import URLSafetyError, validate_url_strict  # noqa: E402
 
@@ -318,7 +319,7 @@ def main() -> int:
         help="Cap the crawl at N URLs (default 200).",
     )
     parser.add_argument(
-        "--output-dir", help="Directory for the HTML/JSON report (default temp).",
+        "--output-dir", help="Directory for the HTML/JSON report, in the working or temporary folder (default temp).",
     )
     parser.add_argument(
         "--timeout", type=int, default=600,
@@ -331,6 +332,8 @@ def main() -> int:
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    if args.output_dir:  # unlighthouse picks the names, so the folder may hold no link at all
+        args.output_dir = str(output_file.folder_or_error(parser, args.output_dir, "*"))
 
     result = run(
         args.target,

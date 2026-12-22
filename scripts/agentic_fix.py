@@ -55,6 +55,7 @@ from urllib.parse import urljoin, urlparse
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 from agentic_check import (  # noqa: E402
     TRAINING_PREFERENCE_TOKEN,
     fetch,
@@ -590,8 +591,11 @@ def main() -> None:
     p_web.add_argument("url")
     for p in (p_robots, p_llms, p_cat, p_web):
         p.add_argument("--json", action="store_true", help="JSON output")
-        p.add_argument("--output", help="Write the draft to this path instead of stdout")
+        p.add_argument("--output", help="Write the draft to this .txt, .md or .json file in the working "
+                                     "or temporary folder instead of stdout")
+        output_file.add_overwrite_argument(p)
     args = parser.parse_args()
+    output = output_file.target_or_error(parser, args.output, (".txt", ".md", ".json"), args.overwrite)
 
     if args.cmd == "robots":
         if args.file:
@@ -642,12 +646,8 @@ def main() -> None:
         draft = "\n\n".join(t["imperative_js"] for t in result["tools"]) or "No forms with named fields.\n"
 
     body = json.dumps(result, indent=2) + "\n" if args.json else draft
-    if args.output:
-        try:
-            with open(args.output, "x", encoding="utf-8") as fh:  # atomic: never overwrites
-                fh.write(body)
-        except FileExistsError:
-            raise SystemExit(f"Refusing to overwrite {args.output}; choose a new path.") from None
+    if output:
+        output_file.write_text(output, body, args.overwrite)
         print(f"Draft written to {args.output}")
     else:
         sys.stdout.write(body)

@@ -54,16 +54,20 @@ source on 2026-12-22.
 - `keyword_planner.py` needs the Google Ads permission: sign in again with
   `google_auth.py --auth --ads --creds <client file>`. It no longer needs a developer token.
 - **Saving results.** `--output` of `fetch_page.py`, `render_page.py` (also `--json-ld-output`),
-  `crawl_site.py`, `keyword_discover.py`, `drift_report.py`, `product_matrix.py` and
-  `content_humanize.py` is stricter, because the saved text can come from a stranger's page. These
-  commands worked before and now stop with exit code 2:
+  `crawl_site.py`, `keyword_discover.py`, `drift_report.py`, `product_matrix.py`,
+  `content_humanize.py` and `agentic_fix.py` is stricter, because the saved text can come from a
+  stranger's page. These commands worked before and now stop with exit code 2:
   - a file that exists already, for example `content_humanize.py draft.md -o draft.md` or a repeated
     job: add `--overwrite`;
   - a folder outside the current and the temporary folder, for example `-o ~/reports/x.html`: change to
     that folder first;
   - a name without a data ending (`.html`, `.json`, `.md` and so on, depending on the script), or one
     that other tools run or follow, such as `requirements.txt`, `package.json` or `CLAUDE.md`;
-  - a link, or a hidden folder such as `.git` or `.claude`.
+  - a link, a hidden folder such as `.git` or `.claude`, or an `index.html` that exists already.
+
+  The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
+  the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home
+  directory too. `audit_score.py --write` changes only a `.json` file in those places.
 - The plugin needs Claude Code 2.1.295 or newer. Older versions ignore the setting that blocks a paid
   call when its guard cannot start.
 

@@ -73,6 +73,7 @@ except ImportError:
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 import shopify_env  # noqa: E402
 from url_safety import URLSafetyError, safe_requests_session, validate_url_strict  # noqa: E402
 
@@ -688,7 +689,7 @@ def _log(message: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sitemap-driven Shopify storefront crawler")
     parser.add_argument("url", help="storefront root, e.g. https://shop.example")
-    parser.add_argument("--out", default="./crawl", help="output directory")
+    parser.add_argument("--out", default="./crawl", help="output directory in the working or temporary folder")
     # Defaults stay None so .shopify-env can fill them; the command line still wins.
     parser.add_argument("--max-pages", type=int,
                         help=f"0 = no cap; default no cap signed, {UNSIGNED_MAX_PAGES} unsigned")
@@ -710,6 +711,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.max_pages is not None and args.max_pages < 0:
         parser.error("--max-pages must be 0 (no cap) or a positive number")
+    out_dir = output_file.folder_or_error(parser, args.out, "pages.jsonl", "summary.json", "sample.json", "html", "html/*")
 
     raw = args.url if "://" in args.url else f"https://{args.url}"
     try:
@@ -773,7 +775,6 @@ def main(argv: list[str] | None = None) -> int:
         _log(f"Error: the include or exclude pattern is not a valid regular expression: {exc}")
         return 2
 
-    out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     pages_file = out_dir / "pages.jsonl"
     html_dir = None
