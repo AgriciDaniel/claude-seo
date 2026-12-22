@@ -26,7 +26,7 @@ then comparing that against the target page.
 ### 1. Fetch and Parse Target Page (Single Fetch, Reuse Cache)
 
 - If `output_dir/raw/` already contains the rendered HTML and JSON (for example `output_dir/raw/homepage.html` and `output_dir/raw/homepage.json`), reuse those files directly without re-fetching.
-- Otherwise fetch ONCE using `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py "<url>" --mode auto --output <work-dir>/sxo-page.html --json`, where `<work-dir>` is `output_dir/raw`, or a new folder from `mktemp -d` in a standalone run.
+- Otherwise fetch ONCE using `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py "<url>" --mode auto --output <work-dir>/sxo-page.html --overwrite --json`, where `<work-dir>` is `output_dir/raw`, or a new folder from `mktemp -d` in a standalone run.
 - Parse the local saved HTML file with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run parse_html.py <saved-html-path> --url "<url>" --json` (passing `--url` alongside a local file supplies `base_url` for link extraction without re-fetching, whereas passing `--url` without a local file would double-fetch the page).
 - Identify: page type, title, H1, meta description, headings, topics covered, schema, CTAs, media.
 - If no keyword was provided, derive primary keyword from title + H1 overlap.

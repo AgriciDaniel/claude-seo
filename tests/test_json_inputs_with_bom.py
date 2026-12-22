@@ -24,7 +24,7 @@ DRIFT = {"url": "https://a.test/", "changes": []}
     ("validate_audit_data.py", [], AUDIT), ("audit_score.py", [], AUDIT),
     ("schema_ecommerce_validate.py", [], PRODUCT), ("metadata_template.py", ["--pairs-file"], PAGES),
     ("google_report.py", REPORT, SEARCH), ("keyword_discover.py", ["--json", "--crawl"], CRAWL),
-    ("drift_report.py", ["--output", "{tmp}/drift.html"], DRIFT),
+    ("drift_report.py", ["--output", "{tmp}/drift.html", "--overwrite"], DRIFT),
 ])
 def test_a_byte_order_mark_does_not_change_the_answer(tmp_path, script, option, payload):
     data = json.dumps(payload)

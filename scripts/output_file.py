@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""
+One rule for the --output option of the scripts that save page text or results.
+
+What a script saves can hold text a stranger wrote, and the file name can come
+from a misled step. So the file must be a data file, in the working folder or the
+temporary folder, outside dot folders, and not a link. A file that exists stays
+as it is unless the caller passes --overwrite.
+
+Usage:
+    output_file.add_overwrite_argument(parser)
+    target = output_file.target_or_error(parser, args.output, output_file.PAGE, args.overwrite)
+    ...
+    output_file.write_text(target, text, args.overwrite)
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import os
+import stat
+import tempfile
+from pathlib import Path
+
+PAGE = (".html", ".htm", ".txt", ".xml")
+REPORT = (".html", ".htm")
+DATA = (".json", ".jsonld")
+TEXT = (".md", ".mdx", ".markdown", ".txt", ".html", ".htm")
+
+# Data by their ending, but tools run them or read them as instructions.
+REFUSED_NAMES = (
+    "claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md", "requirements*.txt", "constraints*.txt",
+    "cmakelists.txt", "package.json", "composer.json", "tsconfig.json", "deno.json", "pom.xml", "build.xml",
+)
+
+
+class OutputRefused(ValueError):
+    """The output path is not allowed; nothing was written."""
+
+
+def _roots() -> list[Path]:
+    """The working folder and the temporary folders, resolved. A file system root is not a working folder."""
+    folders = [os.getcwd(), tempfile.gettempdir()] + (["/tmp"] if os.name == "posix" else [])
+    resolved = [Path(os.path.realpath(folder)) for folder in folders]
+    return [folder for folder in resolved if folder != folder.parent]
+
+
+def check(path: str, suffixes: tuple[str, ...], overwrite: bool = False) -> Path:
+    """The resolved path of an allowed output file. Raises OutputRefused with the reason."""
+    given = Path(os.path.abspath(os.path.expanduser(path)))
+    name = given.name.lower()
+    if given.suffix.lower() not in suffixes:
+        raise OutputRefused(f"{path}: the file name must end in {', '.join(suffixes)}")
+    if any(fnmatch.fnmatchcase(name, pattern) for pattern in REFUSED_NAMES):
+        raise OutputRefused(f"{path}: other tools run or follow a file with this name; choose another name")
+    # The folder is resolved, so a linked folder counts as the place it leads to.
+    target = Path(os.path.realpath(given.parent)) / given.name
+    inside = [target.relative_to(root).parts for root in _roots() if target.is_relative_to(root)]
+    if not inside:
+        raise OutputRefused(f"{path}: outside the working folder and the temporary folder; change to the folder you want first")
+    if all(any(part.startswith(".") for part in parts) for parts in inside):
+        raise OutputRefused(f"{path}: hidden files and folders (.git, .claude, .config) are not output folders")
+    try:
+        mode = target.lstat().st_mode
+    except FileNotFoundError:
+        return target
+    except OSError as exc:
+        raise OutputRefused(f"{path}: {exc.strerror}") from None
+    if not stat.S_ISREG(mode):
+        raise OutputRefused(f"{path}: is a link or a folder, not a plain file")
+    if not overwrite:
+        raise OutputRefused(f"{path}: exists already; choose a new name, or add --overwrite to replace it")
+    return target
+
+
+def add_overwrite_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--overwrite", action="store_true", help="Replace the output file if it exists")
+
+
+def target_or_error(
+    parser: argparse.ArgumentParser, path: str | None, suffixes: tuple[str, ...], overwrite: bool
+) -> Path | None:
+    """Check --output before any work starts. A refused path ends the script with exit code 2."""
+    if not path:
+        return None
+    try:
+        return check(path, suffixes, overwrite)
+    except OutputRefused as exc:
+        parser.error(str(exc))
+
+
+def write_text(target: Path, text: str, overwrite: bool = False) -> None:
+    """Write a checked target. A link or a file that appeared since the check is not followed or replaced."""
+    def opener(name: str, flags: int) -> int:
+        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0), 0o666)
+
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "w" if overwrite else "x", encoding="utf-8", opener=opener) as handle:
+            handle.write(text)
+    except OSError as exc:
+        raise SystemExit(f"Error: cannot write {target}: {exc.strerror}") from None

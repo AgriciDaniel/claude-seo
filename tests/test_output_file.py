@@ -1,0 +1,141 @@
+"""--output of the page scripts: data files in the working or temporary folder, no links, no silent overwrite."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from gate_helpers import load
+
+ROOT = Path(__file__).resolve().parents[1]
+output_file = load("scripts/output_file.py")
+
+
+@pytest.fixture
+def work(tmp_path, monkeypatch):
+    """A working folder, a temporary folder and a folder that is neither."""
+    for name in ("work", "temp", "other"):
+        (tmp_path / name).mkdir()
+    monkeypatch.chdir(tmp_path / "work")
+    monkeypatch.setattr(output_file, "_roots", lambda: [(tmp_path / n).resolve() for n in ("work", "temp")])
+    return tmp_path
+
+
+def refused(path, suffixes=output_file.PAGE, **kw) -> str:
+    with pytest.raises(output_file.OutputRefused) as caught:
+        output_file.check(str(path), suffixes, **kw)
+    return str(caught.value)
+
+
+def test_a_new_data_file_in_the_working_or_temporary_folder_is_written(work):
+    for path in ("page.html", "example.com-audit/raw/homepage.HTML", str(work / "temp" / "x.txt")):
+        target = output_file.check(path, output_file.PAGE)
+        output_file.write_text(target, "text é")
+        assert Path(path).read_text("utf-8") == "text é"
+
+
+@pytest.mark.parametrize("path", ["conftest.py", "Makefile", "page", "run.sh", "page.html.js", ".bashrc", "notes.md"])
+def test_only_data_endings(work, path):
+    assert "must end in" in refused(path, overwrite=True)
+
+
+@pytest.mark.parametrize("path", ["requirements.txt", "sub/requirements-dev.txt", "CMakeLists.txt", "CLAUDE.md", "docs/agents.md",
+                                  "package.json", "pom.xml"])
+def test_names_that_tools_run_or_follow(work, path):
+    assert "choose another name" in refused(path, output_file.PAGE + output_file.TEXT + output_file.DATA, overwrite=True)
+
+
+def test_other_folders_are_refused(work):
+    for path in (work / "other" / "x.html", "../other/x.html", "~/x.html"):
+        assert "outside the working folder" in refused(path, overwrite=True)
+    for path in (".git/hooks/x.html", ".claude/x.txt", "a/.b/x.html", ".hidden.html"):
+        assert "hidden" in refused(path, overwrite=True)
+
+
+def test_links_are_never_followed(work):
+    (work / "other" / "real.html").write_text("mine")
+    os.symlink(work / "other" / "real.html", "link.html")
+    os.symlink(work / "other" / "gone.html", "dangling.html")
+    os.symlink(work / "other", "folder")
+    assert "link" in refused("link.html", overwrite=True) and "link" in refused("dangling.html", overwrite=True)
+    assert "outside" in refused("folder/new.html", overwrite=True)
+    with pytest.raises(SystemExit):
+        output_file.write_text(Path("link.html").absolute(), "page", overwrite=True)
+    assert (work / "other" / "real.html").read_text() == "mine"
+
+
+def test_an_existing_file_needs_overwrite(work):
+    Path("page.html").write_text("mine")
+    assert "--overwrite" in refused("page.html")
+    with pytest.raises(SystemExit):
+        output_file.write_text(Path("page.html").absolute(), "page")
+    assert Path("page.html").read_text() == "mine"
+    output_file.write_text(output_file.check("page.html", output_file.PAGE, overwrite=True), "new", overwrite=True)
+    assert Path("page.html").read_text() == "new"
+    Path("folder.html").mkdir()
+    assert "folder" in refused("folder.html", overwrite=True)
+
+
+def test_a_working_folder_with_hidden_parents_is_fine(work, monkeypatch):
+    deep = work / "other" / ".cache" / "job"
+    deep.mkdir(parents=True)
+    monkeypatch.chdir(deep)
+    monkeypatch.setattr(output_file, "_roots", lambda: [deep.resolve()])
+    assert output_file.check("page.html", output_file.PAGE).name == "page.html"
+
+
+def test_the_file_system_root_is_not_a_working_folder(monkeypatch):
+    monkeypatch.chdir("/")
+    assert Path("/").resolve() not in output_file._roots()
+
+
+def _inputs(folder: Path) -> dict[str, list[str]]:
+    (folder / "crawl.json").write_text(json.dumps({"pages": [{"url": "https://a.test/", "title": "Blue widgets", "h1": "Blue"}]}))
+    (folder / "drift.json").write_text(json.dumps({"url": "https://a.test/", "changes": []}))
+    (folder / "draft.md").write_text("A plain sentence.\n")
+    (folder / "specs.csv").write_text("name,weight\nA,1\nB,2\n")
+    # The three page scripts must stop before they use the network, so their address does not matter.
+    return {
+        "fetch_page.py": ["https://a.test/"], "render_page.py": ["https://a.test/"], "crawl_site.py": ["https://a.test/"],
+        "keyword_discover.py": ["--crawl", "crawl.json"], "drift_report.py": ["drift.json"],
+        "content_humanize.py": ["draft.md"], "product_matrix.py": ["specs.csv", "--format", "html"],
+    }
+
+
+SCRIPTS = ("fetch_page.py", "render_page.py", "crawl_site.py", "keyword_discover.py", "drift_report.py",
+           "content_humanize.py", "product_matrix.py")
+OFFLINE = {"keyword_discover.py": "out.json", "drift_report.py": "out.html", "content_humanize.py": "out.md", "product_matrix.py": "out.html"}
+
+
+def run(script, folder, *args):
+    return subprocess.run([sys.executable, str(ROOT / "scripts" / script), *_inputs(folder)[script], *args], cwd=folder,
+                          capture_output=True, text=True, timeout=60)
+
+
+@pytest.mark.parametrize("script", SCRIPTS)
+@pytest.mark.parametrize("name", ["conftest.py", ".git/hooks/pre-commit"])
+def test_every_script_uses_the_rule(tmp_path, script, name):
+    proc = run(script, tmp_path, "--output", name)
+    assert proc.returncode == 2 and "must end in" in proc.stderr and "Traceback" not in proc.stderr
+    assert not (tmp_path / name).exists()
+
+
+def test_the_json_ld_file_of_render_page_uses_the_rule(tmp_path):
+    proc = run("render_page.py", tmp_path, "--json-ld-output", "setup.py")
+    assert proc.returncode == 2 and "must end in" in proc.stderr and not (tmp_path / "setup.py").exists()
+
+
+@pytest.mark.parametrize("script,name", OFFLINE.items())
+def test_a_second_run_needs_overwrite(tmp_path, script, name):
+    assert run(script, tmp_path, "--output", f"out/{name}").returncode == 0
+    first = (tmp_path / "out" / name).read_text()
+    assert first
+    (tmp_path / "out" / name).write_text("mine")
+    second = run(script, tmp_path, "--output", f"out/{name}")
+    assert second.returncode == 2 and "--overwrite" in second.stderr and (tmp_path / "out" / name).read_text() == "mine"
+    assert run(script, tmp_path, "--output", f"out/{name}", "--overwrite").returncode == 0
+    assert (tmp_path / "out" / name).read_text() != "mine"

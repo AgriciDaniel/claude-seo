@@ -38,11 +38,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import unicodedata
 from bisect import bisect_left
 from pathlib import Path
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 
 # A replacement must leave a correct sentence wherever its pattern matches.
 # A phrase that needs a rewrite (another verb form, article or word order) is
@@ -408,10 +414,13 @@ def main() -> int:
         help="Path to a text/markdown file, or '-' for stdin (default '-').",
         default="-",
     )
-    parser.add_argument("--output", "-o", help="Write cleaned text to this path.")
+    parser.add_argument("--output", "-o",
+                        help="Write cleaned text to this .md, .txt or .html file in the working or temporary folder.")
+    output_file.add_overwrite_argument(parser)
     parser.add_argument("--json", action="store_true",
                         help="Emit JSON with cleaned text + change log.")
     args = parser.parse_args()
+    output = output_file.target_or_error(parser, args.output, output_file.TEXT, args.overwrite)
 
     if args.source == "-":
         text = sys.stdin.read()
@@ -425,8 +434,8 @@ def main() -> int:
         sys.stdout.write("\n")
         return 0
 
-    if args.output:
-        Path(args.output).write_text(result["cleaned"], encoding="utf-8")
+    if output:
+        output_file.write_text(output, result["cleaned"], args.overwrite)
         print(
             f"Wrote {args.output} ({result['change_count']} replacements)",
             file=sys.stderr,

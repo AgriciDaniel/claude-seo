@@ -48,6 +48,13 @@ on stdout. `output_written` indicates whether HTML was saved. On fetch errors,
 the output file is left untouched. Without `--json`, existing text output is
 unchanged.
 
+`--output` of `fetch_page.py`, `render_page.py` (also `--json-ld-output`), `crawl_site.py`,
+`keyword_discover.py`, `drift_report.py`, `product_matrix.py` and `content_humanize.py` writes only a
+data file, such as `.html` or `.json`, in the current folder or the temporary folder. Links, hidden
+folders and names that other tools run or follow (`requirements.txt`, `package.json`, `CLAUDE.md`)
+are refused. An existing file stays as it is unless you add `--overwrite`. To save somewhere else,
+change to that folder first.
+
 ## Command List
 
 ### `/seo setup`

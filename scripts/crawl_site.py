@@ -49,6 +49,7 @@ _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+import output_file  # noqa: E402
 import parse_html as _parse_html  # noqa: E402
 import requests  # noqa: E402
 from url_safety import (  # noqa: E402
@@ -1619,8 +1620,9 @@ def main() -> int:
     parser.add_argument(
         "--output",
         "-o",
-        help="Write crawl summary JSON to this file path",
+        help="Write crawl summary JSON to this .json file in the working or temporary folder",
     )
+    output_file.add_overwrite_argument(parser)
     parser.add_argument(
         "--json",
         "-j",
@@ -1629,6 +1631,7 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+    output = output_file.target_or_error(parser, args.output, output_file.DATA, args.overwrite)
 
     if etree is None:
         err = {"error": "lxml is required for crawl_site.py. Install with: pip install lxml"}
@@ -1656,13 +1659,8 @@ def main() -> int:
             print(f"Error: {err['error']}", file=sys.stderr)
         return 1
 
-    if args.output:
-        out_path = os.path.abspath(args.output)
-        parent = os.path.dirname(out_path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(out_path, "w", encoding="utf-8") as fh:
-            json.dump(result, fh, indent=2)
+    if output:
+        output_file.write_text(output, json.dumps(result, indent=2), args.overwrite)
 
     if args.json:
         print(json.dumps(result, indent=2))

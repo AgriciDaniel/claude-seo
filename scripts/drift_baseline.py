@@ -163,7 +163,7 @@ def fetch_page_data(url: str) -> dict:
             tmp_path = tmp.name
 
         proc = subprocess.run(
-            [sys.executable, fetch_script, url, "--output", tmp_path, "--json", "--max-text", "1"],
+            [sys.executable, fetch_script, url, "--output", tmp_path, "--overwrite", "--json", "--max-text", "1"],
             capture_output=True,
             text=True,
             encoding="utf-8",

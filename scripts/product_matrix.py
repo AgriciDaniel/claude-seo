@@ -141,6 +141,7 @@ _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+import output_file  # noqa: E402
 from schema_ecommerce_validate import (  # noqa: E402
     _as_dicts,
     _node_types,
@@ -2075,8 +2076,12 @@ def main(argv: Optional[list[str]] = None) -> int:
                         help="Dot path to the product list in JSON input whose list is not at the top level, "
                              "for example data.products (no wildcards). Applies to every .json/.jsonld input; "
                              "the error for such a file lists the paths found.")
-    parser.add_argument("--output", "-o", help="Write to this file instead of stdout.")
+    parser.add_argument("--output", "-o",
+                        help="Write to this .md, .html, .txt, .json or .jsonld file in the working or temporary "
+                             "folder instead of stdout.")
+    output_file.add_overwrite_argument(parser)
     args = parser.parse_args(argv)
+    output = output_file.target_or_error(parser, args.output, output_file.TEXT + output_file.DATA, args.overwrite)
 
     def fail(message: str) -> int:
         if args.format == "json":
@@ -2127,9 +2132,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         matrix["jsonld_notes"] = notes + [{"code": "jsonld_scope", "message": JSONLD_NOTE}]
         text = json.dumps(matrix, indent=2, ensure_ascii=False) + "\n"
 
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as handle:
-            handle.write(text)
+    if output:
+        output_file.write_text(output, text, args.overwrite)
     else:
         sys.stdout.write(text)
     if not matrix["ok"]:

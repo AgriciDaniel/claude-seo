@@ -125,6 +125,7 @@ claude-seo/
     crawl_site.py                # Bounded internal-link site crawler (robots.txt-aware, SSRF-safe)
     serp_overlap.py              # Saved organic SERP overlap matrix, pairwise evidence and coverage
     fetch_page.py                # Page fetcher with UA rotation
+    output_file.py               # Rule for --output: data files, no links, no silent overwrite (library)
     parse_html.py                # HTML parser for SEO elements
     image_duplicates.py          # Exact and near-duplicate image groups (SHA-256 and dHash)
     page_checks.py               # Deterministic single-page on-page checker (49 checks, JSON findings)
