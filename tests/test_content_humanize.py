@@ -228,10 +228,21 @@ def test_a_wrapped_phrase_matches_but_a_paragraph_break_does_not():
     "When it comes to the boil, add salt.",
     "When it comes to an end, we archive it.",
     "When it comes to rest, measure the distance.",
+    "When it comes to rest on the floor, measure the distance.",
+    "When it comes to a stop at the light, the engine turns off.",
+    "When it comes to life in spring, water it.",
 ])
 def test_something_that_really_comes_to_a_stop_is_left_alone(draft):
     result = humanize(draft)
     assert result["cleaned"] == draft and result["change_count"] == 0
+
+
+@pytest.mark.parametrize("draft,expected", [
+    ("When it comes to life insurance, compare offers.", "For life insurance, compare offers."),
+    ("When it comes to end users, ask them.", "For end users, ask them."),
+])
+def test_an_introduction_that_only_starts_with_such_a_word_is_changed(draft, expected):
+    assert humanize(draft)["cleaned"] == expected
 
 
 @pytest.mark.parametrize("draft,expected", [

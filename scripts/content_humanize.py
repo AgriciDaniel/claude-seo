@@ -84,9 +84,10 @@ _REPLACEMENTS: tuple[tuple[str, str, str], ...] = (
 )
 
 # "When it comes to a stop" is about something that moves, not an introduction.
+# Without an article the word must end the phrase: "life insurance" is a topic.
 _NOT_AN_ARRIVAL = (
-    r"(?! (?:[^\W\d_]+ ){0,2}"
-    r"(?:stop|standstill|end|close|conclusion|rest|boil|simmer|life|light|pass|fruition)\b)"
+    r"(?! (?:(?:an?|the) (?:[^\W\d_]+ ){0,2}(?:stop|standstill|end|close|conclusion|rest|boil|simmer)\b"
+    r"|(?:end|rest|life|light|pass|fruition)(?=[.,;:!?]|\s*$| (?:in|on|at|after|before|and|when|as|again)\b)))"
 )
 
 # Changed only at the start of a sentence, where the phrase is an introduction.
