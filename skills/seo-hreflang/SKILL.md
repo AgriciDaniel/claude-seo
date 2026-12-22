@@ -1,6 +1,6 @@
 ---
 name: seo-hreflang
-description: "Check or generate hreflang tags and international setups for sites in several languages or regions."
+description: "Check or generate hreflang tags for sites in several languages or regions. Use when Google shows visitors the wrong country or language version, or for x-default and return links."
 user-invocable: true
 argument-hint: "[url]"
 license: MIT
