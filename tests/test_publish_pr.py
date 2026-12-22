@@ -1,7 +1,7 @@
 """scripts/publish_pr.py: the only remote write of /seo publish.
 
 Real git against a local bare repository; `gh` is a stand-in that records its
-arguments. Nothing here can reach a network.
+arguments. git may use local files only, so nothing here can reach a network.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="uses a POSIX stand-in f
 def site(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / ".gitconfig").write_text("[user]\nname = Test\nemail = test@example.com\n[init]\ndefaultBranch = main\n")
     remote, repo = tmp_path / "remote.git", tmp_path / "my site"
@@ -98,7 +99,7 @@ def test_every_check_of_the_skill_is_made_again(site, tmp_path):
     assert "lower-case" in refuse(repo, "--slug", "My Post")
     assert "lower-case" in refuse(repo, "--slug", "my-post\n")
     assert "current branch is not" in refuse(repo, "--slug", "other")
-    assert "rev-parse failed" in refuse(repo, "--base", "gone")
+    assert "not 'gone'" in refuse(repo, "--base", "gone")
     (repo / "draft.txt").write_text("x")
     assert "not committed" in refuse(repo)
     (repo / "draft.txt").unlink()
@@ -185,6 +186,70 @@ def test_the_plan_marks_post_and_images(site, name):
     assert f"adds post {name!r}" in details and "adds image 'public/images/blog/my-post-hero.WEBP'" in details
 
 
+def test_the_file_list_starts_at_the_commit_the_server_names(site):
+    """The local origin/main can be old or moved; then the plan would miss files that go out."""
+    repo, remote = site
+    before = remote_heads(remote)
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert "is not the commit that origin has" in refuse(repo)
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    assert "is not the commit that origin has" in refuse(repo)
+    git(repo, "fetch", "origin")
+    assert run(repo).returncode == 3
+    assert remote_heads(remote) == before
+
+
+def test_a_default_branch_that_moved_on_the_server_needs_a_new_fetch(site, tmp_path):
+    repo, remote = site
+    other = tmp_path / "other"
+    git(tmp_path, "clone", str(remote), str(other))
+    (other / "new.md").write_text("x\n")
+    git(other, "add", "."), git(other, "commit", "-m", "new"), git(other, "push", "origin", "main")
+    assert "git fetch origin" in refuse(repo)
+    git(repo, "fetch", "origin")
+    first = run(repo)  # the branch is one commit behind, which is fine: it adds only the post
+    assert first.returncode == 3 and plan_of(first.stdout)["plan"]["items"] == 1
+
+
+def test_without_an_answer_from_the_server_nothing_is_planned(site):
+    repo, remote = site
+    remote.rename(remote.with_name("away.git"))
+    message = refuse(repo)
+    assert "origin did not answer" in message and "needs the server" in message
+
+
+def test_the_server_that_gets_the_push_is_the_one_that_is_asked(site, monkeypatch):
+    repo, remote = site
+    git(repo, "remote", "set-url", "--push", "origin", remote.as_uri())
+    asked, real = [], publish_pr._git
+    monkeypatch.setattr(publish_pr, "_git", lambda r, *a, **k: (asked.append(a), real(r, *a, **k))[1])
+    publish_pr.check_repository(str(repo), "my-post", "main", None)
+    assert [a[2] for a in asked if a[0] == "ls-remote"] == [remote.as_uri()]
+
+
+def test_a_local_replacement_does_not_change_what_the_plan_shows(site):
+    repo, _ = site
+    clean = git(repo, "rev-parse", "HEAD").strip()
+    add(repo, "notes.txt")
+    git(repo, "replace", "HEAD", clean)
+    assert "'notes.txt'" in refuse(repo)
+
+
+def test_a_file_that_a_later_commit_removes_is_not_hidden(site):
+    repo, _ = site
+    add(repo, "notes.txt")
+    git(repo, "rm", "notes.txt"), git(repo, "commit", "-m", "remove")
+    assert "'notes.txt'" in refuse(repo)
+
+
+def test_a_merge_commit_is_refused(site):
+    repo, _ = site
+    git(repo, "switch", "-c", "side", "main")
+    git(repo, "commit", "--allow-empty", "-m", "side"), git(repo, "switch", "seo/my-post")
+    git(repo, "merge", "--no-ff", "-m", "merge", "side")
+    assert "merge" in refuse(repo)
+
+
 def test_the_default_branch_is_never_the_target(site):
     repo, remote = site
     git(repo, "switch", "main")
@@ -245,7 +310,7 @@ def github(site, tmp_path, monkeypatch):
     (bin_dir / "git").write_text(
         f"#!{sys.executable}\nimport os, sys\nargs = sys.argv[1:]\n"
         "if any(a in ('push', 'ls-remote') for a in args):\n"
-        f"    args = [{str(remote)!r} if a == 'origin' else a for a in args]\n"
+        f"    args = [{str(remote)!r} if a == 'origin' or 'github.com/owner' in a else a for a in args]\n"
         f"os.execv({real_git!r}, ['git', *args])\n")
     for name in ("gh", "git"):
         (bin_dir / name).chmod(0o755)

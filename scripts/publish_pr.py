@@ -51,6 +51,9 @@ def _env() -> dict[str, str]:
             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GH_REPO", "GH_HOST")
     env = {k: v for k, v in os.environ.items() if k not in drop and not k.startswith("GIT_CONFIG")}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    # Show the commits as they are sent: a local replacement or graft changes only what this machine sees.
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_GRAFT_FILE"] = os.devnull
     return env
 
 
@@ -154,22 +157,38 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
     if github and (host != "github.com" or path.lower() != github.lower()):
         raise Refused(f"origin is {host}/{path}, not github.com/{github}")
 
-    base_commit = _git(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}^{{commit}}").strip()
-    commit = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
-    commits = int(_git(repo, "rev-list", "--count", f"{base_commit}..{commit}"))
-    if not commits:
-        raise Refused(f"{branch} has no commit that origin/{base} lacks")
-
-    # All refs in one call: the default branch as the server names it, and ours.
-    remote_head = _git(repo, "ls-remote", "--symref", "origin", "HEAD")
-    match = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", remote_head, re.MULTILINE)
+    # The server says where the default branch is. The local origin/<base> can be old or point
+    # elsewhere, and then the list below would miss files that go out with the push.
+    refs = {"HEAD": "", f"refs/heads/{base}": "", f"refs/heads/{branch}": ""}
+    try:
+        answer = _git(repo, "ls-remote", "--symref", push_urls[0], *refs)  # the address that gets the push
+    except Refused as exc:
+        raise Refused(f"origin did not answer, and the plan needs the server's own state. Try again when you are online. ({exc})") from None
+    match = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", answer, re.MULTILINE)
     if match and match.group(1) != base:
         raise Refused(f"the default branch of origin is {match.group(1)!r}, not {base!r}")
-    on_remote = _git(repo, "ls-remote", "origin", f"refs/heads/{branch}").split()
-    if on_remote and on_remote[0] != commit:
+    for line in answer.splitlines():
+        value, _, name = line.partition("\t")
+        if name in refs and not value.startswith("ref: "):
+            refs[name] = value
+    base_commit, on_remote = refs[f"refs/heads/{base}"], refs[f"refs/heads/{branch}"]
+    if not base_commit:
+        raise Refused(f"origin has no branch {base!r}")
+    local = _run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}^{{commit}}"], repo, 60)
+    if _text(local.stdout) != base_commit:
+        raise Refused(f"the local origin/{base} is not the commit that origin has now. Run git fetch origin, check the branch, and try again")
+
+    commit = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
+    commits = _git(repo, "rev-list", "--parents", f"{base_commit}..{commit}").splitlines()
+    if not commits:
+        raise Refused(f"{branch} has no commit that origin/{base} lacks")
+    if any(len(line.split()) != 2 for line in commits):
+        raise Refused(f"{branch} has a merge or a commit without a parent. Make it from origin/{base} with the post only")
+    if on_remote and on_remote != commit:
         raise Refused(f"{branch} exists on origin with another commit")
 
-    raw = _git(repo, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", f"{base_commit}...{commit}").split("\0")
+    fork = _git(repo, "merge-base", base_commit, commit).strip()
+    raw = _git(repo, "diff-tree", "-r", "--raw", "-z", "--no-renames", "--no-abbrev", fork, commit).split("\0")
     files = []
     for info, name in zip(raw[::2], raw[1::2]):
         mode, status = info.split()[1], info.split()[4]
@@ -187,9 +206,15 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
         raise Refused(f"the branch does not add the post {slug!r} (.md or .mdx)")
     if len(posts) > 1:
         raise Refused(f"the branch adds {len(posts)} files that are the post {slug!r}, and only one is allowed: {', '.join(map(repr, posts))}")
+    # Every commit goes out, so a file that a later commit removed again is public too.
+    names = {name for _, name in files}
+    for line in commits:
+        step = _git(repo, "diff-tree", "-r", "--name-only", "-z", "--no-renames", *reversed(line.split())).split("\0")
+        if hidden := sorted(set(filter(None, step)) - names):
+            raise Refused(f"an earlier commit of the branch holds {hidden[0]!r}, which the last one does not add. Make one clean commit")
     return {
-        "repo": repo, "branch": branch, "base": base, "commit": commit, "commits": commits, "files": files,
-        "where": f"{host}/{path}" if host else path, "on_remote": bool(on_remote),
+        "repo": repo, "branch": branch, "base": base, "commit": commit, "commits": len(commits), "files": files,
+        "where": f"{host}/{path}" if host else path, "on_remote": bool(on_remote), "push_url": push_urls[0],
     }
 
 
@@ -215,7 +240,7 @@ def publish(state: dict, github: str | None, title: str, body: bytes | None) -> 
         repo, "-c", "push.followTags=false", "push", "--no-follow-tags", "--recurse-submodules=no",
         "origin", f"{commit}:refs/heads/{branch}", timeout=300,
     )
-    if _git(repo, "ls-remote", "origin", f"refs/heads/{branch}").split()[:1] != [commit]:
+    if _git(repo, "ls-remote", state["push_url"], f"refs/heads/{branch}").split()[:1] != [commit]:
         raise Refused(f"the push ended, but {branch} on origin does not show the commit. Check the repository page")
     _run(["git", "branch", f"--set-upstream-to=origin/{branch}", branch], repo, 30)  # only a convenience
     if not github:

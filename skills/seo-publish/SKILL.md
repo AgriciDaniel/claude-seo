@@ -316,7 +316,10 @@ signed in, leave out `--github` and `--body-file`: the script then only pushes
 the branch, and the user can open the PR from the repository page.
 
 The script checks the repository again (branch `seo/<slug>`, clean tree, one
-remote, new files only). It takes one post, named `<slug>.md` or `<slug>.mdx`
+remote, new files only). It asks the server for the current commit of the
+default branch and lists every file from there, so it needs a connection. If it
+says that the local `origin/<default>` is not that commit, repeat the fetch of
+Step 0.7 and run it again. It takes one post, named `<slug>.md` or `<slug>.mdx`
 (a date in front is fine), or `index.md`, `index.mdx` or `page.mdx` in a folder
 named `<slug>`, and images named as in Step 3.3. Any other file, a dot folder
 or an executable file is refused. Then it prints a plan and exits with code 3: nothing was sent. Show the
