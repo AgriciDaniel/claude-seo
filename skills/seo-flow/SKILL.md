@@ -49,7 +49,10 @@ Framework and prompts © Daniel Agrici, CC BY 4.0: github.com/AgriciDaniel/flow
 3. Find, Leverage, Optimize, Local: read `references/prompts/stage-prompt.md`
    once. Pick one to three topics from the table that the evidence supports, say
    why, and apply the prompt once per topic with its stage and topic filled in.
-   Win: read the files in `references/prompts/win/` that fit and apply them.
+   Win: read the file that fits in `references/prompts/win/` and apply it:
+   `bofu-page-brief-generator.md` (a page that sells), `conversion-audit-prompt.md`
+   (a page that gets visits but no action) or `dual-surface-content-scorecard.md`
+   (content for search and AI answers together).
 4. Name the deeper command where one exists: `/seo cluster` (Find),
    `/seo backlinks` (Leverage), `/seo content` and `/seo geo` (Optimize),
    `/seo sxo` (Win), `/seo local` and `/seo maps` (Local).
