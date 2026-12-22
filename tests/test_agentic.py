@@ -925,3 +925,32 @@ def test_llms_txt_served_as_html_fails(body, ctype):
 def test_llms_txt_with_an_html_tag_but_a_text_content_type_is_markdown():
     body = "<head> is a tag name\n# Title\n\n[Docs](https://example.com/docs) and more words."
     assert ac._lighthouse_llms_txt(200, body, "text/plain")["lighthouse"] == "pass"
+
+
+def _entry_ids(entries: list) -> tuple[list, list]:
+    result = af.draft_ai_catalog("example.com", entries)
+    return [e["identifier"] for e in result["catalog"]["entries"]], result["identifier_notes"]
+
+
+def test_ai_catalog_names_without_latin_letters_get_their_own_identifier():
+    ids, notes = _entry_ids([f"{name}|text/html|https://e.test/{n}" for n, name in
+                             enumerate(["\u6587\u6863", "\u8cc7\u6599", "Docs"])])
+    assert ids == ["urn:air:example.com:entry-1", "urn:air:example.com:entry-2",
+                   "urn:air:example.com:docs"]
+    assert len(notes) == 2 and "entry-1" in notes[0]
+
+
+def test_ai_catalog_identifiers_are_unique():
+    ids, notes = _entry_ids([f"{name}|text/html|https://e.test/" for name in
+                             ["Docs", "docs!", "Docs 2", "Docs \u6587"]])
+    assert ids == [f"urn:air:example.com:{n}" for n in ("docs", "docs-2", "docs-2-2", "docs-3")]
+    assert len(notes) == 3
+
+
+def test_ai_catalog_warns_about_a_placeholder_identifier(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["agentic_fix.py", "ai-catalog", "--publisher", "example.com",
+                                      "--entry", "\u6587\u6863|text/html|https://e.test/"])
+    af.main()
+    captured = capsys.readouterr()
+    assert "entry-1" in captured.err
+    json.loads(captured.out)

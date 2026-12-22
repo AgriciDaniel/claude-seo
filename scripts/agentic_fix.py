@@ -269,15 +269,31 @@ def publisher_domain(value: str) -> str:
 
 
 def draft_ai_catalog(publisher: str, entries: list) -> dict:
-    items = []
+    """Draft and validate the manifest; every entry gets its own identifier.
+
+    ``identifier_notes`` names each identifier that is not simply the display
+    name in lower case, so a person can choose a better one before publishing.
+    """
+    items, notes, used = [], [], set()
     pub = publisher_domain(publisher)
-    for raw in entries:
+    for number, raw in enumerate(entries, 1):
         parts = [p.strip() for p in raw.split("|")]
         if len(parts) != 3:
             raise ValueError(f"--entry must be 'Display name|media type|url': {raw!r}")
         name, media, url = parts
+        slug = SLUG.sub("-", name.lower()).strip("-")
+        base = slug or f"entry-{number}"
+        ident, count = base, 1
+        while ident in used:
+            count += 1
+            ident = f"{base}-{count}"
+        used.add(ident)
+        if ident != slug:
+            reason = "is already used by another entry" if slug else "has no Latin letters or digits"
+            notes.append(f"The name {name!r} {reason}, so its identifier ends in '{ident}'. "
+                         "Choose a lasting one before you publish.")
         items.append({
-            "identifier": f"urn:air:{pub}:{SLUG.sub('-', name.lower()).strip('-')}",
+            "identifier": f"urn:air:{pub}:{ident}",
             "displayName": name,
             "type": media,
             "url": url,
@@ -285,7 +301,8 @@ def draft_ai_catalog(publisher: str, entries: list) -> dict:
                                       f"TODO: a second question {name} answers"],
         })
     catalog = {"specVersion": "1.0", "entries": items}
-    return {"catalog": catalog, "validation": validate_ai_catalog(json.dumps(catalog))}
+    return {"catalog": catalog, "validation": validate_ai_catalog(json.dumps(catalog)),
+            "identifier_notes": notes}
 
 
 # --------------------------------------------------------------------------- WebMCP
@@ -616,6 +633,8 @@ def main() -> None:
             result = draft_ai_catalog(args.publisher, args.entry)
         except ValueError as exc:
             parser.error(str(exc))
+        for note in result["identifier_notes"]:
+            print(f"Warning: {note}", file=sys.stderr)
         draft = json.dumps(result["catalog"], indent=2) + "\n"
     else:
         final_url, html = _page(_with_scheme(args.url))

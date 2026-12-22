@@ -120,7 +120,9 @@ exactly one of `url` or `data`; 2 to 5 `representativeQueries`. The full list is
 `lighthouse-agentic-category.md`. Publish only when there is a real resource to
 list. An invalid or unreachable catalog that you advertise adds a **counted
 failure** to the Lighthouse fraction. Draft with
-`agentic_fix.py ai-catalog --publisher example.com`.
+`agentic_fix.py ai-catalog --publisher example.com`. It warns when a name has no Latin
+letters or is used twice and it had to make up the identifier; choose a lasting one with
+the user.
 
 ## /.well-known documents (only if you run the service)
 
