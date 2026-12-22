@@ -149,7 +149,7 @@ Read each result's `status` (add `--head-only` for a fast page-existence check w
 | `status` | How to interpret it |
 |----------|---------------------|
 | `verified` | Link to the target found on the page. Read `rel_attributes` and `page_nofollow` before calling it followed. |
-| `link_removed` | Page loads but its HTML has no link to the target. |
+| `link_removed` | Page loads but its HTML has no link to the target. Say why that can be trusted: an ordinary page the crawler can read, not a social network page. |
 | `unverifiable_js` | Page looks JS-rendered; the link may exist. Report as unconfirmed, not removed. |
 | `lost` | Source page is gone: a GET returned 404 or 410. |
 | `server_error` | Source server answered 5xx. Temporary until proven otherwise: recheck later, never report as lost. |

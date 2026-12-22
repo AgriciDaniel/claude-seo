@@ -48,6 +48,9 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/eeat-framework.md` for full cr
 - Unique data, proprietary insights
 - Photos/videos from direct experience
 
+Name the first-hand details the text already has as strengths (own equipment,
+own measurements, own dates) before you list what is missing.
+
 ### Expertise
 - Author credentials, certifications, bio
 - Professional background relevant to topic

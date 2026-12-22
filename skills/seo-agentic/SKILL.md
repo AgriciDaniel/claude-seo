@@ -60,7 +60,8 @@ Run the steps in this order and keep every tool's JSON for the report.
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run agentic_check.py <url> --json`.
    Covers server-rendered content, robots.txt groups per AI agent and
    Content-Signal, llms.txt, Markdown delivery, ai-catalog.json, `/.well-known`
-   documents, and WebMCP markup.
+   documents, and WebMCP markup. In the report, say which robots.txt group each
+   bot follows and which paths that closes. A bot without its own group follows `*`.
 3. **Accessibility tree.**
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run agent_ux_check.py <url> --json`.
    A local 0-100 heuristic; present it separately from the Lighthouse fraction.
