@@ -54,8 +54,8 @@ from pathlib import Path
 # warning: https://developers.google.com/search/docs/appearance/structured-data/factcheck
 # says it "remains supported by the Factcheck Explorer Tool".
 # Course is excluded: only Course Info was retired; Course list remains live.
+# Vehicle is excluded: it is a valid type, for example in isAccessoryOrSparePartFor.
 _DEPRECATED_TYPES: dict[str, str] = {
-    "Vehicle": "Vehicle Listing rich result retired June 2025.",
     "VehicleListing": "Vehicle Listing rich result retired June 2025.",
     "ClaimReview": (
         "Claim Review rich result retired June 2025. Google's Fact Check "
@@ -82,6 +82,12 @@ _REQUIRED_SHIPPING_FIELDS = (
     "deliveryTime",
     "shippingRate",
 )
+# A product under one of these is only mentioned by another item. It is not
+# sold here, so the listing rules do not apply to it.
+_RELATION_PROPERTIES = frozenset({
+    "isRelatedTo", "isSimilarTo", "isAccessoryOrSparePartFor", "isConsumableFor",
+    "itemReviewed",
+})
 _EU_ENERGY_CATEGORIES = {
     f"{namespace}EUEnergyEfficiencyCategory{category}"
     for namespace in ("https://schema.org/", "http://schema.org/")
@@ -108,16 +114,20 @@ def _node_types(payload: dict) -> list[str]:
     return names
 
 
-def _iter_typed(payload, target_type: str):
-    """Yield every dict in ``payload`` whose @type matches ``target_type``."""
+def _iter_typed(payload, target_type: str, skip: frozenset = frozenset()):
+    """Yield every dict in ``payload`` whose @type matches ``target_type``.
+
+    Properties named in ``skip`` are not entered.
+    """
     if isinstance(payload, dict):
         if _has_type(payload, target_type):
             yield payload
-        for v in payload.values():
-            yield from _iter_typed(v, target_type)
+        for key, v in payload.items():
+            if key not in skip:
+                yield from _iter_typed(v, target_type, skip)
     elif isinstance(payload, list):
         for v in payload:
-            yield from _iter_typed(v, target_type)
+            yield from _iter_typed(v, target_type, skip)
 
 
 def _all_types(payload) -> list[str]:
@@ -345,7 +355,16 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
                 "message": f"@type={kind!r}: {_DEPRECATED_TYPES[kind]}",
             })
 
-    products = list(_iter_typed(payload, "Product"))
+    every_product = list(_iter_typed(payload, "Product"))
+    products = list(_iter_typed(payload, "Product", _RELATION_PROPERTIES)) or every_product
+    related = len(every_product) - len(products)
+    if related:
+        findings.append({
+            "severity": "Info",
+            "rule": "related-product-not-checked",
+            "message": f"{related} product(s) only named as related, similar or reviewed "
+                       "items were not checked as listings.",
+        })
     if not products:
         findings.append({
             "severity": "High",

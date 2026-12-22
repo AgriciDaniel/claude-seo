@@ -13,7 +13,7 @@ Announced at
 
 | Type | Retired | Notes |
 |---|---|---|
-| **Vehicle Listing** (`@type: VehicleListing` / `Vehicle`) | June 2025 | No replacement. Google no longer renders dealer inventory rich cards. Use regular `Product` schema if the listing is sold online. |
+| **Vehicle Listing** (`@type: VehicleListing`) | June 2025 | No replacement. Google no longer renders dealer inventory rich cards. Use regular `Product` schema if the listing is sold online. `Vehicle` and `Car` are still valid types, for example in `isAccessoryOrSparePartFor`. |
 | **Claim Review** (`@type: ClaimReview`) | June 2025 | No Search replacement. The fact-check rich result is gone, so the markup has no SERP effect, but Google's Fact Check Explorer still uses it; fact-checking publishers may keep it. |
 | **Estimated Salary** (`@type: EstimatedSalary` / `OccupationalAggregateRating`) | June 2025 | No replacement. `JobPosting` remains live for individual jobs. |
 | **Learning Video** | June 2025 | No replacement. The generic `VideoObject` rich result still renders. |

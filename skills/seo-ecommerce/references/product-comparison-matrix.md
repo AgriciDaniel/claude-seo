@@ -169,9 +169,8 @@ pages that list products or a category of products". So the `ItemList` from
 `--format jsonld` does not earn a rich result. It is optional entity markup for
 a comparison page, it must match the table that page shows, and it never
 replaces each product's own markup. `Vehicle`/`Car` input is read, but the
-output uses plain `Product`: `schema_ecommerce_validate.py` reports
-`Vehicle` as the retired Vehicle Listing rich result and looks for a
-`Product` node (a `Car` alone gives `missing-product`), and Google's merchant
+output uses plain `Product`: `schema_ecommerce_validate.py` looks for a
+`Product` node (a `Car` or `Vehicle` alone gives `missing-product`), and Google's merchant
 listing documentation says `Car` "isn't supported automatically as a subtype
 of Product" (it asks for `Car` and `Product` together to attach ratings).
 A comparison `ItemList` needs neither vehicle type. `aggregateRating` is

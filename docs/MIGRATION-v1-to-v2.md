@@ -129,11 +129,12 @@ silently allow private-IP fetches.
 
 ### 2. `seo-schema` flags retired rich-result types as Critical
 
-If your generated JSON-LD includes `@type: Vehicle`,
+If your generated JSON-LD includes `@type: VehicleListing`,
 `EstimatedSalary`, `LearningVideo` or `SpecialAnnouncement`, the new
 `scripts/schema_ecommerce_validate.py` will emit a `Critical` finding.
 Since v2.6.3 `Course` is not flagged: Google retired Course Info, which
 has no type of its own, and Course list is still live. Since v4.0.0
+`Vehicle` is not flagged, because it is a valid type for a product, and
 `ClaimReview` is a Medium warning, because Google's Fact Check Explorer still reads it.
 
 **Action:** consult `skills/seo-schema/references/deprecated-types-2024-2026.md`

@@ -166,7 +166,7 @@ Save the page's JSON-LD to a file, then:
 
 - Required for merchant listings: `name`, `image`, `offers` as `Offer` (not
   `AggregateOffer`), a price greater than zero and its `priceCurrency`.
-- A rule that ends in `-not-checked` means the data is on another page. Report it as
+- A rule that ends in `-not-checked` means the data is on another page, or the product is only named here. Report it as
   not checked, never as passed.
 - Shipping and return policies are best set once for the shop, under `Organization`, in
   Merchant Center or in Search Console. Ask before you add them to every product.
