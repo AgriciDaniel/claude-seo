@@ -14,6 +14,11 @@ is about 2.4 GB. By default the scan stops after 500 MiB. A domain that was not
 found by then gets status "below_scanned_range" with the number of domains read:
 it may be ranked further down, and nothing was proven about its absence.
 
+The graph holds registrable domains (example.com, example.co.uk), not hosts. The
+input may be a URL or an international name. A subdomain is an error that names the
+domain to enter. Where the script cannot tell, it looks the name up and reports an
+error, not an absence, when there is no row.
+
 Status values:
     success              Exact row found, or the whole graph was read.
     below_scanned_range  Not among the first `domains_scanned` domains. Not an
@@ -39,6 +44,7 @@ import time
 from typing import Optional
 
 try:
+    import idna  # a dependency of requests
     import requests
 except ImportError:
     print("Error: requests library required. Install with: pip install requests")
@@ -49,8 +55,10 @@ sys.path.insert(0, _SCRIPTS_DIR)
 try:
     from backlinks_auth import get_cache_dir
     from google_auth import validate_url
+    from validate_backlink_report import _host
 except ImportError:
-    print("Error: backlinks_auth.py and google_auth.py required in scripts/", file=sys.stderr)
+    print("Error: backlinks_auth.py, google_auth.py and validate_backlink_report.py required in scripts/",
+          file=sys.stderr)
     sys.exit(1)
 
 # Common Crawl web graph base URL (HTTP access to S3 bucket)
@@ -318,6 +326,56 @@ def _stream_gz_chunked(url: str, target_domain: str, timeout: int = 120,
     return matches
 
 
+_HOST_RE = re.compile(r"(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
+
+# No public suffix list is among the dependencies, so these three sets cover the
+# common cases and everything else counts as unknown, never as a subdomain.
+_SECOND_LEVEL = frozenset({
+    "ac", "co", "com", "edu", "gob", "gouv", "gov", "govt", "ltd", "mil", "ne", "net", "nhs",
+    "or", "org", "plc", "sch",
+})
+_FLAT_COUNTRY_TLDS = frozenset({"ch", "de", "dk", "eu", "nl"})  # registered directly under the TLD
+_TLDS_WITH_SUFFIXES = frozenset({"aero", "name", "pro"})
+
+
+def _registrable(host: str) -> Optional[str]:
+    """Return the registrable domain of an ASCII host, or None when it is not known."""
+    labels = host.split(".")
+    tld = labels[-1]
+    if len(labels) == 2:
+        return host
+    if len(tld) == 2 and tld not in _FLAT_COUNTRY_TLDS:
+        return ".".join(labels[-3:]) if labels[-2] in _SECOND_LEVEL else None
+    if tld.startswith("xn--") or tld in _TLDS_WITH_SUFFIXES:
+        return None
+    return ".".join(labels[-2:])
+
+
+def _graph_domain(value: str) -> tuple:
+    """Reduce an input to (domain as the graph writes it, whether it is surely registrable).
+
+    Raises ValueError for an input that is no domain name, and for a subdomain.
+    """
+    host = _host(value)
+    if not host.isascii():
+        try:
+            host = idna.encode(host, uts46=True).decode("ascii")
+        except idna.IDNAError as exc:
+            raise ValueError(f"Not a valid domain name: {value[:100]!r} ({exc})") from exc
+    if len(host) > 253 or not _HOST_RE.fullmatch(host):
+        raise ValueError(f"Not a domain name: {value[:100]!r}. Enter a domain such as example.com.")
+    registrable = _registrable(host)
+    if host.startswith("www.") and registrable != host:
+        host = host[4:]
+        registrable = _registrable(host)
+    if registrable and registrable != host:
+        raise ValueError(
+            f"{host} is a subdomain, and the Common Crawl domain graph holds registrable domains "
+            f"only. Enter {registrable} instead; the result then covers that whole domain."
+        )
+    return host, registrable is not None
+
+
 def get_domain_metrics(domain: str, release: Optional[str] = None,
                        force_update: bool = False, timeout: int = 120,
                        top_referrers: int = 20, full_download: bool = False) -> dict:
@@ -325,7 +383,7 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
     Get domain-level ranking metrics from Common Crawl web graph.
 
     Args:
-        domain: Target domain (e.g., 'example.com').
+        domain: Target domain (e.g., 'example.com') or a URL on it. Not a subdomain.
         release: CC release name. Auto-detects latest if None.
         force_update: Force re-download, bypassing cache.
         timeout: Download timeout in seconds.
@@ -338,18 +396,27 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
         "below_scanned_range" (cap reached without a hit) or "error".
     """
     # Clean domain
-    domain = domain.lower().strip()
-    if domain.lower().startswith("http"):
-        if not validate_url(domain):
-            return {
-                "status": "error",
-                "data": None,
-                "error": f"Invalid or blocked URL: {domain}",
-                "metadata": {"source": "commoncrawl"},
-            }
-        from urllib.parse import urlparse
-        domain = urlparse(domain).netloc
-    domain = domain.replace("www.", "")
+    domain = domain.strip()
+    if domain.lower().startswith(("http://", "https://")) and not validate_url(domain):
+        return {
+            "status": "error",
+            "data": None,
+            "error": f"Invalid or blocked URL: {domain}",
+            "metadata": {"source": "commoncrawl"},
+        }
+    try:
+        domain, surely_registrable = _graph_domain(domain)
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "data": None,
+            "error": str(exc),
+            "metadata": {"source": "commoncrawl"},
+        }
+    subdomain_note = "" if surely_registrable else (
+        f" {domain} may be a subdomain, and the graph holds registrable domains only: if it is one, "
+        f"enter the domain itself, for example {domain.split('.', 1)[1]}."
+    )
 
     # Find release
     if not release:
@@ -365,8 +432,9 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
     # Check cache
     if not force_update:
         cached = _is_cached(domain, release)
-        if cached:
-            data = cached.get("data")
+        data = cached.get("data") if cached else None
+        # Older versions also cached the "absence" of subdomains.
+        if cached and (surely_registrable or (isinstance(data, dict) and data.get("in_crawl"))):
             if isinstance(data, dict):
                 data.pop("top_referring_domains", None)
                 data.pop("referring_domains_sample", None)
@@ -431,7 +499,7 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
                     f"Not among the first {cap.domains_scanned:,} domains of the rank file (highest "
                     f"harmonic centrality first). The {cap}, so the domain may still be ranked "
                     "further down. Do not report it as missing from Common Crawl or as zero. "
-                    "--full-download reads the whole file (about 2.4 GB)."
+                    f"--full-download reads the whole file (about 2.4 GB).{subdomain_note}"
                 ),
             },
             "error": None,
@@ -469,6 +537,13 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
                 "error": f"Common Crawl vertex lookup was incomplete: {e}",
                 "metadata": {"source": "commoncrawl", "release": release},
             }
+
+    if not in_crawl and not surely_registrable:
+        return {
+            "status": "error", "data": None,
+            "error": f"No row for {domain} in this Common Crawl release.{subdomain_note}",
+            "metadata": {"source": "commoncrawl", "release": release},
+        }
 
     # Build appropriate note based on what we found
     if in_rankings:
