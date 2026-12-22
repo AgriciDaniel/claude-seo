@@ -38,7 +38,7 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.2"
 TICKET_ENV = "APPROVAL_TICKET"
 PLAN_SECONDS = 15 * 60
 TICKET_SECONDS = 15 * 60
@@ -287,12 +287,22 @@ def has_ticket(plan_id: str) -> bool:
     return _ticket_ok(plan_id, os.environ.get(TICKET_ENV)) or _ticket_ok(plan_id, _stored_ticket(plan_id))
 
 
+def _own_path() -> str:
+    """This file, quoted for a shell. On Windows: forward slashes, which Git Bash, PowerShell and
+    cmd all take and which the hook accepts, and double quotes, the only ones cmd knows."""
+    path = os.path.abspath(__file__)
+    if os.name != "nt":
+        return shlex.quote(path)
+    path = path.replace("\\", "/")
+    return f'"{path}"' if shlex.quote(path) != path else path
+
+
 def _run_command(plan_id: str) -> str:
-    return f"python3 {shlex.quote(os.path.abspath(__file__))} run {plan_id}"
+    return f"python3 {_own_path()} run {plan_id}"
 
 
 def _approve_command(plan_id: str) -> str:
-    return f"python3 {shlex.quote(os.path.abspath(__file__))} approve {plan_id}"
+    return f"python3 {_own_path()} approve {plan_id}"
 
 
 def _refusal(plan_id: str, record: dict, note: str) -> dict:
@@ -408,9 +418,9 @@ def hook_decision(event: dict) -> dict | None:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
-    mine = os.path.realpath(__file__)
+    mine = os.path.normcase(os.path.realpath(__file__))
     base = event.get("cwd") or os.getcwd()
-    spot = [i for i, w in enumerate(words) if w.endswith("approval_gate.py") and os.path.realpath(os.path.join(base, w)) == mine]
+    spot = [i for i, w in enumerate(words) if w.endswith("approval_gate.py") and os.path.normcase(os.path.realpath(os.path.join(base, w))) == mine]
     if not spot:
         return None
     verb = words[spot[0] + 1] if len(words) > spot[0] + 1 else ""

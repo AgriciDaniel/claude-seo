@@ -1,6 +1,6 @@
 """Offline tests for approval_gate.py. Run: python -m pytest test_approval_gate.py
 Set APPROVAL_GATE and APPROVAL_HOOKS to the copies under test; the default is the files beside this one."""
-import importlib.util, io, json, os, pathlib, stat, subprocess, sys, time
+import importlib.util, io, json, ntpath, os, pathlib, stat, subprocess, sys, time
 import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -188,6 +188,31 @@ def test_wrong_answer_cancels(g, capsys, monkeypatch):
     assert g.cmd_approve(p) == 3
     refused_code = pytest.raises(g.GateError, g.authorize, p, **REQ).value.code
     assert refused_code == 3
+
+
+class WindowsOS:
+    """os as Windows has it, for path rules only; files still go to the real system."""
+    name, path = "nt", ntpath
+
+    def __getattr__(self, name):
+        return getattr(os, name)
+
+
+@pytest.mark.parametrize("folder", ["C:\\Users\\ana\\.claude\\plugins", "D:\\My Files\\Ana Maria"])
+def test_the_command_printed_on_windows_reaches_the_prompt(g, capsys, monkeypatch, folder):
+    p = plan(g, capsys)
+    monkeypatch.setattr(g, "os", WindowsOS())
+    monkeypatch.setattr(g, "__file__", folder + "\\scripts\\approval_gate.py")
+    printed = g._run_command(p)
+    assert "\\" not in printed and "'" not in printed
+    assert ('"' in printed) == (" " in folder)
+    here = {"cwd": "C:\\work"}
+    out = g.hook_decision(event(g, printed, **here))
+    assert decision(out) == "ask"
+    assert out["hookSpecificOutput"]["updatedInput"]["command"].endswith(" " + printed)
+    assert decision(g.hook_decision(event(g, printed.replace("C:", "c:").replace("D:", "d:"), **here))) == "ask"
+    for changed in (printed + "; ls", printed + " \\", printed.replace(" run ", " approve ")):
+        assert decision(g.hook_decision(event(g, changed, **here))) != "ask"  # no prompt, so no ticket
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX modes")
