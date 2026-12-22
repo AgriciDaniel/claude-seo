@@ -316,9 +316,10 @@ signed in, leave out `--github` and `--body-file`: the script then only pushes
 the branch, and the user can open the PR from the repository page.
 
 The script checks the repository again (branch `seo/<slug>`, clean tree, one
-remote, new files only). It takes only the post, whose file or folder name is
-the slug, and images; a dot folder, an executable file or any other file is
-refused. Then it prints a plan and exits with code 3: nothing was sent. Show the
+remote, new files only). It takes one post, named `<slug>.md` or `<slug>.mdx`
+(a date in front is fine), or `index.md`, `index.mdx` or `page.mdx` in a folder
+named `<slug>`, and images named as in Step 3.3. Any other file, a dot folder
+or an executable file is refused. Then it prints a plan and exits with code 3: nothing was sent. Show the
 user the plan: remote, commit and files. Run the command from its `next` field;
 Claude Code then asks the user to approve it. Where no prompt can appear, give
 the user the commands from the plan for their own terminal window.

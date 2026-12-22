@@ -32,7 +32,7 @@ source on 2026-12-22.
 - Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
   Where nobody can answer a prompt (`claude -p`, bypass mode), calls that would ask are blocked.
 - `/seo publish` starts only when you ask to publish, by name or through the `seo` skill, and pushes
-  only through the new `publish_pr.py`, which takes the post and its images and refuses every other
+  only through the new `publish_pr.py`, which takes one post and its images and refuses every other
   file, such as a CI workflow. In a CMS it creates drafts only; you publish them there.
 - **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
   shut down on 2026-06-25. Run the banana installer once: it moves your key to

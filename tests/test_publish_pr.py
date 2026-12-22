@@ -132,6 +132,8 @@ def add(repo, name, mode=0o644):
 @pytest.mark.parametrize("name", [
     ".github/workflows/check.yml", ".github/my-post.md", "blog/.hidden/my-post.md", ".gitlab-ci.yml", "package.json",
     "Jenkinsfile", "CLAUDE.md", "docs/other-post.md", "my-post/run.js", ".my-post.png", "my-post.md.sh",
+    "blog/my-post/CLAUDE.md", "blog/my-post/other.md", "blog/my-post/page.md", "blog/my-post/drafts/index.md",
+    "favicon.svg", "images/other.png", "images/my-post-hero-old.png", "images/my-post.png",
 ])
 def test_only_the_post_and_its_images_may_be_added(site, name):
     repo, remote = site
@@ -140,6 +142,21 @@ def test_only_the_post_and_its_images_may_be_added(site, name):
     message = refuse(repo)
     assert "only add the post" in message and repr(name) in message
     assert remote_heads(remote) == before
+
+
+@pytest.mark.parametrize("name", ["blog/my-post/index.md", "de/my-post.md", "blog/2026-12-22-my-post.mdx"])
+def test_a_second_post_is_refused(site, name):
+    repo, _ = site
+    add(repo, name)
+    message = refuse(repo)
+    assert "2 files that are the post" in message and repr(name) in message and "'my-post.md'" in message
+
+
+@pytest.mark.parametrize("name,slug,kind", [
+    ("blog/claude.md", "claude", None), ("skill.mdx", "skill", "post"), ("blog/gemini.md", "gemini", None), ("blog/gemini/index.md", "gemini", "post"),
+])
+def test_a_slug_cannot_turn_an_instruction_file_into_a_post(name, slug, kind):
+    assert publish_pr.kind_of(name, slug) == kind
 
 
 def test_an_executable_post_is_refused(site):

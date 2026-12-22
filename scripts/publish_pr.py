@@ -36,6 +36,8 @@ SCP_RE = re.compile(r"(?:[^@/:\s]+@)?([A-Za-z0-9.-]+):(?!/?/)(\S+)")
 MAX_BODY_BYTES = 60_000  # GitHub takes 65,536 characters
 POST_SUFFIXES = (".md", ".mdx")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg")  # the list in skills/seo-publish
+FOLDER_PAGES = ("index.md", "index.mdx", "page.mdx")
+INSTRUCTION_FILES = ("claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md")  # tools follow these
 DATE_PREFIX_RE = re.compile(r"\d{4}-\d{2}-\d{2}-")
 
 
@@ -99,19 +101,22 @@ def parse_remote(url: str) -> tuple[str, str]:
 def kind_of(name: str, slug: str) -> str | None:
     """"post" or "image" for a file that /seo publish may add, else None.
 
-    A post carries the slug as its file name or as the name of a folder it is in.
-    Everything else (CI workflows, package files, dot folders, scripts, CLAUDE.md)
-    can run or change how tools work, so it is not part of a blog post.
+    The post is `<slug>.md` or `<slug>.mdx`, with or without a date in front, or the page file
+    of a folder with that name. An image has the name that the skill gives it. Everything else
+    (CI workflows, package files, dot folders, scripts, CLAUDE.md) can run or change how tools
+    work, so it is not part of a blog post.
     """
-    parts = name.split("/")
-    if any(part.startswith(".") for part in parts):
+    *folders, file = name.split("/")
+    if any(part.startswith(".") for part in (*folders, file)) or file.lower() in INSTRUCTION_FILES:
         return None
-    stem, suffix = os.path.splitext(parts[-1])
+    stem, suffix = os.path.splitext(file)
     if suffix.lower() in IMAGE_SUFFIXES:
-        return "image"
-    if suffix.lower() in POST_SUFFIXES and slug in (DATE_PREFIX_RE.sub("", part, count=1) for part in (*parts[:-1], stem)):
-        return "post"
-    return None
+        return "image" if re.fullmatch(rf"{re.escape(slug)}-(?:hero|[0-9]+)", stem) else None
+    if file in FOLDER_PAGES:
+        stem = folders[-1] if folders else stem
+    elif suffix.lower() not in POST_SUFFIXES:
+        return None
+    return "post" if DATE_PREFIX_RE.sub("", stem, count=1) == slug else None
 
 
 def check_repository(repo_arg: str, slug: str, base: str, github: str | None) -> dict:
@@ -173,10 +178,15 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
             raise Refused(f"the branch may only add plain files, but it changes {name!r} (status {status}, mode {mode}){hint}")
         kind = kind_of(name, slug)
         if not kind:
-            raise Refused(f"the branch may only add the post {slug!r} (.md or .mdx) and images, but it adds {name!r}")
+            raise Refused(
+                f"the branch may only add the post {slug!r} (.md or .mdx) and images named {slug}-hero or {slug}-2, but it adds {name!r}"
+            )
         files.append((kind, name))
-    if not any(kind == "post" for kind, _ in files):
+    posts = [name for kind, name in files if kind == "post"]
+    if not posts:
         raise Refused(f"the branch does not add the post {slug!r} (.md or .mdx)")
+    if len(posts) > 1:
+        raise Refused(f"the branch adds {len(posts)} files that are the post {slug!r}, and only one is allowed: {', '.join(map(repr, posts))}")
     return {
         "repo": repo, "branch": branch, "base": base, "commit": commit, "commits": commits, "files": files,
         "where": f"{host}/{path}" if host else path, "on_remote": bool(on_remote),
