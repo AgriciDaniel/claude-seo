@@ -172,6 +172,25 @@ def test_an_older_audit_with_respread_weights_stays_valid_and_is_shown_as_partia
     assert result["unmeasured_categories"] == ["Schema / Structured Data"]
 
 
+@pytest.mark.parametrize("left_out", [n for n in audit_score.DOCUMENTED_WEIGHTS])
+def test_an_older_audit_with_whole_number_weights_is_shown_as_partial_too(left_out) -> None:
+    """3.0.0 audits often rounded the re-spread weights: 24, 26, 22 instead of 24.4, 25.6, 22.2."""
+    kept = {n: w for n, w in audit_score.DOCUMENTED_WEIGHTS.items() if n != left_out}
+    total = sum(kept.values())
+    result = audit_score.compute_score(
+        [{"name": n, "weight": round(w * 100 / total), "score": 60} for n, w in kept.items()])
+    assert result["score_label"] == f"partial, {total:g}% of the weight measured"
+    assert result["unmeasured_categories"] == [left_out]
+
+
+def test_own_weights_that_are_not_a_respread_stay_complete() -> None:
+    names = [n for n in NAMES if n != "Images"]
+    weights = (20, 25, 20, 15, 10, 10)
+    result = audit_score.compute_score(
+        [{"name": n, "weight": w, "score": 60} for n, w in zip(names, weights)])
+    assert result["score_label"] == "complete"
+
+
 def test_cli_fills_weights_and_missing_categories_and_writes_the_summary(tmp_path, capsys) -> None:
     path = tmp_path / "audit-data.json"
     source = {

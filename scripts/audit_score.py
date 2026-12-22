@@ -104,7 +104,7 @@ def _respread_from(names: list[str], weights: list[float]) -> list[str]:
 
     Audits written before v4 dropped an unmeasured category and scaled the other
     weights up. The list then looks complete, so the gap is read back from the
-    weights.
+    weights. Many of those files hold whole numbers, so half a point of rounding is allowed.
     """
     known = [canonical_name(n) for n in names]
     if None in known or len(set(known)) != len(known):
@@ -113,7 +113,7 @@ def _respread_from(names: list[str], weights: list[float]) -> list[str]:
     if not missing:
         return []
     kept = sum(DOCUMENTED_WEIGHTS[n] for n in known)
-    if all(abs(w - DOCUMENTED_WEIGHTS[n] * 100.0 / kept) <= 0.1 for n, w in zip(known, weights)):
+    if all(abs(w - DOCUMENTED_WEIGHTS[n] * 100.0 / kept) <= 0.51 for n, w in zip(known, weights)):
         return missing
     return []
 
