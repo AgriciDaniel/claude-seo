@@ -131,7 +131,8 @@ before you update. Everything else is fixes and facts checked at their source on
   is blocked. AI catalog drafts give every entry its own identifier, and WebMCP drafts call a form
   read-only only when it says `method="get"`.
 - Common Crawl lookups accept addresses and international names. A subdomain is an error that names the
-  domain to enter. The backlink validator refuses a score that rests on Common Crawl alone.
+  domain to enter; a site on a shared platform such as myshopify.com is "Not Assessed". The backlink
+  validator refuses a score that rests on Common Crawl alone.
 - Audits from older versions with rounded weights are labelled partial, and a Performance score of 0
   beside a PageSpeed error is refused as not measured.
 - `seo_updates.py --since` finds updates that ended inside the window, and says when an end date is
@@ -143,10 +144,11 @@ before you update. Everything else is fixes and facts checked at their source on
 
 ### Security
 
-- Setup, installers and hooks start Python with `-I`, and Lighthouse and Unlighthouse start in an empty
-  folder, so a file or package in your project cannot take their place. This does not cover the
-  DataForSEO and Firecrawl MCP servers: do not open a project you do not trust while they are
-  enabled. See `SECURITY.md`.
+- Setup, installers and hooks start Python with `-I`, and the Lighthouse and Unlighthouse scripts start
+  `npx` in an empty folder. This does not cover two other uses of `npx`: the DataForSEO and Firecrawl
+  MCP servers, and the download step of the DataForSEO, Firecrawl and Unlighthouse installers. Do not
+  open a project you do not trust while those servers are enabled, and do not run those installers
+  from inside one. See `SECURITY.md`.
 - `seo-maps`, `seo-cluster` and `seo-sxo` no longer take a yes in the chat as approval for paid
   DataForSEO calls, and no text describes calls that go around the budget check.
 - `PRIVACY.md` says that Google's PageSpeed Insights gets the audited address, also without a key.
