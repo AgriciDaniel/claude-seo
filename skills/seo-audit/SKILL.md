@@ -157,7 +157,9 @@ All under `{domain}-audit/`:
 A category that was not measured has the score `null`, never 0. `audit_score.py`
 then scores the measured weight only. Give the score with its label everywhere,
 for example "70/100, partial, 90% of the weight measured", and name the
-categories that were not measured. There is no minimum coverage.
+categories that were not measured. Say in the same place how the gap was handled:
+their weight was shared among the measured categories in proportion. There is no
+minimum coverage.
 
 Report three image findings apart: `images-missing-alt` (content images),
 `control-images-missing-alt` (accessibility) and `decorative-images-missing-alt` (Low).
