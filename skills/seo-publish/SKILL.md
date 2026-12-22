@@ -24,7 +24,7 @@ metadata:
   asks for it.
 - Never push to the default branch, `main` or `master`; push only `seo/<slug>`.
 - Never run `git push` or `gh pr create`; only `publish_pr.py` with an approved
-  plan. Never publish to a CMS without the user's yes.
+  plan. In a CMS, create drafts only; a person publishes them there.
 - Never run on a dirty working tree, and never stash, reset or clean the
   user's changes.
 - Never put article text in a shell command; use files for messages and bodies.
@@ -113,7 +113,8 @@ Claude Blog is optional: nothing here depends on it being installed.
    `origin/<default>`, not the working tree, because the new branch is cut
    from it. If the fetch fails, stop and show its error; never go on with an
    older `origin/<default>`.
-8. **CMS publishing is off by default.** See "Optional: CMS" at the end.
+8. **CMS drafts are off by default, and this skill never sets a post live.** See
+   "Optional: CMS" at the end.
 
 ### Shell safety (applies to every command below)
 
@@ -332,12 +333,16 @@ branch they were on before.
 
 ## Optional: CMS
 
-Off unless the user explicitly asks to publish to a CMS (WordPress, Shopify,
+Drafts only. This skill never publishes, schedules or sets a post live through a
+CMS tool, and never changes a post that is live, also when the user says yes in
+the chat. A person publishes the draft in the CMS.
+
+Off unless the user explicitly asks for a draft in a CMS (WordPress, Shopify,
 Webflow, Ghost or similar) and a CMS tool they have connected in this session
-can create posts. This skill does not name or recommend any CMS connector.
+can create posts as drafts. If it cannot, stop and say so. This skill does not name or recommend any CMS connector.
 Such a tool belongs to the user and runs outside this plugin: the approval gate
 does not cover it, so the only stops are this question and the permission
 prompt of the user's client. Tell the user so.
-Before any call, show the target site, title, slug, meta description and
-whether the post would be a draft or live (default to draft), and wait for an
-explicit yes. The same Step 2 checks apply.
+Before the call, show the target site, title, slug and meta description, say that
+it will be a draft, and wait for an explicit yes. The same Step 2 checks apply.
+Afterwards tell the user where the draft is and that they publish it there.

@@ -11,7 +11,7 @@ review asked for:
 - the branch is cut from the fetched default branch, not from current HEAD;
 - a dirty working tree is refused;
 - push and Pull Request go only through ``publish_pr.py``, which needs an
-  approved plan, and CMS publishing waits for the user's yes;
+  approved plan, and a CMS tool gets drafts only;
 - writing and rewriting are left to Claude Blog, and no third-party connector
   is named or promoted;
 - ``/seo publish`` is routed like every other sub-skill;
@@ -155,6 +155,8 @@ def test_remote_writes_wait_for_the_user():
     for command in _fenced_commands():
         assert not re.search(r"\bgit\b.*\bpush\b.*'|\bgh pr create .*--", command), command
     assert re.search(r"wait for an\s+explicit yes", text)  # the CMS section
+    assert "Drafts only. This skill never publishes, schedules or sets a post live" in text
+    assert "or live (default to draft)" not in text
     assert "approval gate\ndoes not cover it" in text
     assert "\ndisable-model-invocation: true\n" in text.split("---")[1]
     assert "--no-verify" not in re.sub(r"Do not pass `--no-verify`", "", text)

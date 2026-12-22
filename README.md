@@ -306,7 +306,7 @@ No script of this plugin spends money, publishes or deletes something on the wor
 | DataForSEO calls over MCP ask, unless they fit a daily budget you approved | `hooks/pretool-guard.py`, `scripts/dataforseo_costs.py` | Installs without hooks (script installs, Codex), a server under another name. Prices are estimates, so set a limit in your DataForSEO account too |
 | Firecrawl calls that use credits ask | `hooks/pretool-guard.py` | A server that is not named `firecrawl` or `firecrawl-mcp`, for example a claude.ai connector |
 | PostHog is read-only | `hooks/pretool-guard.py`, and the read-only server address | A server under another name |
-| Push and Pull Request of `/seo publish` | `scripts/publish_pr.py` | A `git push` typed by hand, and publishing through a CMS tool that you connected yourself |
+| Push and Pull Request of `/seo publish` | `scripts/publish_pr.py` | A `git push` typed by hand, and any CMS tool that you connected yourself. The skill leaves posts there as drafts |
 | Claude does not read your stored keys with its file tools | `hooks/pretool-guard.py` | Shell commands |
 | Our scripts do not fetch private addresses | `scripts/url_safety.py` | A command that is not one of our scripts |
 

@@ -186,7 +186,7 @@ The last step for an article that already exists as a Markdown or MDX file. It r
 - Never writes outside the site repo or over an existing file, ignored files included: target folders that are symlinks and targets that already exist are refused before anything is written
 - Needs a remote named `origin`. Makes a plan with the remote, the commit and every file; pushes the branch and opens the Pull Request only after you approve that plan; never pushes to the default branch
 - Leaves your repository on the new `seo/<slug>` branch and tells you how to switch back
-- Publishes to a CMS only when you ask and have a CMS tool connected (off by default, draft first)
+- Creates a draft in a CMS only when you ask and have a CMS tool connected (off by default). It never sets a post live; you publish it in the CMS
 
 ---
 
