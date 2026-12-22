@@ -11,7 +11,9 @@ Subcommands
 ===========
 robots      Add a ``Content-Signal`` line to every user-agent group of an
             existing robots.txt that lacks one. Allow/Disallow rules are never
-            changed: access policy is the site owner's decision.
+            changed: access policy is the site owner's decision. A new file
+            is started only when the site answers 404 or 410; after any other
+            failure pass the current file with ``--file``.
             ``--training-preference disallow|allow`` also adds the shared
             ``__usage_ai-training`` group. It is never added on its own: ask
             the site owner first. Vendor groups stay as they are.
@@ -576,13 +578,14 @@ def main() -> None:
             rec = fetch(f"{root.scheme}://{root.netloc}/robots.txt")
             if rec["status"] == 200:
                 text = rec["text"]
-            elif rec["status"] and 400 <= rec["status"] < 500 and rec["status"] != 429:
-                text = ""  # 4xx: no robots.txt, so start a new one
+            elif rec["status"] in (404, 410):
+                text = ""  # there is no robots.txt, so start a new one
             else:
-                # A 5xx, a 429 (rate limited, which Google treats as a server
-                # error), a WAF block or a network error is not "no file";
-                # drafting from nothing here would propose replacing the real policy.
+                # Any other answer (a 401 or 403 from a login or firewall, a 429,
+                # a 5xx, a network error) is not "no file"; drafting from nothing
+                # here would propose replacing the real policy.
                 raise SystemExit(f"Could not read robots.txt ({rec['error'] or rec['status']}). "
+                                 "It may exist with rules that a new file would remove. "
                                  "Retry, or pass the current file with --file.")
         else:
             parser.error("robots needs a URL or --file")

@@ -537,16 +537,24 @@ def test_orphan_rules_stay_inert_when_a_group_is_added():
     assert group["rules"] == [] and "Allow" not in draft
 
 
-@pytest.mark.parametrize("status", [503, 403, None])
-def test_robots_fix_refuses_to_draft_after_failed_fetch(status, monkeypatch):
+@pytest.mark.parametrize("status", [503, 500, 451, 429, 403, 401, 400, None])
+def test_robots_fix_refuses_to_draft_after_failed_fetch(status, monkeypatch, capsys):
+    """Only a 404 or 410 says that there is no file; a blocked one still has rules."""
     monkeypatch.setattr(af, "fetch", lambda url: _rec(status) if status else
                         {**_rec(None), "error": "network"})
     monkeypatch.setattr(sys, "argv", ["agentic_fix.py", "robots", "https://example.com"])
-    if status == 403:  # a 4xx means "no robots.txt": drafting a new file is correct
+    with pytest.raises(SystemExit) as exc:
         af.main()
-    else:
-        with pytest.raises(SystemExit):
-            af.main()
+    assert "--file" in str(exc.value)
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_robots_fix_starts_a_new_file_when_there_is_none(status, monkeypatch, capsys):
+    monkeypatch.setattr(af, "fetch", lambda url: _rec(status))
+    monkeypatch.setattr(sys, "argv", ["agentic_fix.py", "robots", "https://example.com"])
+    af.main()
+    assert capsys.readouterr().out.startswith("User-agent: *\nContent-Signal: ")
 
 
 def test_decode_survives_unknown_charset_and_defaults_to_utf8():

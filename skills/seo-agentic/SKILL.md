@@ -137,7 +137,9 @@ Drafts go to stdout for review; nothing is deployed and no file is overwritten.
 
 - `robots` adds Content-Signal to each group and never changes Allow or
   Disallow. Ask the user for their training policy before choosing
-  `ai-train=yes` or `no`; do not decide it for them.
+  `ai-train=yes` or `no`; do not decide it for them. It starts a new file only
+  when the site answers 404 or 410. After any other failure (403, 429, 5xx) ask
+  the user for the current file and pass it with `--file`.
 - `robots --training-preference disallow` (or `allow`) also adds the shared
   `__usage_ai-training` group beside the vendor tokens. Use it only after the
   user chose that preference; without the option it is never added.
