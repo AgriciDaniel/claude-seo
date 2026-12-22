@@ -266,10 +266,14 @@ When `/seo cluster execute` is invoked:
 
 ```
 Test: Is a `blog-write` skill available in this session (any plugin namespace,
-for example claude-blog:blog-write)? If unsure, check both install layouts:
+for example claude-blog:blog-write or blog-engine:blog-write)? If unsure, check
+each install layout:
   ~/.claude/skills/blog/SKILL.md                                (manual install)
   ~/.claude/plugins/cache/*/claude-blog/*/skills/blog/SKILL.md   (plugin install)
+  ~/.claude/plugins/cache/*/blog-engine/*/skills/blog/SKILL.md   (plugin, newer name)
 ```
+
+Both names mean the same plugin. Below it is called claude-blog.
 
 **If claude-blog IS installed:**
 
