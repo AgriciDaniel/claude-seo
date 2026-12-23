@@ -14,17 +14,62 @@ content architecture rather than relying on keyword text similarity or stemming.
 For each keyword in the candidate set, retrieve the top 10 organic results:
 - Use WebSearch or DataForSEO `serp_organic_live_advanced`
 - Extract only organic result URLs (ignore ads, featured snippets, PAA, knowledge panels)
-- Normalize URLs: strip protocol, trailing slash, and query parameters (except meaningful ones)
-- Store as a set of 10 URLs per keyword
+- Keep URLs in organic ranking order and save them once per keyword.
+- Page one often shows fewer than 10 organic results because SERP features take
+  slots. Save the organic URLs that are there; do not pad to 10.
+- Do not guess URLs, fill missing results, or include ads/PAA as organic results.
+
+Save `serp-results.json` with a `serps` list. Each entry has a `keyword`, ranked
+`urls`, and an optional `error` string when collection failed. This intentionally
+incomplete example demonstrates missing-data reporting:
+
+```json
+{
+  "serps": [
+    {"keyword": "CRM software", "urls": ["https://example.com/crm"]},
+    {"keyword": "best CRM", "urls": [], "error": "Search provider unavailable"}
+  ]
+}
+```
+
+The script accepts up to 200 keywords and 4 MiB of UTF-8 JSON. It considers only
+the first 10 supplied organic positions, never a later result to fill a gap.
+
+URL comparison normalizes scheme/host case, IDNA host names, default ports,
+unreserved percent escapes, fragments, and known attribution parameters
+(`utm_*`, `gclid`, `dclid`, `fbclid`, `msclkid`, `mc_cid`, `mc_eid`, `_ga`). It
+preserves the scheme, path case, trailing slash, and all other query parameters.
+Do not merge those page identities without redirect or canonical evidence.
 
 ### Step 2: Pairwise Comparison
 
-For each pair of keywords (A, B):
-1. Retrieve the URL sets: `urls_A` and `urls_B`
-2. Compute overlap: `shared = urls_A intersection urls_B`
-3. Score: `overlap_score = len(shared)`
+Run the saved results through the bundled script:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run serp_overlap.py serp-results.json > serp-overlap.json
+```
+
+The script normalizes and deduplicates each result set once, computes every
+pairwise intersection, and reports the shared URLs. Copy its JSON output field `serp_matrix` into
+`cluster-plan.json`; retain `pairs` and `coverage` as evidence.
+
+Overlap is computed on the organic URLs actually present. A SERP is usable with
+at least 5 unique valid URLs among its first 10 and no fetch error (`usable` in
+`coverage`; `complete` still means all 10). A pair is compared at depth
+`max(A, B)`, the size of the longer SERP, and scored on the 10-result scale:
+`score = 10 x shared / depth` (`observed_shared_count`, `compared_depth`,
+`depths`, `scaled` in `pairs`). When either SERP has all 10 the score is the
+shared count; two SERPs with the same 9 URLs score 10. When both SERPs are short
+the share is scaled, and `needs_review` is set if that moves the pair into a
+different band than its raw shared count gives. If either side is not usable, its pair score is
+`null` and the relationship is `inconclusive`: collect the missing results or
+leave the relationship unresolved.
 
 ### Step 3: Apply Thresholds
+
+Bands are shares of the compared depth (70%, 40%, 20%). At depth 10 they are the
+shared counts below; at depth 9, 7 shared (7.8) is same post and 6 (6.7) is same
+cluster. A fractional score goes by the band it falls in: below 7 is not same post.
 
 | Overlap Score | Relationship | Action |
 |--------------|-------------|--------|
@@ -35,7 +80,11 @@ For each pair of keywords (A, B):
 
 ### Step 4: Handle Ambiguous Scores (3-4 Range)
 
-Scores in the 3-4 range require tiebreaking:
+Scores from 3 up to 5 are flagged `needs_review`. So is a pair compared below
+7 URLs, where one URL moves the score by 1.5 points or more, and a pair of
+unequal depths whose band would differ at the shorter SERP's depth (a 5-URL
+SERP wholly inside a 10-URL one scores 5, same cluster, but would be same post
+at depth 5). These require tiebreaking:
 1. Check domain overlap (same domains but different pages = closer relationship)
 2. Check intent alignment (same intent category = lean toward same cluster)
 3. Check volume ratio (if one keyword has 10x+ more volume, it likely deserves its own post)
@@ -43,23 +92,23 @@ Scores in the 3-4 range require tiebreaking:
 
 ## Optimization Strategy
 
-Full pairwise comparison of N keywords requires N*(N-1)/2 SERP fetches. For 40
-keywords, that is 780 comparisons. Optimize by reducing unnecessary checks:
+N keywords need N collected SERPs and N*(N-1)/2 local comparisons. For 40
+keywords, collect 40 result sets and let the script compute all 780 comparisons.
 
 ### Pre-Grouping
 
 1. Classify all keywords by intent (Informational, Commercial, Transactional)
 2. Group keywords that share the same head term (e.g., "CRM software" variants)
-3. Only run pairwise SERP comparison within pre-groups
-4. Cross-check boundary keywords (highest volume in each group) across groups
+3. Use the full computed matrix to check both within-group and boundary pairs
+4. Revisit the intent grouping when the observed SERPs disagree with it
 
-### Skip Rules
+### Evidence Rules
 
-- If keywords A and B are both long-tail variants of the same head term AND share
-  the same intent, assume overlap 4-6 (same cluster) without checking SERP
-- If keywords are in different intent categories, assume overlap 0-2 unless they
-  share a head term
-- Verify assumptions with spot-check SERP comparisons (sample 20% of skipped pairs)
+- Intent or word similarity cannot substitute for a measured overlap score.
+- A-B and B-C sharing 7 results does not prove that A-C shares 7 results. Check
+  every pair before merging several keywords into one post.
+- Missing, invalid, or duplicate results remain coverage gaps; do not assign a
+  guessed score to make the matrix look complete.
 
 ## Scoring Matrix Format
 
@@ -78,7 +127,9 @@ Store the overlap data as a symmetric matrix in `cluster-plan.json`:
 }
 ```
 
-Diagonal is always 10 (a keyword overlaps perfectly with itself).
+The diagonal is 10 for a usable SERP and `null` for one that is not. Every pair
+involving an unusable SERP is also `null`, with details in `coverage`. A pair
+compared below depth 10 can carry one decimal (6.7).
 
 ## Anti-Patterns
 
@@ -103,6 +154,7 @@ Diagonal is always 10 (a keyword overlaps perfectly with itself).
 
 ## Caching
 
-Within a single clustering session, cache all SERP results. If keyword A's results
-are fetched for the A-B comparison, reuse them for the A-C comparison. This halves
-the number of actual SERP fetches needed.
+Keep `serp-results.json` for the session and reuse it for every comparison.
+Re-fetch only to fill coverage gaps or deliberately refresh a keyword. Collect
+all results for the same location, language, device, and time window; the script
+compares supplied URLs and cannot establish those collection conditions itself.

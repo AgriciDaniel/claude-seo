@@ -4,7 +4,7 @@ description: PostHog MCP extension. PostHog analytics as a GA4 alternative or co
 metadata:
   author: AgriciDaniel
   original_author: AlexMili
-  version: "2.7.1"
+  version: "3.0.0"
 compatibility: "Requires the PostHog MCP server (https://mcp.posthog.com/mcp) connected to Claude Code. No local credentials are stored by this extension. The skill and agent ship with the claude-seo plugin; extensions/posthog/install.sh registers the MCP server and, on a manual install, also copies both."
 ---
 
@@ -49,8 +49,9 @@ through the MCP `exec` tool (`call execute-sql`). Options: days (default 28) and
 During `/seo audit`, the orchestrator spawns the `seo-posthog` agent when
 the PostHog MCP `exec` tool is available: `mcp__posthog__exec` when the server
 is registered in lowercase, as this extension's installer does, or
-`mcp__PostHog__exec` otherwise. Either spelling counts. It can run alongside
-`seo-google` and `seo-matomo`.
+`mcp__PostHog__exec` otherwise, or `posthog-exec` under GitHub Copilot CLI.
+Any of these spellings counts. It can run alongside `seo-google` and
+`seo-matomo`.
 
 ## Error Handling
 

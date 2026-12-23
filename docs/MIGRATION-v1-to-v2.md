@@ -67,14 +67,11 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 | `python3 scripts/schema_ecommerce_validate.py` | Product schema policy validator (hasMerchantReturnPolicy, shippingDetails, MemberProgram, EU energy class, ProductGroup) |
 | `skills/seo-schema/references/deprecated-types-2024-2026.md` | Reference: every retired rich-result type with its replacement |
 
-### AI search + 5 new extensions (Phase E)
+### AI search + new extensions (Phase E)
 
 | New | What it does |
 |---|---|
 | `python3 scripts/parasite_risk.py` | Site-reputation-abuse risk scanner per Nov 2024 Google policy |
-| `extensions/ahrefs/` | Official `@ahrefs/mcp` server wired into Claude Code |
-| `extensions/seranking/` | AI Share-of-Voice across ChatGPT/Gemini/Perplexity/AI Overviews/AI Mode |
-| `extensions/profound/` | Time-series LLM citation tracker |
 | `extensions/bing-webmaster/` | Bing Webmaster + IndexNow unified |
 | `extensions/unlighthouse/` | MIT multi-page Lighthouse runner |
 | `skills/seo-geo/references/llmstxt-evidence.md` | Evidence-based reframe: llms.txt is not a citation lever |
@@ -166,7 +163,7 @@ Clone the release tag, inspect `install.sh`, and run it locally:
 
 ```bash
 # Clone the pinned release tag, review install.sh, then run
-git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 

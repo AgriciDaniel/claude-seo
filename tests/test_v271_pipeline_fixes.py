@@ -185,7 +185,7 @@ def test_unknown_keyword_source_on_the_item_overrides_a_measured_parent() -> Non
 
 @pytest.mark.parametrize(
     "source",
-    ["GSC", "DataForSEO Keyword Overview", "Google Search Console", "GSC (DataForSEO unavailable)", "Ahrefs"],
+    ["GSC", "DataForSEO Keyword Overview", "Google Search Console", "GSC (DataForSEO unavailable)", "Keyword Planner"],
 )
 def test_measured_keyword_sources_still_carry_numeric_metrics(source: str) -> None:
     res = _kw(source, search_volume=1200, difficulty=40, position=7)

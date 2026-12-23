@@ -6,7 +6,7 @@ Claude SEO follows Anthropic's official Claude Code skill specification with a m
 
 ## Directory Structure
 
-The plugin ships 29 sub-skills (22 core + 1 orchestrator + 1 framework integration + 5 extension mirrors) and 20 sub-agents (16 core + 1 framework integration + 3 extension mirrors).
+The plugin ships 30 sub-skills (23 core + 1 orchestrator + 1 framework integration + 5 extension mirrors) and 20 sub-agents (16 core + 1 framework integration + 3 extension mirrors).
 
 ```
 ~/.claude/plugins/.../claude-seo/
@@ -20,6 +20,7 @@ The plugin ships 29 sub-skills (22 core + 1 orchestrator + 1 framework integrati
 │   ├── seo-technical/          # Technical SEO (9 categories)
 │   ├── seo-content/            # E-E-A-T and content quality
 │   ├── seo-content-brief/      # Competitive content brief generation
+│   ├── seo-publish/            # Existing article file to Git branch and PR
 │   ├── seo-schema/             # Schema markup detection and generation
 │   ├── seo-sitemap/            # XML sitemap analysis and generation
 │   ├── seo-images/             # Image optimization analysis
@@ -55,7 +56,7 @@ The plugin ships 29 sub-skills (22 core + 1 orchestrator + 1 framework integrati
     ├── seo-agentic.md          # Agent readiness, Lighthouse Agentic Browsing
     ├── seo-local.md            # GBP signals, NAP, reviews
     ├── seo-maps.md             # Geo-grid, competitor radius mapping
-    ├── seo-backlinks.md        # Moz, Bing Webmaster, Common Crawl
+    ├── seo-backlinks.md        # Bing Webmaster, Common Crawl, DataForSEO
     ├── seo-cluster.md          # Semantic clustering analysis
     ├── seo-sxo.md              # Page-type, user stories, personas
     ├── seo-drift.md            # Baseline comparison, regression detection
@@ -131,7 +132,7 @@ User request
                              │  - seo-agentic    (always in full audits)
                              │  - seo-sxo        (always in full audits)
                              │  - seo-cluster    (always in full audits, Audit Mode)
-                             │  - seo-backlinks  (always: Common Crawl; Moz/Bing with creds)
+                             │  - seo-backlinks  (always: Common Crawl; Bing with creds)
                              │
                              │  Conditional spawns:
                              │  - seo-google     (Google API creds detected)
@@ -277,7 +278,7 @@ helper module like `url_safety.py`, not a command. The Unlighthouse wrapper
 `scripts/unlighthouse_http_proxy.cjs`, the one Node file in `scripts/`, so the
 Unlighthouse CLI's own requests go through the guard as well.
 
-Extensions are opt-in add-ons that integrate external data sources. There are 11: 5 connect an MCP server (DataForSEO, Firecrawl, Banana, Ahrefs, PostHog) and 6 do not (SE Ranking, Profound, Bing Webmaster and Matomo use API keys; Unlighthouse and Shopify run locally). They live in `extensions/<name>/` and ship their own install / uninstall scripts.
+Extensions are opt-in add-ons that integrate external data sources. There are 8: 4 connect an MCP server (DataForSEO, Firecrawl, Banana, PostHog) and 4 do not (Bing Webmaster and Matomo use API keys; Unlighthouse and Shopify run locally). They live in `extensions/<name>/` and ship their own install / uninstall scripts.
 
 ```
 extensions/
@@ -309,29 +310,6 @@ extensions/
 │   ├── uninstall.sh
 │   ├── uninstall.ps1
 │   └── skills/seo-firecrawl/SKILL.md
-│
-├── ahrefs/                   # Ahrefs MCP for backlinks + organic data
-│   ├── install.sh
-│   ├── install.ps1
-│   ├── uninstall.sh
-│   ├── skills/seo-ahrefs/SKILL.md
-│   └── docs/AHREFS-SETUP.md
-│
-├── seranking/                # SE Ranking AI Share-of-Voice tracking
-│   ├── install.sh
-│   ├── install.ps1
-│   ├── uninstall.sh
-│   ├── skills/seo-seranking/SKILL.md
-│   ├── scripts/              # Python helper scripts (seranking_auth.py, seranking_api.py)
-│   └── docs/SERANKING-SETUP.md
-│
-├── profound/                 # Profound LLM citation tracking
-│   ├── install.sh
-│   ├── install.ps1
-│   ├── uninstall.sh
-│   ├── skills/seo-profound/SKILL.md
-│   ├── scripts/              # Python helper scripts (profound_auth.py, profound_api.py)
-│   └── docs/PROFOUND-SETUP.md
 │
 ├── bing-webmaster/           # Bing Webmaster Tools + IndexNow (skill mirrored in skills/seo-bing)
 │   ├── install.sh
@@ -378,9 +356,6 @@ extensions/
 | **DataForSEO** | `dataforseo-mcp-server@2.8.10` | Live SERP data, keyword research, backlinks, on-page analysis, business listings, AI visibility, LLM mention tracking |
 | **Banana Image Gen** | `@ycse/nanobanana-mcp@1.1.1` | AI image generation for SEO assets via Gemini (OG images, hero images, product photos, infographics, batch) |
 | **Firecrawl** | `firecrawl-mcp@3.11.0` | Full-site crawling and URL discovery for audits |
-| **Ahrefs** | `@ahrefs/mcp@0.0.11` | Backlinks and organic keyword data via the official `@ahrefs/mcp` server |
-| **SE Ranking** | SE Ranking API | AI Share-of-Voice across ChatGPT, Gemini, Perplexity, AI Overviews, and AI Mode |
-| **Profound** | Profound API | LLM citation tracking with time-series data |
 | **Bing Webmaster** | Bing Webmaster Tools API | Bing Webmaster Tools + IndexNow URL submission |
 | **Matomo** | Matomo Reporting API | Organic traffic, landing pages, device, country and referrer reports from your own Matomo |
 | **PostHog** | PostHog MCP server (`mcp.posthog.com`) | Organic traffic, landing pages, device, country and referrer reports through read-only HogQL |

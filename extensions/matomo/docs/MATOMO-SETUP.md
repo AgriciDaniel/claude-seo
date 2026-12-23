@@ -29,8 +29,8 @@ You'll be prompted for:
 The installer writes them to `~/.config/claude-seo/matomo.json` with `0600`
 permissions, atomically (temp file plus rename, so a crash never leaves a
 half-written or truncated credential file). This is the same location and the
-same guarded write pattern the `backlinks_auth` module uses for the Moz and
-Bing keys. The token is deliberately kept out of `~/.claude/settings.json`,
+same guarded write pattern the `backlinks_auth` module uses for the Bing
+key. The token is deliberately kept out of `~/.claude/settings.json`,
 which is a general-purpose config file that tooling reads, prints, and syncs.
 
 For a per-project profile, run the installer with `CLAUDE_SEO_PROFILE_DIR`
