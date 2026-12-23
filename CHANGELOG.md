@@ -90,6 +90,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   ends after 7 days. The list of Search Console data errors has the missing job listing, bulk export and
   FAQ entries. The Cloudflare notes say that "Disallow AI Training" writes robots.txt rules only with Bot
   Preference Sync on.
+- **A quote by John Mueller was not his.** `llmstxt-evidence.md` put "a dead end" in quotation marks as
+  his words on llms.txt; they are those of Search Engine Journal. The file now quotes what he said, with
+  the article. The quote on Markdown pages has its source too.
 
 ### Changed
 

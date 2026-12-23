@@ -258,7 +258,7 @@ def test_facts_file_format_and_files_exist():
     missing = []
     for fact in facts:
         name = fact["id"]
-        assert set(fact) - {"note", "states"} == {"id", "fact", "files", "sources", "page_date", "checked", "recheck"}, name
+        assert set(fact) - {"note", "states", "quotes"} == {"id", "fact", "files", "sources", "page_date", "checked", "recheck"}, name
         assert re.fullmatch(r"[a-z0-9-]+", name) and fact["fact"].strip()
         assert fact["files"] and fact["sources"], name
         assert all(url.startswith("https://") for url in fact["sources"]), name
@@ -306,19 +306,82 @@ def test_every_quote_of_google_and_every_ranking_sentence_is_in_the_list():
     assert not problems, "Open the source first, then change data/claims.json:\n" + "\n".join(problems)
 
 
-def test_every_google_quote_names_its_source_row():
-    rows = {row["id"]: row for row in json.loads(_text("data/facts.json"))["facts"]}
-    unopened = []
-    for rel, claims in json.loads(_text("data/claims.json"))["files"].items():
+def test_every_quote_of_google_stands_in_the_ledger_with_its_page():
+    """Offline this proves only that somebody named a page and a day; --online looks at the page."""
+    tool = _load("claim_sentences")
+    facts = json.loads(_text("data/facts.json"))["facts"]
+    listed = json.loads(_text("data/claims.json"))["files"]
+    for claims in listed.values():
         for claim in claims:
-            assert set(claim) - {"fact", "note"} == {"text", "kind"}, claim
+            assert set(claim) - {"fact", "ours", "words"} == {"text", "kind"}, claim
             assert claim["kind"] in ("google", "ranking", "other"), claim
-            if "fact" in claim:
-                assert rel in rows[claim["fact"]]["files"], f"{claim['fact']} does not list {rel}"
-            elif claim["kind"] == "google":
-                assert claim["note"].strip(), claim
-                unopened.append(rel)
-    assert len(unopened) == 2, "two quotes of John Mueller stand on pages that could not be opened"
+    problems = tool.unsourced(listed, facts)
+    assert not problems, "\n".join(problems)
+    used = {(claim["fact"], tool.plain(words)) for claims in listed.values() for claim in claims
+            if claim["kind"] == "google" for words in tool.quotations(claim["text"])}
+    for row in facts:
+        for url, quotes in row.get("quotes", {}).items():
+            assert url in row["sources"], f"{row['id']}: {url} is not a source of the row"
+            assert quotes and all((row["id"], tool.plain(words)) in used for words in quotes), f"{row['id']}: not used"
+
+
+QUOTED = {"text": 'Google says "this is not needed for search".', "kind": "google", "fact": "a"}
+PAGE = "https://example.com/doc"
+LEDGER = {"id": "a", "files": ["a.md"], "sources": [PAGE], "checked": "2026-12-23",
+          "quotes": {PAGE: ["This is not needed for Search."]}}
+
+
+@pytest.mark.parametrize(("claim", "row"), [
+    ({"text": 'Google says "llms.txt files raise your ranking by a third".'}, {}),
+    ({"text": 'Google says "this is needed for search".'}, {}),
+    ({"text": 'Google says "this is not needed for search. It is ignored'}, {}),
+    ({"text": 'It is ignored in every case." Google says so.'}, {}),
+    ({"text": "Google says \u201cthis is needed for search\u201d."}, {}),
+    ({"kind": "other"}, {}), ({"kind": "ranking"}, {}), ({"kind": "other", "words": " "}, {}),
+    ({"kind": "other", "words": "Google, page not opened"}, {}), ({"kind": "other", "words": "ours"}, {}),
+    ({"text": 'John Mueller confirmed that "it raises your ranking".', "kind": "ranking", "words": "ours"}, {}),
+    ({"ours": ["raises your ranking"]}, {"quotes": {}}),
+    ({"fact": "b"}, {}), ({"fact": None}, {}), ({}, {"files": ["b.md"]}),
+    ({}, {"quotes": {}}), ({}, {"checked": ""}), ({}, {"quotes": {"http://example.com/doc": ["this is not needed for search"]}}),
+])
+def test_a_quote_without_its_words_page_and_day_is_refused(claim, row):
+    tool = _load("claim_sentences")
+    assert tool.unsourced({"a.md": [QUOTED]}, [LEDGER]) == []
+    assert tool.unsourced({"a.md": [{**QUOTED, **claim}]}, [{**LEDGER, **row}])
+
+
+def test_our_own_words_in_quotation_marks_are_named_as_such():
+    tool = _load("claim_sentences")
+    both = {**QUOTED, "text": 'Say "too early to judge": Google says "this is not needed for search".'}
+    assert tool.unsourced({"a.md": [both]}, [LEDGER])
+    assert tool.unsourced({"a.md": [{**both, "ours": ["too early to judge"]}]}, [LEDGER]) == []
+    label = {"text": 'Say "too early to judge".', "kind": "other"}
+    assert tool.unsourced({"a.md": [label]}, [])
+    assert tool.unsourced({"a.md": [{**label, "words": "ours"}]}, []) == []
+
+
+@pytest.mark.parametrize(("page", "code", "said"), [
+    (b"<p>This is\n<b>not</b> needed&nbsp;for Search. More.</p>", 0, "1 of 1 quotes found"),
+    (b"<p>This is needed for Search.</p><script>this is not needed for search</script>", 1, "NOT ON THE PAGE"),
+    (OSError("403"), 2, "NOT OPENED"),
+])
+def test_the_online_check_looks_for_the_words_on_the_page(capsys, page, code, said):
+    def fetch(url):
+        assert url == PAGE
+        if isinstance(page, Exception):
+            raise page
+        return page
+
+    assert _load("claim_sentences").online([LEDGER], fetch) == code
+    out = capsys.readouterr().out
+    assert said in out and (code == 0 or ("a" in out and PAGE in out))
+
+
+def test_only_the_online_option_uses_the_network_and_no_workflow_runs_it():
+    result = subprocess.run([sys.executable, "-I", str(TOOLS / "claim_sentences.py")],
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and "--online" in result.stdout, result.stdout
+    assert not [path.name for path in WORKFLOWS if "--online" in path.read_text(encoding="utf-8")]
 
 
 CLAIMS = """---

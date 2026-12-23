@@ -9,7 +9,8 @@
     "checked": "Day somebody opened the source and compared it with the files.",
     "recheck": "Day to open it again.",
     "note": "Optional: what to do then.",
-    "states": "Optional: per file, the exact words that must stand in it. Change them only together with sources, page_date and checked."
+    "states": "Optional: per file, the exact words that must stand in it. Change them only together with sources, page_date and checked.",
+    "quotes": "Optional: per source page, the words we quote from it. checked is the day they were read there. data/claims.json needs them for every quote of Google; .github/scripts/claim_sentences.py --online looks for them on the page."
   },
   "facts": [
     {
@@ -199,7 +200,12 @@
       ],
       "page_date": "2026-04-14",
       "checked": "2026-12-22",
-      "recheck": "2027-02-01"
+      "recheck": "2027-02-01",
+      "quotes": {
+        "https://support.google.com/merchants/answer/16989427": [
+          "Needs attention"
+        ]
+      }
     },
     {
       "id": "training-preference-draft",
@@ -295,7 +301,12 @@
       ],
       "page_date": "2026-12-02",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide": [
+          "Search generative AI features"
+        ]
+      }
     },
     {
       "id": "ai-guide-content-rules",
@@ -314,7 +325,21 @@
       ],
       "page_date": "2026-12-02",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide": [
+          "primarily to manipulate rankings or generative AI responses",
+          "optimizing for generative AI features",
+          "Structured data isn't required for generative AI search, and there's no special schema.org markup you need to add.",
+          "optimizing for generative AI search is optimizing for the search experience, and thus still SEO",
+          "From Google Search's perspective, optimizing for generative AI search is optimizing for the search experience, and thus still SEO.",
+          "Generative AI fundamentals",
+          "7 Tips for First-Time Homebuyers",
+          "Why We Waived the Inspection & Saved Money: A Look Inside the Sewer Line",
+          "You don't need to create new machine readable files, AI text files, markup, or Markdown to appear in Google Search (including its generative AI capabilities), as Google Search itself doesn't use them.",
+          "will neither harm nor help your site's visibility or rankings in Google Search, as Google Search ignores them."
+        ]
+      }
     },
     {
       "id": "ai-overviews-local-queries",
@@ -451,7 +476,13 @@
       ],
       "page_date": "2026-12-04",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/favorites": [
+          "Add to favorites",
+          "Preferred Sources"
+        ]
+      }
     },
     {
       "id": "firecrawl-credits",
@@ -508,7 +539,12 @@
       ],
       "page_date": "2026-12-02",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/gen-ai-controls": [
+          "Search generative AI"
+        ]
+      }
     },
     {
       "id": "gsc-api-generative-ai",
@@ -550,7 +586,15 @@
       ],
       "page_date": "2026-09-08",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/merchant-listing": [
+          "only support pages that focus on a single product (or multiple variants of the same product)",
+          "adding markup to product pages instead of pages that list products or a category of products",
+          "isn't supported automatically as a subtype of Product",
+          "for best results"
+        ]
+      }
     },
     {
       "id": "merchant-policy-markup",
@@ -595,7 +639,18 @@
       ],
       "page_date": "2026-12-10",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf": [
+          "no matter how they are created",
+          "No single rating can directly impact how a particular webpage, website, or result appears in Google Search",
+          "Pages with fake dates that trick readers into thinking old content is new",
+          "the use of Generative AI tools alone does not determine the level of effort or Page Quality rating",
+          "Updating a page often does not make a page High Quality.",
+          "Using automated tools (generative AI or otherwise) as a low-effort way to produce many pages that add little-to-no value for website visitors as compared to other pages on the web on the same topic.",
+          "many pages"
+        ]
+      }
     },
     {
       "id": "indexnow-engines",
@@ -666,7 +721,12 @@
       "page_date": "2026-12-16",
       "checked": "2026-12-23",
       "recheck": "2027-06-01",
-      "note": "The page prints $1.00 under Price per 1,000-character unit; read as per 1,000 units"
+      "note": "The page prints $1.00 under Price per 1,000-character unit; read as per 1,000 units",
+      "quotes": {
+        "https://cloud.google.com/products/natural-language/pricing": [
+          "Price per 1,000-character unit"
+        ]
+      }
     },
     {
       "id": "crux-history-periods",
@@ -827,7 +887,12 @@
       ],
       "page_date": "2026-12-01",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content": [
+          "also applies to metadata like `<title>` elements, meta description elements, structured data, and alternate texts for images"
+        ]
+      }
     },
     {
       "id": "google-ads-quota",
@@ -870,7 +935,16 @@
       ],
       "page_date": "2026-10-05",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/creating-helpful-content": [
+          "a form of deception",
+          "strongly encourage[s]",
+          "where readers might expect it",
+          "trust is most important",
+          "Your Money or Your Life"
+        ]
+      }
     },
     {
       "id": "knowledge-graph-migration",
@@ -927,7 +1001,14 @@
       ],
       "page_date": "2026-12-01",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/seo-starter-guide": [
+          "there's no magical word count target, minimum or maximum",
+          "have hardly any effect beyond appearing in breadcrumbs",
+          "alone have hardly any effect beyond appearing in breadcrumbs"
+        ]
+      }
     },
     {
       "id": "nominatim-policy",
@@ -969,7 +1050,20 @@
       ],
       "page_date": "2026-09-08",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/product-snippet": [
+          "Product rich results only support pages that focus on a single product"
+        ],
+        "https://developers.google.com/search/docs/appearance/structured-data/review-snippet": [
+          "Don't aggregate reviews or ratings from other websites.",
+          "not about a category or a list of items",
+          "through an embedded third-party widget",
+          "ineligible for star review feature",
+          "If the entity that's being reviewed controls the reviews about itself, their pages that use LocalBusiness or any other type of Organization structured data are ineligible for star review feature",
+          "Ratings must be sourced directly from users."
+        ]
+      }
     },
     {
       "id": "shopify-signature-periods",
@@ -1009,7 +1103,12 @@
       ],
       "page_date": "2026-04-20",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/title-link": [
+          "no limit on how long a `<title>` element can be"
+        ]
+      }
     },
     {
       "id": "wait-after-core-update",
@@ -1024,7 +1123,16 @@
       ],
       "page_date": "2026-12-01",
       "checked": "2026-12-23",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/core-updates": [
+          "quick fix",
+          "Deleting content is a last resort"
+        ],
+        "https://developers.google.com/search/docs/ranking/stay-informed": [
+          "plus at least a week of post-rollout data"
+        ]
+      }
     },
     {
       "id": "youtube-quota",
@@ -1099,7 +1207,13 @@
       ],
       "page_date": null,
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://ai.google.dev/gemini-api/docs/image-generation": [
+          "Use Nano Banana 3 for new projects",
+          "Not supported"
+        ]
+      }
     },
     {
       "id": "gemini-25-image-shutdown",
@@ -1138,7 +1252,12 @@
       ],
       "page_date": "2026-10-06",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developer.chrome.com/blog/jpeg-xl-in-chrome": [
+          "Chrome is shipping decoding support for the JPEG XL (.jxl) image format starting from Chrome 155"
+        ]
+      }
     },
     {
       "id": "google-images-discover-rules",
@@ -1152,7 +1271,17 @@
       ],
       "page_date": "2026-12-01",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/google-images": [
+          "BMP, GIF, JPEG, PNG, WebP, SVG, and AVIF",
+          "You can influence which image gets selected by providing your preferred image through one of the following metadata sources"
+        ],
+        "https://developers.google.com/search/docs/appearance/google-discover": [
+          "At least 1200 px wide",
+          "Enabled by the max-image-preview:large setting"
+        ]
+      }
     },
     {
       "id": "merchant-ai-image-label",
@@ -1166,7 +1295,13 @@
       ],
       "page_date": null,
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://support.google.com/merchants/answer/14743464": [
+          "All images created using generative AI must contain meta data indicating that the image was AI-generated",
+          "Don't remove embedded metadata tags"
+        ]
+      }
     },
     {
       "id": "googsrc-ai-uk",
@@ -1236,6 +1371,11 @@
         "skills/seo-plan/assets/publisher.md": [
           "Own staff working on it does not change that by itself"
         ]
+      },
+      "quotes": {
+        "https://developers.google.com/search/docs/essentials/spam-policies": [
+          "mainly because of that host's already-established ranking signals"
+        ]
       }
     },
     {
@@ -1257,6 +1397,14 @@
           "don't directly help your website rank higher in search results",
           "do not sell it as a ranking gain today"
         ]
+      },
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/page-experience": [
+          "don't directly help your website rank higher in search results"
+        ],
+        "https://developers.google.com/search/blog/2014/08/https-as-ranking-signal": [
+          "very lightweight signal"
+        ]
       }
     },
     {
@@ -1274,6 +1422,11 @@
       "states": {
         "skills/seo-images/SKILL.md": [
           "| Filename | **LOW** (Google: \"very light clues\""
+        ]
+      },
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/google-images": [
+          "very light clues"
         ]
       }
     },
@@ -1308,7 +1461,12 @@
       ],
       "page_date": "2026-09-08",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/local-business": [
+          "only recommended for sites that capture reviews about other local businesses"
+        ]
+      }
     },
     {
       "id": "google-post-types",
@@ -1478,6 +1636,11 @@
         "scripts/agentic_check.py": [
           "Google ignores everything after the first 500 KiB"
         ]
+      },
+      "quotes": {
+        "https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec": [
+          "no restrictions"
+        ]
       }
     },
     {
@@ -1635,7 +1798,17 @@
       ],
       "page_date": "2026-11-23",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/essentials/spam-policies": [
+          "links with optimized anchor text in articles, guest posts, or press releases distributed on other sites",
+          "using generative AI tools or other similar tools to generate many pages without adding value for users",
+          "substantially similar pages",
+          "that funnel users to one page",
+          "so often that it sounds unnatural",
+          "automated transformations like synonymizing, translating, or other obfuscation techniques"
+        ]
+      }
     },
     {
       "id": "google-mobile-version",
@@ -1649,7 +1822,12 @@
       ],
       "page_date": "2025-12-10",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing": [
+          "very strongly recommended"
+        ]
+      }
     },
     {
       "id": "google-core-update-announcement",
@@ -1663,7 +1841,13 @@
       ],
       "page_date": "2026-11-10",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.seroundtable.com/google-november-2026-core-update-42504.html": [
+          "a regular update designed to better surface relevant, satisfying content for searchers from all types of sites",
+          "designed to better surface relevant, satisfying content for searchers from all types of sites"
+        ]
+      }
     },
     {
       "id": "google-third-party-seo",
@@ -1677,7 +1861,12 @@
       ],
       "page_date": "2026-06-05",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/third-party-seo": [
+          "Using third-party SEO tools, services, and advice,"
+        ]
+      }
     },
     {
       "id": "google-ai-attribution-guide",
@@ -1690,7 +1879,12 @@
       ],
       "page_date": "2026-12-10",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/gen-ai-attribution-factuality": [
+          "Attribution and factuality in Search generative AI features"
+        ]
+      }
     },
     {
       "id": "mueller-llmstxt",
@@ -1703,7 +1897,12 @@
       ],
       "page_date": "2025-06-18",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.seroundtable.com/google-ai-llms-txt-39607.html": [
+          "No AI system currently uses llms.txt."
+        ]
+      }
     },
     {
       "id": "google-march-2024-result",
@@ -1716,7 +1915,12 @@
       ],
       "page_date": null,
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://blog.google/products/search/google-search-update-march-2024/": [
+          "45% less low-quality, unoriginal content in search results"
+        ]
+      }
     },
     {
       "id": "google-javascript-structured-data",
@@ -1729,7 +1933,12 @@
       ],
       "page_date": "2025-12-10",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/generate-structured-data-with-javascript": [
+          "Generate structured data with JavaScript"
+        ]
+      }
     },
     {
       "id": "google-structured-data-policies",
@@ -1742,7 +1951,12 @@
       ],
       "page_date": "2026-07-10",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/sd-policies": [
+          "must be a true representation of the page content"
+        ]
+      }
     },
     {
       "id": "google-dynamic-rendering",
@@ -1755,7 +1969,12 @@
       ],
       "page_date": "2025-12-10",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/crawling-indexing/javascript/dynamic-rendering": [
+          "a workaround and not a recommended solution"
+        ]
+      }
     },
     {
       "id": "youtube-hidden-counts",
@@ -1915,6 +2134,42 @@
       "page_date": null,
       "checked": "2026-12-23",
       "recheck": "2027-06-23"
+    },
+    {
+      "id": "mueller-markdown-pages",
+      "fact": "John Mueller, 2025-11: LLMs need no separate Markdown page",
+      "files": [
+        "skills/seo-agentic/references/discovery-and-markdown.md"
+      ],
+      "sources": [
+        "https://www.searchenginejournal.com/googles-mueller-questions-need-for-llm-only-markdown-pages/561830/"
+      ],
+      "page_date": "2025-11-24",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.searchenginejournal.com/googles-mueller-questions-need-for-llm-only-markdown-pages/561830/": [
+          "to see a page that no user sees"
+        ]
+      }
+    },
+    {
+      "id": "mueller-llmstxt-discovery",
+      "fact": "John Mueller, 2026-06: llms.txt cannot tell sites apart",
+      "files": [
+        "skills/seo-geo/references/llmstxt-evidence.md"
+      ],
+      "sources": [
+        "https://www.searchenginejournal.com/googles-mueller-says-llms-txt-cant-help-llms-differentiate-sites/579304/"
+      ],
+      "page_date": "2026-06-15",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.searchenginejournal.com/googles-mueller-says-llms-txt-cant-help-llms-differentiate-sites/579304/": [
+          "can't trust what is here as a way of differentiating between different websites"
+        ]
+      }
     }
   ]
 }

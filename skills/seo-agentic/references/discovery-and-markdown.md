@@ -49,8 +49,10 @@ send `Accept: text/markdown`, so present this as optional.
    (`content-type: text/markdown; charset=utf-8`, `vary: accept`,
    `x-markdown-tokens`, `x-original-tokens`, and a `content-signal` header).
 
-Keep Markdown content-equivalent to the HTML. Google's John Mueller has
-questioned serving pages "that no user sees", and Bing warned that separate
+Keep Markdown content-equivalent to the HTML. Google's John Mueller asked why
+LLMs would want "to see a page that no user sees"
+([SEJ](https://www.searchenginejournal.com/googles-mueller-questions-need-for-llm-only-markdown-pages/561830/),
+read 2026-12-23), and Bing warned that separate
 Markdown URLs add crawl load. Negotiation keyed on `Accept` (not user agent)
 avoids cloaking concerns and extra URLs.
 

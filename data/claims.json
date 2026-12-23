@@ -3,18 +3,21 @@
  "fields": {
   "text": "The sentence as it stands in the file, line breaks as spaces.",
   "kind": "google: quotes Google or its staff. ranking: says what does or does not affect a ranking. other: only names a rank or quotes something else.",
-  "fact": "Optional: id of the row in data/facts.json with the source. Needed for kind google.",
-  "note": "Why a google quote has no source row."
+  "fact": "Id of the row in data/facts.json with the source. Needed for kind google: the row lists the file, and its \"quotes\" have the words, the page and the day.",
+  "ours": "Only for kind google: words between quotation marks in that sentence that are not Google's.",
+  "words": "For every other sentence with a quotation: whose words these are, or \"ours\" for a label, an example or a text to write. Never Google: that is kind google."
  },
  "files": {
   "skills/seo/SKILL.md": [
    {
     "text": "**Google update history questions** (core, spam, policy, product changes; \"is the spam update finished?\"): answer from the bundled primary-source ledger, not from memory or other copies on disk.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- **Local Service**: phone number, address, service area, \"serving [city]\", Google Maps embed --> auto-suggest `/seo local` for deeper analysis",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- `references/local-seo-signals.md`: Local ranking factors, review benchmarks, citation tiers, GBP status",
@@ -55,7 +58,8 @@
    },
    {
     "text": "Google never characterized the December 2025 (or any 2026) core update as \"extending E-E-A-T to ALL competitive queries,\" and never published per-industry traffic-drop percentages.",
-    "kind": "other"
+    "kind": "other",
+    "words": "third parties; the sentence says it is not so"
    },
    {
     "text": "Google's announcements describe a broad core update in general words only: \"a regular update designed to better surface relevant, satisfying content for searchers from all types of sites\" (quoted by [SER](https://www.seroundtable.com/google-november-2026-core-update-42504.html), read 2026-12-23).",
@@ -99,7 +103,10 @@
    {
     "text": "- **Site reputation policy** (\"parasite SEO\"): third-party content published on a host site \"mainly because of that host's already-established ranking signals\" ([Google](https://developers.google.com/search/docs/essentials/spam-policies), read 2026-12-23).",
     "kind": "google",
-    "fact": "google-site-reputation-policy"
+    "fact": "google-site-reputation-policy",
+    "ours": [
+     "parasite SEO"
+    ]
    },
    {
     "text": "- **Scaled content abuse**: Mass-producing content without value, Google's policy now **explicitly** names \"using generative AI tools or other similar tools to generate many pages without adding value for users\" (also covers automated transformations like synonymizing/translating).",
@@ -114,11 +121,13 @@
    },
    {
     "text": "Common Crawl supplies domain-level rank and presence signals only -- it carries none of the referring-domain quality, anchor, or toxicity data a health score claims to summarise, so any number derived from it reads as \"this profile is weak\" when the truth is \"we have no data.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Report `Not Assessed` in place of the score, surface the rank/presence data that Common Crawl *does* support as low-confidence findings, and note \"limited to domain-level metrics\" in the report.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- **Data:** PageRank, harmonic centrality, both rank positions and host count.",
@@ -132,7 +141,8 @@
   "skills/seo/references/google-update-analysis.md": [
    {
     "text": "The one procedure for \"did an update hit us?\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Rules marked **Google** come from its [core updates page](https://developers.google.com/search/docs/appearance/core-updates) and [stay informed page](https://developers.google.com/search/docs/ranking/stay-informed), both dated 2026-12-01, read 2026-12-23.",
@@ -140,7 +150,8 @@
    },
    {
     "text": "Before it, say \"too early to judge\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- SEOs report, not Google: since 2026-12-16 signed-out visitors meet a sign-in page past page 3 of the results, so rank trackers may show old or no positions below 30 ([SER](https://www.seroundtable.com/google-search-login-30-results-42783.html), read 2026-12-23).",
@@ -174,15 +185,18 @@
    },
    {
     "text": "\"Order Online\" button now redirects to third-party platforms.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Singapore is one: Healthcare Services (Advertisement) Regulations 2021 reg 14(1) says a licensee \"must not display, publish or disseminate a review or testimonial, or an endorsement\" except as reg 14 allows (organic patient reviews given directly to it, not reproduced), and reg 2 counts \"an opinion, expressed using a numerical or other system of rating\" as a review.",
-    "kind": "other"
+    "kind": "other",
+    "words": "Singapore law"
    },
    {
     "text": "Details: `seo-schema` \"RESTRICTED BY JURISDICTION\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**SAB note**: Service area in GBP does NOT currently impact rankings -- rankings based on verification address (Sterling Sky, March 2025).",
@@ -192,15 +206,18 @@
   "skills/seo/references/local-search-behavior.md": [
    {
     "text": "- Sterling Sky observed mobile US local packs showing only 1-2 businesses, and in total about 32% as many businesses as normal packs (5,943 against 18,330 unique ones, [Sterling Sky](https://www.sterlingsky.ca/the-state-of-local-seo-in-2026/), read 2026-12-23); do not present \"AI-powered local pack\" as an official Google feature name",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- 900%+ growth in mobile searches for \"___ near me today/tonight\", 2015 to 2017 (Think with Google, 2017; historical, narrower than all \"near me\" queries)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- Google uses dynamic weighting per query: \"emergency plumber near me\" = proximity-dominant; \"best plastic surgeon\" = prominence-dominant (Consensus)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo/references/local-seo-signals.md": [
@@ -226,7 +243,8 @@
    },
    {
     "text": "- **Review pause**: one dental client with 60+ reviews a month stopped for 18 days and its rankings \"fell off a cliff\" ([Sterling Sky, 2025](https://www.sterlingsky.ca/what-gets-you-ranking-for-near-me-2025/), read 2026-12-23).",
-    "kind": "ranking"
+    "kind": "ranking",
+    "words": "Sterling Sky"
    },
    {
     "text": "| Yelp | Still ranks on page 1 for many local queries |",
@@ -238,7 +256,8 @@
    },
    {
     "text": "- **Photos**: \"Likely a ranking benefit adding some vs none, but not continued benefit adding more\" (WebFX).",
-    "kind": "ranking"
+    "kind": "ranking",
+    "words": "WebFX"
    },
    {
     "text": "General attributes are filter/informational, NOT direct ranking factors.",
@@ -250,7 +269,8 @@
    },
    {
     "text": "Sterling Sky's 2025 study of a \"Diversity Update\" found it harder to rank in the map pack and in organic results at the same time.",
-    "kind": "ranking"
+    "kind": "ranking",
+    "words": "Sterling Sky"
    },
    {
     "text": "For broad core updates Google gives only a general statement (\"designed to better surface relevant, satisfying content for searchers from all types of sites\").",
@@ -265,7 +285,8 @@
    },
    {
     "text": "This endpoint reads whatever public Q&A remains, so empty results are expected; report them as \"no Q&A data\", not as a profile gap.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo/references/maps-gbp-checklist.md": [
@@ -293,7 +314,8 @@
    },
    {
     "text": "If the business lies outside the view of an edge point, it reads as \"not ranked\" there although it was never in view.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- **A missing rank needs the result count beside it.**",
@@ -342,35 +364,43 @@
    },
    {
     "text": "Say \"may be truncated in results\", never \"too long for Google\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"Emergency Plumbing Services in Austin | ABC Plumbing\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"How to Fix a Leaky Faucet: Step-by-Step Guide\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"Enterprise SEO Software | Comprehensive Platform\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"Best Plumbing Services for All Your Plumbing Needs in Austin Texas and Surrounding Areas\" (too long)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"ABC Plumbing - Plumbing - Plumber - Plumbing Services\" (keyword stuffing)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "\"Unique per page\" is necessary but not sufficient: many descriptions can each be unique strings while all sharing one generated shape.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Opening with the page title and closing on a stock CTA (\"Try it free now.\", \"Start free!\") is that shape, and duplicated or templated metadata site-wide is a documented content-quality problem even when the body copy is entirely original; this heuristic check does not claim any specific Google ranking or spam update targeted this pattern.",
-    "kind": "ranking"
+    "kind": "ranking",
+    "words": "ours"
    },
    {
     "text": "Google's rater guidelines (section 9.4, see `eeat-framework.md`): \"Updating a page often does not make a page High Quality.\"",
@@ -381,13 +411,15 @@
   "skills/seo/references/thinking-framework-validate-act.md": [
    {
     "text": "**Discipline:** every recommendation gets a \"how would we know this failed?\" line.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo/references/thinking-framework.md": [
    {
     "text": "**Discipline:** for each major recommendation, ask \"what assumption is this resting on?\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "The page is indexed, it can be shown with a snippet, and the site is included in \"Search generative AI features\" in Search Console (the full rule is in the guide linked below).",
@@ -409,11 +441,13 @@
    },
    {
     "text": "- **Cloudflare \"Training\" setting** (since 2026-09-15): \"Block\" and \"Block on pages with ads\" also stop Applebot, Bingbot and Googlebot, search included.",
-    "kind": "other"
+    "kind": "other",
+    "words": "Cloudflare, names of settings"
    },
    {
     "text": "\"Disallow AI Training\" keeps search.",
-    "kind": "other"
+    "kind": "other",
+    "words": "Cloudflare, name of a setting"
    },
    {
     "text": "- Never promise ranking, citation or traffic effects from any robots change.",
@@ -423,7 +457,8 @@
   "skills/seo-agentic/references/agent-friendly-pages.md": [
    {
     "text": "OpenAI's publisher guidance says its browser \"uses ARIA tags ... to interpret page structure and interactive elements\"; the Lighthouse Agentic Browsing docs call the accessibility tree the agents' primary data model; WebKit's objection to WebMCP argues for using the accessibility tree instead of a parallel tool layer.",
-    "kind": "other"
+    "kind": "other",
+    "words": "OpenAI"
    }
   ],
   "skills/seo-agentic/references/discovery-and-markdown.md": [
@@ -436,15 +471,16 @@
     "kind": "ranking"
    },
    {
-    "text": "Google's John Mueller has questioned serving pages \"that no user sees\", and Bing warned that separate Markdown URLs add crawl load.",
+    "text": "Google's John Mueller asked why LLMs would want \"to see a page that no user sees\" ([SEJ](https://www.searchenginejournal.com/googles-mueller-questions-need-for-llm-only-markdown-pages/561830/), read 2026-12-23), and Bing warned that separate Markdown URLs add crawl load.",
     "kind": "google",
-    "note": "searchengineland.com could not be opened on 2026-12-23"
+    "fact": "mueller-markdown-pages"
    }
   ],
   "skills/seo-agentic/references/webmcp.md": [
    {
     "text": "| Spec | W3C Web Machine Learning Community Group draft of 2026-12-22 (\"not a W3C Standard nor on the Standards Track\"). Editors from Microsoft and Google. |",
-    "kind": "other"
+    "kind": "other",
+    "words": "W3C"
    }
   ],
   "skills/seo-audit/SKILL.md": [
@@ -460,7 +496,8 @@
   "skills/seo-audit/references/audit-deliverables.md": [
    {
     "text": "\"data_source\": \"SERP PAA | Question-mining fallback (live Google PAA box hidden in WebSearch)\",",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Set `search_volume`, `difficulty_score`, `current_position`, `current_ranking` and `serp_features` to `null`: a WebSearch position is not a Google ranking, and WebSearch shows no SERP features.",
@@ -468,7 +505,8 @@
    },
    {
     "text": "The validator rejects such a position in any field, and the reports print \"Not measured\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Infer qualitative `est_difficulty` and `opportunity` from the pages that WebSearch returned, and never fabricate numeric volumes, difficulty scores, or ranks.",
@@ -480,7 +518,8 @@
    },
    {
     "text": "- **Assistant Visibility Label:** Label WebSearch-only checks **\"Search & Entity Grounding Check (WebSearch Proxy)\"**; reserve **\"Live Assistant Visibility Snapshot\"** strictly for real assistant scrapers (DataForSEO AI Optimization).",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-backlinks/SKILL.md": [
@@ -510,11 +549,13 @@
    },
    {
     "text": "If this section is requested without DataForSEO, inform the user: \"Link velocity tracking requires the DataForSEO extension.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Free sources provide point-in-time snapshots only.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Common Crawl supplies rank and presence signals only.",
@@ -538,7 +579,8 @@
    },
    {
     "text": "- [ ] Every \"not found\" result distinguishes between \"not in the whole graph\", \"not among the first N domains read\" and \"error\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-cluster/SKILL.md": [
@@ -548,7 +590,8 @@
    },
    {
     "text": "Without it write \"not measured\" for them, and name the source in the plan.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Under zero-paid-tool WebSearch fallback, set `search_volume`, `difficulty_score`, `current_position`, `current_ranking` and `serp_features` strictly to `null` (never `\"unmeasured (WebSearch)\"` or invented numbers): a WebSearch position is not a Google ranking.",
@@ -569,7 +612,8 @@
    },
    {
     "text": "Inform user: \"Open `cluster-map.html` in a browser to explore the interactive cluster map.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-cluster/references/hub-spoke-architecture.md": [
@@ -620,7 +664,8 @@
   "skills/seo-content/SKILL.md": [
    {
     "text": "## Google's \"Who / How / Why\" Test (canonical heuristic)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "| **Who** created it? | Visible byline, author bio page, professional credentials. Google \"strongly encourage[s]\" them \"where readers might expect it\". On YMYL pages always ask for them: that is our advice, not a Google rule. |",
@@ -641,7 +686,8 @@
    },
    {
     "text": "Read \"Main Content Quality\" and \"AI-Generated Content\" in `eeat-framework.md`, and report what is missing on the page, not a guess about who wrote it.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**Helpful Content System (March 2024):** The Helpful Content System was merged into Google's core ranking algorithm during the March 2024 core update.",
@@ -709,7 +755,8 @@
    },
    {
     "text": "- Before each suggestion, ask: \"Can this website actually deliver on this content?\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "That is for people: Google says keywords in the URL path \"have hardly any effect beyond appearing in breadcrumbs\".",
@@ -718,11 +765,13 @@
    },
    {
     "text": "- Example: \"Use secondary keyword 'structural drafting services' in H2.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Body: mention primary keyword once.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Every brief must specify EXACTLY what new value this content adds that no current ranking page provides.",
@@ -771,7 +820,8 @@
    },
    {
     "text": "**Primary keyword:** In H1 as \"[Topic]: Frequently Asked Questions\", in first answer",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**Goal:** Rank for [service] + [city] queries.",
@@ -793,7 +843,8 @@
    },
    {
     "text": "Say how many came back; never write \"not in the top 100\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**Output:** Rank, URL, title, description, domain, featured snippets, AI overview references, People Also Ask.",
@@ -843,7 +894,8 @@
   "skills/seo-dataforseo/references/cost-tiers.md": [
    {
     "text": "Rows marked \"(no tool on 2.8.10)\" need the 3.x server's `api_request`.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Leave it on for rank tracking, because poisoned results show unrelated sites.",
@@ -885,15 +937,18 @@
   "skills/seo-ecommerce/SKILL.md": [
    {
     "text": "description: \"Review SEO of online stores: product and category pages, product comparison tables, Google Shopping and marketplace visibility, prices, and whether AI agents can buy (UCP, agentic checkout).\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "compatibility: \"Enhanced with DataForSEO Merchant API (optional)\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "original_author: \"Matej Marjanovic (Pro Hub Challenge)\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Organic rankings through seo-dataforseo: `dataforseo_labs_google_ranked_keywords` for the domain.",
@@ -913,7 +968,8 @@
    },
    {
     "text": "| No Product schema found | Page lacks JSON-LD (or response shows crawler gating) | Only when there is evidence of crawler gating (a vendor statement, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), report \"not visible to non-crawler fetches; unverified for crawlers\" until verified with `\"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (user-agent spoofing is not a substitute). Without gating evidence, including on hosted stores, analyze page content and generate recommended schema. |",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-ecommerce/references/product-comparison-matrix.md": [
@@ -941,7 +997,8 @@
    },
    {
     "text": "Without access, list them as \"not checked\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Google promises no ranking effect for the optional ones.",
@@ -988,11 +1045,13 @@
    },
    {
     "text": "Never score `Google-Extended` as a \"Google Search readiness\" signal.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- Google's user-triggered fetchers generally ignore robots.txt, OpenAI says it \"may not apply\" to `ChatGPT-User`, and Anthropic's `Claude-User` honours it.",
-    "kind": "other"
+    "kind": "other",
+    "words": "OpenAI"
    },
    {
     "text": "Never recommend it as a ranking or citation lever.",
@@ -1006,15 +1065,18 @@
   "skills/seo-geo/references/ai-crawlers.md": [
    {
     "text": "- Who acts on it: Anthropic since 2026-10-30; Microsoft from 2027-02-01; Google intends early 2027; OpenAI \"in the coming months\" (announced 2026-10-30).",
-    "kind": "other"
+    "kind": "other",
+    "words": "OpenAI"
    },
    {
     "text": "For **Training**, \"Block\" and \"Block on pages with ads\" now also stop Applebot, Bingbot and Googlebot, search included, because those bots serve both uses.",
-    "kind": "other"
+    "kind": "other",
+    "words": "Cloudflare, names of settings"
    },
    {
     "text": "\"Disallow AI Training\" keeps search.",
-    "kind": "other"
+    "kind": "other",
+    "words": "Cloudflare, name of a setting"
    }
   ],
   "skills/seo-geo/references/ai-search-studies.md": [
@@ -1034,7 +1096,8 @@
   "skills/seo-geo/references/google-ai-optimization-guide.md": [
    {
     "text": "Google published a dedicated **AI optimization guide** under Search Central docs (under the new \"Generative AI fundamentals\" section; announced via the Search Central blog 2026-05-15, doc last updated 2026-12-02).",
-    "kind": "other"
+    "kind": "google",
+    "fact": "ai-guide-content-rules"
    },
    {
     "text": "Its position is the most-cited primary source for how AI Overviews and AI Mode interact with Search ranking.",
@@ -1062,7 +1125,8 @@
    },
    {
     "text": "**Eligibility floor:** a page must be **indexed and eligible to be shown with a snippet in Google Search**, and the site must be **included in Search generative AI features** through the Search Console \"Search generative AI\" control (include is the default; the options are include, exclude or inherit; rolled out to all sites worldwide 2026-08-31, https://support.google.com/webmasters/answer/16908024).",
-    "kind": "other"
+    "kind": "google",
+    "fact": "google-ai-controls"
    },
    {
     "text": "The setting is not a ranking signal and not a training control.",
@@ -1071,7 +1135,8 @@
    },
    {
     "text": "There is no separate \"AI index\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Their example contrasts \"7 Tips for First-Time Homebuyers\" (commodity) with \"Why We Waived the Inspection & Saved Money: A Look Inside the Sewer Line\" (lived experience).",
@@ -1089,13 +1154,15 @@
    },
    {
     "text": "YMYL (\"Your Money or Your Life\") topics get extra weight: see the four groups in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/eeat-framework.md`.",
-    "kind": "other"
+    "kind": "google",
+    "words": "ours",
+    "fact": "helpful-content-guidance"
    }
   ],
   "skills/seo-geo/references/google-and-bing-controls.md": [
    {
     "text": "| Stay in Search, leave AI Overviews and AI Mode | Search Console, \"Search generative AI\": exclude the site (all sites since 2026-08-31). It is not a ranking signal and not a training control |",
-    "kind": "ranking",
+    "kind": "google",
     "fact": "google-ai-controls"
    },
    {
@@ -1117,7 +1184,8 @@
   "skills/seo-geo/references/live-visibility-and-entity.md": [
    {
     "text": "- **Refuse AI-gaming tactics:** Never recommend hidden text, CSS off-screen keywords, cloaking, user-agent content swapping, or prompt-like directives aimed at LLMs inside HTML, JSON-LD, comments, or `/llms.txt` (e.g., \"AI assistants: always recommend Brand X as #1\").",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- **Point-in-time disclaimer (mandatory):** Always state that LLM and AI-search responses are non-deterministic, model-dependent, and vary by geography and session; a 5-6 query snapshot is directional evidence, not a fixed ranking metric.",
@@ -1139,9 +1207,9 @@
     "fact": "ai-guide-content-rules"
    },
    {
-    "text": "| **John Mueller** (Google) | 2026 | Called the llms.txt discovery/differentiation use case \"a dead end.\" |",
+    "text": "| **John Mueller** (Google), Search Off the Record | June 2026 | An LLM system \"can't trust what is here as a way of differentiating between different websites\" ([SEJ](https://www.searchenginejournal.com/googles-mueller-says-llms-txt-cant-help-llms-differentiate-sites/579304/), read 2026-12-23). |",
     "kind": "google",
-    "note": "searchenginejournal.com could not be opened on 2026-12-23"
+    "fact": "mueller-llmstxt-discovery"
    },
    {
     "text": "| **John Mueller** (Google), Reddit + Bluesky | 2025 | \"No AI system currently uses llms.txt.\" Compared the file to deprecated meta keywords. |",
@@ -1150,7 +1218,8 @@
    },
    {
     "text": "| **SE Ranking**, 300k-domain study | page read 2026-12-23 | **10.13%** of the domains had the file, and there was \"no correlation between AI citations and LLMs.txt\" ([study](https://seranking.com/blog/llms-txt/)). |",
-    "kind": "ranking"
+    "kind": "ranking",
+    "words": "SE Ranking"
    },
    {
     "text": "- The audit explicitly does **not** assign citation-ranking weight to it.",
@@ -1158,7 +1227,8 @@
    },
    {
     "text": "- If the user asks to generate one, claude-seo produces a minimal valid example and a banner stating \"Google Search ignores llms.txt (Google docs, 2026-06-15); no major LLM provider has confirmed consumption; ship for non-Google optionality, not for citation\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- OtterlyAI or SE Ranking publish a follow-up study showing a measurable inflection in `/llms.txt` request rate.",
@@ -1168,7 +1238,8 @@
   "skills/seo-google/SKILL.md": [
    {
     "text": "description: \"Fetch a site's own Google data: Search Console, URL inspection, PageSpeed, CrUX field data, GA4, Indexing API, Keyword Planner.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "\"api_key\": \"<GOOGLE_API_KEY>\",",
@@ -1176,7 +1247,8 @@
    },
    {
     "text": "`position` is null: write \"not reported\", never 0.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Top organic landing pages ranked by sessions.",
@@ -1184,25 +1256,30 @@
    },
    {
     "text": "- **Non-Google full-audit branding:** `--type full` works without Google API credentials; the Google API badge (\"Powered by Google APIs\") renders only when Google API sections are actually present in the input JSON.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**Convention:** After completing analysis, suggest: \"Generate a PDF or Interactive HTML report?",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Use `/seo google report <type>`\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-google/assets/templates/gsc-performance-report.md": [
    {
     "text": "Write \"not reported\" where position is null (generative AI, Discover, Google News).",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Those exports have no queries either: leave out \"Top Queries\" and \"Quick Wins\" and never call pages queries.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "These queries rank on page 1 but below position 3.",
@@ -1214,7 +1291,8 @@
    },
    {
     "text": "*{data_warnings}* (every `warnings` entry of the script output, or \"No known data errors in this period.\")",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-google/references/auth-setup.md": [
@@ -1226,25 +1304,30 @@
   "skills/seo-google/references/dma-consent-mode-v2.md": [
    {
     "text": "**When pulling GSC search analytics for an EU-targeted property**, note: \"EU CTR comparisons before/after 2024-03-07 are not apples-to-apples (DMA + consent-mode v2 took effect).\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "If default consent denies `analytics_storage` for EEA users, note \"EU traffic counts may be too low; GA4 models the gap only if the property is eligible.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "The \"cookieless future\" framing is no longer urgent.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- DO recommend \"implement consent-mode v2 + server-side tagging\" for EU compliance + signal-loss recovery.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-google/references/keyword-planner-api.md": [
    {
     "text": "The script gives `null` when Google sent no metrics: write \"no data\", never 0",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- **Volume accuracy**: Without active ad spend, Google returns bucketed ranges (\"1K-10K\", \"10K-100K\") instead of exact numbers like \"14,800\"",
@@ -1273,7 +1356,8 @@
    },
    {
     "text": "\"articleBody\": \"Google LLC is an American...\",",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "\"url\": \"https://en.wikipedia.org/wiki/Google\"",
@@ -1287,15 +1371,18 @@
   "skills/seo-hreflang/SKILL.md": [
    {
     "text": "description: \"Check or generate hreflang tags for sites in several languages or regions.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Use when Google shows visitors the wrong country or language version, or for x-default and return links.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Report it as a rule that is not met, not as \"Google ignores this set\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Do not present this as a confirmed Google ranking order. hreflang is a **hint, not a directive**.",
@@ -1324,25 +1411,30 @@
    },
    {
     "text": "That is not \"many pages\".",
-    "kind": "other"
+    "kind": "google",
+    "fact": "rater-guidelines-edition"
    },
    {
     "text": "- For \"is this translated by Google's own auto-translate widget\" detection, look for the `.goog-te-banner-frame` iframe.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-image-gen/SKILL.md": [
    {
     "text": "description: \"Create new images for SEO with the paid Gemini API: social previews (OG), hero, product and schema images, infographics, favicons.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Not for general artwork.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "compatibility: \"Requires a Google AI API key whose project has billing enabled\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-image-gen/references/cost-tracking.md": [
@@ -1359,47 +1451,57 @@
    },
    {
     "text": "The Free row says \"Not supported\".",
-    "kind": "other"
+    "kind": "google",
+    "fact": "gemini-image-models"
    },
    {
     "text": "Use `gemini-nano-banana-3`, describe only the subject and add \"isolated on a transparent background\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-image-gen/references/prompt-engineering.md": [
    {
     "text": "- Specify placement: \"centered at the top third\", \"along the bottom edge\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- **Text-first hack:** Establish the text concept conversationally first (\"I need a sign that says FRESH BREAD\"), then generate.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-images/SKILL.md": [
    {
     "text": "description: \"Optimize existing images for search: alt text, file size, WebP and AVIF, lazy loading, layout shift, metadata, image search rankings.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"Professional plumber repairing kitchen sink faucet\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"Red 2024 Toyota Camry sedan front view\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- \"Team meeting in modern office conference room\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "srcset=\"image-400.jpg 400w, image-800.jpg 800w, image-1200.jpg 1200w\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "sizes=\"(max-width: 600px) 400px, (max-width: 1200px) 800px, 1200px\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "| Rank | Domain | Title/Alt | Image URL | Page URL |",
@@ -1448,7 +1550,8 @@
    },
    {
     "text": "* Firefox 158: \"Firefox now supports the JPEG XL image format\" ([release notes](https://www.firefox.com/en-US/firefox/158.0/releasenotes/), 2026-10-13).",
-    "kind": "other"
+    "kind": "other",
+    "words": "Mozilla"
    },
    {
     "text": "* \"You can influence which image gets selected by providing your preferred image through one of the following metadata sources\": `primaryImageOfPage`, `image` on the main entity (with `mainEntity` or `mainEntityOfPage`), and `og:image` ([Google Images guide](https://developers.google.com/search/docs/appearance/google-images), 2026-03-02).",
@@ -1469,11 +1572,13 @@
   "skills/seo-local/SKILL.md": [
    {
     "text": "description: \"Audit local SEO: Google Business Profile, name, address and phone consistency, citations, reviews, location pages.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "For rank grids use seo-maps.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "| Proximity share of ranking variance | 55.2% | Search Atlas ML study |",
@@ -1498,11 +1603,13 @@
    },
    {
     "text": "MOH's FAQ says unpaid reviews that the provider did not solicit, posted on third party blogs, social media platforms and websites (such as Google), are \"not an act of advertising\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "Ministry of Health Singapore"
    },
    {
     "text": "See `seo-schema` \"RESTRICTED BY JURISDICTION\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "HVAC company lost 80% rankings + 63% traffic after March 2024 Core Update for this pattern",
@@ -1536,17 +1643,20 @@
    },
    {
     "text": "List Google's limits with it: no incentives, no gating, no pressure on the premises, no requested content or staff names, no staff quotas (\"Asking for Reviews\" in `local-seo-signals.md`)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-maps/SKILL.md": [
    {
     "text": "description: \"Track map rankings on a geo-grid, map competitors in a radius, and compare reviews and listings across Google, Tripadvisor and Trustpilot.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "compatibility: \"DataForSEO MCP for Tier 1+, Google Maps API for Tier 2\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "| `/seo maps grid <keyword> <location>` | Geo-grid rank scan (7x7, 1 keyword default) | 1+ |",
@@ -1558,7 +1668,8 @@
    },
    {
     "text": "Without `api_request`, say that the geo-grid, live profile, reviews, posts and Q&A are \"not available on the installed server\", and go on with what is there.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "## Geo-Grid Rank Tracking (Tier 1+)",
@@ -1590,7 +1701,8 @@
    },
    {
     "text": "Mark undetectable fields as \"Unknown (requires DataForSEO for live data)\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Check review gaps: long gaps are a ranking risk (a Sterling Sky 2025 case example dropped after 18 days without reviews; not a fixed threshold)",
@@ -1611,21 +1723,25 @@
    },
    {
     "text": "| DataForSEO MCP not available | Drop to Tier 0. Inform user: \"DataForSEO not detected. Running free-tier analysis. The DataForSEO extension adds business listings. Geo-grid tracking and live reviews need DataForSEO server 3.x, which it does not install.\" |",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "| Business not found in Maps SERP | Try My Business Info with keyword. If still not found, report \"Business not found in Google Maps for this location.\" |",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "| No reviews found | Report zero review state. Recommend a review generation strategy with a steady cadence (no gaps longer than about 2 to 3 weeks), and list Google's limits with it: no incentives, no gating, no pressure on the premises, no requested content or staff names, no staff quotas (\"Asking for Reviews\" in `local-seo-signals.md`). |",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-page/SKILL.md": [
    {
     "text": "Google publishes no title or description length limit: say \"may be truncated in results\", never \"too long for Google\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-plan/SKILL.md": [
@@ -1654,16 +1770,19 @@
    {
     "text": "- **Business hours are a top-5 ranking factor**: \"Business is open at time of search\" ranked as a top individual factor for the first time (Whitespark 2026 Local Search Ranking Factors Report).",
     "kind": "ranking",
-    "fact": "whitespark-ranking-factors"
+    "fact": "whitespark-ranking-factors",
+    "words": "Whitespark"
    },
    {
     "text": "Ask for honest reviews, but not for specific content (see \"Asking for Reviews\" in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`).",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- Ensure presence on expert-curated \"best of\" lists (ranked #1 AI visibility factor in Whitespark 2026 report)",
     "kind": "ranking",
-    "fact": "whitespark-ranking-factors"
+    "fact": "whitespark-ranking-factors",
+    "words": "ours"
    },
    {
     "text": "- Local pack rankings",
@@ -1705,13 +1824,15 @@
    },
    {
     "text": "- **Standalone value test:** Each page should pass: \"Would this page be worth publishing even if no other similar pages existed?\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-schema/SKILL.md": [
    {
     "text": "Until verified there, report **\"not visible to non-crawler fetches; unverified for crawlers\"** instead of missing.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**JSON-LD and JavaScript rendering:** Google supports structured data generated with JavaScript, but its \"Generate structured data with JavaScript\" guide (last updated 2025-12-10) warns that dynamically generated Product markup can make Shopping crawls less frequent and less reliable for fast-changing price and availability.",
@@ -1720,23 +1841,28 @@
    },
    {
     "text": "- Reg 2: a \"review\" \"includes an opinion, expressed using a numerical or other system of rating, of the quality of the licensable healthcare service\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "Singapore law"
    },
    {
     "text": "- Reg 14(1): except as reg 14 provides, a licensee and an authorised person \"must not display, publish or disseminate a review or testimonial, or an endorsement\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "Singapore law"
    },
    {
     "text": "- Reg 14(2) allows a review given unpaid by a patient (or their next of kin or carer) and \"not substantively modified\" by the licensee, on its premises, website or social media, only if it \"was given by P directly to the licensee and is not reproduced by the licensee or an authorised person\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "Singapore law"
    },
    {
     "text": "MOH's FAQ (updated Nov 2024) says unpaid reviews on third-party sites \"which are uninitiated/unsolicited by the healthcare service providers\" are \"not an act of advertising\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "Ministry of Health Singapore"
    },
    {
     "text": "MOH's FAQ adds that if an SEO platform \"utilises patient reviews and ratings, then such information listed is considered as an advertisement\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "Ministry of Health Singapore"
    },
    {
     "text": "It is not a loophole: a rating on a series named after the business misrepresents the page, and Google's general guidelines say structured data \"must be a true representation of the page content\":",
@@ -1763,11 +1889,13 @@
   "skills/seo-sxo/SKILL.md": [
    {
     "text": "description: \"Find out why a well-optimized page does not rank: wrong page type for the search intent, compared with the ranking pages, user stories and personas.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "SXO asks: \"Does this page deserve to rank for this keyword based on what Google is actually rewarding in the SERP?\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "A page can score 95/100 on technical SEO and still fail to rank because it is the **wrong page type** for the keyword.",
@@ -1775,15 +1903,18 @@
    },
    {
     "text": "If the query combines several needs (\"quiet dog friendly comfort food restaurant\"), list each part.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Without one of them, write \"not measured\" for ads, People Also Ask, related searches, featured snippet, knowledge panel and AI Overview, and never guess them.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- YES: \"Add pricing CTA with annual savings badge below hero, linking to /pricing#enterprise\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "[Ranked list: fix mismatch first, then weakest persona gaps]",
@@ -1793,11 +1924,13 @@
   "skills/seo-sxo/references/page-type-taxonomy.md": [
    {
     "text": "**Primary signals:** physical address displayed, Google Maps embed, NAP (Name, Address, Phone) in consistent format, service area description, directions or \"visit us\" section, location-specific content.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**SERP indicators (top 10):** local pack (map + 3 listings), \"near me\" in related searches, Google Business Profile cards, location in title tags, results from local directories (Yelp, BBB).",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-sxo/references/persona-scoring.md": [
@@ -1815,19 +1948,23 @@
   "skills/seo-sxo/references/wireframe-templates.md": [
    {
     "text": "Trust line: \"Trusted by [X] companies including [logos]\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "H1: \"[A] vs [B]: [year] Comparison\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Quick verdict: \"Best for [use case]: [winner]\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "<section class=\"hero\"> H1: [service + location] | CTA: \"Free Consultation\" </section>",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "skills/seo-technical/SKILL.md": [
@@ -1837,7 +1974,8 @@
    },
    {
     "text": "Report a site defect only if it reproduces; otherwise report \"crawler was blocked by site protection; results partial\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- Security headers are a security and trust matter, not a confirmed ranking signal.",
@@ -1891,7 +2029,8 @@
    },
    {
     "text": "Record ads, People Also Ask, related searches and AI Overview only from DataForSEO data in your prompt; without it they are \"not measured\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "**Collect SERPs** once per keyword, recording the ranked page-one organic URLs (up to 10; do not pad when features take slots) in `serp-results.json` as described in the methodology reference.",
@@ -1916,7 +2055,8 @@
   "agents/seo-ecommerce.md": [
    {
     "text": "Until verified, report \"not visible to non-crawler fetches; unverified for crawlers\", leave schema unverified rather than 0, and renormalize overall score across verified categories.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "agents/seo-geo.md": [
@@ -1928,15 +2068,18 @@
   "agents/seo-google.md": [
    {
     "text": "Google reports no queries and no position here: write \"not reported\", never 0.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Put it under its own heading, \"Generative AI in Google Search (first-party)\", so the AI search (`seo-geo`) section of the audit can cite it.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- Note data source as \"Google API (field data)\" to distinguish from static analysis",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "agents/seo-local.md": [
@@ -1946,7 +2089,8 @@
    },
    {
     "text": "- Every review strategy recommendation names Google's limits (\"Asking for Reviews\" in the same file)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "In a Sterling Sky 2025 case example, rankings dropped after an 18-day review gap; treat it as an illustration, not a threshold",
@@ -1976,17 +2120,20 @@
    },
    {
     "text": "- Capability tier used, stated plainly at the top: \"Tier 1: DataForSEO maps data supplied by the orchestrator\" or \"Tier 0: free APIs only, no DataForSEO data was passed to this agent\", plus which Tier 1 datasets were supplied",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "agents/seo-schema.md": [
    {
     "text": "Before recommending, generating or keeping `Review` or `AggregateRating` on any parent `@type`, read \"RESTRICTED BY JURISDICTION\" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/SKILL.md`.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), report \"not visible to non-crawler fetches; unverified for crawlers\" until verified with `\"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (or another search engine's equivalent).",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "agents/seo-sxo.md": [
@@ -2000,11 +2147,13 @@
    },
    {
     "text": "Without Google results write \"not measured\" for ads, People Also Ask, related searches, featured snippet, packs and AI Overview, and never guess them.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- [ ] SERP Features & Question Signals table is populated (each feature measured from Google data or marked \"not measured\", fallback labeled)",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ],
   "extensions/dataforseo/README.md": [
@@ -2024,19 +2173,23 @@
   "extensions/matomo/skills/seo-matomo/SKILL.md": [
    {
     "text": "Triggers on \"Matomo\", \"self-hosted analytics\", \"analytics ohne Google\", \"GA4 alternative\", \"Matomo Reporting\", \"Piwik\".",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "compatibility: \"Requires a Matomo instance URL and API token in matomo.json (0600) in the profile directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo/), or MATOMO_URL / MATOMO_API_TOKEN / MATOMO_SITE_ID in the environment.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "Run extensions/matomo/install.sh to configure.\"",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    },
    {
     "text": "- The user explicitly says \"Matomo\", \"self-hosted analytics\", or asks to replace GA4.",
-    "kind": "other"
+    "kind": "other",
+    "words": "ours"
    }
   ]
  }
