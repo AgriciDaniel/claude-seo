@@ -69,6 +69,11 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **DataForSEO's real limits are stated.** With the pinned server 2.8.10 a SERP call with depth 100
   returns about 10 results, because the tool also sends `max_crawl_pages` 1. The cost table no longer
   lists three merchant tools that this server does not have. Requests and prices are unchanged.
+- **A WebSearch position is never shown as a ranking.** WebSearch does not return Google's results. The
+  audit data check now rejects values such as "Observed #4 (WebSearch)", which it accepted and suggested
+  before, in ranking fields and in any text. The PDF, HTML and Excel reports print "Not measured" unless
+  Search Console, DataForSEO or another measuring tool gave the rank; a row without data used to say "Not
+  ranking". Older `audit-data.json` files with such a value need it set to `null` before a new report.
 
 ### Changed
 

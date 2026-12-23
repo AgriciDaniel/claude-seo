@@ -170,8 +170,8 @@ def _golden_deliverables_envelope() -> dict:
                     "search_volume": None,
                     "difficulty_score": None,
                     "current_position": None,
-                    "current_ranking": "Not in top 10 (WebSearch)",
-                    "serp_features": ["AI Overview", "PAA"],
+                    "current_ranking": None,
+                    "serp_features": None,
                     "recommended_action": "Create dedicated use-case page",
                     "target_url": "https://example.com/workflow-audit",
                 },
@@ -184,8 +184,8 @@ def _golden_deliverables_envelope() -> dict:
                     "search_volume": None,
                     "difficulty_score": None,
                     "current_position": None,
-                    "current_ranking": "Observed #4 (WebSearch)",
-                    "serp_features": ["Sitelinks"],
+                    "current_ranking": None,
+                    "serp_features": None,
                     "recommended_action": "Optimize title and lead summary",
                     "target_url": "https://example.com/docs",
                 },
@@ -433,9 +433,8 @@ def test_golden_deliverables_envelope_end_to_end(tmp_path: Path) -> None:
     assert "3-6 dedicated use-case pages" in html
     assert "2.4s-3.1s LCP" in html
 
-    # C2: WebSearch qualified rankings render cleanly
-    assert "Not in top 10 (WebSearch)" in html
-    assert "Observed #4 (WebSearch)" in html
+    # C2: rows without a measured ranking say so
+    assert html.count("<td>Not measured</td>") == 2 and "Not ranking" not in html
 
     # C3: WebSearch Proxy title applied
     assert "Search &amp; Entity Grounding Check (WebSearch Proxy)" in html
@@ -552,7 +551,8 @@ def test_c1_competitor_dimensions_mixed_dict_and_string_rows(tmp_path: Path) -> 
     assert rows[2] == ("Editorial velocity", "1 post/month", None, None, "4-8 posts/month across SERP leaders", "Competitors")
 
 
-def test_c2_websearch_current_ranking_qualified_allowed_bare_rejected() -> None:
+def test_c2_websearch_current_ranking_is_null_or_rejected() -> None:
+    """Until 2026-12-23 'Observed #4 (WebSearch)' was valid. WebSearch does not show Google's results."""
     ok_payload = {
         "keyword_opportunities": {
             "data_source": "WebSearch (zero-paid-tool fallback)",
@@ -562,21 +562,7 @@ def test_c2_websearch_current_ranking_qualified_allowed_bare_rejected() -> None:
                     "search_volume": None,
                     "difficulty_score": None,
                     "current_position": None,
-                    "current_ranking": "Observed #4 (WebSearch)",
-                },
-                {
-                    "keyword": "technical seo guide",
-                    "search_volume": None,
-                    "difficulty_score": None,
-                    "current_position": None,
-                    "current_ranking": "#7 (WebSearch)",
-                },
-                {
-                    "keyword": "schema audit",
-                    "search_volume": None,
-                    "difficulty_score": None,
-                    "current_position": None,
-                    "current_ranking": "Not in top 10 (WebSearch)",
+                    "current_ranking": None,
                 },
             ],
         }
@@ -584,6 +570,9 @@ def test_c2_websearch_current_ranking_qualified_allowed_bare_rejected() -> None:
     assert vad.validate_audit_data(ok_payload)["errors"] == []
 
     for bad_field, bad_val in (
+        ("current_ranking", "Observed #4 (WebSearch)"),
+        ("current_ranking", "#7 (WebSearch)"),
+        ("current_ranking", "Not in top 10 (WebSearch)"),
         ("current_ranking", "#4"),
         ("current_ranking", 4),
         ("current_position", 4),

@@ -67,9 +67,10 @@ Audit Mode pass instead of an O(N^2) pairwise SERP overlap matrix:
    `intent`, `est_difficulty`, `opportunity`, `search_volume`, `difficulty_score`,
    `current_position`, `current_ranking`, `serp_features`, `recommended_action`,
    and `target_url`. Under zero-paid-tool WebSearch fallback, set `search_volume`,
-   `difficulty_score`, and `current_position` strictly to `null` (never
-   `"unmeasured (WebSearch)"` or invented numbers) and infer qualitative
-   `est_difficulty` and `opportunity` from top-10 SERP competition.
+   `difficulty_score`, `current_position`, `current_ranking` and `serp_features`
+   strictly to `null` (never `"unmeasured (WebSearch)"` or invented numbers): a
+   WebSearch position is not a Google ranking. Infer qualitative `est_difficulty`
+   and `opportunity` from the pages that WebSearch returned.
 4. **PAA & Question Queries:** Take People Also Ask questions from DataForSEO data;
    WebSearch shows no PAA boxes, so without that data run a question-mining fallback
    ("how/what/why/vs/pricing" queries + forum titles + `keyword_discover.py`) and

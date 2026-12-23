@@ -57,6 +57,7 @@ _audit_score = getattr(_validate_audit_mod, "audit_score", None)
 _is_live_assistant_visibility_source = getattr(
     _validate_audit_mod, "is_live_assistant_visibility_source", None
 )
+_measured_ranking = getattr(_validate_audit_mod, "measured_ranking", None)
 FIX_KIT_LIST_KEYS = tuple(
     getattr(_validate_audit_mod, "FIX_KIT_LIST_KEYS", _DEFAULT_FIX_KIT_LIST_KEYS)
 )
@@ -5389,6 +5390,14 @@ def _build_paa_coverage_svg(items, accent_color="#1e3a5f") -> str:
     return "\n".join(parts)
 
 
+def _ranking_text(item, section):
+    """Measured Google ranking of a keyword row, else "Not measured". WebSearch measures none."""
+    rank = None
+    if callable(_measured_ranking):
+        rank = _measured_ranking(item, section.get("data_source") or section.get("source"))
+    return "Not measured" if rank is None else rank
+
+
 def _build_keyword_opportunities_section(data, section_num, accent_color="#1e3a5f"):
     """Build Keyword Opportunities section with data-source banner and table."""
     raw = _as_dict(data).get("keyword_opportunities")
@@ -5439,9 +5448,7 @@ def _build_keyword_opportunities_section(data, section_num, accent_color="#1e3a5
             )
             opp = (it.get("opportunity") if it.get("opportunity") is not None
                    else it.get("priority") or it.get("opportunity_score") or it.get("volume") or "-")
-            rank = it.get("current_ranking")
-            if rank is None:
-                rank = it.get("position") if it.get("position") is not None else it.get("rank", "Not ranking")
+            rank = _ranking_text(it, meta)
             action = it.get("recommended_action") or it.get("action") or it.get("recommendation") or "-"
             target_url = it.get("target_url") or it.get("url") or ""
             action_html = escape(str(action))
@@ -8502,7 +8509,7 @@ def generate_xlsx(
             ws_find.freeze_panes = "A2"
             _auto_width(ws_find)
 
-    _, kw_items = _extract_section_items(data.get("keyword_opportunities"))
+    kw_section, kw_items = _extract_section_items(data.get("keyword_opportunities"))
     kw_items = [it for it in kw_items if isinstance(it, dict)]
     if kw_items:
         ws_kw = wb.create_sheet("Keyword Opportunities")
@@ -8526,7 +8533,7 @@ def generate_xlsx(
                 it.get("intent") or it.get("search_intent") or "",
                 kw_diff,
                 it.get("opportunity") if it.get("opportunity") is not None else (it.get("priority") or it.get("opportunity_score") or it.get("volume") or ""),
-                it.get("current_ranking") if it.get("current_ranking") is not None else (it.get("position") if it.get("position") is not None else ""),
+                _ranking_text(it, kw_section),
                 it.get("recommended_action") or it.get("action") or it.get("recommendation") or "",
                 it.get("target_url") or it.get("url") or "",
             ])

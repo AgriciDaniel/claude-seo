@@ -56,6 +56,8 @@ _KEYWORD_NUMERIC_FIELDS = (
     "rank",
     "current_ranking",
 )
+# Fields that state a Google ranking, in the order in which the reports read them.
+RANKING_FIELDS = ("current_ranking", "current_position", "position", "rank")
 
 _UNMEASURED_SOURCE_TOKENS = (
     "websearch",
@@ -213,10 +215,17 @@ _LD_JSON_BREAKOUT_TAIL_RE = re.compile(
     r"(?:<script\b|</script|^\s*(?:>|\"|'|})|^\s*<(?:img|svg|iframe|object|embed|body|link|style|meta)\b)",
     re.IGNORECASE,
 )
-_QUALIFIED_WEBSEARCH_RANK_RE = re.compile(
-    r"^\s*(?:observed\s+#\d+\s*\(\s*websearch\s*\)|#\d+\s*\(\s*websearch\s*\)|not\s+in\s+top\s+\d+\s*\(\s*websearch\s*\))\s*$",
+# WebSearch returns titles and URLs from Anthropic's search backend, not Google's results:
+# https://code.claude.com/docs/en/tools-reference (read 2026-12-23).
+_WEBSEARCH_RE = re.compile(r"web[\s_-]?search", re.IGNORECASE)
+# A position with that label inside a longer text, such as "ranks #6 (WebSearch)".
+_WEBSEARCH_POSITION_RE = re.compile(
+    r"(?:#\d+|\b(?:position|rank(?:s|ed|ing)?|top|page)\s+#?\d+)\s*\(\s*(?:via\s+|from\s+|in\s+)?web[\s_-]?search"
+    r"|web[\s_-]?search\s+(?:position|rank(?:ing)?)\s*:?\s*#?\d+",
     re.IGNORECASE,
 )
+_NOT_A_RANKING = ("a WebSearch position is not a Google ranking. Use null, or measure it with "
+                  "Search Console or DataForSEO.")
 
 _FORMATTED_NUMERIC_RE = re.compile(
     r"^\s*"
@@ -515,9 +524,41 @@ def _check_weighted_scores(
     return True
 
 
-def _is_qualified_websearch_ranking(value: Any) -> bool:
-    """True for explicit WebSearch SERP observation strings like 'Observed #4 (WebSearch)'."""
-    return isinstance(value, str) and bool(_QUALIFIED_WEBSEARCH_RANK_RE.match(value))
+def _names_websearch(value: Any) -> bool:
+    return isinstance(value, str) and bool(_WEBSEARCH_RE.search(value))
+
+
+def _states_a_rank(value: Any) -> bool:
+    """True for a number, or a text with one, such as 'Not in top 10' or 'Page 2'."""
+    return _is_numeric_value(value) or (isinstance(value, str) and any(c.isdigit() for c in value))
+
+
+def measured_ranking(item: dict[str, Any], parent_source: Any = None) -> Any:
+    """The Google ranking a report may print for one keyword row, or None when none was measured.
+
+    The row's own source counts before the section's. Both reports use this, because they can
+    also run without the validation gate.
+    """
+    source = _get_source_label(item) or parent_source
+    if not _is_measured_source(source) or _is_unmeasured_source(
+        item.get("source_type"), allow_measured_override=False
+    ):
+        return None
+    value = next((item[f] for f in RANKING_FIELDS if item.get(f) not in (None, "")), None)
+    return None if _names_websearch(value) else value
+
+
+def _check_websearch_positions(node: Any, errors: list[str], path: str = "") -> None:
+    """Reject 'ranks #6 (WebSearch)' in any text; ranking fields have their own check."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key not in RANKING_FIELDS:
+                _check_websearch_positions(value, errors, f"{path}.{key}" if path else str(key))
+    elif isinstance(node, list):
+        for idx, value in enumerate(node):
+            _check_websearch_positions(value, errors, f"{path}[{idx}]")
+    elif isinstance(node, str) and (found := _WEBSEARCH_POSITION_RE.search(node)):
+        errors.append(f"{path} contains {found.group(0)!r}: {_NOT_A_RANKING}")
 
 
 def _find_unavailable_tool_contradictions(
@@ -542,6 +583,13 @@ def _find_unavailable_tool_contradictions(
         if _matches_any_token_wb(cleaned_claim, group) and _matches_any_token_wb(unavail_text, group):
             contradictions.append(group[0])
     return contradictions
+
+
+def _is_unsourced_number(field: str, value: Any) -> bool:
+    """True when a row without a measuring tool states a number or a rank in ``field``."""
+    if field in RANKING_FIELDS:
+        return _states_a_rank(value) and not _names_websearch(value)  # that has its own message
+    return _is_numeric_value(value)
 
 
 def _check_keyword_precision(
@@ -606,6 +654,8 @@ def _check_keyword_precision(
                 errors.append(
                     f"Keyword '{kw_label}' has non-finite {field}={val!r}; must be finite or null."
                 )
+            if field in RANKING_FIELDS and _names_websearch(val):
+                errors.append(f"Keyword '{kw_label}' has {field}={val!r}: {_NOT_A_RANKING}")
 
         if (
             effective_src is None
@@ -614,27 +664,16 @@ def _check_keyword_precision(
         ):
             for field in _KEYWORD_NUMERIC_FIELDS:
                 val = item.get(field)
-                if field == "current_ranking" and _is_qualified_websearch_ranking(val):
-                    continue
-                if _is_numeric_value(val):
+                if _is_unsourced_number(field, val):
                     src_desc = effective_src or source_type or "missing data_source"
-                    if field == "current_ranking":
-                        errors.append(
-                            f"Unmeasured keyword '{kw_label}' (source: {src_desc}) "
-                            f"must not carry bare numeric {field}={val!r}; use null or a qualified "
-                            "observation like 'Observed #4 (WebSearch)' or 'Not in top 10 (WebSearch)'."
-                        )
-                    else:
-                        errors.append(
-                            f"Unmeasured keyword '{kw_label}' (source: {src_desc}) "
-                            f"must not carry numeric {field}={val!r}; set to null."
-                        )
+                    errors.append(
+                        f"Unmeasured keyword '{kw_label}' (source: {src_desc}) "
+                        f"must not carry numeric {field}={val!r}; set to null."
+                    )
         elif not _is_measured_source(effective_src):
             for field in _KEYWORD_NUMERIC_FIELDS:
                 val = item.get(field)
-                if field == "current_ranking" and _is_qualified_websearch_ranking(val):
-                    continue
-                if _is_numeric_value(val):
+                if _is_unsourced_number(field, val):
                     errors.append(
                         f"Keyword '{kw_label}' (source: {effective_src}) carries numeric "
                         f"{field}={val!r}, but that source is not a recognized measured keyword "
@@ -1334,6 +1373,7 @@ def validate_audit_data(
     # Check 3: no fake precision on unmeasured keywords
     checks_run += 1
     _check_keyword_precision(data, errors, warnings)
+    _check_websearch_positions(data, errors)
 
     # Check 4: no fake Google PAA labels
     checks_run += 1

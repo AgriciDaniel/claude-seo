@@ -47,9 +47,10 @@ blog), run a bounded Audit Mode pass instead of an O(N^2) pairwise SERP matrix:
    `current_position`, `current_ranking`, `serp_features`, `recommended_action`,
    and `target_url`.
    - **Zero-paid-tool fallback:** When DataForSEO/GSC data is not passed in,
-     set `search_volume`, `difficulty_score`, and `current_position` to `null`,
-     infer qualitative `est_difficulty` and `opportunity` from top-10 SERP
-     competition, and never invent monthly search volumes or numeric difficulty scores.
+     set `search_volume`, `difficulty_score`, `current_position`, `current_ranking`
+     and `serp_features` to `null`: a WebSearch position is not a Google ranking.
+     Infer qualitative `est_difficulty` and `opportunity` from the pages that WebSearch
+     returned, and never invent monthly search volumes or numeric difficulty scores.
 4. **PAA / Question Queries & SERP Features:** WebSearch is a proxy, not Google's results page: it returns titles and URLs.
    Record ads, People Also Ask, related searches and AI Overview only from DataForSEO data in
    your prompt; without it they are "not measured". For questions then use a
