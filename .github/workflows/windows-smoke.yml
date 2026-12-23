@@ -2,7 +2,7 @@ name: Windows manual installer smoke
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - ".github/workflows/windows-smoke.yml"
       - "install.ps1"

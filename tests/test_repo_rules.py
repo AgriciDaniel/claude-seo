@@ -184,6 +184,16 @@ def test_workflows_put_no_event_text_into_a_shell_line():
                     f"{path.name}: {name}")
 
 
+def test_pull_requests_into_main_and_a_release_branch_are_tested():
+    """A pull request into release/** had no checks. Only the two test workflows take it."""
+    yaml = pytest.importorskip("yaml")
+    # PyYAML reads the bare key `on` as True.
+    events = {path.name: yaml.safe_load(path.read_text(encoding="utf-8"))[True] for path in WORKFLOWS}
+    on_pull_request = {name: on["pull_request"]["branches"] for name, on in events.items() if "pull_request" in on}
+    assert on_pull_request == {name: ["main", "release/**"] for name in ("ci.yml", "windows-smoke.yml")}
+    assert {name: on["push"] for name, on in events.items() if "push" in on} == {"ci.yml": {"branches": ["main"]}}
+
+
 def test_dependency_audit_ignores_one_advisory_that_does_not_reach_us():
     ci = _text(".github/workflows/ci.yml")
     command = next(line for line in ci.splitlines() if "run: pip-audit" in line)
