@@ -63,6 +63,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   pages, the size of a keyword cluster, review sources, and what drift monitoring compares. Install
   requirements stand beside the install commands, and troubleshooting covers plugin installs. A stopped
   audit agent is resumed once before its result counts as partial.
+- **UCP entry versions and missing schema types.** `ucp_check.py` reports a `dev.ucp.*` entry whose
+  version differs from its profile (UCP 2026-08-25 and later). The schema lists now have Recipe, Movie,
+  VacationRental, EmployerAggregateRating, MathSolver and paywalled content, with Google's conditions.
 
 ### Changed
 

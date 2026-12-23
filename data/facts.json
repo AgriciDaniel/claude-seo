@@ -1450,6 +1450,34 @@
       "page_date": null,
       "checked": "2026-12-23",
       "recheck": "2027-06-23"
+    },
+    {
+      "id": "ucp-entry-versions",
+      "fact": "Since UCP 2026-08-25 a dev.ucp entry has the version of its profile",
+      "files": [
+        "scripts/ucp_check.py",
+        "skills/seo-ecommerce/references/ucp-universal-commerce-protocol.md"
+      ],
+      "sources": [
+        "https://ucp.dev/2026-08-25/specification/overview/"
+      ],
+      "page_date": "2026-08-25",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "google-structured-data-gallery",
+      "fact": "Structured data features that Google Search supports",
+      "files": [
+        "skills/seo/references/schema-types.md",
+        "skills/seo-schema/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/search-gallery"
+      ],
+      "page_date": "2026-10-16",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
     }
   ]
 }

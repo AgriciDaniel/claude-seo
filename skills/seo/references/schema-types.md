@@ -41,7 +41,15 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 | ProductGroup | Variant products | name, productGroupID, variesBy, hasVariant |
 | ProfilePage | Author/creator profiles | mainEntity (Person), name, url, description, sameAs |
 | QAPage | Genuine user Q&A pages (one question, community answers) | mainEntity (Question), acceptedAnswer, suggestedAnswer: **fully supported** (not deprecated); expanded comment-thread properties added 2026-03-24 |
+| Recipe | Food recipes | name and image are required; recipeIngredient, recipeInstructions, totalTime, author |
+| Movie | Lists of movies on one site, shown as a carousel on mobile only | name and image are required, inside an ItemList |
+| VacationRental | Holiday homes. Only for sites with Hotel Center access and a Google account manager | name, image, identifier, latitude, longitude, containsPlace.occupancy |
+| EmployerAggregateRating | Ratings of employers, compiled from many users | itemReviewed (Organization), ratingValue, ratingCount or reviewCount |
+| MathSolver | Tools that solve math problems (type `MathSolver` with `LearningResource`) | url, usageInfo, potentialAction (SolveMathAction), learningResourceType |
+| Paywalled content | A property, not a type: tells a paywall from cloaking | isAccessibleForFree on the page's type, hasPart with cssSelector |
 | Education Q&A (Quiz) | Educational quiz / flashcard rich result | Quiz with Question, `eduQuestionType=Flashcard`; carousel expanded to Spanish and Vietnamese on 2025-03-17 and to Portuguese on 2025-04-01 |
+
+The six rows from Recipe to paywalled content come from [Google's gallery](https://developers.google.com/search/docs/appearance/structured-data/search-gallery) and its feature pages, read 2026-12-23.
 
 ---
 

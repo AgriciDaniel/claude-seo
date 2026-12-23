@@ -69,7 +69,9 @@ metadata:
 Read `../seo/references/schema-types.md` for the full list. Key rules:
 
 ### ACTIVE (recommend freely):
-Organization, LocalBusiness, SoftwareApplication, WebApplication, Product, ProductGroup, Offer, Service, Article, BlogPosting, NewsArticle, Review, AggregateRating, BreadcrumbList, WebSite, WebPage, Person, ProfilePage, ContactPage, VideoObject, ImageObject, Event, JobPosting, Course, DiscussionForumPosting
+Organization, LocalBusiness, SoftwareApplication, WebApplication, Product, ProductGroup, Offer, Service, Article, BlogPosting, NewsArticle, Review, AggregateRating, BreadcrumbList, WebSite, WebPage, Person, ProfilePage, ContactPage, VideoObject, ImageObject, Event, JobPosting, Course, DiscussionForumPosting, Recipe
+
+Only for sites of that kind (conditions in `schema-types.md`): Movie, VacationRental, EmployerAggregateRating, MathSolver, and `isAccessibleForFree` for paywalled content.
 
 > **Jurisdiction exception:** `Review` and `AggregateRating` are freely recommendable in most
 > markets, but some regulated verticals restrict a provider displaying reviews about itself. See
