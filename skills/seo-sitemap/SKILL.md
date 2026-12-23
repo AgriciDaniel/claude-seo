@@ -119,7 +119,7 @@ Google documents three subtypes with their own rules, validate per-subtype:
 ### Safe Programmatic Pages (OK at scale)
 ✅ Integration pages (with real setup docs)
 ✅ Template/tool pages (with downloadable content)
-✅ Glossary pages (200+ word definitions)
+✅ Glossary pages (own examples, data or a tool beside each definition)
 ✅ Product pages (unique specs, reviews)
 ✅ User profile pages (user-generated content)
 

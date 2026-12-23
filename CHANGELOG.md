@@ -56,6 +56,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   2026 (one is rated 9.3) and says that PHP 8.2 support ends on 2026-12-31. The Matomo setup no longer
   leads to a token with admin rights. `schema_generate.py` names the fields that Gmail requires for
   flights, events and trains, which it had listed as unknown or incomplete.
+- **No fixed update clocks and no safe word count.** Eight files told the user to review pages quarterly or
+  yearly, or called glossary pages safe with 200 words. They now say what has to change before a page
+  needs an update, as the rater guidelines and the rest of the plugin do.
 
 ### Changed
 

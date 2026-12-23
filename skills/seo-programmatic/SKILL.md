@@ -118,7 +118,7 @@ Third-party reports from 2025, not confirmed by Google:
 ### Safe Programmatic Pages (OK at scale)
 ✅ Integration pages (with real setup docs, API details, screenshots)
 ✅ Template/tool pages (with downloadable content, usage instructions)
-✅ Glossary pages (200+ word definitions with examples, related terms)
+✅ Glossary pages (own examples, data or a tool beside each definition; length does not make them safe)
 ✅ Product pages (unique specs, reviews, comparison data)
 ✅ Data-driven pages (unique statistics, charts, analysis per record)
 

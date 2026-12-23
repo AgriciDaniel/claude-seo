@@ -68,7 +68,7 @@ Google's spam policy on doorway abuse covers substantially similar location page
 
 ### Safe at Scale ✅
 - Integration pages (with real setup docs)
-- Glossary pages (200+ word definitions)
+- Glossary pages (own examples, data or a tool beside each definition)
 - Product pages (unique specs, reviews)
 
 ### Penalty Risk ❌

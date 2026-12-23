@@ -64,7 +64,7 @@ competitive intent keywords with accurate, structured content.
 ### Data Accuracy Requirements
 - All feature claims must be verifiable from public sources
 - Pricing must be current (include "as of [date]" note)
-- Update frequency: review quarterly or when competitors ship major changes
+- Update when a competitor changes price, plan or features, and check these facts before you quote them again
 - Link to source for each competitor data point where possible
 
 ## Schema Markup Recommendations
