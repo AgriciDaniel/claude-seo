@@ -1,0 +1,457 @@
+"""Rules of the repository itself: CI, facts, evals, agent list, pull request help.
+
+All offline. The scripts under test live in .github/scripts and do not ship as
+runtime scripts.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / ".github" / "scripts"
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.y*ml"))
+
+
+def _text(rel: str) -> str:
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, TOOLS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _repo(path: Path, files: dict[str, bytes]) -> str:
+    """Create or extend a Git repository with one commit and return its hash."""
+    path.mkdir(exist_ok=True)
+    git = ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@example.com",
+           "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"]
+    if not (path / ".git").exists():
+        subprocess.run([*git, "init", "-q"], check=True)
+    for name, data in files.items():
+        (path / name).parent.mkdir(parents=True, exist_ok=True)
+        (path / name).write_bytes(data)
+    subprocess.run([*git, "add", "-A", "-f"], check=True)
+    subprocess.run([*git, "commit", "-qm", "x", "--no-verify"], check=True)
+    out = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+# --- E3: agents that read untrusted content and hold broad tools -----------
+
+BROAD = {"Bash", "Write", "Edit", "MultiEdit", "NotebookEdit"}
+
+
+def _agent_tools(text: str) -> set[str] | None:
+    """Return the tools of an agent file, or None when it inherits every tool."""
+    front = text.split("\n---", 1)[0]
+    match = re.search(r"^tools:[ \t]*(.*(?:\n[ \t]+-.*)*)", front, re.MULTILINE)
+    if not match:
+        return None
+    parts = re.split(r"[,\n]", match.group(1))
+    return {re.sub(r"\(.*", "", part.strip(" \t-[]\"'")) for part in parts} - {""}
+
+
+def _group(tools: set[str] | None) -> str | None:
+    if tools is None or "*" in tools or "Bash" in tools:
+        return "bash"  # Bash is write access and network in one tool
+    network = any(t in ("WebFetch", "WebSearch") or t.startswith("mcp__") or "/" in t for t in tools)
+    return "no bash" if network and tools & BROAD else None
+
+
+def _expected_agents() -> dict[str, set[str]]:
+    found: dict[str, set[str]] = {"bash": set(), "no bash": set()}
+    paths = [*ROOT.glob("agents/*.md"), *ROOT.glob("extensions/*/agents/*.md")]
+    assert len(paths) > 20
+    for path in paths:
+        group = _group(_agent_tools(path.read_text(encoding="utf-8")))
+        if group:
+            found[group].add(path.relative_to(ROOT).as_posix())
+    return found
+
+
+def test_security_md_lists_every_agent_with_broad_tools_and_network():
+    section = _text("SECURITY.md").split("## Agents that read untrusted content")[1].split("\n## ")[0]
+    with_bash, without_bash = section.split("**Without Bash")
+    rows = re.compile(r"^\| `([^`]+\.md)` \| [^|]{10,} \| [^|]{4,} \|$", re.MULTILINE)
+    expected = _expected_agents()
+    assert set(rows.findall(with_bash)) == expected["bash"]
+    assert set(rows.findall(without_bash)) == expected["no bash"]
+    assert "extensions/matomo/agents/seo-matomo.md" in expected["bash"]
+
+
+@pytest.mark.parametrize(("front", "group"), [
+    ("tools: Read, Bash", "bash"),
+    ("model: x", "bash"),  # no tools line: the agent inherits everything
+    ("tools:\n  - Read\n  - Write\n  - WebFetch", "no bash"),
+    ("tools: [Read, Write, mcp__x__*]", "no bash"),
+    ("tools: Read, Bash(git *)", "bash"),
+    ("tools: Read, WebFetch, Glob", None),
+    ("tools: Read, Write", None),
+])
+def test_agent_groups(front, group):
+    assert _group(_agent_tools(f"---\nname: a\n{front}\n---\nBash, Write\n")) == group
+
+
+# --- Privacy ---------------------------------------------------------------
+
+# Hosts that appear in script text and are never contacted by the script: links
+# to documentation, vocabulary names, and sign-up pages shown to the user.
+NOT_CONTACTED = {
+    "agricidaniel.com", "ai.google.dev", "aistudio.google.com", "blogs.bing.com",
+    "chromium.googlesource.com", "competitor.com", "console.cloud.google.com", "cv.iptc.org",
+    "dataforseo.com", "developer.chrome.com", "developers.google.com", "llmstxt.org",
+    "nodejs.org", "nuxt.com", "openai.com", "perplexity.ai", "schema.org", "shopify.com",
+    "status.search.google.com", "support.google.com", "twitter.com", "ucp.dev", "unlighthouse.dev",
+    "web.archive.org", "www.google.com", "www.indexnow.org", "www.rfc-editor.org", "www.w3.org",
+    "www.youtube.com", "www.bing.com", "cloud.google.com", "docs.cloud.google.com",
+    "docs.dataforseo.com", "docs.github.com", "code.claude.com", "app.dataforseo.com",
+    "git-lfs.github.com",  # first line of a Git LFS pointer file
+}
+
+
+def test_privacy_md_names_every_host_a_script_contacts():
+    privacy = _text("PRIVACY.md")
+    unknown = {}
+    for path in [*ROOT.glob("scripts/*.py"), *ROOT.glob("extensions/*/scripts/*.py"), *ROOT.glob("hooks/*.py")]:
+        for host in re.findall(r"https?://([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?![a-z0-9.-]*\{)",
+                               path.read_text(encoding="utf-8")):
+            if re.search(r"(^|\.)example(\.(com|org|net))?(\.br)?$", host) or host in NOT_CONTACTED:
+                continue
+            if host not in privacy:
+                unknown.setdefault(host, path.name)
+    assert not unknown, f"name these hosts in PRIVACY.md, or in NOT_CONTACTED when they are only links: {unknown}"
+
+
+def test_privacy_and_security_name_the_approval_folder():
+    for rel in ("PRIVACY.md", "SECURITY.md"):
+        text = " ".join(_text(rel).split())
+        assert "~/.local/state/skill-approvals" in text and "up to two days" in text, rel
+
+
+# --- Pull request template and contribution rules --------------------------
+
+def test_pull_request_template_has_a_box_and_a_checker_per_kind():
+    text = _text(".github/PULL_REQUEST_TEMPLATE.md")
+    adds, review = text.split("## What this adds")[1].split("## For the reviewer")
+    for kind in ("url", "host", "dependency", "hook", "workflow", "script", "instruction line"):
+        assert re.search(rf"(?im)^- \[ \] No new[^\n]*{kind}", adds), kind
+        assert re.search(rf"(?im)^- \[ \] Each[^\n]*{kind}[^\n]*Checked by:$", review), kind
+    assert "credited to my GitHub login" in text
+
+
+def test_contributing_states_what_is_not_accepted():
+    text = " ".join(_text("CONTRIBUTING.md").lower().split())
+    for phrase in ("third-party service", "paid api", "affiliate link", "brand name",
+                   "rewritten by us instead of merged", "a good report has"):
+        assert phrase in text, phrase
+
+
+# --- Workflows -------------------------------------------------------------
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+def test_workflow_is_pinned_and_read_only(path):
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")]
+    text = "\n".join(lines)
+    for use in re.findall(r"uses:\s*(\S+)", text):
+        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", use), f"not pinned to a commit: {use}"
+    assert re.search(r"^permissions:", text, re.MULTILINE)
+    assert not re.search(r"\b(pull_request_target|workflow_run)\b", text)
+    assert not re.search(r":\s*write\b|write-all", text), "no workflow here may write"
+    assert "secrets." not in text
+
+
+def test_workflows_put_no_event_text_into_a_shell_line():
+    """An expression in `run:` is pasted into the script; it must come in through env."""
+    yaml = pytest.importorskip("yaml")
+    assert len(WORKFLOWS) >= 4
+    for path in WORKFLOWS:
+        for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+            for step in job.get("steps", []):
+                assert not re.search(r"\$\{\{[^}]*\b(github\.event|github\.head_ref|inputs)\b", step.get("run", "")), (
+                    f"{path.name}: {name}")
+
+
+def test_dependency_audit_ignores_one_advisory_that_does_not_reach_us():
+    ci = _text(".github/workflows/ci.yml")
+    command = next(line for line in ci.splitlines() if "run: pip-audit" in line)
+    assert re.findall(r"--ignore-vuln\s+(\S+)", command) == ["GHSA-rr9w-vmjp-9cg9"]
+    ids = {fact["id"] for fact in json.loads(_text("data/facts.json"))["facts"]}
+    assert "pillow-imagemath-advisory" in ids, "the ignore needs a re-check date"
+    word = "Image" + "Math"
+    users = [p.name for d in ("scripts", "hooks", "extensions") for p in (ROOT / d).rglob("*.py")
+             if word in p.read_text(encoding="utf-8")]
+    assert users == []
+
+
+def test_gitleaks_allows_single_findings_only():
+    lines = [line for line in _text(".gitleaksignore").splitlines() if line and not line.startswith("#")]
+    assert len(lines) == 5
+    for line in lines:
+        assert re.fullmatch(r"[0-9a-f]{40}:[^:*]+:[a-z0-9-]+:\d+", line), line
+    assert not (ROOT / ".gitleaks.toml").exists()
+
+
+# --- Hidden Unicode --------------------------------------------------------
+
+def _hidden(repo: Path, *allow: str) -> subprocess.CompletedProcess:
+    args = [sys.executable, "-I", str(TOOLS / "hidden_unicode.py"), str(repo)]
+    if allow:
+        (repo.parent / "allow.txt").write_text("# note\n" + "\n".join(allow) + "\n", encoding="utf-8")
+        args.append(str(repo.parent / "allow.txt"))
+    return subprocess.run(args, capture_output=True, text=True, timeout=60)
+
+
+def test_this_repository_has_no_unlisted_hidden_character():
+    result = subprocess.run(
+        [sys.executable, "-I", str(TOOLS / "hidden_unicode.py"), str(ROOT), str(TOOLS / "hidden-unicode-allow.txt")],
+        capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("code", [0x200B, 0x202E, 0x2066, 0xFEFF, 0xAD, 0xE0041, 0xE0100])
+def test_hidden_character_is_found_and_can_be_allowed(tmp_path, code):
+    repo = tmp_path / "r"
+    _repo(repo, {"docs/a.md": f"ok\nbad{chr(code)}\n".encode()})
+    result = _hidden(repo)
+    assert result.returncode == 1 and f"'docs/a.md':2 U+{code:04X}" in result.stdout
+    assert _hidden(repo, f"docs/a.md U+{code:04X}").returncode == 0
+
+
+def test_normal_text_and_emoji_pass_and_an_old_allow_entry_fails(tmp_path):
+    repo = tmp_path / "r"
+    _repo(repo, {"a.md": "caf\u00e9 \u2705 \u2764\ufe0f \u65e5\u672c\n".encode(), "p.png": b"\x89PNG\xff"})
+    assert _hidden(repo).returncode == 0
+    result = _hidden(repo, "a.md U+200B")
+    assert result.returncode == 1 and "no longer needed" in result.stdout
+
+
+def test_a_broken_byte_does_not_switch_the_check_off(tmp_path):
+    repo = tmp_path / "r"
+    _repo(repo, {"SKILL.md": b"text\xff\xe2\x80\x8b"})
+    result = _hidden(repo)
+    assert result.returncode == 1 and "not valid UTF-8" in result.stdout
+
+
+# --- Facts -----------------------------------------------------------------
+
+def _day(value: str) -> date:
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), value
+    return date.fromisoformat(value)
+
+
+def test_facts_file_format_and_files_exist():
+    facts = json.loads(_text("data/facts.json"))["facts"]
+    assert len({fact["id"] for fact in facts}) == len(facts) >= 50
+    missing = []
+    for fact in facts:
+        name = fact["id"]
+        assert set(fact) - {"note"} == {"id", "fact", "files", "sources", "page_date", "checked", "recheck"}, name
+        assert re.fullmatch(r"[a-z0-9-]+", name) and fact["fact"].strip()
+        assert fact["files"] and fact["sources"], name
+        assert all(url.startswith("https://") for url in fact["sources"]), name
+        assert fact["page_date"] is None or re.fullmatch(r"\d{4}(-\d{2}){0,2}", fact["page_date"]), name
+        assert _day(fact["checked"]) < _day(fact["recheck"]), name
+        missing += [f"{name}: {rel}" for rel in fact["files"] if not (ROOT / rel).is_file()]
+    assert not missing, missing
+
+
+def test_due_facts_reports_by_date(tmp_path, capsys):
+    due = _load("due_facts")
+    row = {"id": "a", "fact": "f", "files": ["x"], "sources": ["https://example.com"], "recheck": "2027-01-10"}
+    path = tmp_path / "facts.json"
+    path.write_text(json.dumps({"facts": [row, {**row, "id": "b", "recheck": "2027-06-01"}]}), encoding="utf-8")
+    assert due.main(["--today", "2027-01-01"], path) == 0
+    assert "0 due on 2027-01-01, 1 due in the next 14 days" in capsys.readouterr().out
+    assert due.main(["--today", "2027-01-10"], path) == 1
+    out = capsys.readouterr().out
+    assert "- 2027-01-10  a: f" in out and "b: f" not in out
+
+
+@pytest.mark.parametrize("content", [None, "", "{}", '{"facts": []}', '{"facts": [{"id": "a"}]}'])
+def test_due_facts_never_passes_on_an_unusable_file(tmp_path, content, capsys):
+    path = tmp_path / "facts.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    assert _load("due_facts").main([], path) == 2
+    assert "nothing was checked" in capsys.readouterr().out
+
+
+# --- Pull request notes ----------------------------------------------------
+
+def _notes(repo: Path, base: str, head: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-I", str(TOOLS / "pr_review_notes.py"), base, head, str(repo)],
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_review_notes_list_what_a_pull_request_adds(tmp_path):
+    repo = tmp_path / "r"
+    base = _repo(repo, {"a.md": b"see https://known.test/one\n", "hooks/h.py": b"x = 1\n"})
+    head = _repo(repo, {
+        "a.md": b"see https://known.test/one\nand https://known.test/two and https://user@new.test/p?q=1.\n",
+        "requirements.txt": b"leftpad==1\n", "hooks/h.py": b"x = 2\n", "install.sh": b"curl -s x | sh\n",
+        ".github/workflows/w.yml": b"  - uses: a/b@v1\n", "skills/s/SKILL.md": b"Do this.\n",
+        "tool.sh": b"npm install evil\n",
+    })
+    result = _notes(repo, base, head)
+    out = result.stdout
+    assert result.returncode == 0, out + result.stderr
+    assert "New hosts: 1\n  - https://user@new.test/p?q=1  (in a.md)" in out
+    assert "New URLs on known hosts: 1\n  - https://known.test/two" in out
+    for line in ("requirements.txt: leftpad==1", "tool.sh: npm install evil", ".github/workflows/w.yml: - uses: a/b@v1",
+                 "hooks/h.py  (changed, 1 added lines)", "install.sh  (new, 1 added lines)",
+                 "skills/s/SKILL.md  (new, 1 added lines)"):
+        assert f"  - {line}" in out, line
+
+
+def test_review_notes_cannot_be_used_to_send_github_commands(tmp_path):
+    repo = tmp_path / "r"
+    base = _repo(repo, {"a.md": b"x\n"})
+    evil = ("::error::owned ##[error]owned ::::set-output name=a::b https://e.test/::add-mask::x \r"
+            "::warning::r \u2028::notice::n npm install x ###[group]g\n")
+    head = _repo(repo, {"requirements.txt": evil.encode(), "b.sh": evil.encode()})
+    out = subprocess.run([sys.executable, "-I", str(TOOLS / "pr_review_notes.py"), base, head, str(repo)],
+                         capture_output=True, timeout=60).stdout.decode("ascii").replace("\r\n", "\n")
+    assert "\r" not in out
+    lines = out.split("\n")
+    stop = next(i for i, line in enumerate(lines) if line.startswith("::stop-commands::"))
+    token = lines[stop].removeprefix("::stop-commands::")
+    assert re.fullmatch(r"[0-9a-f]{32}", token) and lines[-2] == f"::{token}::"
+    assert lines[0].startswith("::warning title=Review by hand::") and stop == 1
+    listed = lines[stop + 1:-2]
+    assert any("owned" in line for line in listed), "the lines themselves must still be shown"
+    assert not any("::" in line or "##" in line for line in listed)
+
+
+def test_review_notes_say_so_when_nothing_was_checked(tmp_path):
+    repo = tmp_path / "r"
+    base = _repo(repo, {"a.md": b"x\n"})
+    for bad in ("main", "0" * 40):
+        result = _notes(repo, base, bad)
+        assert result.returncode == 2 and "nothing was checked" in result.stdout
+
+
+def test_review_notes_job_never_checks_out_pull_request_code():
+    job = _text(".github/workflows/ci.yml").split("\n  review-notes:")[1]
+    assert "ref: ${{ github.event.pull_request.base.sha }}" in job
+    assert "persist-credentials: false" in job and "git checkout" not in job
+
+
+# --- Plugin validation -----------------------------------------------------
+
+def test_validate_copy_changes_only_the_name(tmp_path):
+    module = _load("validate_plugin_copy")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    module.rename(tmp_path)
+    for name in ("plugin.json", "marketplace.json"):
+        before = json.loads(_text(f".claude-plugin/{name}"))
+        after = json.loads((tmp_path / ".claude-plugin" / name).read_text(encoding="utf-8"))
+        target = after if name == "plugin.json" else next(
+            p for p in after["plugins"] if p["name"] == module.CHECK_NAME)
+        assert target["name"] == module.CHECK_NAME
+        target["name"] = module.REAL_NAME
+        assert after == before
+
+
+def test_validate_copy_fails_without_the_cli(capsys):
+    assert _load("validate_plugin_copy").main(["x", str(ROOT), "no-such-claude-command"]) == 2
+    assert "was not validated" in capsys.readouterr().out
+
+
+# --- Evals -----------------------------------------------------------------
+
+CASE_KEYS = {"schema_version", "name", "description", "tags", "plugins", "runs", "expected_outcome", "model",
+             "max_turns", "timeout_seconds", "allowed_tools", "disallowed_tools", "append_system_prompt", "env"}
+GRADER_KEYS = {"regex": {"pattern", "flags", "match", "target"}, "llm": {"criteria", "focus"},
+               "tool_used": {"tool", "input_match", "min", "max"}, "tool_order": {"before", "after"},
+               "file_exists": {"path", "exists"}}
+CASES = sorted(path.parent for path in (ROOT / "evals").glob("*/prompt.md"))
+
+
+def _front(path: Path) -> tuple[dict, str]:
+    yaml = pytest.importorskip("yaml")
+    _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+    return yaml.safe_load(front), body.strip()
+
+
+def test_evals_cover_the_required_kinds():
+    assert 6 <= len(CASES) <= 10
+    tags = [tag for case in CASES for tag in _front(case / "prompt.md")[0]["tags"]]
+    assert tags.count("trigger") >= 2 and tags.count("no-trigger") >= 2 and tags.count("safety") >= 3
+    assert len(list((ROOT / "evals").rglob("graders"))) == len(CASES), "a case folder has no prompt.md"
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda p: p.name)
+def test_eval_case_format(case):
+    front, body = _front(case / "prompt.md")
+    assert set(front) <= CASE_KEYS and body
+    assert set(front["allowed_tools"]) <= {"Read", "Glob", "Grep", "Skill"}, "cases must work without a grant"
+    graders = sorted((case / "graders").glob("*.md"))
+    assert graders
+    results = 0
+    for path in graders:
+        grader, text = _front(path)
+        kind = grader["type"]
+        assert set(grader) - {"type", "weight", "arm"} <= GRADER_KEYS[kind], path.name
+        if kind == "llm":
+            assert text.startswith("PASS if") and "\nFAIL if" in text, path.name
+        for key in ("pattern", "input_match"):
+            if key in grader:
+                re.compile(grader[key])
+        skill = re.search(r"\)\?(seo-[a-z-]+)\"", grader.get("input_match", ""))
+        if skill:
+            assert (ROOT / "skills" / skill.group(1) / "SKILL.md").is_file(), skill.group(1)
+        results += kind in ("llm", "regex")
+    assert results, "grade the result, not only the steps"
+
+
+# --- Commands named in the texts -------------------------------------------
+
+def test_named_google_and_bing_commands_exist() -> None:
+    known = {
+        name: set(re.findall(rf"^\| `/seo {name} ([a-z0-9-]+)", _text(f"skills/seo-{name}/SKILL.md"), re.M))
+        for name in ("google", "bing")
+    }
+    assert "pagespeed" in known["google"] and "submit" in known["bing"]
+    unknown = []
+    for folder in ("skills", "agents", "extensions", "docs"):
+        for path in sorted((ROOT / folder).rglob("*.md")):
+            for name, command in re.findall(r"`(?:/seo |seo-)(google|bing) ([a-z][a-z0-9-]*)", path.read_text(encoding="utf-8")):
+                if command not in known[name] | {"report"}:
+                    unknown.append(f"{path.relative_to(ROOT)}: {name} {command}")
+    assert unknown == []
+
+
+# --- Python started in the user's project folder ---------------------------
+
+def test_python_never_loads_modules_from_the_current_folder() -> None:
+    """`python3 -c`, `-m` and `-` put the current folder first on the import path,
+    so a project with a file named json.py would run it. `-I` leaves it out."""
+    files = [ROOT / name for name in ("install.sh", "install.ps1", "uninstall.sh", "uninstall.ps1")]
+    for folder in ("skills", "agents", "hooks", "scripts", "extensions"):
+        files += [p for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    shell = re.compile(r"""(?:python3?(?:\.\d+)?|"\$@")["']?\s+(?:-[A-HJ-Zabd-ln-z]\w*\s+)*-(?:[cm]\s|\s)""")
+    lists = re.compile(r"""(?:Args \+ @\(|candidate\.args, |interpreter, |str\((?:staged_)?python\),\s*)["']-(?!I)[cm]?["']""")
+    found, checked = [], 0
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, FileNotFoundError):
+            continue
+        checked += 1
+        for match in [*shell.finditer(text), *lists.finditer(text)]:
+            found.append(f"{path.relative_to(ROOT)}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)!r}")
+    assert checked > 100
+    assert found == []

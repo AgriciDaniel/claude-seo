@@ -7,7 +7,9 @@ Usage:
     presets.py list
     presets.py show NAME
     presets.py create NAME --colors "#hex,#hex" --style "..." [options]
-    presets.py delete NAME --confirm
+    presets.py delete NAME
+
+`delete` makes a plan and stops (exit 3) until a person approved it.
 """
 
 import argparse
@@ -16,7 +18,30 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import generate as banana  # noqa: E402
+
 PRESETS_DIR = Path.home() / ".banana" / "presets"
+
+
+class PresetError(ValueError):
+    """A preset that cannot be used."""
+
+
+def read_preset(name):
+    """Read a preset for another script. Raises PresetError instead of exiting."""
+    if not re.fullmatch(r"[a-zA-Z0-9_\-]+", name):
+        raise PresetError(f"preset name '{name}' may only contain letters, numbers, hyphens, and underscores")
+    try:
+        preset = json.loads((PRESETS_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise PresetError(f"preset '{name}' not found") from None
+    except (OSError, ValueError) as exc:
+        raise PresetError(f"preset '{name}' cannot be read: {exc}") from None
+    if not isinstance(preset, dict):
+        raise PresetError(f"preset '{name}' is not a JSON object")
+    return preset
 
 
 def _ensure_dir():
@@ -46,7 +71,7 @@ def _load_preset(name):
     if not path.exists():
         print(f"Error: Preset '{name}' not found.", file=sys.stderr)
         sys.exit(1)
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -60,11 +85,11 @@ def cmd_list(args):
     print(f"Available presets ({len(presets)}):\n")
     for p in presets:
         try:
-            with open(p, "r") as f:
+            with open(p, "r", encoding="utf-8") as f:
                 data = json.load(f)
             desc = data.get("description", "No description")
             print(f"  {p.stem:20s} - {desc}")
-        except (json.JSONDecodeError, KeyError):
+        except (ValueError, KeyError):
             print(f"  {p.stem:20s} - (invalid preset file)")
 
 
@@ -96,7 +121,7 @@ def cmd_create(args):
         "default_resolution": args.resolution or "2K",
     }
 
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(preset, f, indent=2)
 
     print(f"Preset '{args.name}' created at {path}")
@@ -104,14 +129,24 @@ def cmd_create(args):
 
 
 def cmd_delete(args):
-    """Delete a preset."""
-    if not args.confirm:
-        print("Error: Pass --confirm to delete the preset.", file=sys.stderr)
-        sys.exit(1)
+    """Delete a preset, after approval."""
+    gate = banana.load_gate()
     path = _preset_path(args.name)
     if not path.exists():
         print(f"Error: Preset '{args.name}' not found.", file=sys.stderr)
         sys.exit(1)
+    content = path.read_bytes()
+    gate.gate_or_exit(
+        args.plan,
+        app="claude-seo",
+        action=f"delete the image preset '{path.stem}'",
+        target=str(path.resolve()),
+        items=1,
+        max_cost_usd="0",
+        details=[f"content: {content.decode('utf-8', 'replace')}", "there is no other copy"],
+        params={},
+        inputs={"preset": content},
+    )
     path.unlink()
     print(f"Preset '{args.name}' deleted.")
 
@@ -142,7 +177,7 @@ def main():
     # delete
     p_delete = sub.add_parser("delete", help="Delete a preset")
     p_delete.add_argument("name", help="Preset name")
-    p_delete.add_argument("--confirm", action="store_true", help="Confirm deletion")
+    p_delete.add_argument("--plan", metavar="ID", help="ID of an approved plan (made by a first run without --plan)")
 
     args = parser.parse_args()
     cmds = {"list": cmd_list, "show": cmd_show, "create": cmd_create, "delete": cmd_delete}

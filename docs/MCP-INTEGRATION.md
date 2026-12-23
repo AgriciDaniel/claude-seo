@@ -24,7 +24,7 @@ curl -H "X-Goog-Api-Key: YOUR_API_KEY" \
 
 ### Google Search Console
 
-For organic search data, use the `mcp-server-gsc` MCP server by [ahonn](https://github.com/ahonn/mcp-server-gsc). Provides search performance data, URL inspection, and sitemap management.
+For organic search data, use the `mcp-server-gsc` MCP server by [ahonn](https://github.com/ahonn/mcp-server-gsc). Provides search performance data, URL inspection, and sitemap management. It is read-only unless you set `GSC_ALLOW_WRITE=true` (README of 0.4.0, checked 2026-12-22).
 
 **Configuration:**
 
@@ -37,44 +37,21 @@ Always pin an exact audited package version when running community MCP servers v
       "command": "npx",
       "args": ["-y", "mcp-server-gsc@<exact-version>"],
       "env": {
-        "GOOGLE_CREDENTIALS_PATH": "/path/to/credentials.json"
+        "GOOGLE_APPLICATION_CREDENTIALS": "/path/to/credentials.json"
       }
     }
   }
 }
 ```
 
-### PageSpeed Insights MCP Server
+For PageSpeed and Lighthouse, use the bundled `pagespeed_check.py` and `lighthouse_agentic.py`; no MCP server is needed.
 
-Use `mcp-server-pagespeed` by [enemyrr](https://github.com/enemyrr/mcp-server-pagespeed) for Lighthouse audits, CWV metrics, and performance scoring via MCP.
-
-**Configuration:**
-
-Always pin an exact audited version (replace `<exact-version>` with the reviewed npm release), or prefer the bundled `pagespeed_check.py` and `lighthouse_agentic.py` scripts.
-
-```json
-{
-  "mcpServers": {
-    "pagespeed": {
-      "command": "npx",
-      "args": ["-y", "mcp-server-pagespeed@<exact-version>"],
-      "env": {
-        "PAGESPEED_API_KEY": "your-api-key"
-      }
-    }
-  }
-}
-```
-
-### Official SEO MCP Servers (2025-2026)
-
-The MCP ecosystem for SEO has matured significantly. These are production-ready integrations:
+### SEO MCP Servers
 
 | Tool | Package / Endpoint | Type | Notes |
 |------|-------------------|------|-------|
 | **Google Search Console** | `mcp-server-gsc` | Community | By ahonn. Search performance, URL inspection, sitemaps. |
-| **PageSpeed Insights** | `mcp-server-pagespeed` | Community | By enemyrr. Lighthouse audits, CWV metrics, performance scoring. |
-| **DataForSEO** | `dataforseo-mcp-server` | Official extension | 9 modules, 79 tools, 23 commands. Install: `./extensions/dataforseo/install.sh`. See [extension docs](../extensions/dataforseo/README.md). |
+| **DataForSEO** | `dataforseo-mcp-server` | Our extension | 9 modules, 80 tools, 23 commands. Install: `./extensions/dataforseo/install.sh`. See [extension docs](../extensions/dataforseo/README.md). |
 
 ## API Usage Examples
 
@@ -118,10 +95,9 @@ def get_crux_data(url: str, api_key: str) -> dict:
 | Metric | Description |
 |--------|-------------|
 | LCP | Largest Contentful Paint (lab) |
-| INP | Interaction to Next Paint (estimated) |
 | CLS | Cumulative Layout Shift (lab) |
 | FCP | First Contentful Paint |
-| TBT | Total Blocking Time |
+| TBT | Total Blocking Time (lab stand-in for INP; INP itself exists only as field data) |
 | Speed Index | Visual progress speed |
 
 ### From CrUX (Field Data)

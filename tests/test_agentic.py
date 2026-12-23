@@ -1,7 +1,7 @@
 """Tests for the seo-agentic scripts.
 
 Coverage:
-    scripts/lighthouse_agentic.py: the Lighthouse 13.8.0 fraction rules, run
+    scripts/lighthouse_agentic.py: the Lighthouse 13.9.1 fraction rules, run
         against a real PSI result (tests/fixtures) and synthetic edge cases.
     scripts/agentic_check.py: RFC 9309 group selection, Content-Signal parsing,
         Lighthouse llms-txt parity, ARD conformance, Link header parsing,
@@ -338,14 +338,16 @@ def test_catalog_errors():
     entry["representativeQueries"] = ["only one"]
     bad["collections"] = []
     result = ac.validate_ai_catalog(json.dumps(bad))
-    # Lighthouse 13.8.0: a bad identifier and url plus data are errors; one query and a
-    # top-level 'collections' are warnings (13.5.0 made 'collections' an error).
-    assert len(result["errors"]) == 2
+    # Lighthouse 13.9.1: url plus data is an error; an identifier outside urn:air, one
+    # query and a top-level 'collections' are warnings (13.8.0 made the identifier an error).
+    assert len(result["errors"]) == 1 and "both 'url' and 'data'" in result["errors"][0]
+    assert any("identifier 'docs'" in w for w in result["warnings"])
     assert any("collections" in w for w in result["warnings"])
     assert any("1 representativeQueries" in w for w in result["warnings"])
     assert ac.validate_ai_catalog("{not json")["errors"]
-    # 13.6.0 dropped the root specVersion requirement.
-    assert ac.validate_ai_catalog('{"entries": []}')["errors"] == []
+    # 13.6.0 dropped the root specVersion requirement; 13.9.0 warns when it is missing.
+    empty = ac.validate_ai_catalog('{"entries": []}')
+    assert empty["errors"] == [] and any("specVersion" in w for w in empty["warnings"])
 
 
 def test_ard_not_applicable_without_signal():
@@ -376,15 +378,16 @@ def test_ard_reads_the_well_known_ard_path_without_a_signal():
         checks, data = ac.audit_ard("https://example.com", [], {})
     assert checks[0]["status"] == "pass"
     assert data["catalog_url"] == "https://example.com/.well-known/ard.json"
-    assert data["discovery_source"] == "wellKnown" and not data["legacy"]
+    assert data["discovery_source"] == "wellKnown"
 
 
-def test_ard_legacy_well_known_location_only_warns():
+def test_ard_ai_catalog_well_known_location_passes():
+    """Lighthouse 13.9.0 removed the 0.9 score for ai-catalog.json, the name for new publishers."""
     with patch.object(ac, "fetch", side_effect=_ard_fetch({
             "/.well-known/ai-catalog.json": _rec(200, json.dumps(VALID_CATALOG))})):
         checks, data = ac.audit_ard("https://example.com", [], {})
-    assert checks[0]["status"] == "warn" and data["legacy"]
-    assert "/.well-known/ard.json" in checks[0]["fix"]
+    assert checks[0]["status"] == "pass"
+    assert data["discovery_source"] == "aiCatalogWellKnown"
 
 
 def test_ard_server_error_without_a_signal_fails():
@@ -478,7 +481,7 @@ def test_llms_draft_passes_lighthouse_rules():
 def test_ai_catalog_draft_validates():
     result = af.draft_ai_catalog("Example.com", ["Docs MCP|application/mcp-server-card+json|https://e.test/c"])
     assert result["validation"]["errors"] == []
-    assert result["catalog"]["entries"][0]["identifier"] == "urn:air:example-com:docs-mcp"
+    assert result["catalog"]["entries"][0]["identifier"] == "urn:air:example.com:docs-mcp"
 
 
 def test_webmcp_draft_binds_to_form_and_marks_consequential():
@@ -498,7 +501,7 @@ def test_webmcp_draft_binds_to_form_and_marks_consequential():
     assert '"enum": [\n' in js or '"enum": ["sales"]' in js.replace("\n", "").replace("  ", "")
 
 
-def test_fix_output_never_overwrites(tmp_path, monkeypatch):
+def test_fix_output_keeps_a_file_without_overwrite(tmp_path, monkeypatch):
     target = tmp_path / "robots.txt"
     target.write_text("keep", encoding="utf-8")
     src = tmp_path / "in.txt"
@@ -534,16 +537,24 @@ def test_orphan_rules_stay_inert_when_a_group_is_added():
     assert group["rules"] == [] and "Allow" not in draft
 
 
-@pytest.mark.parametrize("status", [503, 403, None])
-def test_robots_fix_refuses_to_draft_after_failed_fetch(status, monkeypatch):
+@pytest.mark.parametrize("status", [503, 500, 451, 429, 403, 401, 400, None])
+def test_robots_fix_refuses_to_draft_after_failed_fetch(status, monkeypatch, capsys):
+    """Only a 404 or 410 says that there is no file; a blocked one still has rules."""
     monkeypatch.setattr(af, "fetch", lambda url: _rec(status) if status else
                         {**_rec(None), "error": "network"})
     monkeypatch.setattr(sys, "argv", ["agentic_fix.py", "robots", "https://example.com"])
-    if status == 403:  # a 4xx means "no robots.txt": drafting a new file is correct
+    with pytest.raises(SystemExit) as exc:
         af.main()
-    else:
-        with pytest.raises(SystemExit):
-            af.main()
+    assert "--file" in str(exc.value)
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_robots_fix_starts_a_new_file_when_there_is_none(status, monkeypatch, capsys):
+    monkeypatch.setattr(af, "fetch", lambda url: _rec(status))
+    monkeypatch.setattr(sys, "argv", ["agentic_fix.py", "robots", "https://example.com"])
+    af.main()
+    assert capsys.readouterr().out.startswith("User-agent: *\nContent-Signal: ")
 
 
 def test_decode_survives_unknown_charset_and_defaults_to_utf8():
@@ -808,7 +819,7 @@ def test_the_hostile_cases_are_full_size():
     assert HOSTILE_CHARS >= ac.MAX_BODY
 
 
-# Lighthouse 13.8.0 behaviour (issue #550, PR #551)
+# Lighthouse discovery behaviour (issue #550, PR #551; order as of 13.9.1)
 
 def test_ard_fetches_only_the_first_advertised_link_per_source():
     """Lighthouse takes the first link per relation, so many links cost at most seven fetches."""
@@ -914,3 +925,32 @@ def test_llms_txt_served_as_html_fails(body, ctype):
 def test_llms_txt_with_an_html_tag_but_a_text_content_type_is_markdown():
     body = "<head> is a tag name\n# Title\n\n[Docs](https://example.com/docs) and more words."
     assert ac._lighthouse_llms_txt(200, body, "text/plain")["lighthouse"] == "pass"
+
+
+def _entry_ids(entries: list) -> tuple[list, list]:
+    result = af.draft_ai_catalog("example.com", entries)
+    return [e["identifier"] for e in result["catalog"]["entries"]], result["identifier_notes"]
+
+
+def test_ai_catalog_names_without_latin_letters_get_their_own_identifier():
+    ids, notes = _entry_ids([f"{name}|text/html|https://e.test/{n}" for n, name in
+                             enumerate(["\u6587\u6863", "\u8cc7\u6599", "Docs"])])
+    assert ids == ["urn:air:example.com:entry-1", "urn:air:example.com:entry-2",
+                   "urn:air:example.com:docs"]
+    assert len(notes) == 2 and "entry-1" in notes[0]
+
+
+def test_ai_catalog_identifiers_are_unique():
+    ids, notes = _entry_ids([f"{name}|text/html|https://e.test/" for name in
+                             ["Docs", "docs!", "Docs 2", "Docs \u6587"]])
+    assert ids == [f"urn:air:example.com:{n}" for n in ("docs", "docs-2", "docs-2-2", "docs-3")]
+    assert len(notes) == 3
+
+
+def test_ai_catalog_warns_about_a_placeholder_identifier(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["agentic_fix.py", "ai-catalog", "--publisher", "example.com",
+                                      "--entry", "\u6587\u6863|text/html|https://e.test/"])
+    af.main()
+    captured = capsys.readouterr()
+    assert "entry-1" in captured.err
+    json.loads(captured.out)

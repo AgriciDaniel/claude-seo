@@ -4,6 +4,8 @@
 
 Verify brand/entity presence in Google's Knowledge Graph.
 
+> Google is moving this API to **Cloud Enterprise Knowledge Graph** and tells new users to start there. No end date is given (https://developers.google.com/knowledge-graph, checked 2026-12-22).
+
 **Endpoint:** `GET https://kgsearch.googleapis.com/v1/entities:search`
 
 | Param | Description |
@@ -38,35 +40,13 @@ Verify brand/entity presence in Google's Knowledge Graph.
 
 **Use for SEO:** Verify if a brand has a Knowledge Panel, check entity disambiguation, find related entities.
 
-**Quota:** 100,000 reads/day. Free. API key only.
+**Quota:** 100,000 reads/day (not confirmed in current docs; see the Quotas page of your project). Free. API key only.
 
 ---
 
 ## Custom Search JSON API
 
-Programmatic Google search results (limited).
-
-**Endpoint:** `GET https://customsearch.googleapis.com/customsearch/v1`
-
-| Param | Description |
-|-------|-------------|
-| `key` | API key (required) |
-| `cx` | Programmable Search Engine ID (required) |
-| `q` | Search query |
-| `num` | Results per page (1-10) |
-| `start` | Start index (max 91) |
-| `dateRestrict` | Date restriction (e.g., `d30` for 30 days) |
-| `gl` | Country (e.g., `us`) |
-| `lr` | Language restriction |
-| `searchType` | `image` for image search |
-| `siteSearch` | Restrict to a domain |
-
-**Limitations:**
-- Max 100 total results per query (10 pages x 10 results)
-- **CLOSED to new customers as of 2025.** Existing customers must migrate by January 2027.
-- 100 queries/day free, $5 per 1,000 up to 10,000/day
-
-**For SERP data, prefer DataForSEO** (`/seo dataforseo serp`) which has no such limitations.
+Ends on 2027-01-01 and is closed to new customers, so no script uses it (https://developers.google.com/custom-search/v1/overview, checked 2026-12-22). For SERP data use DataForSEO (`/seo dataforseo serp`).
 
 ---
 

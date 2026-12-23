@@ -103,6 +103,8 @@ _CTA_TAIL_PATTERNS = (
     r"(?:boost|improve|upgrade) (?:your )?(?:\w+ ){0,3}now",
     # "Sign up free.", "Sign up today."
     r"sign up (?:free|now|today)",
+    # "Shop now!", "Buy now.", "Order today."
+    r"(?:shop|buy|order) (?:now|today)",
 )
 _CTA_TAIL_RE = re.compile(
     r"(" + "|".join(_CTA_TAIL_PATTERNS) + r")[.!]*\s*$", re.IGNORECASE
@@ -139,12 +141,28 @@ def _normalise(text: str) -> str:
     return " ".join(_NON_ALNUM_RE.sub(" ", text.lower()).split())
 
 
-def _title_core(title: str) -> str:
-    """The claim the title makes, without its brand suffix.
+def _title_cores(title: str) -> list[str]:
+    """Parts of the title a description may repeat, shortest first.
 
-    "Keyword Density Checker | Credify" -> "Keyword Density Checker".
+    "Towels | Soft Flax Towels | Acme" gives "Towels", "Towels | Soft Flax
+    Towels" and the full title, because the brand is only the last part.
     """
-    return _BRAND_SEPARATOR_RE.split(title)[0].strip()
+    ends = [m.start() for m in _BRAND_SEPARATOR_RE.finditer(title)]
+    cores = [title[:ends[0]], title[:ends[-1]]] if ends else []
+    return list(dict.fromkeys(core.strip() for core in [*cores, title]))
+
+
+def _echoed_core(title: str, description_n: str) -> str | None:
+    """The part of the title the description opens with, or None.
+
+    The longest part repeated in full wins. A part whose first
+    ``_ECHO_PREFIX_CHARS`` characters match also counts, so a cut title is found.
+    """
+    cores = [c for c in _title_cores(title) if len(_normalise(c)) >= _MIN_TITLE_CHARS]
+    full = [c for c in cores if f"{description_n} ".startswith(f"{_normalise(c)} ")]
+    if full:
+        return full[-1]
+    return next((c for c in cores if description_n.startswith(_normalise(c)[:_ECHO_PREFIX_CHARS])), None)
 
 
 def _finding(signal_id: str, severity: str, message: str, recommendation: str) -> dict:
@@ -180,18 +198,13 @@ def analyse(title: str, description: str, url: str | None = None) -> dict:
         result["flags"].append("missing-metadata")
         return result
 
-    core = _title_core(title)
-    core_n = _normalise(core)
     title_n = _normalise(title)
     description_n = _normalise(description)
     signals: list[dict] = result["signals"]
 
     # 1. Description opens by restating the title.
-    echoes_title = (
-        len(core_n) >= _MIN_TITLE_CHARS
-        and description_n.startswith(core_n[:_ECHO_PREFIX_CHARS])
-    )
-    if echoes_title:
+    core = _echoed_core(title, description_n)
+    if core is not None:
         cta_match = _CTA_TAIL_RE.search(_echo_remainder(core, description))
         if cta_match:
             result["templated"] = True
@@ -205,8 +218,8 @@ def analyse(title: str, description: str, url: str | None = None) -> dict:
                 "documented content-quality problem even when the body copy is "
                 "original.",
                 "Rewrite the description to say what the title does not: what the page "
-                "does, for whom, and what makes it different. 150-160 characters, no "
-                "stock CTA.",
+                "does, for whom, and what makes it different. 120-160 characters is a "
+                "display heuristic (Google sets no limit), and no stock CTA.",
             ))
         else:
             result["flags"].append("description-echoes-title")
@@ -312,7 +325,7 @@ def _load_pairs(path: str) -> list[dict]:
     Also accepts ``parse_html.py`` output shape, where the description
     key is ``meta_description``.
     """
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if isinstance(data, dict):
         data = data.get("pages", [data])
     pairs = []

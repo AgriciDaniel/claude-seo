@@ -125,6 +125,6 @@ and look for:
 
 ## Last verified
 
-2026-09-23 against Lighthouse 13.5.0 source and Chrome's Agentic Browsing
-docs. Recheck when web.dev revises its agent-friendly criteria or Lighthouse
+The `agent-accessibility-tree` rule set: 2026-12-22 against the Lighthouse 13.9.1
+source. The page criteria: 2026-09-23 against Chrome's Agentic Browsing docs. Recheck when web.dev revises its agent-friendly criteria or Lighthouse
 changes the `agent-accessibility-tree` rule set.

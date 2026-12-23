@@ -20,8 +20,33 @@ Input: JSON file with backlink analysis data containing keys:
 
 import argparse
 import json
+import re
 import sys
 from urllib.parse import urlparse
+
+
+def _host(value: str) -> str:
+    """Return the lowercase host of a URL, also when the scheme is missing."""
+    value = str(value or "").strip()
+    if "://" not in value:
+        value = "//" + value.lstrip("/")
+    try:
+        return (urlparse(value).hostname or "").rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _load_json(source: str):
+    """Read JSON from a file or '-' (stdin) as UTF-8, with or without a BOM."""
+    if source == "-":
+        raw = sys.stdin.buffer.read()
+    else:
+        with open(source, "rb") as f:
+            raw = f.read()
+    try:
+        return json.loads(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError as e:
+        raise ValueError(f"the file is not UTF-8 text (byte {e.start}); save it as UTF-8") from e
 
 
 def validate_schema_claims(parsed_data: dict) -> list:
@@ -101,9 +126,12 @@ def validate_verification_results(verify_data: dict) -> list:
     for r in results:
         source = r.get("source_url", "")
         status = r.get("status", "")
-        source_domain = urlparse(source).netloc.lower()
+        source_domain = _host(source)
 
-        if status == "link_removed" and any(sd in source_domain for sd in social_domains):
+        # Whole host or a subdomain: "x.com" must not match netflix.com.
+        if status == "link_removed" and any(
+            source_domain == sd or source_domain.endswith("." + sd) for sd in social_domains
+        ):
             # Social media page marked as link_removed: likely false negative
             http_status = r.get("http_status", 0)
             if http_status == 200:
@@ -147,6 +175,18 @@ def validate_cc_claims(cc_data: dict) -> list:
         return issues
 
     data = cc_data["data"]
+    if cc_data.get("status") == "below_scanned_range":
+        scanned = data.get("domains_scanned")
+        read = f"{scanned:,}" if isinstance(scanned, int) else "an unknown number of"
+        issues.append({
+            "severity": "info",
+            "field": "cc_data",
+            "message": f"The Common Crawl scan stopped at its download limit after {read} domains. "
+                       "Report 'not among the domains read' with that number; never 'not in Common "
+                       "Crawl', 'low authority' or a zero.",
+        })
+        return issues
+
     in_crawl = data.get("in_crawl")
     in_rankings = data.get("in_rankings")
 
@@ -163,8 +203,9 @@ def validate_cc_claims(cc_data: dict) -> list:
         issues.append({
             "severity": "info",
             "field": "cc_data",
-            "message": "Domain in CC crawl but not in rankings. Report as 'below ranking threshold'; "
-                       "not 'domain has no authority'.",
+            "message": "Domain is in the CC graph but has no rank row. The two files disagree: report "
+                       "the rank as unknown. Common Crawl has no ranking threshold, and this does not "
+                       "mean the domain has no authority.",
         })
 
     return issues
@@ -182,16 +223,16 @@ def validate_reciprocal_links(parsed_data: dict, verify_data: dict) -> list:
     for link in parsed_data.get("links", {}).get("external", []):
         href = link.get("href", "")
         if href:
-            domain = urlparse(href).netloc.lower()
+            domain = _host(href)
             if domain:
-                outbound_domains.add(domain.replace("www.", ""))
+                outbound_domains.add(domain.removeprefix("www."))
 
     # Get verified inbound source domains
     inbound_domains = set()
     for r in verify_data["data"].get("results", []):
         if r.get("status") == "verified":
             source = r.get("source_url", "")
-            domain = urlparse(source).netloc.lower().replace("www.", "")
+            domain = _host(source).removeprefix("www.")
             if domain:
                 inbound_domains.add(domain)
 
@@ -240,6 +281,9 @@ SCOREABLE_SOURCES = ("bing_data", "dataforseo_data")
 # Finding sources that mean "we did not measure this".
 UNMEASURED_SOURCES = ("not-assessed", "not_assessed")
 
+# A finding source that names Common Crawl alone, after any "(confidence)" note.
+_CC_SOURCE_RE = re.compile(r"(?:common[ _-]?crawl|cc)(?:[ _-](?:web[ _-]?)?graph|[ _-]data)?")
+
 
 def _is_numeric_score(value) -> bool:
     """True when value is a real number (bool excluded) or a numeric string."""
@@ -276,12 +320,14 @@ def _scoreable_sources_present(report_data: dict) -> list:
 def validate_source_score_consistency(report_data: dict) -> list:
     """Enforce: never emit a numeric score for data that was not measured.
 
-    Two failure modes, both observed in real audits despite the instruction
-    already existing in the skill:
+    Three failure modes, the first two observed in real audits despite the
+    instruction already existing in the skill:
 
     1. Common Crawl is the only source available, but a numeric health score is
        still produced.
     2. A finding is marked `source: not-assessed` yet carries a score.
+    3. A finding that rests on Common Crawl alone carries a score. Its `value`
+       may be a number, because a rank is what Common Crawl does supply.
     """
     issues = []
 
@@ -313,6 +359,20 @@ def validate_source_score_consistency(report_data: dict) -> list:
             if not isinstance(finding, dict):
                 continue
             source = str(finding.get("source", "")).strip().lower()
+            if _CC_SOURCE_RE.fullmatch(re.sub(r"\([^()]*\)", "", source).strip()):
+                for field in ("score", "health_score"):
+                    if _is_numeric_score(finding.get(field)):
+                        issues.append({
+                            "severity": "error",
+                            "field": f"findings[{i}].{field}",
+                            "message": (
+                                f"Finding '{finding.get('title', 'untitled')}' rests on Common Crawl "
+                                f"but carries a numeric {field} ({finding[field]}). Common Crawl "
+                                "supplies rank/presence signals only and MUST NOT be scored."
+                            ),
+                            "fix": f"Set {field} to null and report the rank or presence itself.",
+                        })
+                continue
             if source not in UNMEASURED_SOURCES:
                 continue
             for field in ("score", "value", "health_score"):
@@ -415,12 +475,8 @@ def main():
     args = parser.parse_args()
 
     try:
-        if args.report == "-":
-            report_data = json.load(sys.stdin)
-        else:
-            with open(args.report, "r") as f:
-                report_data = json.load(f)
-    except (json.JSONDecodeError, IOError) as e:
+        report_data = _load_json(args.report)
+    except (ValueError, OSError) as e:
         print(f"Error loading report: {e}", file=sys.stderr)
         sys.exit(1)
 

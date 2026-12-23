@@ -407,6 +407,19 @@ def verify_backlinks(target_url: str, links: list, head_only: bool = False,
     }
 
 
+def _load_json(source: str):
+    """Read JSON from a file or '-' (stdin) as UTF-8, with or without a BOM."""
+    if source == "-":
+        raw = sys.stdin.buffer.read()
+    else:
+        with open(source, "rb") as f:
+            raw = f.read()
+    try:
+        return json.loads(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError as e:
+        raise ValueError(f"the file is not UTF-8 text (byte {e.start}); save it as UTF-8") from e
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Backlink verification crawler for Claude SEO"
@@ -456,12 +469,8 @@ def main():
 
     # Load links
     try:
-        if args.links == "-":
-            links = json.load(sys.stdin)
-        else:
-            with open(args.links, "r") as f:
-                links = json.load(f)
-    except (json.JSONDecodeError, IOError) as e:
+        links = _load_json(args.links)
+    except (ValueError, OSError) as e:
         result = {
             "status": "error",
             "data": None,

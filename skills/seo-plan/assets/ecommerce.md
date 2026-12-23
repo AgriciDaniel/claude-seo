@@ -1,4 +1,4 @@
-<!-- Updated: 2026-02-07 -->
+<!-- Updated: 2026-12-22 -->
 # E-commerce SEO Strategy Template
 
 ## Industry Characteristics
@@ -52,13 +52,15 @@
 | Brand Page | Brand, Organization |
 | Blog | Article, BlogPosting |
 
-### Additional E-commerce Schema (2025)
+### Additional E-commerce Schema
 
 - **ProductGroup**: Use for products with variants (size, color). Wraps individual Product entries with `variesBy` and `hasVariant` properties. See `schema/templates.json`.
-- **Certification**: For product certifications (Energy Star, safety, organic). Replaced EnergyConsumptionDetails (April 2025). Use `hasCertification` on Product.
-- **OfferShippingDetails**: Include shipping rate, handling time, and transit time. Critical for Merchant Center eligibility.
+- **Certification**: `hasCertification` for EU energy labels (EPREL) and vehicle CO2 classes. Google does not use other certificates.
+- **Shipping and returns**: set them once for the shop, under Organization, in Merchant Center or in Search Console. Use `OfferShippingDetails` and `hasMerchantReturnPolicy` on an Offer only for exceptions.
+- **Images**: at least 500 x 500 pixels for Merchant Center from 2027-01-31.
+- Field rules, dates and the feed checklist: `${CLAUDE_PLUGIN_ROOT}/skills/seo-ecommerce/references/product-rules.md`.
 
-> **Google Merchant Center Free Listings:** Products can appear in Google Shopping for free. Ensure a purchase page and Product structured data in the initial server-rendered HTML (not JavaScript-injected): Product with `name`, `image`, and `offers`; Offer with `price`, `priceCurrency`, `availability`, and `url` as applicable.
+> **Google Merchant Center Free Listings:** Products can appear in Google Shopping for free. Ensure a purchase page and Product structured data in the initial server-rendered HTML (not JavaScript-injected): Product with `name`, `image`, and `offers`; Offer with a `price` greater than zero and `priceCurrency`, plus `availability` and `url`.
 
 > **JS Rendering Note:** Product structured data should be in initial server-rendered HTML: not dynamically injected via JavaScript (per December 2025 Google JS SEO guidance).
 
@@ -92,7 +94,9 @@
 
 ## Content Requirements
 
-### Product Pages (min 400 words)
+Planning lengths, which are not minimums: `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`.
+
+### Product Pages
 - Unique product descriptions (not manufacturer copy)
 - Feature highlights
 - Use cases / who it's for
@@ -101,7 +105,7 @@
 - Care instructions
 - Customer reviews
 
-### Category Pages (min 400 words)
+### Category Pages
 - Category introduction
 - Buying guide excerpt
 - Featured products
@@ -166,4 +170,5 @@ AI search platforms increasingly answer product queries directly. Optimize for A
 - [ ] Include genuine customer review content (AggregateRating schema)
 - [ ] Maintain consistent product entity data across all platforms (site, Amazon, Merchant Center)
 - [ ] Structure comparison content with clear feature tables AI can parse
+- [ ] Consider a UCP profile once Merchant Center is in place (`/seo ecommerce <url>` checks it)
 - [ ] Add detailed FAQ content for common product questions

@@ -1,21 +1,39 @@
 # Content Quality Gates
 
-## Minimum Word Counts by Page Type
+## Planning Word Counts by Page Type
 
-| Page Type | Min Words | Unique Content % | Notes |
-|-----------|-----------|-----------------|-------|
+This is the one table of word counts in the plugin. The numbers are **this
+plugin's own planning guide**, not a rule from Google, which says "there's no
+magical word count target, minimum or maximum"
+([SEO starter guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide),
+page dated 2026-12-01, checked 2026-12-22) and lists writing to a word count as
+a warning sign.
+
+| Page Type | Usual words | Unique Content % | Notes |
+|-----------|-------------|-----------------|-------|
 | Homepage | 500 | 100% | Must clearly communicate value proposition |
-| Service / Feature Page | 800 | 100% | Detailed explanation of offering |
+| Service / Feature / Industry Page | 800 | 100% | Detailed explanation of offering |
 | Location (Primary) | 600 | 60%+ | City headquarters or main service area |
 | Location (Secondary) | 500 | 40%+ | Satellite locations |
-| Blog Post | 1,500 | 100% | In-depth, valuable content |
-| Product Page | 400 | 80%+ | Unique descriptions, specs |
+| Blog Post | 1,500 | 100% | Depends on the question; a direct answer can be short |
+| Pillar Page (cluster hub) | 2,500-4,000 | 100% | Overview of every subtopic in the cluster |
+| Cluster Post (spoke) | 1,200-1,800 | 100% | One subtopic in depth |
+| Comparison Page | 1,500 | 100% | The verified comparison data matters, not the length |
+| Case Study | 1,000 | 100% | Problem, approach, measured result |
+| Product Page | 300-400 | 80%+ | Unique descriptions, specs; more for complex products |
 | Category Page | 400 | 100% | Unique intro, not just product listings |
 | About Page | 400 | 100% | Company story, team, values |
 | Landing Page | 600 | 100% | Focused conversion content |
-| FAQ Page | 800 | 100% | Comprehensive Q&A |
+| FAQ Page | 800 | 100% | Real questions with full answers |
 
----
+How to use it:
+
+- A page below the number is a reason to look, not a finding. Name the question
+  or subtopic that is missing. If nothing is missing, the length is fine.
+- Never advise adding text to reach a number, and never fail, replace or rewrite
+  a finished page because it is short. Ask the user first.
+- Padding is a fault of its own: a large amount of filler fits a Low rating in
+  Google's rater guidelines (section 5.2.2).
 
 ## Location Page Thresholds
 
@@ -43,8 +61,6 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 - No local business signals
 - Keyword-stuffed URLs
 
----
-
 ## Safe vs. Risky Programmatic Pages
 
 ### Safe at Scale ✅
@@ -64,14 +80,20 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 | "[Competitor] alternative" | Requires genuine comparison data |
 | AI-generated mass content | No unique value, E-E-A-T failure |
 
----
-
 ## Title Tag Requirements
 
-| Aspect | Requirement |
+This file is the one home for title and description lengths. The numbers are
+display heuristics, not limits: Google says there is "no limit on how long a
+`<title>` element can be" and no limit for a meta description, and cuts both to
+fit the device width
+([title links](https://developers.google.com/search/docs/appearance/title-link),
+[snippets](https://developers.google.com/search/docs/appearance/snippet), checked 2026-12-22).
+Say "may be truncated in results", never "too long for Google".
+
+| Aspect | Guideline |
 |--------|-------------|
-| Minimum length | 30 characters |
-| Maximum length | 60 characters (a display heuristic: Google cuts titles by pixel width, at roughly 60) |
+| Usual minimum length | 30 characters |
+| Usual maximum length | 60 characters |
 | Primary keyword | Near the beginning |
 | Brand name | At end (if included) |
 | Uniqueness | Each page must have unique title |
@@ -86,14 +108,12 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 - "Best Plumbing Services for All Your Plumbing Needs in Austin Texas and Surrounding Areas" (too long)
 - "ABC Plumbing - Plumbing - Plumber - Plumbing Services" (keyword stuffing)
 
----
-
 ## Meta Description Requirements
 
-| Aspect | Requirement |
+| Aspect | Guideline |
 |--------|-------------|
-| Minimum length | 120 characters |
-| Maximum length | 160 characters (a display heuristic: snippets are cut at roughly 155-160, and Google often writes its own) |
+| Usual minimum length | 120 characters |
+| Usual maximum length | 160 characters (Google often writes its own snippet) |
 | Call-to-action | Include compelling CTA, written for this page |
 | Primary keyword | Include naturally |
 | Uniqueness | Each page must have unique description |
@@ -110,8 +130,6 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 > `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run metadata_template.py --pairs-file <file> --json`.
 > The CTA requirement above means a CTA written for this page, not one
 > appended to every page by a template.
-
----
 
 ## Image Alt Text Requirements
 
@@ -133,8 +151,6 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 - "plumber plumbing plumber services" (keyword stuffing)
 - "Click here" (not descriptive)
 
----
-
 ## Internal Linking Guidelines
 
 | Page Type | Internal Links Target |
@@ -150,8 +166,6 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 - Link to relevant, related content
 - Ensure no orphan pages (every page linked from at least one other page)
 
----
-
 ## Content Freshness Signals
 
 | Content Type | Update Frequency |
@@ -164,5 +178,8 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 
 ### Required Elements
 - Publication date visible (for articles/blogs)
-- Last updated date (if significantly revised)
+- Last updated date (only when the content really changed; a new date on old
+  content is a fake date, see `eeat-framework.md`)
+- An old page that is clearly dated and not meant to be updated (news archive,
+  event report) needs no refresh
 - Changelog for major updates (optional but good)

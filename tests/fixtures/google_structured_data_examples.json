@@ -1,0 +1,396 @@
+{
+ "_source": "JSON-LD examples copied on 2026-12-22 from Google Search Central, pages last updated 2026-09-08: https://developers.google.com/search/docs/appearance/structured-data/merchant-listing and /product-variants. Code samples there are licensed under Apache 2.0.",
+ "product_page_with_offer": {
+  "@context": "https://schema.org/",
+  "@type": "Product",
+  "name": "Executive Anvil",
+  "image": [
+   "https://example.com/photos/1x1/photo.jpg",
+   "https://example.com/photos/4x3/photo.jpg",
+   "https://example.com/photos/16x9/photo.jpg"
+  ],
+  "description": "Sleeker than ACME's Classic Anvil, the Executive Anvil is perfect for the business traveler looking for something to drop from a height.",
+  "sku": "0446310786",
+  "mpn": "925872",
+  "brand": {
+   "@type": "Brand",
+   "name": "ACME"
+  },
+  "review": {
+   "@type": "Review",
+   "reviewRating": {
+    "@type": "Rating",
+    "ratingValue": 4,
+    "bestRating": 5
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Fred Benson"
+   }
+  },
+  "aggregateRating": {
+   "@type": "AggregateRating",
+   "ratingValue": 4.4,
+   "reviewCount": 89
+  },
+  "offers": {
+   "@type": "Offer",
+   "url": "https://example.com/anvil",
+   "priceCurrency": "USD",
+   "price": 119.99,
+   "priceValidUntil": "2024-11-20",
+   "itemCondition": "https://schema.org/UsedCondition",
+   "availability": "https://schema.org/InStock"
+  }
+ },
+ "sale_price_in_specifications": {
+  "@context": "https://schema.org/",
+  "@type": "Product",
+  "name": "Nice trinket",
+  "offers": {
+   "@type": "Offer",
+   "priceSpecification": [
+    {
+     "@type": "UnitPriceSpecification",
+     "price": 10.0,
+     "priceCurrency": "GBP"
+    },
+    {
+     "@type": "UnitPriceSpecification",
+     "priceType": "https://schema.org/StrikethroughPrice",
+     "price": 15.0,
+     "priceCurrency": "GBP"
+    }
+   ]
+  }
+ },
+ "shipping_details": {
+  "@context": "https://schema.org/",
+  "@type": "Product",
+  "sku": "trinket-12345",
+  "gtin14": "00012345600012",
+  "image": [
+   "https://example.com/photos/16x9/trinket.jpg",
+   "https://example.com/photos/4x3/trinket.jpg",
+   "https://example.com/photos/1x1/trinket.jpg"
+  ],
+  "name": "Nice trinket",
+  "description": "Trinket with clean lines",
+  "brand": {
+   "@type": "Brand",
+   "name": "MyBrand"
+  },
+  "offers": {
+   "@type": "Offer",
+   "url": "https://www.example.com/trinket_offer",
+   "itemCondition": "https://schema.org/NewCondition",
+   "availability": "https://schema.org/InStock",
+   "price": 39.99,
+   "priceCurrency": "USD",
+   "priceValidUntil": "2024-11-20",
+   "shippingDetails": {
+    "@type": "OfferShippingDetails",
+    "shippingRate": {
+     "@type": "MonetaryAmount",
+     "value": 3.49,
+     "currency": "USD"
+    },
+    "shippingDestination": {
+     "@type": "DefinedRegion",
+     "addressCountry": "US"
+    },
+    "deliveryTime": {
+     "@type": "ShippingDeliveryTime",
+     "handlingTime": {
+      "@type": "QuantitativeValue",
+      "minValue": 0,
+      "maxValue": 1,
+      "unitCode": "DAY"
+     },
+     "transitTime": {
+      "@type": "QuantitativeValue",
+      "minValue": 1,
+      "maxValue": 5,
+      "unitCode": "DAY"
+     }
+    }
+   }
+  },
+  "review": {
+   "@type": "Review",
+   "reviewRating": {
+    "@type": "Rating",
+    "ratingValue": 4,
+    "bestRating": 5
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Fred Benson"
+   }
+  },
+  "aggregateRating": {
+   "@type": "AggregateRating",
+   "ratingValue": 4.4,
+   "reviewCount": 89
+  }
+ },
+ "return_policy_and_specification_price": {
+  "@context": "https://schema.org/",
+  "@type": "Product",
+  "sku": "trinket-12345",
+  "gtin14": "00012345600012",
+  "image": [
+   "https://example.com/photos/16x9/trinket.jpg",
+   "https://example.com/photos/4x3/trinket.jpg",
+   "https://example.com/photos/1x1/trinket.jpg"
+  ],
+  "name": "Nice trinket",
+  "description": "Trinket with clean lines",
+  "brand": {
+   "@type": "Brand",
+   "name": "MyBrand"
+  },
+  "offers": {
+   "@type": "Offer",
+   "url": "https://www.example.com/trinket_offer",
+   "itemCondition": "https://schema.org/NewCondition",
+   "availability": "https://schema.org/InStock",
+   "priceSpecification": {
+    "@type": "PriceSpecification",
+    "price": 39.99,
+    "priceCurrency": "CHF"
+   },
+   "hasMerchantReturnPolicy": {
+    "@type": "MerchantReturnPolicy",
+    "applicableCountry": "CH",
+    "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+    "merchantReturnDays": 60,
+    "returnMethod": "https://schema.org/ReturnByMail",
+    "returnFees": "https://schema.org/ReturnShippingFees",
+    "returnShippingFeesAmount": {
+     "@type": "MonetaryAmount",
+     "value": 3.49,
+     "currency": "CHF"
+    }
+   }
+  }
+ },
+ "offer_with_return_policy_reference": {
+  "@context": "https://schema.org",
+  "@type": "Offer",
+  "hasMerchantReturnPolicy": {
+   "@id": "https://example.com/returns#policy"
+  }
+ },
+ "offer_with_shipping_service_reference": {
+  "@context": "https://schema.org",
+  "@type": "Offer",
+  "shippingDetails": {
+   "@type": "OfferShippingDetails",
+   "hasShippingService": {
+    "@id": "https://example.com/shipping#policy"
+   }
+  }
+ },
+ "variants_on_several_pages": [
+  {
+   "@context": "https://schema.org/",
+   "@type": "ProductGroup",
+   "@id": "#coat_parent",
+   "name": "Wool winter coat",
+   "description": "Wool coat, new for the coming winter season",
+   "brand": {
+    "@type": "Brand",
+    "name": "Good brand"
+   },
+   "audience": {
+    "@type": "PeopleAudience",
+    "suggestedGender": "unisex",
+    "suggestedAge": {
+     "@type": "QuantitativeValue",
+     "minValue": 13,
+     "unitCode": "ANN"
+    }
+   },
+   "productGroupID": "44E01",
+   "pattern": "striped",
+   "material": "wool",
+   "variesBy": [
+    "https://schema.org/size",
+    "https://schema.org/color"
+   ]
+  },
+  {
+   "@context": "https://schema.org",
+   "@type": "Product",
+   "isVariantOf": {
+    "@id": "#coat_parent"
+   },
+   "sku": "44E01-K11000",
+   "gtin14": "98766051104207",
+   "image": "https://www.example.com/coat_lightblue.jpg",
+   "name": "Small light blue coat",
+   "description": "Small wool light blue coat for the winter season",
+   "color": "light blue",
+   "size": "small",
+   "offers": {
+    "@type": "Offer",
+    "url": "https://www.example.com/coat/lightblue?size=small",
+    "priceCurrency": "USD",
+    "price": 39.99,
+    "itemCondition": "https://schema.org/NewCondition",
+    "availability": "https://schema.org/InStock",
+    "shippingDetails": {
+     "@id": "#shipping_policy"
+    },
+    "hasMerchantReturnPolicy": {
+     "@id": "#return_policy"
+    }
+   }
+  },
+  {
+   "@context": "https://schema.org",
+   "@type": "Product",
+   "isVariantOf": {
+    "@id": "#coat_parent"
+   },
+   "sku": "44E01-X1100000",
+   "gtin14": "98766051104399",
+   "image": "https://www.example.com/coat_lightblue.jpg",
+   "name": "Large light blue coat",
+   "description": "Large wool light blue coat for the winter season",
+   "color": "light blue",
+   "size": "large",
+   "offers": {
+    "@type": "Offer",
+    "url": "https://www.example.com/coat/lightblue?size=large",
+    "priceCurrency": "USD",
+    "price": 49.99,
+    "itemCondition": "https://schema.org/NewCondition",
+    "availability": "https://schema.org/BackOrder",
+    "shippingDetails": {
+     "@id": "#shipping_policy"
+    },
+    "hasMerchantReturnPolicy": {
+     "@id": "#return_policy"
+    }
+   }
+  },
+  {
+   "@context": "https://schema.org",
+   "@type": "Product",
+   "isVariantOf": {
+    "@id": "#coat_parent"
+   },
+   "url": "https://www.example.com/coat/green?size=small"
+  },
+  {
+   "@context": "https://schema.org/",
+   "@type": "OfferShippingDetails",
+   "@id": "#shipping_policy",
+   "shippingRate": {
+    "@type": "MonetaryAmount",
+    "value": 2.99,
+    "currency": "USD"
+   },
+   "shippingDestination": {
+    "@type": "DefinedRegion",
+    "addressCountry": "US"
+   },
+   "deliveryTime": {
+    "@type": "ShippingDeliveryTime",
+    "handlingTime": {
+     "@type": "QuantitativeValue",
+     "minValue": 0,
+     "maxValue": 1,
+     "unitCode": "DAY"
+    },
+    "transitTime": {
+     "@type": "QuantitativeValue",
+     "minValue": 1,
+     "maxValue": 5,
+     "unitCode": "DAY"
+    }
+   }
+  },
+  {
+   "@context": "https://schema.org/",
+   "@type": "MerchantReturnPolicy",
+   "@id": "#return_policy",
+   "applicableCountry": "US",
+   "returnPolicyCountry": "US",
+   "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+   "merchantReturnDays": 60,
+   "returnMethod": "https://schema.org/ReturnByMail",
+   "returnFees": "https://schema.org/FreeReturn"
+  }
+ ],
+ "forum_post_with_video": {
+  "@context": "https://schema.org",
+  "@type": "DiscussionForumPosting",
+  "mainEntityOfPage": "https://example.com/post/very-popular-thread",
+  "headline": "I went to the concert!",
+  "text": "Look at how cool this concert was!",
+  "video": {
+   "@type": "VideoObject",
+   "contentUrl": "https://example.com/media/super-cool-concert.mp4",
+   "name": "Video of concert",
+   "uploadDate": "2024-03-01T06:34:34+02:00",
+   "thumbnailUrl": "https://example.com/media/super-cool-concert-snap.jpg"
+  },
+  "url": "https://example.com/post/very-popular-thread",
+  "author": {
+   "@type": "Person",
+   "name": "Katie Pope",
+   "url": "https://example.com/user/katie-pope",
+   "agentInteractionStatistic": {
+    "@type": "InteractionCounter",
+    "interactionType": "https://schema.org/WriteAction",
+    "userInteractionCount": 8
+   }
+  },
+  "datePublished": "2024-03-01T08:34:34+02:00",
+  "interactionStatistic": {
+   "@type": "InteractionCounter",
+   "interactionType": "https://schema.org/LikeAction",
+   "userInteractionCount": 27
+  },
+  "comment": [
+   {
+    "@type": "Comment",
+    "text": "Who's the person you're with?",
+    "author": {
+     "@type": "Person",
+     "name": "Saul Douglas",
+     "url": "https://example.com/user/saul-douglas",
+     "agentInteractionStatistic": {
+      "@type": "InteractionCounter",
+      "interactionType": "https://schema.org/WriteAction",
+      "userInteractionCount": 167
+     }
+    },
+    "datePublished": "2024-03-01T09:46:02+02:00"
+   },
+   {
+    "@type": "Comment",
+    "text": "That's my mom, isn't she cool?",
+    "author": {
+     "@type": "Person",
+     "name": "Katie Pope",
+     "url": "https://example.com/user/katie-pope",
+     "agentInteractionStatistic": {
+      "@type": "InteractionCounter",
+      "interactionType": "https://schema.org/WriteAction",
+      "userInteractionCount": 8
+     }
+    },
+    "datePublished": "2024-03-01T09:50:25+02:00",
+    "interactionStatistic": {
+     "@type": "InteractionCounter",
+     "interactionType": "https://schema.org/LikeAction",
+     "userInteractionCount": 7
+    }
+   }
+  ]
+ }
+}

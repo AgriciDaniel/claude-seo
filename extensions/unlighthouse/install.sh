@@ -24,30 +24,26 @@ main() {
     fi
     command -v npx     >/dev/null 2>&1 || { echo "✗ Node 22+ / npx required."; exit 1; }
 
-    # Support both manual (~/.claude/skills/seo) and marketplace
-    # (plugin install -> ${CLAUDE_PLUGIN_ROOT}, or ~/.claude/plugins/cache/.../skills/seo)
-    # installations. A plugin install never populates ~/.claude/skills/seo, so that
-    # check alone would always abort; check the plugin locations too before failing.
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
-    if [ ! -d "${SEO_SKILL_DIR}" ] && [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "${CLAUDE_PLUGIN_ROOT}/skills/seo" ]; then
-        SEO_SKILL_DIR="${CLAUDE_PLUGIN_ROOT}/skills/seo"
-    fi
+    # The plugin does not ship this skill, and a copy has no ${CLAUDE_PLUGIN_ROOT}
+    # to find the plugin's launcher with, so a plugin install is refused.
     if [ ! -d "${SEO_SKILL_DIR}" ]; then
-        _PLUGIN_SEO_DIR="$(cd "${SOURCE_DIR}/../.." 2>/dev/null && pwd)/skills/seo"
-        [ -d "${_PLUGIN_SEO_DIR}" ] && SEO_SKILL_DIR="${_PLUGIN_SEO_DIR}"
+        echo "✗ The Unlighthouse extension needs a script install of Claude SEO (${SEO_SKILL_DIR})."
+        echo "  Its skill cannot run the scripts of a plugin install. Nothing was installed."
+        echo "  To make a script install, run install.sh of claude-seo. See docs/INSTALLATION.md."
+        exit 1
     fi
-    if [ ! -d "${SEO_SKILL_DIR}" ]; then
-        _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/"*/claude-seo/*/skills/seo 2>/dev/null | tail -n1 || true)
-        [ -n "${_GLOB_MATCH}" ] && [ -d "${_GLOB_MATCH}" ] && SEO_SKILL_DIR="${_GLOB_MATCH}"
-    fi
-    [ ! -d "${SEO_SKILL_DIR}" ] && { echo "✗ claude-seo base not installed."; exit 1; }
 
     echo "→ Pre-warming unlighthouse..."
     npx --yes --package=unlighthouse@0.13.5 unlighthouse-ci --help >/dev/null 2>&1 || true
 
+    # shellcheck source=extensions/common.sh
+    . "${SOURCE_DIR}/../common.sh"
+    ext_claim "skills/seo-unlighthouse" "seo-unlighthouse"
     mkdir -p "${SKILL_DIR}/seo-unlighthouse"
     sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
         "${SOURCE_DIR}/skills/seo-unlighthouse/SKILL.md" > "${SKILL_DIR}/seo-unlighthouse/SKILL.md"
+    ext_record "seo-unlighthouse" "skills/seo-unlighthouse"
     echo "✓ Installed skill: ${SKILL_DIR}/seo-unlighthouse"
     echo "Done. Try: /seo unlighthouse https://example.com"
 }

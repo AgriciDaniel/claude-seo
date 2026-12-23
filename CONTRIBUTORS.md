@@ -25,11 +25,28 @@ into v1.9.0 with the contributors' permission.
 
 | Source | Type | License | Integrated As |
 |--------|------|---------|--------------|
-| **[FLOW](https://github.com/AgriciDaniel/flow)** by Daniel Agrici | 41 AI prompts + framework doc + bibliography | CC BY 4.0 | `seo-flow` skill + `skills/seo-flow/references/` |
+| **[FLOW](https://github.com/AgriciDaniel/flow)** by Daniel Agrici | Stage prompts, framework doc and bibliography | CC BY 4.0 | `seo-flow` skill + `skills/seo-flow/references/` |
 
-Attribution header on every bundled prompt file (automated by `scripts/sync_flow.py`).
+Attribution header on every bundled prompt file (kept by hand since 4.0.0).
 
 ## Community Pull Requests
+
+### v4.0.0
+
+`audit_score.py` started from the two commits of #526. We wrote the other changes ourselves; the pull
+requests below showed the problem or had the idea first.
+
+| Contributor | PR | What it led to |
+|------------|----|----------------|
+| [@Vivek-Chaudhari30](https://github.com/Vivek-Chaudhari30) | [#526](https://github.com/AgriciDaniel/claude-seo/pull/526) | `audit_score.py`: a score over measured categories only, with its coverage |
+| [@agerescue](https://github.com/agerescue) | [#579](https://github.com/AgriciDaniel/claude-seo/pull/579) | Setup ignores another plugin's data folder |
+| [@andreumullor-lgtm](https://github.com/andreumullor-lgtm) | [#619](https://github.com/AgriciDaniel/claude-seo/pull/619), [#620](https://github.com/AgriciDaniel/claude-seo/pull/620) | CSV files with a byte order mark or short rows |
+| [@davidcelekli](https://github.com/davidcelekli) | [#612](https://github.com/AgriciDaniel/claude-seo/pull/612), [#613](https://github.com/AgriciDaniel/claude-seo/pull/613) | Exact host names in the backlink validator, real unique visitors in Matomo |
+| [@divya0795](https://github.com/divya0795) | [#495](https://github.com/AgriciDaniel/claude-seo/pull/495) | Sign-in with gcloud counts for Search Console |
+| [@ducnt3](https://github.com/ducnt3) | [#616](https://github.com/AgriciDaniel/claude-seo/pull/616) | The crawler no longer stops early on blocked links |
+| [@jonxsong](https://github.com/jonxsong) | [#558](https://github.com/AgriciDaniel/claude-seo/pull/558) | Setup, cleanup and rollback run under one lock |
+| [@raghav453](https://github.com/raghav453) | [#622](https://github.com/AgriciDaniel/claude-seo/pull/622) | The WebMCP check knows the current ways to write it |
+| [@SanderYaz](https://github.com/SanderYaz) | [#575](https://github.com/AgriciDaniel/claude-seo/pull/575) | Opt-in `--user-agent` for the crawler |
 
 ### v2.6.3
 

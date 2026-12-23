@@ -7,14 +7,209 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-22
+
+Major release with breaking changes. Paid, public and deleting actions now stop until a person
+approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
+before you update. Everything else is fixes, and the facts in `data/facts.json` were checked at their
+source on 2026-12-22.
+
+### Breaking changes
+
+- **Approval gate.** Google Natural Language, IndexNow, the Google Indexing API, image generation,
+  `/seo publish`, and the reset and delete commands write a plan, exit with code 3 and do nothing.
+  The DataForSEO merchant script does the same, unless the call fits a daily budget that a person
+  approved. A person approves the plan in Claude Code's prompt or in their own terminal window. An
+  approval counts once, for exactly that plan, and the plan ends 15 minutes after it was written. No
+  flag, variable or chat message replaces it. It stops a mistaken agent, not one that is told to get past
+  it; `SECURITY.md` says what that means for allow lists, bypass mode and auto mode. `--confirm` is gone
+  from the reset and delete commands.
+- **DataForSEO budget.** On a plugin install, calls over MCP ask, unless they fit a daily budget that a
+  person approved with `dataforseo_costs.py config`. A call over the daily limit is blocked, and a call
+  without a known price always asks. Script installs have no hook that can ask. Existing budgets count
+  as not approved until you do that once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect
+  any more.
+- Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
+  Where nobody can answer a prompt (`claude -p`, bypass mode), calls that would ask are blocked.
+- `/seo publish` starts only when you ask to publish, by name or through the `seo` skill, and pushes
+  only through the new `publish_pr.py`, which takes one post and its images and refuses every other
+  file, such as a CI workflow. It lists the files from the commit that the server names as its default
+  branch, so it stops without a connection or when your local copy is behind. It also stops when
+  your Git settings would replace the address of `origin` once more (`url.*.insteadOf`,
+  `pushInsteadOf`), and when the server names no default branch. The push runs none of your Git hooks,
+  and the plan says so if you have a `pre-push` hook. A post or image that is kept in Git LFS is
+  refused, because LFS uploads through that hook: push that branch by hand. `SECURITY.md` names the Git
+  settings that the script trusts. In a CMS it creates drafts only; you
+  publish them there.
+- **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
+  shut down on 2026-06-25. Run the banana installer once: it moves your key to
+  `~/.config/claude-seo/banana.json` and removes the old entry. `setup_key.py` replaces
+  `setup_mcp.py` and `validate_setup.py`. No Google image model has a free tier.
+- **DataForSEO extension on a plugin install.** Run its installer once. It moves the skill and agent that
+  older releases copied to `~/.claude` into a backup folder there, so the plugin's own are used. Until
+  then the old copies stay active.
+- The Unlighthouse and Matomo installers stop on a plugin install and say that they need a script
+  install. Unlighthouse reported success there before, and its skill could not run.
+- `dataforseo_merchant.py sellers` takes product ids, not a keyword. Amazon needs a language code with
+  a country, such as `en_US`.
+- **Matomo.** `totals.unique_visitors` is the real count for the period, or null with a note. The
+  old sum of daily visitors, which counted people more than once, is `daily_unique_visitors_sum`.
+- Product markup without a price or a currency, with price 0, or with a price or currency Google cannot
+  read (`1,299.00`, `$`, an unfilled template) now fails validation. ClaimReview is a warning instead
+  of a critical error. Related products and vehicles in correct markup no longer fail.
+- `keyword_planner.py` needs the Google Ads permission: sign in again with
+  `google_auth.py --auth --ads --creds <client file>`. It no longer needs a developer token.
+- **Saving results.** `--output` of `fetch_page.py`, `render_page.py` (also `--json-ld-output`),
+  `crawl_site.py`, `keyword_discover.py`, `drift_report.py`, `product_matrix.py`,
+  `content_humanize.py` and `agentic_fix.py` is stricter, because the saved text can come from a
+  stranger's page. These commands worked before and now stop with exit code 2:
+  - a file that exists already, for example `content_humanize.py draft.md -o draft.md` or a repeated
+    job: add `--overwrite`;
+  - a folder outside the current and the temporary folder, for example `-o ~/reports/x.html`: change to
+    that folder first;
+  - a name without a data ending (`.html`, `.json`, `.md` and so on, depending on the script), or one
+    that other tools run or follow, such as `package.json`, `mcp.json`, `settings.json`,
+    `requirements.txt` (also `dev-requirements.txt` and `.txt` files below a `requirements` folder), or
+    `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CODEX.md`, `QWEN.md`, `CRUSH.md`, `WARP.md` and
+    `SKILL.md` with their variants, such as `AGENTS.override.md`;
+  - a folder that tools load from, such as `.git`, `.claude`, `.github` or `~/.bashrc.d`, also when it is
+    the current folder or `TMPDIR`; any other hidden folder below the current one; a link; or an
+    `index.html` that exists already;
+  - a file in the temporary folder when `TMPDIR` names a hidden folder outside `.cache`, `.local`, `.tmp`
+    and `.var`.
+
+  The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
+  the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home
+  directory too. `audit_score.py --write` changes only a `.json` file in those places.
+- The plugin needs Claude Code 2.1.295 or newer. Older versions ignore the setting that blocks a paid
+  call when its guard cannot start.
+
+### Removed
+
+- `parasite_risk.py`, `domain_history.py` and `analyze_visual.py`: no command used them, and the first
+  two gave wrong advice.
+- `/seo flow sync` and `sync_flow.py`. The prompts now change only with a release.
+- The DataForSEO field config, which the pinned server refuses.
+- Two internal documents, and the second copy of the image references.
+
+### Added
+
+- `scripts/approval_gate.py` and `scripts/publish_pr.py`.
+- `audit_score.py`: the SEO Health Score counts measured categories only, is labelled partial, and
+  names its coverage. Built on work by Vivek-Chaudhari30 (#526).
+- `geo_grid.py`: grid points, zoom and summary of a map grid come from a script. Reported by
+  haruntekin89 (#321).
+- Search Console clicks from AI features (`gsc_query.py --scope generativeAi`), GA4 by channel, up to
+  40 weeks of CrUX history.
+- `page_checks.py` reports the Bing preferences for AI training and grounding that a page sets, which
+  Microsoft enforces from 2027-02-01.
+- An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
+  back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
+- `data/facts.json`: 82 outside facts, each with its source and the day to look again, checked weekly.
+  Facts outside this list carry their own date.
+- `evals/`: eight cases for `claude plugin eval`.
+
 ### Changed
 
-- DataForSEO cost estimates follow two announced price changes by date (UTC). From 2026-12-21
-  every Google Organic task includes one extra results page (10 results: $0.002 to $0.004 Live).
-  From 2027-01-13 AI Keyword Search Volume costs $0.02 plus $0.0002 per keyword.
-- The documented DataForSEO rate limit is now 10,000 calls per minute instead of 2,000.
-- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
-  claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
+- Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
+  you have many skills. `/seo publish` is started through the `seo` skill.
+- An audit runs at most 10 agents at the same time, and works without agents on sites with 10 or fewer
+  pages.
+- `/seo flow` uses one prompt with the stage as input instead of 38 copies.
+- `/seo maps`: the geo-grid, live profile and live reviews need DataForSEO server 3.x, which you
+  install yourself. The server our installer adds has only business listings, and the skill says so.
+- Most prices, limits and other dated facts moved from the skills to reference files with their source.
+- Word counts are planning numbers, not minimums. Text length no longer adds points to the content
+  score.
+- hreflang: an incomplete return mesh is Low and a missing self-reference is High. Both were Critical.
+- Geo-grid maps use a wider zoom. Do not compare them with older grids.
+- `ucp_check.py` no longer follows redirects for the profile.
+- PostHog is registered read-only. Remove and add the server again to change an existing entry.
+- `seo_updates.py` warns after 14 days instead of 30, and whenever an update is still running.
+- AI image labels use the official `http://` identifier. Old labels stay valid.
+- DataForSEO estimates follow two announced price changes by date (UTC): one extra results page for
+  Google Organic from 2026-12-21, and AI Keyword Search Volume from 2027-01-13. The documented rate
+  limit is 10,000 calls per minute.
+- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin.
+
+### Fixed
+
+- Setup, doctor and all commands ignore another plugin's data folder. If your setup was in one, run
+  `/seo setup` once. Other updates from 3.0.0 need no new setup. Reported by agerescue (#578, #579).
+- A refused second setup no longer breaks the first one. Reported by jonxsong (#558).
+- Setup works when Python is a link made by uv.
+- The crawler no longer stops early on sites with many blocked links, and says when a limit was hit,
+  also when a page was over 10 MiB and read only in part (`pages_cut`).
+  Reported by chrisballam (#615), with a fix idea by ducnt3 (#616). A sitemap that could not be read,
+  or was cut at a limit, no longer passes as a complete crawl. A site whose robots.txt keeps our
+  crawler out is reported as blocked, with the reason.
+- Sign-in with gcloud counts for Search Console. Reported by divya0795 (#495).
+- Domains such as netflix.com no longer count as social media, and Matomo visitors are no longer
+  added up day by day. Reported by davidcelekli (#612, #613).
+- Data files saved by Excel or Windows tools (byte order mark, short rows) are read correctly. Reported by
+  andreumullor-lgtm (#619, #620).
+- Audits check the DataForSEO budget before they hand work to an agent, and clustering and other
+  agents name the files they write. Reported by aryatafvizi (#617, #618).
+- The WebMCP check knows the current ways to write it. Reported by raghav453 (#622). Facts about AI
+  agents were checked again. Reported by chrisballam (#550).
+- The DataForSEO budget check reads the path of a v3 `api_request` call and prices it. Reported by
+  elliottwaves-20 (#319).
+- DataForSEO commands used a parameter the server ignores, so another country silently gave US data.
+- PageSpeed savings were empty with current Lighthouse versions (seen with 13.9.1).
+- `content_humanize.py` no longer breaks the sentences, links and code that our tests cover. Read its
+  result before you use it.
+- `google_auth.py --auth` says which permissions of the saved sign-in the new one will not have. Claude
+  Blog uses the same sign-in.
+- `seo-cluster` no longer tells Claude to edit posts that Claude Blog already delivered.
+- Overpass refused our requests for free maps data (HTTP 406).
+- The installers, and the uninstallers we ship, keep files, agents and MCP servers that are yours. Six
+  extensions have no uninstaller for Windows. An update replaces our own files, also when you edited
+  them, so copy your edits first.
+- A script upgrade deletes files of 3.0.0 that this release no longer ships, among them the old image
+  server setup. A file you changed stays, and the installer names it. The banana
+  installer deletes its three old files without this check.
+- On script installs, the Bing and DataForSEO skills find their reference files. The Bing and Matomo
+  uninstallers clear old keys from a linked `settings.json` and keep the link.
+- Image editing refuses a GIF, which Google does not accept, before it asks for approval.
+- The guards for paid MCP calls block when they get no input. The credential file guard does not.
+- Search Console reports (PDF and HTML) call pages pages, and print the scope and the search type.
+- `agentic_fix.py robots` starts a new file only when the site answers 404 or 410, not when robots.txt
+  is blocked. AI catalog drafts give every entry its own identifier, and WebMCP drafts call a form
+  read-only only when it says `method="get"`.
+- Common Crawl lookups accept addresses and international names. A subdomain is an error that names the
+  domain to enter, where the ending allows us to tell (not for `.io` and most two-letter endings); a
+  site on a shared platform such as myshopify.com is "Not Assessed". The backlink validator refuses a
+  score that rests on Common Crawl alone.
+- Audits from older versions with rounded weights are labelled partial, and a Performance score of 0
+  beside a PageSpeed error is refused as not measured when the category has no finding.
+- `seo_updates.py --since` finds updates that ended inside the window, and says when an end date is
+  unknown.
+- `indexing_notify.py` exits with code 1 when the sign-in or a URL failed.
+- Keyword Planner says "no data" instead of 0 when Google sent no number, and accepts a customer id
+  written as a number.
+- `seo-cluster` also finds the blog plugin when it is installed as `blog-engine`.
+
+### Security
+
+- Setup, installers and hooks no longer load Python code from your project folder, and the Lighthouse
+  and Unlighthouse scripts start `npx` in an empty folder. This does not cover two other uses of `npx`:
+  the DataForSEO and Firecrawl MCP servers, and the download step of the DataForSEO, Firecrawl and
+  Unlighthouse installers. Do not open a project you do not trust while those servers are enabled, and
+  do not run those installers from inside one. See `SECURITY.md`.
+- `seo-maps`, `seo-cluster` and `seo-sxo` no longer take a yes in the chat as approval for paid
+  DataForSEO calls, and no text describes calls that go around the budget check.
+- `PRIVACY.md` says that Google's PageSpeed Insights gets the audited address, also without a key.
+- `SECURITY.md` lists each agent that reads outside content and holds broad tools.
+- Page text no longer goes into shell commands in our instructions.
+- An image name that starts with `-` can no longer reach exiftool as an option.
+- Hooks and `claude-seo run` start Python in isolated mode, so `PYTHONPATH` and packages in your user
+  folder no longer reach them.
+- The credential guard also stops a `Grep` that starts above our credential folder, for example in your
+  home folder, and asks when the search would read Claude Code's own settings files. This holds in every
+  session with the plugin: search a narrower folder. If `CLAUDE_SEO_PROFILE_DIR` or
+  `CLAUDE_SEO_CONFIG_DIR` points into a project, a `Grep` over that whole project is blocked too.
+- New checks for each pull request: hidden Unicode, a renamed copy through `claude plugin validate`,
+  the gate tests, and a list of new hosts, dependencies, hooks, scripts and instructions to review.
 
 ## [3.0.0] - 2026-12-15
 
@@ -2139,15 +2334,15 @@ all fix bundles applied. No breaking changes.
 
 ## [2.2.1] - 2026-06-22
 
-Google-currency refresh. Reconfirms the suite against the latest Google updates, verified against Google-primary sources via a multi-agent reconfirmation run. Documentation/data accuracy only — no code behavior change beyond two added IPTC vocabulary values. No breaking changes.
+Google-currency refresh. Reconfirms the suite against the latest Google updates, verified against Google-primary sources via a multi-agent reconfirmation run. Documentation/data accuracy only, no code behavior change beyond two added IPTC vocabulary values. No breaking changes.
 
 ### Fixed (stale → current)
 
-- **Lighthouse**: `13.0 (Oct 2025)` → `13.4.0 (June 2026, latest stable)`; corrected the 13.0 description (insight-based audits, not "reorganized scoring weights"); documented the new **Agentic Browsing** category (created 13.2.0, default 13.3.0, disabled in the PSI REST API in 13.4.0) as a **fractional pass-ratio**, not a 0–100 score. (`agents/seo-performance.md`, `skills/seo/references/cwv-thresholds.md`, `skills/seo-technical/**`)
+- **Lighthouse**: `13.0 (Oct 2025)` → `13.4.0 (June 2026, latest stable)`; corrected the 13.0 description (insight-based audits, not "reorganized scoring weights"); documented the new **Agentic Browsing** category (created 13.2.0, default 13.3.0, disabled in the PSI REST API in 13.4.0) as a **fractional pass-ratio**, not a 0-100 score. (`agents/seo-performance.md`, `skills/seo/references/cwv-thresholds.md`, `skills/seo-technical/**`)
 - **WebMCP**: replaced the "early preview / not before 2027" framing with the live **Chrome 149 origin trial** (sign-up open 2026-06-09) and the three shipped Lighthouse audits (`registered-webmcp-tools`, `forms-missing-declarative-webmcp`, `webmcp-schema-validity`).
 - **GEO**: AI Overviews reach `1.5B` → **2.5B+ MAU** (I/O 2026); added that **Google Search ignores llms.txt** (docs, 2026-06-15); reconciled the unified AI-Search experience with the two-citation-engines model.
 - **E-commerce**: UCP `"version": "1.0"` → **date-based** (current `2026-04-08`) with canonical URLs; **AP2 donated to FIDO** (2026-04-28); Universal Cart / Native-vs-Embedded checkout / Lodging+Food verticals.
-- **Content/E-E-A-T**: removed the fabricated "December 2025 watershed / 71-67-52% drops" claim; set the plugin's internal E-E-A-T scorecard weights to **20/25/25/30** (Trust highest) — an internal scoring model; Google publishes no numeric E-E-A-T weights, only that 'trust is most important'.
+- **Content/E-E-A-T**: removed the fabricated "December 2025 watershed / 71-67-52% drops" claim; set the plugin's internal E-E-A-T scorecard weights to **20/25/25/30** (Trust highest), an internal scoring model; Google publishes no numeric E-E-A-T weights, only that 'trust is most important'.
 - **Schema**: Dataset is **not discontinued** (Dataset Search still consumes it); corrected the deprecated-types tooling-removal timeline.
 - **Technical**: softened mobile-first absolutism + added content-parity; added the **back-button hijacking** spam policy; page-experience framing; Googlebot **2MB/64MB** fetch limits; crawling-docs migration to developers.google.com/crawling; user-triggered fetchers (Google-Agent etc.) ignore robots.txt.
 - **Verticals**: JPEG XL shipped (Chrome 145, flag-gated); two new IPTC DigitalSourceType values; hreflang ISO-15924 script subtags + signal hierarchy; sitemap 50MB/extension-subtype rules; **Apple Business** rename; Ask Maps / AI local pack.
@@ -2170,22 +2365,22 @@ Full audit of every `/seo` command + subcommand (25 skills + 8 extensions), via 
 
 ### Fixed (docs consistency)
 
-Reconciled the public docs/manifests with the v2.1.0–v2.2.1 code state via a parallel per-file pass with an independent verifier gate. No behavior change.
+Reconciled the public docs/manifests with the v2.1.0-v2.2.1 code state via a parallel per-file pass with an independent verifier gate. No behavior change.
 
-- **README.md:** added a "Since v2.0.0" recap (v2.1.0–v2.2.1); reframed the command surface to **30 user-invocable `/seo` commands** and added the five missing extension commands (`ahrefs`, `seranking`, `profound`, `bing`, `unlighthouse`) to the table; corrected stale figures: DataForSEO `22 → 23` commands, manifest `14 → 15` assertions, audit fan-out "6 parallel" → "up to 15 core audit agents; optional extension agents such as seo-dataforseo may run in addition", and the v2 test narrative to `39 → 326` (url_safety suite = 91 cases); reworded the "zero-network" overclaim (audits still fetch target URLs) and the Playwright optional/auto-install wording.
+- **README.md:** added a "Since v2.0.0" recap (v2.1.0-v2.2.1); reframed the command surface to **30 user-invocable `/seo` commands** and added the five missing extension commands (`ahrefs`, `seranking`, `profound`, `bing`, `unlighthouse`) to the table; corrected stale figures: DataForSEO `22 → 23` commands, manifest `14 → 15` assertions, audit fan-out "6 parallel" → "up to 15 core audit agents; optional extension agents such as seo-dataforseo may run in addition", and the v2 test narrative to `39 → 326` (url_safety suite = 91 cases); reworded the "zero-network" overclaim (audits still fetch target URLs) and the Playwright optional/auto-install wording.
 - **docs/COMMANDS.md:** added the five extension commands to the Quick Reference table (detail sections already existed).
 - **docs/ARCHITECTURE.md:** extension tree and capability table now cover all **8** extensions (added Ahrefs, SE Ranking, Profound, Bing Webmaster, Unlighthouse).
-- **PRIVACY.md:** data-transfer disclosure for the five newer extensions (Unlighthouse marked local-only — no third-party egress); same zero-network reword.
+- **PRIVACY.md:** data-transfer disclosure for the five newer extensions (Unlighthouse marked local-only, no third-party egress); same zero-network reword.
 - **SECURITY.md:** reconciled the internal `tests/test_url_safety.py` count contradiction (`52+` vs `122`) to the verified **91 cases (31 functions)** in both places.
-- **CONTRIBUTING.md:** corrected the SSRF guidance — fetchers route through `scripts/url_safety.py` (`validate_url()` / `safe_requests_session()`), not `google_auth.py` (OAuth-only).
+- **CONTRIBUTING.md:** corrected the SSRF guidance, fetchers route through `scripts/url_safety.py` (`validate_url()` / `safe_requests_session()`), not `google_auth.py` (OAuth-only).
 - **AGENTS.md:** removed the non-existent "ASO" extension (listed the real 8); added `seo-content-brief` and `seo-flow` to the tree and command table.
-- **Other docs:** `MIGRATION-v1-to-v2.md` ("Three" → six rich-result types + v2.1–2.2.1 forward pointer), `MCP-INTEGRATION.md` (DataForSEO `22 → 23`), `TROUBLESHOOTING.md` (schema false-positive note now covers the 2025 retirements + the 2026-05-07 FAQ retirement), `INSTALLATION.md` (Playwright wording), `WORKFLOW-public-private.md` (state section refreshed to v2.2.1 / 2026-06-22).
-- **`.claude-plugin/marketplace.json`:** descriptions refreshed for the 2.1–2.2.1 currency + command audit, and both trimmed under the 500-char registry cap (the plugin-entry description was previously over cap at 573).
+- **Other docs:** `MIGRATION-v1-to-v2.md` ("Three" → six rich-result types + v2.1-2.2.1 forward pointer), `MCP-INTEGRATION.md` (DataForSEO `22 → 23`), `TROUBLESHOOTING.md` (schema false-positive note now covers the 2025 retirements + the 2026-05-07 FAQ retirement), `INSTALLATION.md` (Playwright wording), `WORKFLOW-public-private.md` (state section refreshed to v2.2.1 / 2026-06-22).
+- **`.claude-plugin/marketplace.json`:** descriptions refreshed for the 2.1-2.2.1 currency + command audit, and both trimmed under the 500-char registry cap (the plugin-entry description was previously over cap at 573).
 - **`extensions/dataforseo/`:** `README.md`, `install.sh`, and `install.ps1` corrected `22 → 23` commands.
 
 ### Fixed (fact accuracy)
 
-Corrections from a live re-confirmation of every time-sensitive Google claim against Google-primary sources fetched 2026-06-22. Confirmed claims were updated and uncertain claims relabeled. All are precision/labeling fixes — the v2.2.1 currency substance was confirmed accurate.
+Corrections from a live re-confirmation of every time-sensitive Google claim against Google-primary sources fetched 2026-06-22. Confirmed claims were updated and uncertain claims relabeled. All are precision/labeling fixes, the v2.2.1 currency substance was confirmed accurate.
 
 - **E-E-A-T weights are an internal model, not Google's.** Google publishes no numeric E-E-A-T weights (only "trust is most important"). Relabeled the 20/25/25/30 split as the plugin's own scoring model in `agents/seo-content.md`, `skills/seo-content/SKILL.md`, README, and this changelog.
 - **FID was never in Lighthouse.** Removed "Lighthouse" from the FID-removal tool list across 7 files (it is a lab tool and never reported the field-only FID metric); the removal applies to Chrome's field-data tools (CrUX API, PageSpeed Insights).
@@ -2244,13 +2439,13 @@ Security, cross-platform, and data-accuracy release. Folds the v2.1.0 currency c
 
 ## [2.1.0] - 2026-05-25
 
-Knowledge-currency refresh for Google's May 2026 wave: the **May 2026 core update**, **Google I/O 2026** (Gemini 3.5 Flash now powers AI Mode globally; AI Mode past 1B monthly users), and the **May 7 2026 retirement of FAQ rich results**. No architecture, API, or command changes — every v2.0.0 entry point still works.
+Knowledge-currency refresh for Google's May 2026 wave: the **May 2026 core update**, **Google I/O 2026** (Gemini 3.5 Flash now powers AI Mode globally; AI Mode past 1B monthly users), and the **May 7 2026 retirement of FAQ rich results**. No architecture, API, or command changes, every v2.0.0 entry point still works.
 
 ### Added
 
-- **`data/google-updates.json`:** four primary-source-verified entries — March 2026 Core Update (promoted from `unverified[]` after Google status-dashboard confirmation; Mar 27 to Apr 8 rollout), FAQ rich result retirement (May 7), Google I/O 2026 / Gemini 3.5 Flash in AI Mode (May 19), and the May 2026 Core Update (May 21). `unverified[]` is now empty; `last_verified` bumped to 2026-05-25.
+- **`data/google-updates.json`:** four primary-source-verified entries, March 2026 Core Update (promoted from `unverified[]` after Google status-dashboard confirmation; Mar 27 to Apr 8 rollout), FAQ rich result retirement (May 7), Google I/O 2026 / Gemini 3.5 Flash in AI Mode (May 19), and the May 2026 Core Update (May 21). `unverified[]` is now empty; `last_verified` bumped to 2026-05-25.
 - **`skills/seo-geo/SKILL.md`:** AI Mode is now modeled as a **distinct citation engine** from AI Overviews (Ahrefs: only 13.7% URL overlap across 540K query pairs), with its own row in the platform table, the Gemini 3.5 Flash + 1B-user stats, content **recency** as a citation lever (~3x for content under 3 months, SE Ranking), and the "~44% of AI citations come from the first 30% of the page" finding.
-- **`skills/seo/references/schema-types.md`:** `QAPage` added as the active type for genuine user Q&A (the active type for real Q&A pages — not a replacement for FAQ rich results).
+- **`skills/seo/references/schema-types.md`:** `QAPage` added as the active type for genuine user Q&A (the active type for real Q&A pages, not a replacement for FAQ rich results).
 - **`tests/test_schema_v2.py`:** `test_faq_rich_results_retirement_documented` locks the May 7 2026 FAQ retirement + QAPage-for-Q&A guidance across the canonical schema references.
 
 ### Changed
@@ -2261,7 +2456,7 @@ Knowledge-currency refresh for Google's May 2026 wave: the **May 2026 core updat
 
 ## [2.0.0] - 2026-05-17
 
-v2 is backward-compatible by design — every v1.x command, script signature, and skill entry point still works. The release lands a hardened SSRF + DNS-rebinding safety layer, shared headless rendering across every fetcher, QRG-aligned content gates, four new Schema.org generators, five new MCP extensions, and multi-platform portability. Full narrative in [`docs/MIGRATION-v1-to-v2.md`](docs/MIGRATION-v1-to-v2.md).
+v2 is backward-compatible by design, every v1.x command, script signature, and skill entry point still works. The release lands a hardened SSRF + DNS-rebinding safety layer, shared headless rendering across every fetcher, QRG-aligned content gates, four new Schema.org generators, five new MCP extensions, and multi-platform portability. Full narrative in [`docs/MIGRATION-v1-to-v2.md`](docs/MIGRATION-v1-to-v2.md).
 
 ### Highlights
 
@@ -2292,11 +2487,11 @@ v2 is backward-compatible by design — every v1.x command, script signature, an
 
 ### Fixed
 
-- **HIGH — DNS rebinding via redirect target.** `_pin_dns` previously intercepted only the originally-pinned hostname; redirect targets fell through to the unpatched resolver. Patched `socket.getaddrinfo` now validates every resolution while pinned. Closed in `a601268`.
-- **HIGH — Obfuscated IPv4 bypass in `validate_url`.** Decimal (`2130706433`), hex (`0x7f000001`), octal (`017700000001`), leading-zero (`127.0.0.001`, `0177.0.0.1`), and mixed-radix (`0x7f.0.0.1`) forms all returned safe. New `normalize_hostname()` canonicalizes via `socket.inet_aton`. Closed in `3c595c2`.
-- **HIGH — FQDN trailing-dot bypass.** `metadata.google.internal.` (single trailing dot) bypassed the exact-string blocklist. `normalize_hostname` now strips a single trailing dot. Closed in `3c595c2`.
-- **MEDIUM — IPv6 blind spot in Playwright route handler.** Resolver queried only `AF_INET`. Now uses `AF_UNSPEC` to catch dual-stack subresources whose AAAA record points at a private range. Closed in `3c595c2`.
-- **LOW — OAuth file-permission TOCTOU.** `os.open`'s mode argument is ignored if the file pre-existed. Explicit `os.fchmod(fd, 0o600)` on the open fd closes the race. Closed in `3c595c2`.
+- **HIGH, DNS rebinding via redirect target.** `_pin_dns` previously intercepted only the originally-pinned hostname; redirect targets fell through to the unpatched resolver. Patched `socket.getaddrinfo` now validates every resolution while pinned. Closed in `a601268`.
+- **HIGH, Obfuscated IPv4 bypass in `validate_url`.** Decimal (`2130706433`), hex (`0x7f000001`), octal (`017700000001`), leading-zero (`127.0.0.001`, `0177.0.0.1`), and mixed-radix (`0x7f.0.0.1`) forms all returned safe. New `normalize_hostname()` canonicalizes via `socket.inet_aton`. Closed in `3c595c2`.
+- **HIGH, FQDN trailing-dot bypass.** `metadata.google.internal.` (single trailing dot) bypassed the exact-string blocklist. `normalize_hostname` now strips a single trailing dot. Closed in `3c595c2`.
+- **MEDIUM, IPv6 blind spot in Playwright route handler.** Resolver queried only `AF_INET`. Now uses `AF_UNSPEC` to catch dual-stack subresources whose AAAA record points at a private range. Closed in `3c595c2`.
+- **LOW, OAuth file-permission TOCTOU.** `os.open`'s mode argument is ignored if the file pre-existed. Explicit `os.fchmod(fd, 0o600)` on the open fd closes the race. Closed in `3c595c2`.
 
 ### Breaking
 
@@ -2310,14 +2505,14 @@ Two intentional behavioural breaks; full mitigation guidance in `docs/MIGRATION-
 | Suite | v1.9.9 | v2.0.0 |
 |---|---:|---:|
 | Pre-existing (manifest + lazy + sync FLOW) | 39 | 39 |
-| `url_safety` (new) | — | 83 |
-| `render_page` (new) | — | 27 |
-| Content quality (new) | — | 25 |
-| Technical depth (new) | — | 17 |
-| Schema v2 (new) | — | 17 |
-| Parasite risk + extensions (new) | — | 22 |
-| GBP lint + polish (new) | — | 8 |
-| Portability (new) | — | 10 |
+| `url_safety` (new) | none | 83 |
+| `render_page` (new) | none | 27 |
+| Content quality (new) | none | 25 |
+| Technical depth (new) | none | 17 |
+| Schema v2 (new) | none | 17 |
+| Parasite risk + extensions (new) | none | 22 |
+| GBP lint + polish (new) | none | 8 |
+| Portability (new) | none | 10 |
 | **Total** | **39** | **248** |
 
 ## [1.9.9] - 2026-05-11
@@ -2407,7 +2602,7 @@ the Codex CLI before each PR push. Issue #92 + issue #41 closed.
 ### Changed
 
 - **5 Python dependency floor bumps** (batched as a single PR after isolated-
-  venv smoke testing — see [PR #94]):
+  venv smoke testing, see [PR #94]):
 
   | Package | Floor before | Floor after | Source PR |
   |---|---|---|---|

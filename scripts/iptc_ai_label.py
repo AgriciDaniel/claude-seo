@@ -34,23 +34,28 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Iterable, Optional
 
+# The IPTC scheme URI starts with http://. It is an identifier, not a link, so
+# it is written exactly like that. Files labelled by releases up to v3.0.0 have
+# https://, and audit() accepts both.
+# https://cv.iptc.org/newscodes/digitalsourcetype/ (checked 2026-12-22)
 IPTC_VOCAB = {
-    "trainedAlgorithmicMedia": "https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia",
-    "compositeSynthetic": "https://cv.iptc.org/newscodes/digitalsourcetype/compositeSynthetic",
-    "algorithmicMedia": "https://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia",
-    "compositeWithTrainedAlgorithmicMedia": "https://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia",
-    "digitalCapture": "https://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture",
-    "negativeFilm": "https://cv.iptc.org/newscodes/digitalsourcetype/negativeFilm",
-    "positiveFilm": "https://cv.iptc.org/newscodes/digitalsourcetype/positiveFilm",
+    "trainedAlgorithmicMedia": "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia",
+    "compositeSynthetic": "http://cv.iptc.org/newscodes/digitalsourcetype/compositeSynthetic",
+    "algorithmicMedia": "http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia",
+    "compositeWithTrainedAlgorithmicMedia": "http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia",
+    "digitalCapture": "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture",
+    "negativeFilm": "http://cv.iptc.org/newscodes/digitalsourcetype/negativeFilm",
+    "positiveFilm": "http://cv.iptc.org/newscodes/digitalsourcetype/positiveFilm",
 }
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".jxl", ".gif", ".tif", ".tiff"}
 
 
 def exiftool_available() -> bool:
@@ -69,6 +74,16 @@ def _iter_images(target: Path) -> Iterable[Path]:
                 yield path
 
 
+class NotChecked(RuntimeError):
+    """exiftool could not read the file, so the label is unknown, not missing."""
+
+
+def _file_argument(image: Path) -> str:
+    """The file name for exiftool, which reads a name that starts with "-" as an option."""
+    name = str(image)
+    return os.path.join(".", name) if name.startswith("-") else name
+
+
 def _read_source_type(image: Path) -> Optional[str]:
     """Read XMP-iptcExt:DigitalSourceType from a single image. None if missing."""
     if not exiftool_available():
@@ -79,7 +94,7 @@ def _read_source_type(image: Path) -> Optional[str]:
                 "exiftool",
                 "-XMP-iptcExt:DigitalSourceType",
                 "-s3",  # value-only
-                str(image),
+                _file_argument(image),
             ],
             capture_output=True,
             text=True,
@@ -88,7 +103,9 @@ def _read_source_type(image: Path) -> Optional[str]:
             timeout=15,
         )
     except subprocess.TimeoutExpired:
-        return None
+        raise NotChecked("exiftool-timeout") from None
+    if result.returncode != 0:
+        raise NotChecked(result.stderr.strip() or "exiftool-failed")
     value = result.stdout.strip()
     return value or None
 
@@ -109,16 +126,23 @@ def audit(target: Path) -> dict:
         return report
 
     counts: dict[str, int] = {"missing": 0, **{label: 0 for label in IPTC_VOCAB},
-                              "other": 0}
+                              "other": 0, "not_checked": 0}
     for image in _iter_images(target):
-        value = _read_source_type(image)
+        try:
+            value = _read_source_type(image)
+        except NotChecked as exc:
+            counts["not_checked"] += 1
+            report["images"].append({
+                "path": str(image), "source_type": None, "label": "not_checked", "error": str(exc),
+            })
+            continue
         if value is None:
             label = "missing"
         else:
             # Vocabulary values are returned either as bare names or as
             # the full IPTC URI; normalise to the bare name.
             short = value.rsplit("/", 1)[-1]
-            if short in counts:
+            if short in IPTC_VOCAB:
                 label = short
             else:
                 label = "other"
@@ -156,7 +180,7 @@ def inject(image: Path, source_type: str) -> dict:
                 "exiftool",
                 f"-XMP-iptcExt:DigitalSourceType={uri}",
                 "-overwrite_original",
-                str(image),
+                _file_argument(image),
             ],
             capture_output=True,
             text=True,
@@ -205,7 +229,7 @@ def _cli() -> None:
             print(f"Error: {report['summary']['error']}", file=sys.stderr)
             sys.exit(2)
         print(f"Total images: {report['summary'].get('total')}")
-        for label in ("missing", *sorted(IPTC_VOCAB), "other"):
+        for label in ("missing", *sorted(IPTC_VOCAB), "other", "not_checked"):
             print(f"  {label}: {report['summary'].get(label, 0)}")
         sys.exit(0)
     elif args.command == "inject":

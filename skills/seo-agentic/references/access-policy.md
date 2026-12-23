@@ -1,33 +1,21 @@
 # Agent access policy: robots.txt, Content-Signal, WAF, Web Bot Auth
 
-Facts checked 2026-09-23 against vendor documentation unless marked
+Facts checked 2026-12-22 against vendor documentation unless marked
 secondary. robots.txt is a **preference signal, not access control**: several
 user-triggered agents do not treat it as binding, and TollBit's State of the
 Bots reports (secondary) found a meaningful share of AI fetchers reaching
 disallowed URLs. Protect private paths with authentication.
 
-## User-agent tokens by purpose
+## User-agent tokens
 
-Check the bot that governs the claim you are making. Crawler roles and the
-citability rules live in `seo-geo`; this table adds what matters for agents.
+Tokens, purpose, robots.txt behaviour and how to verify each bot are in one table:
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-geo/references/ai-crawlers.md`. Check the bot that
+governs the claim you are making.
 
-| Token | Vendor | Purpose | robots.txt (vendor docs) | Verify by |
-|---|---|---|---|---|
-| GPTBot | OpenAI | model training | honoured | openai.com/gptbot.json |
-| OAI-SearchBot | OpenAI | ChatGPT search index | honoured | openai.com/searchbot.json |
-| ChatGPT-User | OpenAI | user-initiated fetches and actions | "may not apply" | openai.com/chatgpt-user.json; Web Bot Auth |
-| OAI-AdsBot | OpenAI | ad landing-page checks | see vendor docs | openai.com/adsbot.json |
-| ClaudeBot | Anthropic | model training | honoured (incl. Crawl-delay) | claude.com/crawling/bots.json |
-| Claude-SearchBot | Anthropic | Claude search-result citability | honoured | claude.com/crawling/bots.json |
-| Claude-User | Anthropic | user-initiated fetches | honoured | claude.com/crawling/bots.json |
-| PerplexityBot | Perplexity | search index | honoured | perplexity.com/perplexitybot.json |
-| Perplexity-User | Perplexity | user-initiated fetches | generally ignored | perplexity.com/perplexity-user.json |
-| Google-Agent | Google | user-triggered agent fetches | generally ignored | developers.google.com/static/crawling/ipranges/user-triggered-agents.json |
-| Google-Extended | Google | Gemini training/grounding (and Search gen-AI model training) control token, no crawler; never Search inclusion | honoured | n/a |
-
-Anthropic's help center previously said IP ranges were not published; as of
-2026-08 they are at `claude.com/crawling/bots.json`. Do not IP-block
-Anthropic's crawlers: a blocked crawler cannot read robots.txt at all.
+Do not IP-block Anthropic's crawlers: a blocked crawler cannot read robots.txt.
+Anthropic's hosted browsers use `Claude-Agent`. Its article tells sites to match
+that token and gives IP ranges at `claude.com/.well-known/sail`; it does not say
+how the agent treats robots.txt.
 
 ## RFC 9309 group selection (the most common mistake)
 
@@ -36,7 +24,7 @@ any group names it, the `*` group is ignored entirely for that crawler. So a
 line placed in `User-agent: *` does not reach `GPTBot` when a
 `User-agent: GPTBot` group exists.
 
-This matters for `Content-Signal`. Cloudflare's managed robots.txt puts it in
+This matters for `Content-Signal`. Cloudflare's managed content puts it in
 the `*` group, and no normative text says it escapes group selection. When a
 site has named groups, repeat the line inside each one.
 `agentic_fix.py robots` does exactly that, and never touches Allow/Disallow.
@@ -67,9 +55,19 @@ Syntax: `Content-Signal: search=yes, ai-input=yes, ai-train=no`.
 Status: Cloudflare's CC0 Content Signals Policy (launched 2025-09-24). The
 IETF individual draft `draft-romm-aipref-contentsignals` expired 2026-04-04;
 the IETF AIPREF working group vocabulary (`draft-ietf-aipref-vocab`) has not
-reached consensus. We found no Google statement about Content-Signal; Google's
-robots.txt spec lists only the fields it supports, and this is not one. Present
-it as a stated preference with no confirmed effect.
+reached consensus (draft -09, 2026-12-14). Google's robots.txt spec lists the
+fields it supports and says others are not; this is not one of them. Present it
+as a stated preference with no confirmed effect.
+
+## Shared training preference
+
+`User-agent: __usage_ai-training` is a separate signal with named vendor support.
+Rules, vendors and dates are in `ai-crawlers.md`. Three points for a draft:
+
+- A `*` group does not state it, and it does not stop crawling.
+- A rule that names a bot wins, so keep the vendor tokens beside it.
+- Ask the site owner first, then use
+  `agentic_fix.py robots <url> --training-preference disallow` (or `allow`).
 
 ## Illustrative robots.txt (welcomes agents and search, not training)
 
@@ -93,6 +91,10 @@ User-agent: Google-Extended
 Content-Signal: search=yes, ai-input=yes, ai-train=no
 Disallow: /
 
+# Only after the owner chose this preference:
+User-agent: __usage_ai-training
+Disallow: /
+
 Sitemap: https://example.com/sitemap.xml
 ```
 
@@ -107,9 +109,26 @@ line because it generally ignores robots.txt; put `/checkout/` and
   Cloudflare, AWS WAF, Akamai, HUMAN and Vercel verify Web Bot Auth or
   published IP ranges; Perplexity documents WAF recipes.
 - Keep CAPTCHAs and challenge pages off content and informational pages.
+- **Cloudflare "Training" setting** (since 2026-09-15): "Block" and "Block on
+  pages with ads" also stop Applebot, Bingbot and Googlebot, search included.
+  Treat either as a search visibility risk and ask the owner to check it.
+  "Disallow AI Training" keeps search. The old managed robots.txt is being
+  replaced by Bot Preference Sync.
 - A WAF that challenges an unverified request carrying `GPTBot` is behaving
   correctly. `agentic_check.py --ua-matrix` shows how unverified traffic is
   treated; confirm real-agent behaviour in WAF logs.
+
+### Google shopping agents (UCP)
+
+Stores that run UCP need these requests to pass (Google, read 2026-12-22):
+`Google-Shopping-Merchant-Integration`, `Google/UCP*` and `Google-UCP-Prober`, plus
+`Google-AccountLinking-Fetcher` and `OpenAuth` for account linking.
+
+- Do not trust the user agent alone. Verify with mTLS, HTTP Message Signatures
+  (RFC 9421) or credentials. Google's crawler IP lists do not cover this traffic.
+- No geo-block, no per-IP rate limit and no JavaScript challenge on these paths.
+- Google does not retry a 403 or 429 on checkout or account linking calls.
+- Source: https://developers.google.com/merchant/ucp/guides/overview/network-and-waf
 
 ## Web Bot Auth
 
@@ -117,14 +136,15 @@ How agents prove identity: HTTP Message Signatures (RFC 9421), Ed25519 keys,
 a key directory at `/.well-known/http-message-signatures-directory`
 (`application/http-message-signatures-directory+json`), and `tag="web-bot-auth"`.
 
-- Current draft: `draft-ietf-webbotauth-httpsig-protocol-00` (2026-09-01),
-  replacing the earlier Meunier individual drafts.
-- `Signature-Agent` is now a **dictionary keyed by signature label**, e.g.
-  `Signature-Agent: sig1="https://signer.example"`. The bare-string form is
-  outdated; some verifiers may still expect it, so test before relying on it.
-- Signers reported: OpenAI (agent and cloud-browser traffic), Google
-  (experimental, `https://agent.bot.goog`), Amazon Bedrock AgentCore, Shopify.
-  Anthropic and Perplexity signing is claimed only by secondary sources.
+- Current draft: `draft-ietf-webbotauth-httpsig-protocol-01` (2026-10-29).
+- `Signature-Agent` has two forms in use, and a verifier should accept both. The
+  draft uses a **dictionary keyed by signature label**; Google sends
+  `Signature-Agent: g="https://agent.bot.goog"`. The older bare string is still
+  what OpenAI documents for its cloud browser: exactly `"https://chatgpt.com"`,
+  quotation marks included (developers.openai.com/commerce/agent-access).
+- OpenAI says Akamai, Cloudflare, HUMAN and Vercel verify its browser already.
+  Google signs only some requests, so an unsigned one is not proof of a fake.
+- Perplexity signing is claimed only by secondary sources.
 
 Site owners do not publish a key directory unless they operate an agent. They
 verify signatures at the edge.
@@ -132,6 +152,6 @@ verify signatures at the edge.
 ## Reporting rules
 
 - Report training, search and user-fetch access on separate lines.
-- Label Content-Signal and Web Bot Auth as draft or policy, with the check
+- Label Content-Signal, `__usage_ai-training` and Web Bot Auth as draft or policy, with the check
   date.
 - Never promise ranking, citation or traffic effects from any robots change.

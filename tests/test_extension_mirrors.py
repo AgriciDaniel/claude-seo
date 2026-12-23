@@ -44,19 +44,10 @@ PLUGIN_AWARE_INSTALLERS = ["bing-webmaster", "shopify", "posthog"]
 LAUNCHER_TOKEN = '"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"'
 MANUAL_LAUNCHER = '"$HOME/.claude/skills/seo/scripts/claude-seo"'
 
-# The image-gen skill differs on purpose: the core copy has no scripts and
-# points at the installed Banana MCP, while the extension copy ships
-# presets.py, cost_tracker.py and generate.py and resolves them through
-# ${CLAUDE_SKILL_DIR}. These files may differ; every other reference must not.
-IMAGE_GEN_CORE_REFS = ROOT / "skills/seo-image-gen/references"
-IMAGE_GEN_EXT_REFS = ROOT / "extensions/banana/references"
-IMAGE_GEN_ALLOWED_DIFFERENCES = {
-    "cost-tracking.md",
-    "gemini-models.md",
-    "mcp-tools.md",
-    "prompt-engineering.md",
-    "seo-image-presets.md",
-}
+# The image-gen references live only in the core skill. The banana installer
+# copies them from there, so there is no second set that can drift.
+IMAGE_GEN_CORE = ROOT / "skills/seo-image-gen"
+IMAGE_GEN_EXT = ROOT / "extensions/banana"
 
 
 @pytest.mark.parametrize("core, ext", AGENT_MIRRORS)
@@ -150,7 +141,7 @@ def test_posthog_installers_register_only_the_mcp_server_for_plugin_installs():
     ps = (ROOT / "extensions/posthog/install.ps1").read_text(encoding="utf-8")
     for text in (sh, ps):
         assert "registering the MCP server only" in text
-        assert "mcp add --transport http posthog https://mcp.posthog.com/mcp" in text
+        assert 'mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"' in text
         assert "API key" not in text and "token" not in text.lower()
     # Neither file carries a launcher path, so the manual copy needs no rewrite.
     for rel in ("skills/seo-posthog/SKILL.md", "agents/seo-posthog.md"):
@@ -234,7 +225,7 @@ def test_posthog_manual_install_copies_skill_and_agent(tmp_path):
         ROOT / "agents/seo-posthog.md"
     ).read_bytes()
     # No claude CLI on PATH: the installer prints the manual command instead.
-    assert "claude mcp add --transport http posthog https://mcp.posthog.com/mcp" in proc.stdout
+    assert 'claude mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"' in proc.stdout
 
 
 @_NEEDS_BASH
@@ -255,13 +246,9 @@ def test_installer_refuses_when_claude_seo_is_absent(tmp_path, name):
     assert not (home / ".claude").exists()
 
 
-def test_image_gen_references_differ_only_where_documented():
-    core, ext = _files(IMAGE_GEN_CORE_REFS), _files(IMAGE_GEN_EXT_REFS)
-    assert core == ext, f"reference file sets differ: {sorted(core ^ ext)}"
-    drifted = {
-        name
-        for name in core
-        if (IMAGE_GEN_CORE_REFS / name).read_bytes() != (IMAGE_GEN_EXT_REFS / name).read_bytes()
-    }
-    unexpected = drifted - IMAGE_GEN_ALLOWED_DIFFERENCES
-    assert not unexpected, f"undocumented image-gen reference drift: {sorted(unexpected)}"
+def test_image_gen_has_one_skill_text_and_one_reference_folder():
+    skill = "skills/seo-image-gen/SKILL.md"
+    assert (IMAGE_GEN_EXT / skill).read_bytes() == (ROOT / skill).read_bytes()
+    assert not (IMAGE_GEN_EXT / "references").exists()
+    assert not (IMAGE_GEN_EXT / "skills/seo-image-gen/references").exists()
+    assert list((IMAGE_GEN_CORE / "references").glob("*.md"))

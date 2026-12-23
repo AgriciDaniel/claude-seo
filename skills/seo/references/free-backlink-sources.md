@@ -5,12 +5,15 @@ with free sources.
 
 ## Source Comparison
 
-| Source | Auth | Any Domain? | Data Quality | Coverage vs Commercial | Rate Limit |
-|--------|------|-------------|-------------|----------------------|------------|
-| **Bing Webmaster** | API key (free) | Verified sites only | ★★★☆☆ | ~15% (Bing index) | Generous |
-| **Common Crawl** | None (public) | Yes | ★★★☆☆ | ~25-40% domains | N/A |
-| **Verification Crawler** | None | Yes | ★★★★★ (binary) | N/A (checks known links) | 1 req/s per domain |
-| **DataForSEO** (paid) | API key | Yes | ★★★★★ | ~90%+ | Per plan |
+| Source | Auth | Any Domain? | What it gives | Rate Limit |
+|--------|------|-------------|---------------|------------|
+| **Bing Webmaster** | API key (free) | Verified sites only | Sample of inbound links with anchor text | Generous |
+| **Common Crawl** | None (public) | Yes | Domain rank and presence only | N/A |
+| **Verification Crawler** | None | Yes | Whether known links still exist | 1 req/s per domain |
+| **DataForSEO** (paid) | API key | Yes | Links, anchors, referring domains, spam score, history | Per plan |
+
+How much of the web each source covers is not published in a comparable way. Do
+not state a coverage percentage; say which source was used and what it cannot show.
 
 ## Confidence Weighting
 
@@ -20,7 +23,7 @@ When merging data from multiple sources, apply confidence weights to each metric
 |--------|--------|-----------|
 | DataForSEO | 1.00 | Commercial-grade, real-time, comprehensive |
 | Verification Crawler | 0.95 | Direct observation (binary: link exists or not) |
-| Bing Webmaster | 0.70 | Smaller index (~15% of web), but authoritative for Bing-indexed pages |
+| Bing Webmaster | 0.70 | Own index, authoritative for Bing-indexed pages |
 | Common Crawl | 0.50 | Domain-level only, each release covers three crawl months, no anchor text |
 
 **Composite formula:**
@@ -36,11 +39,11 @@ from it reads as "this profile is weak" when the truth is "we have no data."
 
 Report `Not Assessed` in place of the score, surface the rank/presence data that
 Common Crawl *does* support as low-confidence findings, and note "limited to
-domain-level metrics" in the report. The same applies to any finding written with
-`source: not-assessed`.
+domain-level metrics" in the report. The same applies to any finding that rests on
+Common Crawl alone or is written with `source: not-assessed`.
 
 This is enforced, not advisory: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run validate_backlink_report.py` fails
-a report (`status: FAIL`) that carries a number in either case. See the
+a report (`status: FAIL`) that carries a score in any of these cases. See the
 `seo-backlinks` skill's "MUST NOT: score what you did not measure" section.
 
 ## Source Details
@@ -56,15 +59,18 @@ a report (`status: FAIL`) that carries a number in either case. See the
 - **Command:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run bing_webmaster.py`
 - **Commands:** `links`, `counts`, `compare` (comparison requires both
   properties to be registered to the same API account)
-- **Blind spots:** Only Bing-indexed pages (~15% of web), verified sites only,
-  no authority metrics, no spam scoring
+- **Blind spots:** Only Bing-indexed pages, verified sites only,
+  no follow/nofollow flag, no country, no authority metrics, no spam scoring
 
 ### Common Crawl Web Graph (Always Available)
 - **Data source:** `s3://commoncrawl/projects/hyperlinkgraph/`
 - **Releases:** Each id names the three crawl months it covers (e.g., cc-main-2026-jul-aug-sep). The script reads Common Crawl's `graphinfo.json` and uses the newest release listed, falling back to a built-in list if that cannot be read
 - **No auth needed:** Public data, free to download
-- **Data:** Domain-level in-degree, PageRank, harmonic centrality, referring domains
+- **Data:** PageRank, harmonic centrality, both rank positions and host count. Not referring domains
 - **Command:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run commoncrawl_graph.py`
+- **Input:** a registrable domain or a URL on it; international names are converted. A subdomain is an error that names the domain to enter, because the graph holds registrable domains only. When it names a shared platform (myshopify.com, vercel.app, wixsite.com, github.io), do not run it again; report `Not Assessed`
+- **Download limit:** the rank file is about 2.4 GB (HEAD request 2026-12-22) and lists the highest harmonic centrality first. The script stops after 500 MiB, which reached about the first 22 million of 126 million domains. A domain below that gets `status: "below_scanned_range"` and `domains_scanned`: report "not among the first N domains read", never "not in Common Crawl" and never zero
+- **Full download:** `--full-download` reads the whole file and prints the size first. Each new domain costs the download again. Ask the user before you use it, and run it in the background
 - **Cache:** `~/.cache/claude-seo/commoncrawl/` (90-day TTL)
 - **Blind spots:** No anchor text, no page-level data, freshness limited to the release's crawl months,
   domain-level only (e.g., "nytimes.com links to example.com" but not which page)
@@ -86,16 +92,13 @@ Suggest the paid DataForSEO extension when:
 - User needs **link velocity trends** (new/lost links over time)
 - User needs **real-time data** (free sources update monthly at best)
 - User manages **multiple client sites** (free tier limits are per-account)
-- User needs **disavow file generation** with confidence scoring
+- User needs a **full link list for a disavow review** (see the two-part test in `backlink-quality.md`)
 
 ## Data Quality Reality Check
 
-- Commercial tools index **35-45 trillion links** across 500M+ referring domains
-- Free sources combined capture **20-40% of raw backlink data**
-- But **60-70% of actionable intelligence** since highest-authority links appear in free samples
-- For sites with <500 backlinks, free sources can capture **50%+ of the meaningful profile**
+- Free sources show only part of a profile. How large that part is for a given site is unknown
+- Missing data is not a finding: report it as "Not assessed"
 - **Referring domain count matters more than raw backlink count** for SEO
-- Top 50-100 referring domains capture the majority of link authority
 
 ## Five Systematic Biases in Free Data
 

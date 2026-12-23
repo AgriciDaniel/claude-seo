@@ -3,17 +3,19 @@ $ErrorActionPreference = 'Stop'
 
 Write-Host "Removing Firecrawl extension..." -ForegroundColor Yellow
 
-$SkillDir = "$env:USERPROFILE\.claude\skills\seo-firecrawl"
 $McpConfigFile = "$env:USERPROFILE\.claude.json"
 
-if (Test-Path $SkillDir) {
-    Remove-Item -Recurse -Force $SkillDir
-    Write-Host "v Removed skill files" -ForegroundColor Green
-}
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) "common.ps1")
+
+Remove-ExtItem "skills/seo-firecrawl" "seo-firecrawl"
 
 if (Test-Path $McpConfigFile) {
     $settings = [System.IO.File]::ReadAllText($McpConfigFile) | ConvertFrom-Json
-    if ($settings.mcpServers.'firecrawl-mcp') {
+    $entry = $settings.mcpServers.'firecrawl-mcp'
+    if ($null -ne $entry -and -not (Test-ExtMcpEntry $entry 'firecrawl-mcp' 'FIRECRAWL_API_KEY')) {
+        Write-Host "  Left in place (not written by this installer): the firecrawl-mcp server in ~/.claude.json"
+        Write-Host "  To remove it yourself, run: claude mcp remove firecrawl-mcp"
+    } elseif ($null -ne $entry) {
         $settings.mcpServers.PSObject.Properties.Remove('firecrawl-mcp')
         # Write atomically: stage to a temp file in the same directory, then
         # swap it into place, so a crash mid-write never leaves

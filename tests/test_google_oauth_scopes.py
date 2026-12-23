@@ -69,13 +69,19 @@ def test_cli_passes_the_opt_in_to_the_flow(monkeypatch) -> None:
     calls = []
     monkeypatch.setattr(
         google_auth, "run_oauth_flow",
-        lambda creds, include_indexing=False: calls.append((creds, include_indexing)),
+        lambda creds, include_indexing=False, include_ads=False: calls.append(
+            (creds, include_indexing, include_ads)
+        ),
     )
     monkeypatch.setattr(sys, "argv", ["google_auth.py", "--auth", "--creds", "c.json"])
     google_auth.main()
     monkeypatch.setattr(sys, "argv", ["google_auth.py", "--auth", "--indexing", "--creds", "c.json"])
     google_auth.main()
-    assert calls == [("c.json", False), ("c.json", True)]
+    monkeypatch.setattr(sys, "argv", ["google_auth.py", "--auth", "--ads", "--creds", "c.json"])
+    google_auth.main()
+    assert calls == [
+        ("c.json", False, False), ("c.json", True, False), ("c.json", False, True),
+    ]
 
 
 def test_indexing_flag_without_auth_is_an_error(monkeypatch, capsys) -> None:

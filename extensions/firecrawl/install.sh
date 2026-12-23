@@ -6,8 +6,6 @@ set -euo pipefail
 
 main() {
     SKILL_DIR="${HOME}/.claude/skills/seo-firecrawl"
-    AGENT_DIR="${HOME}/.claude/agents"
-    SEO_SKILL_DIR="${HOME}/.claude/skills/seo"
     # MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
     # NOT ~/.claude/settings.json - `mcpServers` is not a key Claude Code reads
     # there, so entries written to settings.json silently never load.
@@ -19,11 +17,28 @@ main() {
     echo "════════════════════════════════════════"
     echo ""
 
+    # Determine script directory (works from repo or standalone path)
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+    # Check if running from repo or standalone
+    if [ -f "${SCRIPT_DIR}/skills/seo-firecrawl/SKILL.md" ]; then
+        SOURCE_DIR="${SCRIPT_DIR}"
+    elif [ -f "${SCRIPT_DIR}/extensions/firecrawl/skills/seo-firecrawl/SKILL.md" ]; then
+        SOURCE_DIR="${SCRIPT_DIR}/extensions/firecrawl"
+    else
+        echo "x Cannot find extension source files."
+        echo "  Run this script from the claude-seo repo: ./extensions/firecrawl/install.sh"
+        exit 1
+    fi
+    # shellcheck source=extensions/common.sh
+    . "${SOURCE_DIR}/../common.sh"
+
     # Check prerequisites
-    if [ ! -d "${SEO_SKILL_DIR}" ]; then
+    ext_find_claude_seo "${SOURCE_DIR}"
+    if [ -z "${INSTALL_MODE}" ]; then
         echo "x Claude SEO is not installed."
         echo "  Install it first:"
-        echo "    git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git"
+        echo "    git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git"
         echo "    bash claude-seo/install.sh"
         exit 1
     fi
@@ -53,7 +68,7 @@ main() {
     echo ""
     echo "Firecrawl API key required."
     echo "Sign up at: https://www.firecrawl.dev/app/sign-up"
-    echo "Free tier: 500 credits/month"
+    echo "Plans, free credits and costs: https://docs.firecrawl.dev/billing"
     echo ""
 
     read -rsp "Firecrawl API key: " FIRECRAWL_API_KEY
@@ -63,46 +78,57 @@ main() {
         exit 1
     fi
 
-    # Determine script directory (works from repo or standalone path)
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-    # Check if running from repo or standalone
-    if [ -f "${SCRIPT_DIR}/skills/seo-firecrawl/SKILL.md" ]; then
-        SOURCE_DIR="${SCRIPT_DIR}"
-    elif [ -f "${SCRIPT_DIR}/extensions/firecrawl/skills/seo-firecrawl/SKILL.md" ]; then
-        SOURCE_DIR="${SCRIPT_DIR}/extensions/firecrawl"
-    else
-        echo "x Cannot find extension source files."
-        echo "  Run this script from the claude-seo repo: ./extensions/firecrawl/install.sh"
-        exit 1
-    fi
-
-    # Install skill
     echo ""
-    echo "-> Installing Firecrawl skill..."
-    mkdir -p "${SKILL_DIR}"
-    cp "${SOURCE_DIR}/skills/seo-firecrawl/SKILL.md" "${SKILL_DIR}/SKILL.md"
-
     # Merge MCP config into ~/.claude.json
     echo "-> Configuring MCP server..."
 
     # Credentials travel in the environment (never argv, never interpolated into the source string)
     # and the settings file is written atomically with 0600 permissions.
-    CLAUDE_SEO_SECRET="${FIRECRAWL_API_KEY}" python3 - "${MCP_CONFIG_FILE}" <<'PY'
+    CLAUDE_SEO_SECRET="${FIRECRAWL_API_KEY}" python3 -I - "${MCP_CONFIG_FILE}" <<'PY'
 import json, os, sys, tempfile
 
-settings_path, api_key = sys.argv[1], os.environ["CLAUDE_SEO_SECRET"]
+# A linked ~/.claude.json (dotfiles) stays a link: write to its target.
+settings_path, api_key = os.path.realpath(sys.argv[1]), os.environ["CLAUDE_SEO_SECRET"]
+NAME = 'firecrawl-mcp'
+PACKAGE = 'firecrawl-mcp'
+ENV_NAMES = {'FIRECRAWL_API_KEY'}
 
 if os.path.exists(settings_path):
     try:
-        with open(settings_path) as f:
+        with open(settings_path, encoding='utf-8') as f:
             settings = json.load(f)
-    except json.JSONDecodeError:
+    except ValueError:
         sys.exit(f"✗ {settings_path} is not valid JSON. Nothing was changed; fix it and rerun.")
 else:
     settings = {}
 
-settings.setdefault('mcpServers', {})['firecrawl-mcp'] = {
+
+def written_by_installer(entry):
+    if not isinstance(entry, dict) or set(entry) != {'command', 'args', 'env'}:
+        return False
+    args, env = entry['args'], entry['env']
+    return (
+        entry['command'] == 'npx'
+        and isinstance(args, list) and len(args) == 2 and args[0] == '-y'
+        and str(args[1]).split('@')[0] == PACKAGE
+        and isinstance(env, dict) and 'FIRECRAWL_API_KEY' in env and set(env) <= ENV_NAMES
+    )
+
+
+if not isinstance(settings, dict) or not isinstance(settings.get('mcpServers') or {}, dict):
+    sys.exit(f"✗ {settings_path} does not have the expected structure. Nothing was changed; fix it and rerun.")
+servers = settings.get('mcpServers') or {}
+settings['mcpServers'] = servers
+if NAME in servers and not written_by_installer(servers[NAME]):
+    print(f"  ! ~/.claude.json already has a {NAME} server that this installer did not write. It was kept,")
+    print("    and the credentials you entered were not saved. To replace it, run:")
+    print(f"    claude mcp remove {NAME}")
+    print("    and then run this installer again.")
+    sys.exit(0)
+
+# The pin stays at 3.11.0: the current release asks for a newer Node.js, and
+# our commands were not tested with it (checked 2026-12-22).
+servers['firecrawl-mcp'] = {
     'command': 'npx',
     'args': ['-y', 'firecrawl-mcp@3.11.0'],
     'env': {
@@ -126,11 +152,14 @@ except BaseException:
 
 print('  v MCP server configured in ~/.claude.json')
 PY
-    if [ $? -ne 0 ]; then
-        echo "  Warning: Could not auto-configure MCP server."
-        echo "  Add the firecrawl-mcp server manually to ~/.claude.json"
-        echo "  See: extensions/firecrawl/docs/FIRECRAWL-SETUP.md"
-    fi
+
+    # Install skill
+    echo "-> Installing Firecrawl skill..."
+    # The plugin does not ship this skill, so it is copied on every install.
+    ext_claim "skills/seo-firecrawl" "seo-firecrawl"
+    mkdir -p "${SKILL_DIR}"
+    cp "${SOURCE_DIR}/skills/seo-firecrawl/SKILL.md" "${SKILL_DIR}/SKILL.md"
+    ext_record "seo-firecrawl" "skills/seo-firecrawl"
 
     # Pre-warm npm package without starting the MCP server binary.
     echo "-> Pre-downloading firecrawl-mcp..."
@@ -145,7 +174,7 @@ PY
     echo "     /seo firecrawl crawl https://example.com"
     echo "     /seo firecrawl map https://example.com"
     echo "     /seo firecrawl scrape https://example.com/page"
-    echo "     /seo firecrawl search \"query\" https://example.com"
+    echo "     /seo firecrawl search \"site:example.com your query\""
     echo ""
     echo "Documentation: extensions/firecrawl/README.md"
     echo "To uninstall: ./extensions/firecrawl/uninstall.sh"

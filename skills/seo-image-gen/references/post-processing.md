@@ -1,6 +1,8 @@
 # Post-Processing Pipeline Reference
 
 > Load this on-demand when the user needs image manipulation after generation.
+> `input.png` stands for the path the script printed, which can end in `.jpg`.
+> Add the AI label after the last conversion (checklist step 3 in the skill).
 
 ## Prerequisites
 
@@ -30,8 +32,9 @@ magick input.png -resize 1280x720^ -gravity center -extent 1280x720 youtube-thum
 # LinkedIn banner (1584x396)
 magick input.png -resize 1584x396^ -gravity center -extent 1584x396 linkedin-banner.png
 
-# Favicon (multi-size ICO)
-magick input.png -resize 32x32 favicon.ico
+# Favicon with several sizes. Google recommends larger than 48x48 pixels
+# (developers.google.com/search/docs/appearance/favicon-in-search, 2026-10-27)
+magick input.png -define icon:auto-resize=96,48,32,16 favicon.ico
 ```
 
 ### Background Removal (Transparency)
@@ -113,14 +116,16 @@ magick input.png \( +clone -alpha extract -draw \
 ### Batch Processing
 
 ```bash
-# Resize all PNGs in directory
-for f in ~/Documents/nanobanana_generated/*.png; do
-  magick "$f" -resize 800x800 "${f%.png}_thumb.png"
+# Resize all images in directory
+for f in ~/Documents/nanobanana_generated/*.png ~/Documents/nanobanana_generated/*.jpg; do
+  [ -f "$f" ] || continue
+  magick "$f" -resize 800x800 "${f%.*}_thumb.png"
 done
 
 # Convert all to WebP
-for f in ~/Documents/nanobanana_generated/*.png; do
-  magick "$f" -quality 85 "${f%.png}.webp"
+for f in ~/Documents/nanobanana_generated/*.png ~/Documents/nanobanana_generated/*.jpg; do
+  [ -f "$f" ] || continue
+  magick "$f" -quality 85 "${f%.*}.webp"
 done
 ```
 
@@ -137,14 +142,14 @@ ffmpeg -framerate 1 -pattern_type glob -i '*.png' \
 
 ## Note on 4K Output
 
-With Gemini 3.1 Flash's `imageSize: "4K"` option (up to 4096×4096), many traditional
-upscaling post-processing steps are no longer necessary. If your target platform accepts
+Models with a 4K size (see `gemini-models.md`) make many upscaling steps unnecessary. If your target platform accepts
 images at or below 4K resolution, generate at native 4K instead of generating at 1K
 and upscaling. This produces better detail and avoids upscaling artifacts.
 
 ## Green Screen Transparency Pipeline
 
-Gemini cannot generate transparent backgrounds. Use this workaround:
+Nano Banana 3 makes transparent PNG files itself: see "Transparent backgrounds" in `gemini-models.md`.
+Use this recipe for other models, or when the result came back opaque:
 
 ### 1. Generate with green screen prompt
 

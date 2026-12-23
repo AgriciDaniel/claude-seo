@@ -6,16 +6,19 @@ YouTube mentions may correlate with AI visibility in some GEO research, but this
 
 | Method | Quota Cost | Description |
 |--------|-----------|-------------|
-| `search.list` | 100 units | Search for videos matching a query |
+| `search.list` | 1 of 100 daily search calls | Search for videos matching a query |
 | `videos.list` | 1 unit | Get video details, statistics, content |
 | `channels.list` | 1 unit | Get channel info, subscriber count |
 | `commentThreads.list` | 1 unit | Get top comments on a video |
 
 ## Daily Quota
 
-Default: **10,000 units/day** (free). This allows:
-- ~100 searches per day, OR
-- ~10,000 video/channel lookups per day
+Default per Google Cloud project, free (https://developers.google.com/youtube/data/determine_quota_cost, checked 2026-12-22):
+
+- **100 `search.list` calls per day**, in their own bucket since 2026-06-01. Each extra page of results is one more call.
+- **10,000 units per day** for all other methods together, 1 unit per read.
+
+Searches do not use the 10,000 units, and unused units do not buy searches. Quotas reset at midnight Pacific Time. A spent quota comes back as HTTP 403 with the reason `quotaExceeded`, not as 429.
 
 ## Data Available
 
@@ -46,4 +49,4 @@ Default: **10,000 units/day** (free). This allows:
 2. Search for "YouTube Data API v3"
 3. Click Enable
 
-No billing required. The API key you already have for PSI/CrUX works.
+No billing required. The API key you use for PSI/CrUX works if its API restrictions include YouTube Data API v3.

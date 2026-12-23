@@ -5,6 +5,7 @@ Network calls are mocked: `safe_requests_head` and `fetch_page` are replaced
 with fakes so each test controls the HEAD status, the GET status, headers and
 the HTML. The real `parse_html` runs on the fake HTML.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -377,3 +378,26 @@ def test_relative_link_resolves_against_final_url_after_redirect(fake_network):
     assert result["match_type"] == "exact_url"
     assert result["anchor_text"] == "the tool"
     assert result["redirect_url"] == final
+
+
+@pytest.mark.parametrize("content,expected", [
+    (b"\xef\xbb\xbf[]", 0),
+    (b'[{"source_url": "caf\xe9"}]', 1),
+])
+def test_links_file_encoding(tmp_path, monkeypatch, capsys, content, expected):
+    """#619: a BOM is accepted; other encodings give a clean error."""
+    path = tmp_path / "links.json"
+    path.write_bytes(content)
+    monkeypatch.setattr(verify_backlinks, "validate_url", lambda url: True)
+    monkeypatch.setattr(sys, "argv", ["verify_backlinks.py", "--target", "https://example.com",
+                                      "--links", str(path), "--json"])
+    try:
+        code = verify_backlinks.main() or 0
+    except SystemExit as exc:
+        code = exc.code
+    result = json.loads(capsys.readouterr().out)
+    assert code == expected
+    if expected:
+        assert "not UTF-8" in result["error"]
+    else:
+        assert result["status"] == "success"

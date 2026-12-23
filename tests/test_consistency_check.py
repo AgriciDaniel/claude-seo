@@ -51,44 +51,6 @@ def test_user_facing_markdown_has_no_raw_core_script_paths():
     assert offenders == [], "raw bundled script paths:\n" + "\n".join(offenders)
 
 
-def _locked_paths() -> list:
-    lock = Path(REPO) / consistency_check.LOCK_PATH
-    return [line.split()[1] for line in lock.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.startswith("#")]
-
-
-def _copy_with_crlf(dst: Path, rels: list) -> None:
-    """Mirror ``rels`` under ``dst`` the way core.autocrlf=true checks them out."""
-    for rel in rels:
-        data = (Path(REPO) / rel).read_bytes().replace(b"\r\n", b"\n")
-        target = dst / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data.replace(b"\n", b"\r\n"))
-
-
-def test_flow_lock_accepts_crlf_checkout(tmp_path, monkeypatch):
-    """Git for Windows defaults to core.autocrlf=true, so the locked prompt
-    files check out with CRLF while the lock was written from LF content.
-    Hashing must fold CRLF, or a stock Windows clone reports every locked
-    file as tampered."""
-    locked = _locked_paths()
-    _copy_with_crlf(tmp_path, [consistency_check.LOCK_PATH, *locked])
-    monkeypatch.setattr(consistency_check, "REPO", str(tmp_path))
-    assert consistency_check.check_flow_lock(locked) == []
-
-
-def test_flow_lock_still_detects_content_change(tmp_path, monkeypatch):
-    """Folding CRLF must not weaken the lock: any other change is caught."""
-    locked = _locked_paths()
-    _copy_with_crlf(tmp_path, [consistency_check.LOCK_PATH, *locked])
-    with open(tmp_path / locked[0], "ab") as fh:
-        fh.write(b"tampered\r\n")
-    monkeypatch.setattr(consistency_check, "REPO", str(tmp_path))
-    assert consistency_check.check_flow_lock(locked) == [
-        f"flow lock: hash mismatch {locked[0]}"
-    ]
-
-
 def test_agent_refs_resolve_inside_an_extension_tree():
     """An extension-supplied agent is a live reference, not a dead one.
 

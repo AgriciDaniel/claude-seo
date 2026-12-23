@@ -10,7 +10,8 @@ Delay       = 0.2
 
 # One block per shop. A new Domain= line starts the next block.
 # Values come from the Shopify admin: Online Store > Preferences > Crawler access.
-# The signature is bound to exactly this host and expires after ~90 days.
+# The signature is bound to exactly this host and expires after 15 to 90 days,
+# as chosen in the admin.
 Domain          = shop.example
 Signature-Input = sig1=("@authority" "signature-agent");keyid="KEYID-FROM-ADMIN";nonce="NONCE-FROM-ADMIN";tag="web-bot-auth";created=1700000000;expires=1707776000
 Signature       = sig1=:SIGNATURE-VALUE-FROM-ADMIN==:

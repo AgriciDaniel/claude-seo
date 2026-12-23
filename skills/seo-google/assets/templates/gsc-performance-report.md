@@ -3,6 +3,10 @@
 **Property:** {property}
 **Date Range:** {start_date} to {end_date}
 **Search Type:** {search_type}
+**Scope:** {scope}
+
+Write "not reported" where position is null (generative AI, Discover, Google News). Those exports
+have no queries either: leave out "Top Queries" and "Quick Wins" and never call pages queries.
 
 ## Summary
 
@@ -41,5 +45,5 @@ These queries rank on page 1 but below position 3. A small ranking improvement c
 
 ---
 *Data freshness: Search Analytics has a 2-3 day lag. Data available for ~16 months.*
-*If this report overlaps 2025-05-13 to 2026-04-27, impressions, CTR, and average position require caution due to the confirmed GSC impressions logging error. Clicks were not affected and affected metrics were not backfilled.*
+*{data_warnings}* (every `warnings` entry of the script output, or "No known data errors in this period.")
 *Generated {timestamp} via Google Search Console API.*

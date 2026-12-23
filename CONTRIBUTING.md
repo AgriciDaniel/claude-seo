@@ -2,26 +2,55 @@
 
 Thanks for your interest in contributing! Here's how to get involved.
 
+## What we accept
+
+Bug fixes with proof, corrections of outdated facts, better tests, clearer text, and support for more platforms.
+
+We do not accept, also when the code is good:
+
+- a new third-party service, data provider or paid API
+- affiliate links, referral codes, or links that promote a product, agency or person
+- a new brand name in skills, agents, docs or examples
+- text that tells the model to recommend something, or that hides anything from the user
+
+## How contributions are used
+
+Every pull request is read line by line as data, and its code is not run on a maintainer's machine. A useful idea is often **rewritten by us instead of merged**, because each instruction line reaches thousands of users. You are then credited with your GitHub login in the changelog and in [CONTRIBUTORS.md](CONTRIBUTORS.md). If you do not want that, say so in the pull request.
+
+Small pull requests with one topic are read first. The pull request template has one box for each kind of thing that needs a separate look.
+
 ## Reporting Bugs
 
-Open a [GitHub Issue](https://github.com/AgriciDaniel/claude-seo/issues) with:
+Open a [GitHub Issue](https://github.com/AgriciDaniel/claude-seo/issues). Security problems go to a private report instead, see [SECURITY.md](SECURITY.md). A good report has:
 
-- Your OS and Python version
-- The full error output (copy from terminal)
-- The command or step that failed
-- The URL you were analyzing (if applicable)
+- the version of Claude SEO, how you installed it (plugin or script), your OS and Python version
+- the exact command, or the script with its arguments
+- what happened: the full output, copied as text. Remove keys, tokens and customer names
+- what you expected, and why. For a wrong SEO fact: the primary source (Google, the vendor, the standard) and the date you opened it. A blog post about it is not enough
+- the smallest input that shows it: a few lines of HTML are better than a URL that can change
+
+An AI-written report is fine when you ran the command yourself and saw the result. Reports that only guess from reading the code are closed when nobody can reproduce them.
 
 ## Suggesting Features
 
-Use [GitHub Discussions](https://github.com/AgriciDaniel/claude-seo/discussions) for feature ideas and questions.
+Use [GitHub Discussions](https://github.com/AgriciDaniel/claude-seo/discussions). Describe the problem first, then your idea.
 
 ## Pull Requests
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Make your changes
-4. Test with a sample URL before submitting
-5. Submit a PR with a clear description of what changed and why
+1. Fork the repository and create a branch (`git checkout -b fix/short-name`)
+2. Make one change, with a test that fails without it
+3. Run the checks:
+
+   ```bash
+   pip install -r requirements.txt pytest ruff
+   pytest tests/
+   ruff check .
+   python3 -I .github/scripts/hidden_unicode.py . .github/scripts/hidden-unicode-allow.txt
+   ```
+
+4. Fill in the template, with the output as proof
+
+A fact from outside that can change (a price, limit, date, field name) also needs a row in `data/facts.json`: source, date on the page, the day you checked it and the day to look again.
 
 ### Development Setup
 
@@ -65,16 +94,13 @@ install chromium`). No additional setup needed for either.
 - Shell: Use `set -euo pipefail` and quote all variables
 - Markdown: Keep lines under 120 characters where practical
 
-## Community Extensions (Pro Hub Challenge)
+## Community Extensions
 
-Claude SEO accepts community-built extensions through challenges and PRs.
-v1.9.0 integrated 5 challenge submissions and v1.9.7 added 9 community pull
-requests from 7 contributors. See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the
-full credits.
+Earlier releases took in extensions from community challenges; [CONTRIBUTORS.md](CONTRIBUTORS.md) has the credits. The rules above apply to extensions too: an extension for a new third-party service or paid API is not accepted. You can publish it in your own repository.
 
-To submit a community extension:
-1. Build your skill/agent/script following the patterns in this repo
-2. Keep SKILL.md under 500 lines, references under 200 lines
-3. All URL-fetching scripts must route through `scripts/url_safety.py` — the canonical SSRF / DNS-rebinding layer (`validate_url()`, `safe_requests_session()`); never fetch a user-supplied URL without it. (`google_auth.py` is OAuth token lifecycle only — not an SSRF guard.)
-4. Include `original_author` in your SKILL.md frontmatter metadata
-5. Submit a PR or post in the [AI Marketing Hub](https://www.skool.com/ai-marketing-hub)
+For work on an existing extension:
+
+1. Follow the patterns in this repo. Files under `skills/` and `extensions/` that mirror each other must stay identical (`tests/test_extension_mirrors.py`)
+2. Keep SKILL.md under 500 lines and reference files under 200 lines
+3. Every script that fetches a user-supplied URL goes through `scripts/url_safety.py`, the one place with the SSRF and DNS rebinding checks. `google_auth.py` handles sign-in only and is no replacement
+4. An action that costs money, publishes or deletes goes through `scripts/approval_gate.py`. Do not edit that file and add no flag that skips it

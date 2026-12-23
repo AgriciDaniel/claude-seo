@@ -9,8 +9,25 @@ No API key needed (public data).
 Data source: s3://commoncrawl/projects/hyperlinkgraph/
 Releases: Monthly, each built from three crawls (cc-main-YYYY-mon-mon-mon)
 
+The rank file lists the domains with the highest harmonic centrality first and
+is about 2.4 GB. By default the scan stops after 500 MiB. A domain that was not
+found by then gets status "below_scanned_range" with the number of domains read:
+it may be ranked further down, and nothing was proven about its absence.
+
+The graph holds registrable domains (example.com, example.co.uk), not hosts. The
+input may be a URL or an international name. A subdomain is an error that names the
+domain to enter. Where the script cannot tell, it looks the name up and reports an
+error, not an absence, when there is no row.
+
+Status values:
+    success              Exact row found, or the whole graph was read.
+    below_scanned_range  Not among the first `domains_scanned` domains. Not an
+                         error, not a zero, and not "missing from Common Crawl".
+    error                The lookup failed. See the error field.
+
 Usage:
     python commoncrawl_graph.py example.com --json
+    python commoncrawl_graph.py example.com --full-download --json
     python commoncrawl_graph.py example.com --update --json
     python commoncrawl_graph.py --info --json
     python commoncrawl_graph.py example.com --release cc-main-2026-jul-aug-sep --json
@@ -27,6 +44,7 @@ import time
 from typing import Optional
 
 try:
+    import idna  # a dependency of requests
     import requests
 except ImportError:
     print("Error: requests library required. Install with: pip install requests")
@@ -37,8 +55,10 @@ sys.path.insert(0, _SCRIPTS_DIR)
 try:
     from backlinks_auth import get_cache_dir
     from google_auth import validate_url
+    from validate_backlink_report import _host
 except ImportError:
-    print("Error: backlinks_auth.py and google_auth.py required in scripts/", file=sys.stderr)
+    print("Error: backlinks_auth.py, google_auth.py and validate_backlink_report.py required in scripts/",
+          file=sys.stderr)
     sys.exit(1)
 
 # Common Crawl web graph base URL (HTTP access to S3 bucket)
@@ -53,6 +73,7 @@ CC_GRAPHINFO_URL = "https://index.commoncrawl.org/graphinfo.json"
 # Common Crawl now publishes a graph every month from three consecutive
 # crawls; this fallback keeps one release per quarter.
 KNOWN_RELEASES = [
+    "cc-main-2026-oct-nov-dec",
     "cc-main-2026-jul-aug-sep",
     "cc-main-2026-apr-may-jun",
     "cc-main-2026-jan-feb-mar",
@@ -71,6 +92,17 @@ RANKINGS_SUFFIX = "-domain-ranks.txt.gz"
 MAX_COMPRESSED_BYTES = 500 * 1024 * 1024  # 500 MiB safety cap
 
 
+class ScanCapReached(Exception):
+    """The scan stopped at the download cap before the file ended."""
+
+    def __init__(self, domains_scanned: int):
+        super().__init__(
+            f"scan stopped at the {MAX_COMPRESSED_BYTES // (1024 * 1024)} MiB download limit "
+            f"after {domains_scanned:,} domains"
+        )
+        self.domains_scanned = domains_scanned
+
+
 def _graph_file_url(release: str, suffix: str) -> str:
     """Build the full URL for a CC web graph file."""
     return f"{CC_GRAPH_BASE}/{release}/domain/{release}{suffix}"
@@ -82,6 +114,19 @@ def _safe_float(s: str) -> Optional[float]:
         return float(s)
     except (ValueError, TypeError):
         return None
+
+
+def _full_download_sizes(release: str) -> Optional[tuple]:
+    """Return the byte sizes of the (rank, vertices) files, or None if unknown."""
+    sizes = []
+    for suffix in (RANKINGS_SUFFIX, VERTICES_SUFFIX):
+        try:
+            resp = requests.head(_graph_file_url(release, suffix), timeout=10, allow_redirects=True)
+            resp.raise_for_status()
+            sizes.append(int(resp.headers["Content-Length"]))
+        except (requests.exceptions.RequestException, KeyError, ValueError):
+            return None
+    return tuple(sizes)
 
 
 def _published_releases(limit: int = 3) -> list:
@@ -202,13 +247,14 @@ def _save_cache(domain: str, release: str, data: dict) -> None:
 
 def _stream_gz_chunked(url: str, target_domain: str, timeout: int = 120,
                         max_lines: int = 0, domain_column: int = 4,
-                        required_fields: int = 6) -> list:
+                        required_fields: int = 6, capped: bool = True) -> list:
     """
     Stream a gzipped file and filter for lines matching the target domain.
 
     Reads and decompresses large files incrementally. Matches exact domain
     fields and stops once enough records are found. An incomplete scan raises
-    instead of returning an empty list that could be mistaken for absence.
+    instead of returning an empty list that could be mistaken for absence:
+    ScanCapReached at the download cap, another exception on a failure.
 
     Args:
         url: URL of the gzipped file.
@@ -217,12 +263,14 @@ def _stream_gz_chunked(url: str, target_domain: str, timeout: int = 120,
         max_lines: Maximum matching lines to return (0 = unlimited).
         domain_column: Column containing the exact reversed domain.
         required_fields: Minimum number of fields in each data row.
+        capped: Stop at MAX_COMPRESSED_BYTES. False reads the whole file.
 
     Returns:
         List of matching lines (tab-separated field lists).
     """
     matches = []
     total_downloaded = 0
+    rows_read = 0
     response = requests.get(
         url, stream=True, timeout=timeout, headers={"Accept-Encoding": "identity"},
     )
@@ -230,12 +278,16 @@ def _stream_gz_chunked(url: str, target_domain: str, timeout: int = 120,
     class BoundedReader:
         def read(self, size=-1):
             nonlocal total_downloaded
+            if not capped:
+                chunk = response.raw.read(size)
+                total_downloaded += len(chunk)
+                return chunk
             remaining = MAX_COMPRESSED_BYTES - total_downloaded
             requested = min(size, remaining + 1) if size >= 0 else remaining + 1
             chunk = response.raw.read(requested)
             total_downloaded += len(chunk)
             if total_downloaded > MAX_COMPRESSED_BYTES:
-                raise ValueError("Common Crawl scan exceeded the 500 MiB download limit")
+                raise ScanCapReached(rows_read)
             return chunk
 
     try:
@@ -263,6 +315,7 @@ def _stream_gz_chunked(url: str, target_domain: str, timeout: int = 120,
                     fields = line.split("\t")
                     if len(fields) < required_fields:
                         raise ValueError("Common Crawl returned a malformed graph row")
+                    rows_read += 1
                     if fields[domain_column] == target_domain:
                         matches.append(fields)
                         if max_lines and len(matches) >= max_lines:
@@ -273,35 +326,101 @@ def _stream_gz_chunked(url: str, target_domain: str, timeout: int = 120,
     return matches
 
 
+_HOST_RE = re.compile(r"(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
+
+# No public suffix list is among the dependencies, so these three sets cover the
+# common cases and everything else counts as unknown, never as a subdomain.
+_SECOND_LEVEL = frozenset({
+    "ac", "co", "com", "edu", "gob", "gouv", "gov", "govt", "ltd", "mil", "ne", "net", "nhs",
+    "or", "org", "plc", "sch",
+})
+_FLAT_COUNTRY_TLDS = frozenset({"ch", "de", "dk", "eu", "nl"})  # registered directly under the TLD
+_TLDS_WITH_SUFFIXES = frozenset({"aero", "name", "pro"})
+_SHARED_NOTE = (
+    "Not on a shared platform such as myshopify.com, vercel.app or github.io: those numbers "
+    "belong to the platform, so report 'Not Assessed' for the site."
+)
+
+
+def _registrable(host: str) -> Optional[str]:
+    """Return the registrable domain of an ASCII host, or None when it is not known."""
+    labels = host.split(".")
+    tld = labels[-1]
+    if len(labels) == 2:
+        return host
+    if len(tld) == 2 and tld not in _FLAT_COUNTRY_TLDS:
+        return ".".join(labels[-3:]) if labels[-2] in _SECOND_LEVEL else None
+    if tld.startswith("xn--") or tld in _TLDS_WITH_SUFFIXES:
+        return None
+    return ".".join(labels[-2:])
+
+
+def _graph_domain(value: str) -> tuple:
+    """Reduce an input to (domain as the graph writes it, whether it is surely registrable).
+
+    Raises ValueError for an input that is no domain name, and for a subdomain.
+    """
+    host = _host(value)
+    if not host.isascii():
+        try:
+            host = idna.encode(host, uts46=True).decode("ascii")
+        except idna.IDNAError as exc:
+            raise ValueError(f"Not a valid domain name: {value[:100]!r} ({exc})") from exc
+    if len(host) > 253 or not _HOST_RE.fullmatch(host):
+        raise ValueError(f"Not a domain name: {value[:100]!r}. Enter a domain such as example.com.")
+    registrable = _registrable(host)
+    if host.startswith("www.") and registrable != host:
+        host = host[4:]
+        registrable = _registrable(host)
+    if registrable and registrable != host:
+        raise ValueError(
+            f"{host} is a subdomain, and the Common Crawl domain graph holds registrable domains "
+            f"only. Enter {registrable} instead; the result then covers that whole domain. {_SHARED_NOTE}"
+        )
+    return host, registrable is not None
+
+
 def get_domain_metrics(domain: str, release: Optional[str] = None,
                        force_update: bool = False, timeout: int = 120,
-                       top_referrers: int = 20) -> dict:
+                       top_referrers: int = 20, full_download: bool = False) -> dict:
     """
     Get domain-level ranking metrics from Common Crawl web graph.
 
     Args:
-        domain: Target domain (e.g., 'example.com').
+        domain: Target domain (e.g., 'example.com') or a URL on it. Not a subdomain.
         release: CC release name. Auto-detects latest if None.
         force_update: Force re-download, bypassing cache.
         timeout: Download timeout in seconds.
         top_referrers: Legacy no-op; referring domains are not extracted.
+        full_download: Read past the 500 MiB cap (about 2.4 GB). The size goes
+            to stderr before the download starts.
 
     Returns:
-        Standard response dict with domain metrics.
+        Standard response dict with domain metrics. Status is "success",
+        "below_scanned_range" (cap reached without a hit) or "error".
     """
     # Clean domain
-    domain = domain.lower().strip()
-    if domain.lower().startswith("http"):
-        if not validate_url(domain):
-            return {
-                "status": "error",
-                "data": None,
-                "error": f"Invalid or blocked URL: {domain}",
-                "metadata": {"source": "commoncrawl"},
-            }
-        from urllib.parse import urlparse
-        domain = urlparse(domain).netloc
-    domain = domain.replace("www.", "")
+    domain = domain.strip()
+    if domain.lower().startswith(("http://", "https://")) and not validate_url(domain):
+        return {
+            "status": "error",
+            "data": None,
+            "error": f"Invalid or blocked URL: {domain}",
+            "metadata": {"source": "commoncrawl"},
+        }
+    try:
+        domain, surely_registrable = _graph_domain(domain)
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "data": None,
+            "error": str(exc),
+            "metadata": {"source": "commoncrawl"},
+        }
+    subdomain_note = "" if surely_registrable else (
+        f" {domain} may be a subdomain, and the graph holds registrable domains only: if it is one, "
+        f"enter the domain itself, for example {domain.split('.', 1)[1]}. {_SHARED_NOTE}"
+    )
 
     # Find release
     if not release:
@@ -317,13 +436,29 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
     # Check cache
     if not force_update:
         cached = _is_cached(domain, release)
-        if cached:
-            data = cached.get("data")
+        data = cached.get("data") if cached else None
+        # Older versions also cached the "absence" of subdomains.
+        if cached and (surely_registrable or (isinstance(data, dict) and data.get("in_crawl"))):
             if isinstance(data, dict):
                 data.pop("top_referring_domains", None)
                 data.pop("referring_domains_sample", None)
             cached["metadata"]["from_cache"] = True
             return cached
+
+    if full_download:
+        sizes = _full_download_sizes(release)
+        if sizes is None:
+            return {
+                "status": "error", "data": None,
+                "error": "Could not read the Common Crawl file sizes, so the full download was not started.",
+                "metadata": {"source": "commoncrawl", "release": release},
+            }
+        print(
+            f"Full Common Crawl download for {release}: up to {sizes[0] / 1e9:.2f} GB for the rank "
+            f"file, plus {sizes[1] / 1e9:.2f} GB if the domain has no rank row. The files are "
+            "streamed, not kept on disk; only the result is cached.",
+            file=sys.stderr, flush=True,
+        )
 
     # Fetch rankings file (has PageRank + harmonic centrality + reversed domain names)
     # Format: harmonicc_pos \t harmonicc_val \t pr_pos \t pr_val \t host_rev \t n_hosts
@@ -336,7 +471,8 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
 
     try:
         ranking_matches = _stream_gz_chunked(rankings_url, reversed_domain,
-                                              timeout=timeout, max_lines=1)
+                                              timeout=timeout, max_lines=1,
+                                              capped=not full_download)
         for fields in ranking_matches:
             if len(fields) >= 6:
                 # fields[4] is the reversed hostname (e.g., com.google)
@@ -349,6 +485,37 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
                         "n_hosts": int(fields[5]) if fields[5].isdigit() else None,
                     }
                     break
+    except ScanCapReached as cap:
+        # Unknown, not absent: every metric stays null and nothing is cached.
+        return {
+            "status": "below_scanned_range",
+            "data": {
+                "domain": domain,
+                "in_crawl": None,
+                "in_rankings": None,
+                "pagerank": None,
+                "pagerank_rank": None,
+                "harmonic_centrality": None,
+                "harmonic_centrality_rank": None,
+                "n_hosts": None,
+                "domains_scanned": cap.domains_scanned,
+                "note": (
+                    f"Not among the first {cap.domains_scanned:,} domains of the rank file (highest "
+                    f"harmonic centrality first). The {cap}, so the domain may still be ranked "
+                    "further down. Do not report it as missing from Common Crawl or as zero. "
+                    f"--full-download reads the whole file (about 2.4 GB).{subdomain_note}"
+                ),
+            },
+            "error": None,
+            "metadata": {
+                "source": "commoncrawl",
+                "release": release,
+                "from_cache": False,
+                "lookup_complete": False,
+                "scan_limit_bytes": MAX_COMPRESSED_BYTES,
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            },
+        }
     except Exception as e:
         return {
             "status": "error", "data": None,
@@ -365,7 +532,8 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
         try:
             vertex_matches = _stream_gz_chunked(vertices_url, reversed_domain,
                                                  timeout=min(timeout, 60), max_lines=1,
-                                                 domain_column=1, required_fields=2)
+                                                 domain_column=1, required_fields=2,
+                                                 capped=not full_download)
             in_crawl = len(vertex_matches) > 0
         except Exception as e:
             return {
@@ -374,13 +542,24 @@ def get_domain_metrics(domain: str, release: Optional[str] = None,
                 "metadata": {"source": "commoncrawl", "release": release},
             }
 
+    if not in_crawl and not surely_registrable:
+        return {
+            "status": "error", "data": None,
+            "error": f"No row for {domain} in this Common Crawl release.{subdomain_note}",
+            "metadata": {"source": "commoncrawl", "release": release},
+        }
+
     # Build appropriate note based on what we found
     if in_rankings:
-        note = "Domain-level metrics from CC web graph. Quarterly updates."
+        note = "Domain-level metrics from CC web graph. A new graph comes out monthly."
     elif in_crawl:
-        note = "Domain found in CC crawl but below ranking threshold (too small/new for PageRank rankings)."
+        # Ranks cover every domain of the graph, so this means the two files
+        # disagree. Common Crawl has no ranking threshold.
+        note = ("Domain is in the CC graph but has no row in the rank file. The two files disagree; "
+                "this says nothing about the domain's authority.")
     else:
-        note = "Domain not found in Common Crawl data. It may be too new, too small, or not yet crawled."
+        note = ("Domain not found in this Common Crawl release (the whole graph was read). It may be "
+                "too new or not yet crawled.")
 
     result = {
         "status": "success",
@@ -473,6 +652,12 @@ def main():
         help="Download timeout in seconds (default: 120)",
     )
     parser.add_argument(
+        "--full-download",
+        action="store_true",
+        help="Read the whole rank file (about 2.4 GB) instead of stopping at 500 MiB. "
+             "Prints the size first",
+    )
+    parser.add_argument(
         "--top-referrers",
         type=int,
         default=20,
@@ -522,6 +707,7 @@ def main():
         force_update=args.update,
         timeout=args.timeout,
         top_referrers=args.top_referrers,
+        full_download=args.full_download,
     )
 
     if args.json:
@@ -536,6 +722,10 @@ def main():
             print(f"  PageRank:                  {data.get('pagerank', 'N/A')} (rank #{data.get('pagerank_rank', 'N/A')})")
             print(f"  Harmonic Centrality:       {data.get('harmonic_centrality', 'N/A')} (rank #{data.get('harmonic_centrality_rank', 'N/A')})")
             print(f"  Number of hosts:           {data.get('n_hosts', 'N/A')}")
+        elif result["status"] == "below_scanned_range":
+            print(f"Common Crawl Domain Metrics: {result['data']['domain']}")
+            print(f"  Release:                   {result['metadata']['release']}")
+            print(f"  Below the scanned range:   {result['data']['note']}")
         elif result.get("error"):
             print(f"Error: {result['error']}", file=sys.stderr)
     return 1 if result.get("status") == "error" else 0

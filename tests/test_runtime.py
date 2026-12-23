@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import ast
+import hashlib
 import importlib.util
 import json
 import os
 import re
 import signal
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -56,7 +59,7 @@ def test_manual_extension_fallback_stays_inside_installed_skill(tmp_path: Path) 
 
 def test_status_uses_plugin_data_and_hash_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture_root(tmp_path)
-    data = tmp_path / "persistent data"
+    data = tmp_path / "persistent data" / "claude-seo-inline"
     python = data / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     python.parent.mkdir(parents=True)
     python.write_text("", encoding="utf-8")
@@ -87,7 +90,7 @@ def test_doctor_json_omits_paths_and_environment_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = _fixture_root(tmp_path)
-    sensitive_path = tmp_path / "person-name" / "private"
+    sensitive_path = tmp_path / "person-name" / "claude-seo-private"
     monkeypatch.setattr(runtime, "_root", lambda: root)
     monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(sensitive_path))
     rc = runtime.command_doctor(SimpleNamespace(json=True))
@@ -96,8 +99,9 @@ def test_doctor_json_omits_paths_and_environment_values(
     assert rc == 3
     assert str(sensitive_path) not in output
     assert set(payload) == {
-        "browser_ready", "mode", "plugin_version", "python_version", "ready", "reasons"
+        "browser_ready", "leftover_runtime", "mode", "plugin_version", "python_version", "ready", "reasons"
     }
+    assert payload["leftover_runtime"] is False
 
 
 def test_child_environment_forces_utf8_and_persistent_browser_path(tmp_path: Path) -> None:
@@ -151,9 +155,24 @@ def test_configured_data_dir_rejects_filesystem_root_and_user_home(
         runtime._configured_data_dir(str(Path.cwd()))
 
 
+def test_an_updated_3_0_0_install_stays_ready() -> None:
+    """The file's hash decides whether everybody has to run /seo setup again after the update.
+
+    When a dependency really changes, say so under "Breaking changes" and in the release notes.
+    """
+    if runtime._plugin_version(ROOT) != "4.0.0":
+        pytest.skip("only the update from 3.0.0 to 4.0.0 promises this")
+    content = (ROOT / "requirements.txt").read_bytes()
+    assert runtime._requirements_hash(ROOT) == hashlib.sha256(content).hexdigest()
+    # Git for Windows may write other line ends, for 3.0.0 and 4.0.0 alike, so an unchanged file still matches.
+    # Do not force the line ends in .gitattributes: that alone would make every such install run setup again.
+    plain = hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
+    assert plain == "e617628e4e1101d589c38a07c7413d355f8e67416bb96f2ec86de891997559f6"
+
+
 def test_version_only_change_does_not_stale_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture_root(tmp_path)
-    data = tmp_path / "data"
+    data = tmp_path / "claude-seo-inline"
     python = data / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     python.parent.mkdir(parents=True)
     python.write_text("", encoding="utf-8")
@@ -180,7 +199,7 @@ def test_error_redaction_hides_credentials_and_tokens() -> None:
 
 def test_browser_marker_requires_browser_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture_root(tmp_path)
-    data = tmp_path / "data"
+    data = tmp_path / "claude-seo-inline"
     python = data / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     python.parent.mkdir(parents=True)
     python.write_text("", encoding="utf-8")
@@ -198,7 +217,7 @@ def test_setup_restores_previous_environment_when_staged_swap_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _fixture_root(tmp_path)
-    data = tmp_path / "data"
+    data = tmp_path / "claude-seo-inline"
     final = data / ".venv"
     old_python = final / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     old_python.parent.mkdir(parents=True)
@@ -239,7 +258,7 @@ def _setup_with_previous_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[Path, Path]:
     root = _fixture_root(tmp_path)
-    data = tmp_path / "data"
+    data = tmp_path / "claude-seo-inline"
     final = data / ".venv"
     old_python = final / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     old_python.parent.mkdir(parents=True)
@@ -328,6 +347,34 @@ def test_run_propagates_child_signal(tmp_path: Path, monkeypatch: pytest.MonkeyP
     )
     assert rc == 128 + signal.SIGTERM
     assert delivered == [(os.getpid(), signal.SIGTERM)]
+
+
+def test_run_starts_the_script_isolated_and_in_utf8_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _fixture_root(tmp_path)
+    report = tmp_path / "report.txt"
+    (root / "scripts" / "render_page.py").write_text(
+        "import sys\nopen(sys.argv[1], 'w', encoding='utf-8').write("
+        "f'{sys.flags.isolated} {sys.flags.utf8_mode} {sys.argv[2]}')\n", encoding="utf-8")
+    monkeypatch.setattr(runtime, "_root", lambda: root)
+    monkeypatch.setattr(runtime, "_status", lambda _: {"ready": True, "python_path": sys.executable, "data_dir": tmp_path})
+    assert runtime.command_run(SimpleNamespace(script="render_page.py", extension=None, script_args=[str(report), "é"])) == 0
+    assert report.read_text(encoding="utf-8") == "1 1 é"
+
+
+def test_a_script_that_imports_a_neighbour_adds_its_folder_first() -> None:
+    """Isolated mode does not put the script's folder on sys.path, so a script must do it. `--help` would not show it."""
+    core = {path.stem for path in (ROOT / "scripts").glob("*.py")}
+    missing = []
+    for name in sorted(runtime.ALLOWED_CORE_SCRIPTS):
+        source = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        adds = any("sys.path.insert(" in ast.get_source_segment(source, node) for node in tree.body
+                   if not isinstance(node, (ast.FunctionDef, ast.ClassDef)))
+        if imported & core and not adds:
+            missing.append(name)
+    assert missing == []
 
 
 # Scripts run without an --extension flag are dispatched straight from the
@@ -434,7 +481,7 @@ def test_browser_setup_warning_is_redacted(
     # redacted at its own print site instead of relying on the one at the
     # bottom of command_setup.
     root = _fixture_root(tmp_path)
-    data = tmp_path / "data"
+    data = tmp_path / "claude-seo-inline"
     data.mkdir(parents=True, exist_ok=True)
     (data / "runtime-state.json").write_text(
         json.dumps(runtime._expected(root)), encoding="utf-8"

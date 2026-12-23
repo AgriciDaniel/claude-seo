@@ -21,6 +21,12 @@ Usage:
     python dataforseo_costs.py config [--mode always|threshold|none] [--threshold AMOUNT] [--daily-limit AMOUNT]
     python dataforseo_costs.py reset
 
+A person approves the daily budget once: `config` with a looser mode, a higher
+threshold or a higher daily limit makes a plan for scripts/approval_gate.py and
+changes nothing until it is approved. Stricter values are saved at once. Without
+an approved budget every paid call needs its own approval. `reset` deletes spend
+records, so it makes a plan too.
+
 <endpoint> is a v3 path such as /v3/serp/google/organic/live/advanced or a
 dataforseo-mcp-server 2.8.10 tool name such as serp_organic_live_advanced.
 
@@ -29,14 +35,23 @@ Security fixes: config path corrected to ~/.config/claude-seo/
 """
 
 import argparse
+import hmac
 import json
 import math
 import os
+import shlex
 import sys
 import tempfile
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+import approval_gate  # noqa: E402
 
 try:
     import fcntl
@@ -166,6 +181,21 @@ COST_TABLE = {
     # Business Data API
     "/v3/business_data/business_listings/available_filters": {"task": 0.0, "item": 0},
     "/v3/business_data/business_listings/search/live": {"task": 0.012, "item": 0.00036},
+    # Not tools of server 2.8.10; reached by direct calls or `api_request`. Standard
+    # queue where a path ends in task_post (Priority costs double). `extra_blocks`
+    # holds task fees and surcharges at their highest: extended_reviews with a
+    # keyword as the identifier, tripadvisor with a language. Checked 2026-12-22 on
+    # https://dataforseo.com/pricing (google-maps-serp-api, business-data-api,
+    # google-reviews-api, google-questions-and-answers-api-pricing, and the
+    # tripadvisor and trustpilot reviews pages).
+    "/v3/serp/google/maps/live/advanced": {"task": 0.002, "block": 100},
+    "/v3/business_data/google/my_business_info/live": {"task": 0.0054, "item": 0},
+    "/v3/business_data/google/my_business_updates/task_post": {"task": 0.00075, "block": 10, "extra_blocks": 2},
+    "/v3/business_data/google/reviews/task_post": {"task": 0.00075, "block": 10},
+    "/v3/business_data/google/extended_reviews/task_post": {"task": 0.00075, "block": 20, "extra_blocks": 2},
+    "/v3/business_data/google/questions_and_answers/live": {"task": 0.0054, "block": 20},
+    "/v3/business_data/tripadvisor/reviews/task_post": {"task": 0.00075, "block": 10, "extra_blocks": 1},
+    "/v3/business_data/trustpilot/reviews/task_post": {"task": 0.00075, "block": 20},
     # AI Optimization API. LLM Mentions: $0.1 per task plus $0.001 per row for
     # every /llm_mentions/* endpoint. LLM Responses: $0.0006 plus the LLM
     # provider's own charge, which the pricing page does not list, so 0.05 is an
@@ -342,6 +372,26 @@ def canonical_endpoint(name):
     return path if path in COST_TABLE else name
 
 
+API_REQUEST_TOOL = "api_request"
+API_ORIGIN = "https://api.dataforseo.com"
+
+
+def api_request_endpoint(path=None, url=None):
+    """Endpoint name for an `api_request` call of dataforseo-mcp-server 3.x.
+
+    The server sends `url` when both are given. Only an exact, plain path
+    counts: a query string, another host or an encoded character stays an
+    unknown endpoint, and an unknown endpoint always asks.
+    """
+    target = path if url is None else url
+    if not isinstance(target, str) or "/" not in target:
+        return API_REQUEST_TOOL
+    if target.startswith(API_ORIGIN + "/"):
+        target = target[len(API_ORIGIN):]
+    endpoint = canonical_endpoint(target)
+    return endpoint if endpoint in COST_TABLE else target
+
+
 def _effective_price(endpoint, as_of=None, resolve_poisoned_results=None):
     """Apply the UTC schedule without changing the base rates between calls."""
     day = as_of or datetime.now(timezone.utc).date()
@@ -393,6 +443,56 @@ DEFAULT_CONFIG = {
     "daily_limit": 10.00,
     "warn_endpoints": list(WARN_ENDPOINTS),
 }
+
+
+# ----- approved budget -----
+# Tools of the MCP server cannot carry an approval ticket, so a person approves
+# the budget instead. The saved approval is sealed with the approval gate's key
+# over the values it covers: editing the config file by hand or by script voids
+# it, and the limits in the file still apply.
+MODE_ORDER = ("always", "threshold", "none")  # strictest first
+
+
+def _budget_seal(cfg, day):
+    values = {
+        "file": str(CONFIG_FILE.absolute()),
+        "mode": cfg["mode"],
+        "threshold": float(cfg["threshold"]),
+        "daily_limit": float(cfg["daily_limit"]),
+        "warn_endpoints": sorted({canonical_endpoint(e) for e in cfg["warn_endpoints"]}),
+        "day": day,
+    }
+    return approval_gate._mac("claude-seo-dataforseo-budget", json.dumps(values, sort_keys=True))
+
+
+def budget_approved(cfg):
+    """True when a person approved exactly this mode, threshold, limit and ask list."""
+    record = cfg.get("approval")
+    if not isinstance(record, dict):
+        return False
+    day, seal = record.get("day"), record.get("seal")
+    if not isinstance(day, str) or not isinstance(seal, str):
+        return False
+    try:
+        return hmac.compare_digest(seal, _budget_seal(cfg, day))
+    except (approval_gate.GateError, OSError, TypeError, ValueError):
+        return False
+
+
+def _usd(value):
+    """A dollar amount as the person will type it: 10.00, or 0.125 when cents are not enough."""
+    return f"{value:.2f}" if round(value, 2) == value else format(Decimal(repr(value)), "f")
+
+
+def budget_help(cfg):
+    """How a person approves a budget. Works in every session and install type."""
+    return (
+        "To approve a daily budget, the person opens their own terminal window (not a `!` command) and runs: "
+        f"python3 {shlex.quote(os.path.abspath(__file__))} config --mode {cfg['mode']} "
+        f"--threshold {_usd(cfg['threshold'])} --daily-limit {_usd(cfg['daily_limit'])} "
+        "and then, in the same window, the approve command and the run command that it prints. "
+        "They can change the three values first."
+    )
 
 
 def _reject_nonfinite_json_constant(token):
@@ -639,85 +739,72 @@ def _credentials_in_env():
     return bool(os.environ.get("DATAFORSEO_USERNAME") and os.environ.get("DATAFORSEO_PASSWORD"))
 
 
-def cmd_check(args):
-    """Check if an API call should proceed (cost + approval logic)."""
+def _blocked(cfg, today_total, cost, endpoint, unknown=False):
+    daily_limit = cfg["daily_limit"]
+    where = f" for unknown endpoint '{endpoint}'" if unknown else ""
+    return {
+        "status": "blocked",
+        "reason": "daily_limit_exceeded",
+        "endpoint": endpoint,
+        "today_spend_usd": round(today_total, 4),
+        "this_call_usd": round(cost, 4),
+        "daily_limit_usd": daily_limit,
+        "credentials_in_env": _credentials_in_env(),
+        "message": (
+            f"Daily limit ${daily_limit:.2f} would be exceeded{where}. "
+            f"Today's spend: ${today_total:.2f}, this call: ${cost:.2f}."
+        ),
+    }
+
+
+def check_call(endpoint, count=1, items=None):
+    """Decide about one kind of call: approved, needs_approval or blocked."""
     cfg = _load_config()
     ledger = _ledger_snapshot()
-    endpoint = canonical_endpoint(args.endpoint)
-    count = _validate_positive_count(1 if args.count is None else args.count)
+    endpoint = canonical_endpoint(endpoint)
+    count = _validate_positive_count(1 if count is None else count)
     today_total = _today_spend(ledger)
-    daily_limit = cfg.get("daily_limit", 10.00)
+    daily_limit = cfg["daily_limit"]
+    has_budget = budget_approved(cfg)
     if endpoint not in COST_TABLE:
         estimated_cost = UNKNOWN_ENDPOINT_ESTIMATE_USD * count
         if today_total >= daily_limit or today_total + estimated_cost > daily_limit:
-            result = {
-                "status": "blocked",
-                "reason": "daily_limit_exceeded",
-                "endpoint": endpoint,
-                "today_spend_usd": round(today_total, 4),
-                "this_call_usd": round(estimated_cost, 4),
-                "daily_limit_usd": daily_limit,
-                "credentials_in_env": _credentials_in_env(),
-                "message": (
-                    f"Daily limit ${daily_limit:.2f} would be exceeded for unknown endpoint '{endpoint}'. "
-                    f"Today's spend: ${today_total:.2f}, estimated call: ${estimated_cost:.2f}."
-                ),
-            }
-            json.dump(result, sys.stdout, indent=2)
-            return
-        result = {
+            return _blocked(cfg, today_total, estimated_cost, endpoint, unknown=True)
+        return {
             "status": "needs_approval",
             "endpoint": endpoint,
             "approval_reason": "unknown_endpoint",
+            "budget_approved": has_budget,
             "message": f"Unknown endpoint '{endpoint}': cost not in database. Requires explicit approval.",
             "estimated_cost_usd": round(estimated_cost, 4),
             "today_spend_usd": round(today_total, 4),
             "daily_remaining_usd": round(daily_limit - today_total, 4),
             "credentials_in_env": _credentials_in_env(),
         }
-        json.dump(result, sys.stdout, indent=2)
-        return
-    unit_cost, items = call_cost(endpoint, getattr(args, "items", None))
+    unit_cost, items = call_cost(endpoint, items)
     total = unit_cost * count
-    mode = cfg.get("mode", "threshold")
-    threshold = cfg.get("threshold", 0.50)
+    mode = cfg["mode"]
 
-    # Check daily limit
     if today_total + total > daily_limit:
-        result = {
-            "status": "blocked",
-            "reason": "daily_limit_exceeded",
-            "today_spend_usd": round(today_total, 4),
-            "this_call_usd": round(total, 4),
-            "daily_limit_usd": daily_limit,
-            "credentials_in_env": _credentials_in_env(),
-            "message": f"Daily limit ${daily_limit:.2f} would be exceeded. Today's spend: ${today_total:.2f}, this call: ${total:.2f}."
-        }
-        json.dump(result, sys.stdout, indent=2)
-        return
-
-    # Check approval mode
-    needs_approval = False
-    approval_reason = None
+        return _blocked(cfg, today_total, total, endpoint)
 
     # Saved configs may still list v2 names; compare canonical forms.
-    warn = {canonical_endpoint(e) for e in cfg.get("warn_endpoints", WARN_ENDPOINTS)}
+    warn = {canonical_endpoint(e) for e in cfg["warn_endpoints"]}
+    approval_reason = None
     if endpoint in UNVERIFIED_PRICE_ENDPOINTS:
-        needs_approval = True
         approval_reason = "unverified_price"
     elif endpoint in warn:
-        needs_approval = True
         approval_reason = "warn_endpoint"
     elif mode == "always":
-        needs_approval = True
         approval_reason = "mode_always"
-    elif mode == "threshold" and total >= threshold:
-        needs_approval = True
+    elif mode == "threshold" and total >= cfg["threshold"]:
         approval_reason = "above_threshold"
-    # mode == "none" -> never needs approval
+    elif total > 0 and not has_budget:
+        approval_reason = "budget_not_approved"
+    # mode == "none" with an approved budget -> never needs approval
 
     result = {
-        "status": "needs_approval" if needs_approval else "approved",
+        "status": "needs_approval" if approval_reason else "approved",
         "endpoint": endpoint,
         "items_per_call": items,
         "unit_cost_usd": round(unit_cost, 6),
@@ -725,43 +812,57 @@ def cmd_check(args):
         "total_cost_usd": round(total, 4),
         "today_spend_usd": round(today_total, 4),
         "daily_remaining_usd": round(daily_limit - today_total, 4),
+        "budget_approved": has_budget,
         # Budget approval says nothing about whether the call can run. Scripts
         # read these env vars; the MCP server keeps its own copy in its config,
         # which this script cannot see, so False means "not found here", not
         # "the call will fail".
         "credentials_in_env": _credentials_in_env(),
     }
-    if needs_approval:
+    if approval_reason:
         result["approval_reason"] = approval_reason
         result["message"] = (
-            f"This call costs ~${total:.2f}. "
+            f"This call costs ~${total:.4f}. "
             f"Today's spend: ${today_total:.2f}/${daily_limit:.2f}. "
-            f"Reason: {approval_reason}. Proceed?"
+            f"Reason: {approval_reason}."
         )
+        if approval_reason == "budget_not_approved":
+            result["message"] += " No person approved a DataForSEO budget yet. " + budget_help(cfg)
+    return result
+
+
+def cmd_check(args):
+    """Check if an API call should proceed (cost + approval logic)."""
+    result = check_call(args.endpoint, args.count, getattr(args, "items", None))
     json.dump(result, sys.stdout, indent=2)
 
 
-def cmd_log(args):
-    """Log a completed API call cost."""
-    cost = _validate_nonnegative_finite(args.cost, "cost")
+def log_spend(endpoint, cost, note=None):
+    """Add one completed call to the ledger. Returns (entry, today's total)."""
+    cost = _validate_nonnegative_finite(cost, "cost")
     entry = {
         "timestamp": datetime.now().isoformat(),
         # v2 names and path spellings are stored as the v3 path, so `today`
         # groups the same endpoint under one key.
-        "endpoint": canonical_endpoint(args.endpoint),
+        "endpoint": canonical_endpoint(endpoint),
         "cost": cost,
     }
-    if args.note:
-        entry["note"] = args.note
+    if note:
+        entry["note"] = note
     # Read and write inside one lock, so a concurrent log cannot overwrite this
     # entry with a ledger it read before this one was appended.
     with _locked_ledger(write=True) as ledger:
         ledger["entries"].append(entry)
+    return entry, _today_spend(ledger)
 
+
+def cmd_log(args):
+    """Log a completed API call cost."""
+    entry, today_total = log_spend(args.endpoint, args.cost, args.note)
     result = {
         "status": "logged",
         "entry": entry,
-        "today_total_usd": round(_today_spend(ledger), 4),
+        "today_total_usd": round(today_total, 4),
     }
     json.dump(result, sys.stdout, indent=2, allow_nan=False)
 
@@ -827,51 +928,110 @@ def cmd_today(args):
     json.dump(result, sys.stdout, indent=2)
 
 
+def _public_config(cfg):
+    shown = {k: v for k, v in cfg.items() if k != "approval"}
+    shown["budget_approved"] = budget_approved(cfg)
+    if shown["budget_approved"]:
+        shown["budget_approved_on"] = cfg["approval"]["day"]
+    return shown
+
+
 def cmd_config(args):
-    """View or update configuration."""
-    cfg = _load_config()
-
-    changed = False
+    """View or change the budget. Only a stricter budget is saved without approval."""
+    old = _load_config()
+    new = {k: v for k, v in old.items() if k != "approval"}
     if args.mode:
-        if args.mode not in ("always", "threshold", "none"):
-            print(json.dumps({"status": "error", "message": "Mode must be: always, threshold, or none"}))
-            sys.exit(1)
-        cfg["mode"] = args.mode
-        changed = True
+        new["mode"] = args.mode
     if args.threshold is not None:
-        cfg["threshold"] = _validate_nonnegative_finite(args.threshold, "threshold")
-        changed = True
+        new["threshold"] = _validate_nonnegative_finite(args.threshold, "threshold")
     if args.daily_limit is not None:
-        cfg["daily_limit"] = _validate_nonnegative_finite(args.daily_limit, "daily_limit")
-        changed = True
+        new["daily_limit"] = _validate_nonnegative_finite(args.daily_limit, "daily_limit")
+    given = bool(args.mode) or args.threshold is not None or args.daily_limit is not None
+    was_approved = budget_approved(old)
 
-    if changed:
-        _save_config(cfg)
+    steps = [
+        MODE_ORDER.index(new["mode"]) - MODE_ORDER.index(old["mode"]),
+        new["threshold"] - old["threshold"],
+        new["daily_limit"] - old["daily_limit"],
+    ]
+    looser, stricter = any(x > 0 for x in steps), any(x < 0 for x in steps)
+    today = _today_str()
 
-    result = {
-        "status": "updated" if changed else "current",
-        "config": cfg,
-    }
-    json.dump(result, sys.stdout, indent=2)
+    if not given or (was_approved and not looser and not stricter and not args.plan):
+        json.dump({"status": "current", "config": _public_config(old)}, sys.stdout, indent=2)
+        return
 
-
-def cmd_reset(args):
-    """Reset today's ledger entries (requires --confirm)."""
-    if not args.confirm:
-        result = {
-            "status": "blocked",
-            "message": "Reset requires --confirm flag. This clears today's cost entries.",
-        }
+    if stricter and not looser and not args.plan:
+        if was_approved:
+            new["approval"] = {"day": today, "seal": _budget_seal(new, today)}
+        _save_config(new)
+        result = {"status": "updated", "config": _public_config(new)}
+        if not was_approved:
+            result["message"] = (
+                "The stricter values are saved and limit spend now. No person approved this budget yet, "
+                "so paid calls still ask one by one. Run the same command again to ask for approval."
+            )
         json.dump(result, sys.stdout, indent=2)
         return
 
+    limit, threshold = _usd(new["daily_limit"]), _usd(new["threshold"])
+    if new["mode"] == "always":
+        rule = "every paid call still asks"
+    elif new["mode"] == "none":
+        rule = "no call asks because of its price"
+    else:
+        rule = f"a call under ${threshold} runs without asking, a call of ${threshold} or more asks"
+    ask_list = sorted({canonical_endpoint(e) for e in new["warn_endpoints"]} | UNVERIFIED_PRICE_ENDPOINTS)
+    approval_gate.gate_or_exit(
+        args.plan,
+        app="claude-seo",
+        action=f"set the DataForSEO budget to at most ${limit} per day",
+        target="DataForSEO account",
+        items=1,
+        max_cost_usd=limit,
+        details=[
+            f"the cost is per day, every day, until someone changes the budget (now ${_usd(old['daily_limit'])}, "
+            f"{'approved' if was_approved else 'never approved'})",
+            f"mode {new['mode']} (now {old['mode']}), threshold ${threshold} (now ${_usd(old['threshold'])}): {rule}",
+            f"{len(ask_list)} endpoints ask every time, for example {ask_list[0]}" if ask_list else "no endpoint asks every time",
+            "prices are estimates; set a spending limit in your DataForSEO account as the hard limit",
+        ],
+        params={
+            "file": str(CONFIG_FILE.absolute()), "mode": new["mode"], "threshold": threshold,
+            "daily_limit": limit, "warn_endpoints": ask_list,
+        },
+    )
+    new["approval"] = {"day": today, "seal": _budget_seal(new, today)}
+    _save_config(new)
+    json.dump({"status": "updated", "config": _public_config(new)}, sys.stdout, indent=2)
+
+
+def cmd_reset(args):
+    """Delete today's ledger entries, after approval."""
     today = _today_str()
+    cfg = _load_config()
     # One lock across the whole read-modify-write, so a concurrent log is either
     # cleared by this reset or survives it, never silently discarded.
     with _locked_ledger(write=True) as ledger:
         today_entries = [e for e in ledger["entries"] if e["timestamp"].startswith(today)]
         removed_total = sum(e["cost"] for e in today_entries)
         removed_count = len(today_entries)
+        if removed_count:
+            # Raises SystemExit without approval; the ledger is then not written.
+            approval_gate.gate_or_exit(
+                args.plan,
+                app="claude-seo",
+                action=f"delete today's {removed_count} DataForSEO spend records",
+                target=str(LEDGER_FILE.absolute()),
+                items=removed_count,
+                max_cost_usd="0",
+                details=[
+                    f"date {today}, ${removed_total:.4f} in total",
+                    f"today's count starts at $0 again, so up to ${_usd(cfg['daily_limit'])} more can be spent today",
+                ],
+                params={"date": today},
+                inputs={"entries": json.dumps(today_entries, sort_keys=True)},
+            )
 
         ledger["entries"] = [e for e in ledger["entries"] if not e["timestamp"].startswith(today)]
 
@@ -940,10 +1100,11 @@ def main():
     p_cfg.add_argument("--mode", choices=["always", "threshold", "none"])
     p_cfg.add_argument("--threshold", type=float)
     p_cfg.add_argument("--daily-limit", type=float, dest="daily_limit")
+    approval_gate.add_plan_argument(p_cfg)
 
     # reset
-    p_reset = sub.add_parser("reset", help="Reset today's ledger entries")
-    p_reset.add_argument("--confirm", action="store_true", help="Confirm reset (required)")
+    p_reset = sub.add_parser("reset", help="Delete today's ledger entries, after approval")
+    approval_gate.add_plan_argument(p_reset)
 
     args = parser.parse_args()
     dispatch = {

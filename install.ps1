@@ -90,7 +90,7 @@ function Test-PythonCandidate {
     }
 
     $probeCode = "import sys; print(sys.executable); print(sys.version.split()[0]); raise SystemExit(0 if (3, $MinMinor) <= sys.version_info[:2] <= (3, $MaxMinor) else 1)"
-    $probe = Invoke-External -Exe $Exe -Args @($Args + @('-c', $probeCode)) -Quiet
+    $probe = Invoke-External -Exe $Exe -Args @($Args + @('-I', '-c', $probeCode)) -Quiet
     $probeText = ($probe.Output -join "`n")
 
     if ($probeText -match 'Microsoft Store|WindowsApps|App execution alias|was not found') {
@@ -144,11 +144,74 @@ $RepoUrl = "https://github.com/AgriciDaniel/claude-seo"
 # This default MUST be bumped on every release. CI guard
 # (tests/test_manifest_consistency.py) enforces this matches plugin.json.
 # Override: $env:CLAUDE_SEO_TAG = 'main'; .\install.ps1
-$RepoTag = if ($env:CLAUDE_SEO_TAG) { $env:CLAUDE_SEO_TAG } else { 'v3.0.0' }
+$RepoTag = if ($env:CLAUDE_SEO_TAG) { $env:CLAUDE_SEO_TAG } else { 'v4.0.0' }
 
-# Create directories
-New-Item -ItemType Directory -Force -Path $SkillDir | Out-Null
-New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
+# Track what this installer owns, as install.sh does. A skill or agent with the
+# same name that an earlier claude-seo install did not create belongs to the
+# user, so it is moved to a dated backup folder instead of being overwritten.
+# The manifest also lets uninstall.ps1 remove only what was installed here.
+$ClaudeDir = "$env:USERPROFILE\.claude"
+$ManifestName = '.claude-seo-manifest'
+$BackupDir = "$ClaudeDir\claude-seo-backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$script:OldManifest = @()
+$script:NewManifest = @()
+$script:LegacyInstall = $false
+
+# Every skill and agent name that a claude-seo release shipped before this
+# script wrote a manifest (v1.2.0 through v3.0.0; install.sh has had one since
+# v3.0.0, so its lists end at v2.7.1). Frozen: later names are tracked by the
+# manifest. install.ps1 and uninstall.ps1 hold the same lists.
+$LegacySkills = ' seo seo-agentic seo-ahrefs seo-audit seo-backlinks seo-bing seo-cluster seo-competitor-pages seo-content seo-content-brief seo-dataforseo seo-drift seo-ecommerce seo-firecrawl seo-flow seo-geo seo-google seo-hreflang seo-image-gen seo-images seo-local seo-maps seo-matomo seo-page seo-plan seo-posthog seo-profound seo-programmatic seo-publish seo-schema seo-seranking seo-shopify seo-sitemap seo-sxo seo-technical seo-unlighthouse '
+$LegacyAgents = ' seo-agentic seo-backlinks seo-cluster seo-content seo-dataforseo seo-drift seo-ecommerce seo-flow seo-geo seo-google seo-image-gen seo-local seo-maps seo-matomo seo-performance seo-posthog seo-schema seo-sitemap seo-sxo seo-technical seo-visual '
+
+# True for a symbolic link or junction. The installer only creates real folders
+# and files, so a link is always the user's.
+function Test-IsLink([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    return ($null -ne $item) -and (@('SymbolicLink', 'Junction') -contains $item.LinkType)
+}
+
+# Return the name: field of a Markdown file's YAML frontmatter.
+function Get-FrontmatterName([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    $lines = @([System.IO.File]::ReadAllLines($Path))
+    if ($lines.Count -eq 0 -or $lines[0] -cne '---') { return '' }
+    for ($i = 1; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -ceq '---') { return '' }
+        if ($lines[$i] -cmatch '^name:\s*(.*?)\s*$') { return $Matches[1].Trim('"', "'") }
+    }
+    return ''
+}
+
+# True when an earlier claude-seo install put the existing item there.
+function Test-OwnedByClaudeSeo([string]$Path, [string]$Key) {
+    if (Test-IsLink $Path) { return $false }
+    if ($script:OldManifest -ccontains $Key) { return $true }
+    if (-not $script:LegacyInstall) { return $false }
+    if ($Key -cmatch '^skills/(.+)$') {
+        $name = $Matches[1]
+        return $LegacySkills.Contains(" $name ") -and ((Get-FrontmatterName (Join-Path $Path 'SKILL.md')) -ceq $name)
+    }
+    if ($Key -cmatch '^agents/(.+)\.md$') {
+        $name = $Matches[1]
+        return $LegacyAgents.Contains(" $name ") -and ((Get-FrontmatterName $Path) -ceq $name)
+    }
+    return $false
+}
+
+# Record $Key (relative to ~/.claude, with forward slashes) as installed here.
+# An existing item that is not ours is moved to the backup folder first.
+function Add-Claim([string]$Key) {
+    if ($script:NewManifest -ccontains $Key) { return }
+    $path = Join-Path $ClaudeDir $Key
+    if (((Test-Path -LiteralPath $path) -or (Test-IsLink $path)) -and -not (Test-OwnedByClaudeSeo $path $Key)) {
+        $saved = Join-Path $BackupDir $Key
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $saved) | Out-Null
+        Move-Item -LiteralPath $path -Destination $saved
+        Write-Host "  Backed up existing $path to $saved" -ForegroundColor Yellow
+    }
+    $script:NewManifest += $Key
+}
 
 # Clone to temp directory
 $TempDir = Join-Path $env:TEMP "claude-seo-install"
@@ -165,18 +228,37 @@ try {
         throw "git clone failed. Output:`n$($clone.Output -join "`n")"
     }
 
+    # Every release since v1.2.0 put the orchestrator SKILL.md (name: seo) and
+    # these two scripts in skills\seo, which identifies an install that has no
+    # manifest.
+    $oldManifestPath = Join-Path $SkillDir $ManifestName
+    if (-not (Test-IsLink $SkillDir)) {
+        if (Test-Path -LiteralPath $oldManifestPath -PathType Leaf) {
+            $script:OldManifest = @([System.IO.File]::ReadAllLines($oldManifestPath))
+        } elseif (((Get-FrontmatterName (Join-Path $SkillDir 'SKILL.md')) -ceq 'seo') -and
+            (Test-Path (Join-Path $SkillDir 'scripts\fetch_page.py')) -and
+            (Test-Path (Join-Path $SkillDir 'scripts\parse_html.py'))) {
+            $script:LegacyInstall = $true
+            Write-Host "  Found an earlier Claude SEO install; upgrading it in place."
+        }
+    }
+
     # Copy skill files
     Write-Host "=> Installing skill files..." -ForegroundColor Yellow
     $skillSource = Join-Path $TempDir 'skills\seo'
     if (-not (Test-Path $skillSource)) {
         throw "Could not find skill source folder in repo clone."
     }
+    Add-Claim 'skills/seo'
+    New-Item -ItemType Directory -Force -Path $SkillDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
     Copy-Item -Recurse -Force (Join-Path $skillSource '*') $SkillDir
 
     # Copy sub-skills
     $SkillsPath = "$TempDir\skills"
     if (Test-Path $SkillsPath) {
         Get-ChildItem -Directory $SkillsPath | ForEach-Object {
+            Add-Claim "skills/$($_.Name)"
             $target = "$env:USERPROFILE\.claude\skills\$($_.Name)"
             New-Item -ItemType Directory -Force -Path $target | Out-Null
             Copy-Item -Recurse -Force "$($_.FullName)\*" $target
@@ -212,7 +294,10 @@ try {
     Write-Host "=> Installing subagents..." -ForegroundColor Yellow
     $AgentsPath = Join-Path $TempDir 'agents'
     if (Test-Path $AgentsPath) {
-        Copy-Item -Force (Join-Path $AgentsPath '*.md') $AgentDir -ErrorAction SilentlyContinue
+        Get-ChildItem -File -Path $AgentsPath -Filter '*.md' | ForEach-Object {
+            Add-Claim "agents/$($_.Name)"
+            Copy-Item -Force $_.FullName $AgentDir
+        }
     }
 
     # Copy shared scripts
@@ -253,6 +338,7 @@ try {
             $extSkills = Join-Path $extDir 'skills'
             if (Test-Path $extSkills) {
                 Get-ChildItem -Directory $extSkills | ForEach-Object {
+                    Add-Claim "skills/$($_.Name)"
                     $target = "$env:USERPROFILE\.claude\skills\$($_.Name)"
                     New-Item -ItemType Directory -Force -Path $target | Out-Null
                     Copy-Item -Recurse -Force "$($_.FullName)\*" $target
@@ -261,7 +347,10 @@ try {
             # Extension agents
             $extAgents = Join-Path $extDir 'agents'
             if (Test-Path $extAgents) {
-                Copy-Item -Force (Join-Path $extAgents '*.md') $AgentDir -ErrorAction SilentlyContinue
+                Get-ChildItem -File -Path $extAgents -Filter '*.md' | ForEach-Object {
+                    Add-Claim "agents/$($_.Name)"
+                    Copy-Item -Force $_.FullName $AgentDir
+                }
             }
             # Extension references
             $extRefs = Join-Path $extDir 'references'
@@ -278,6 +367,59 @@ try {
                 Copy-Item -Recurse -Force "$extScripts\*" $scriptTarget
             }
         }
+    }
+
+    # Copying over an earlier install leaves the files this release no longer
+    # ships. Delete each one whose text a release shipped; keep a changed one.
+    $retiredList = Join-Path $TempDir 'data\retired-files.txt'
+    if (Test-Path -LiteralPath $retiredList -PathType Leaf) {
+        $removedFiles = 0
+        foreach ($line in [System.IO.File]::ReadAllLines($retiredList)) {
+            $key, $blobs = $line.Trim() -split ' '
+            if ($key -cnotmatch '^skills/') { continue }
+            $path = Join-Path $ClaudeDir $key
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-IsLink $path)) { continue }
+            $blob = "$(git hash-object --no-filters -- $path)"
+            if ($blob.Length -ge 12 -and $blobs -ccontains $blob.Substring(0, 12)) {
+                Remove-Item -LiteralPath $path -Force
+                $folder = Split-Path -Parent $path
+                if (-not (Get-ChildItem -LiteralPath $folder -Force)) {
+                    Remove-Item -LiteralPath $folder -Force
+                }
+                $removedFiles++
+            } else {
+                Write-Host "  Left in place (changed since it was installed, no longer used): $path" -ForegroundColor Yellow
+            }
+        }
+        if ($removedFiles) { Write-Host "  Removed $removedFiles file(s) of an older release that are no longer used." }
+    }
+
+    # Keep the earlier manifest's entries that are still on disk but that this
+    # release no longer ships, so uninstall.ps1 can still remove them.
+    foreach ($key in $script:OldManifest) {
+        if ($key -cnotmatch '^(skills/seo-[A-Za-z0-9_-]+|agents/seo-[A-Za-z0-9_-]+\.md)$') { continue }
+        $path = Join-Path $ClaudeDir $key
+        if ((Test-Path -LiteralPath $path) -and -not (Test-IsLink $path) -and $script:NewManifest -cnotcontains $key) {
+            $script:NewManifest += $key
+        }
+    }
+
+    # An install from before the manifest can hold skills and agents that this
+    # release no longer ships. Record those too, or uninstall.ps1 would leave them.
+    if ($script:LegacyInstall) {
+        $legacyKeys = @($LegacySkills.Trim() -split ' ' | ForEach-Object { "skills/$_" })
+        $legacyKeys += @($LegacyAgents.Trim() -split ' ' | ForEach-Object { "agents/$_.md" })
+        foreach ($key in $legacyKeys) {
+            if ($script:NewManifest -cnotcontains $key -and (Test-OwnedByClaudeSeo (Join-Path $ClaudeDir $key) $key)) {
+                $script:NewManifest += $key
+            }
+        }
+    }
+
+    # Record what this install owns, for the next install and for uninstall.ps1.
+    [System.IO.File]::WriteAllText((Join-Path $SkillDir $ManifestName), (($script:NewManifest -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    if (Test-Path -LiteralPath $BackupDir) {
+        Write-Host "  Your own files that shared a name with Claude SEO are in $BackupDir" -ForegroundColor Yellow
     }
 
     # Copy requirements.txt to skill dir for retry

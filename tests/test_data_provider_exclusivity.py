@@ -52,17 +52,22 @@ ALLOWED_LINES = {
     ("scripts/validate_audit_data.py", '"no semrush",'),
 }
 
-# The installers list the skill names that releases up to v2.7.1 installed, so
-# an old manual install can be cleaned. Only these removed names may appear,
-# and only on the LEGACY_SKILLS line of these two files.
-LEGACY_SKILL_FILES = ("install.sh", "uninstall.sh")
+# The installers list the skill names that earlier releases installed, so an old
+# manual install can be cleaned. Only these removed names may appear, and only
+# on the legacy skills line of these four files.
+LEGACY_SKILL_LINES = {
+    "install.sh": 'LEGACY_SKILLS="',
+    "uninstall.sh": 'LEGACY_SKILLS="',
+    "install.ps1": "$LegacySkills = '",
+    "uninstall.ps1": "$LegacySkills = '",
+}
 LEGACY_SKILL_NAMES = ("seo-ahrefs", "seo-profound", "seo-seranking")
 
 
 def _allowed(rel: str, stripped: str) -> bool:
     if (rel, stripped) in ALLOWED_LINES:
         return True
-    if rel in LEGACY_SKILL_FILES and stripped.startswith('LEGACY_SKILLS="'):
+    if rel in LEGACY_SKILL_LINES and stripped.startswith(LEGACY_SKILL_LINES[rel]):
         rest = stripped
         for name in LEGACY_SKILL_NAMES:
             rest = rest.replace(f" {name} ", " ")
@@ -108,7 +113,7 @@ def test_no_removed_or_listed_vendor_in_code_agents_or_installers():
 
 
 @pytest.mark.parametrize(
-    "rel", ["README.md", "skills/seo/SKILL.md", "docs/COMMANDS.md", "AGENTS.md", "CLAUDE.md"]
+    "rel", ["README.md", "skills/seo/SKILL.md", "docs/COMMANDS.md", "AGENTS.md", ".claude/CLAUDE.md"]
 )
 def test_removed_commands_are_not_advertised(rel):
     path = REPO_ROOT / rel
@@ -161,7 +166,7 @@ def test_community_page_lists_no_paid_data_provider():
 # providers that are never cited as a study source must not appear at all, and
 # no vendor may appear next to integration wording (API, MCP, key, extension).
 DOC_DIRS = ("skills", "docs")
-DOC_FILES = ("README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")
+DOC_FILES = ("README.md", "AGENTS.md", ".claude/CLAUDE.md", "CONTRIBUTING.md")
 _L = r"(?<![a-z0-9])"  # like \b, but "_" and "-" count as separators
 _R = r"(?![a-z0-9])"
 _S = r"[ _-]?"

@@ -71,6 +71,7 @@ def test_discussion_includes_interaction_statistic_when_likes_set() -> None:
         "Sara Park",
         url="https://forum.example.com/t/123",
         date_published="2026-05-12T14:00:00Z",
+        text="Field data or lab data?",
         interaction_count={"LikeAction": 47},
     )
     assert r["@type"] == "DiscussionForumPosting"
@@ -149,11 +150,10 @@ def test_validate_passes_when_return_policy_and_shipping_present() -> None:
         "@type": "OfferShippingDetails",
         "shippingDestination": {"@type": "DefinedRegion", "addressCountry": "US"},
         "deliveryTime": {"@type": "ShippingDeliveryTime"},
+        "shippingRate": {"@type": "MonetaryAmount", "value": 0, "currency": "USD"},
     }
-    product["hasMemberProgram"] = {"@type": "MemberProgram", "name": "Acme Rewards"}
     result = ev.validate(product)
-    high = [f for f in result["findings"] if f["severity"] == "High"]
-    assert high == []
+    assert [f["rule"] for f in result["findings"]] == ["no-product-group"]
     assert result["ok"] is True
 
 
@@ -207,17 +207,16 @@ def test_validate_accepts_a_list_of_price_specifications() -> None:
     ]
     result = ev.validate(product)
     rules = [f["rule"] for f in result["findings"]]
-    assert "missing-member-program" not in rules
+    assert "member-program-not-checked" in rules
 
 
-def test_validate_price_specification_list_without_loyalty_is_reported() -> None:
+def test_validate_shop_without_loyalty_program_gets_no_loyalty_finding() -> None:
     product = _minimal_product()
     product["offers"][0]["priceSpecification"] = [
         {"@type": "UnitPriceSpecification", "price": 99.99, "priceCurrency": "USD"}
     ]
     result = ev.validate(product)
-    rules = [f["rule"] for f in result["findings"]]
-    assert "missing-member-program" in rules
+    assert not any("member" in f["rule"] for f in result["findings"])
 
 
 def test_validate_loyalty_price_accepts_list_valued_price_spec_type() -> None:
@@ -232,7 +231,7 @@ def test_validate_loyalty_price_accepts_list_valued_price_spec_type() -> None:
     ]
     result = ev.validate(product)
     rules = [f["rule"] for f in result["findings"]]
-    assert "missing-member-program" not in rules
+    assert "member-program-not-checked" in rules
 
 
 def test_validate_reports_non_object_offers_without_crashing() -> None:

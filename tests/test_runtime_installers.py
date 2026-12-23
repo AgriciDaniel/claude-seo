@@ -41,6 +41,6 @@ def test_launcher_is_executable() -> None:
 
 def test_launcher_uses_safe_exec() -> None:
     text = (ROOT / "scripts/claude-seo").read_text(encoding="utf-8")
-    assert 'exec "${CLAUDE_SEO_PYTHON}" "${runtime}" "$@"' in text
-    assert 'exec "$@" "${runtime}" "${script_args[@]+"${script_args[@]}"}"' in text
+    assert 'exec "${CLAUDE_SEO_PYTHON}" -I "${runtime}" "$@"' in text
+    assert 'exec "$@" -I "${runtime}" "${script_args[@]+"${script_args[@]}"}"' in text
     assert "eval " not in text

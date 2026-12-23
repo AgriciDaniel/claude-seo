@@ -1,4 +1,4 @@
-<!-- Updated: 2026-04-17 -->
+<!-- Updated: 2026-12-22 -->
 # Content Brief Templates by Page Type
 
 Select the template that matches the page type. Adapt sections based on the specific business and competitive landscape. Not every section applies to every page.
@@ -19,7 +19,7 @@ Select the template that matches the page type. Adapt sections based on the spec
 | CTA | Convert | Clear action, reduce risk (free consult, no obligation) |
 
 **Schema:** Service + LocalBusiness (if location-specific). Do not add FAQPage for Google visibility; no AI or ranking benefit is confirmed.
-**Primary keyword placement:** H1, first 100 words, one H2, URL slug, meta title
+**Primary keyword placement:** H1, first 100 words, one H2, meta title
 
 ## Blog Post
 
@@ -35,7 +35,7 @@ Select the template that matches the page type. Adapt sections based on the spec
 | CTA to relevant service | Convert intent | Contextual link, not hard sell |
 
 **Schema:** Article. Do not add FAQPage for Google visibility; no AI or ranking benefit is confirmed.
-**Primary keyword placement:** H1, first 100 words, URL slug, meta title, one image alt text
+**Primary keyword placement:** H1, first 100 words, meta title
 
 ## Case Study
 
@@ -90,7 +90,14 @@ Select the template that matches the page type. Adapt sections based on the spec
 
 ## FAQ Page
 
-**Goal:** Capture PAA and Featured Snippet traffic.
+**Goal:** Answer the real questions customers ask, in one place.
+
+Take the questions from support, sales and site search first; use PAA only to check
+the wording. Do not create a page per question or per query variation: Google says that separate content for every way people might search, including
+other questions people asked and fan-out queries, violates its scaled content
+abuse policy when it is done "primarily to manipulate rankings or generative AI
+responses" ([AI optimization guide](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide),
+page dated 2026-12-02, checked 2026-12-22).
 
 | Section | Purpose | Format |
 |---------|---------|--------|

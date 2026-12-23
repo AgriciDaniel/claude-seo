@@ -1,21 +1,26 @@
-# Machine-translation QA flag (September 11, 2025 QRG)
+# Machine-translation QA flag
 
-Google's January 23, 2025 Quality Rater Guidelines update added
-explicit language about **machine-translated content with no human
-review** as a form of scaled content abuse (§4.6.5). This is also the
-**enforceable webmaster-facing spam policy** (updated 2026-05-15), which
-names "automated transformations like synonymizing, **translating**, or
-other obfuscation techniques" as scaled content abuse:
-https://developers.google.com/search/docs/essentials/spam-policies
+Google's **enforceable** rule is the
+[spam policy](https://developers.google.com/search/docs/essentials/spam-policies)
+(page dated 2026-11-23). It names scaled content abuse, with this example:
+"automated transformations like synonymizing, translating, or other obfuscation
+techniques", where little value is provided to users. The method alone is not the
+problem; many pages without added value are.
 
-> "Using automated tools (generative AI or otherwise) as a low-effort
-> way to produce many pages that add little-to-no value."
+The Quality Rater Guidelines (**December 10, 2026 edition**, which replaced the
+September 11, 2025 one) say the same to human raters. Section 4.6.5, updated in
+January 2025, rates scaled content abuse Lowest, for example:
 
-Machine-translated content is fine **when reviewed by a human
-speaker and corrected**. Untranslated MT (or "lightly post-edited"
-output that still contains hallucinated terms, wrong gender/number
-agreement, or untranslated proper nouns) is treated as scaled
-content abuse.
+> "Using automated tools (generative AI or otherwise) as a low-effort way to
+> produce many pages that add little-to-no value for website visitors as compared
+> to other pages on the web on the same topic."
+
+Raters do not set rankings. Quote the spam policy for risk and the guidelines for
+quality.
+
+In practice, machine translation that a human speaker reviewed and corrected is
+low risk. Bulk output without review (invented terms, wrong gender or number
+agreement, untranslated names) is the pattern to flag.
 
 ## Signals the seo-hreflang audit should surface
 
@@ -31,8 +36,8 @@ content abuse.
 ## What the audit should NOT flag
 
 - Sites that have a few MT pages clearly labelled as MT (a
-  human-translation-fallback pattern). Google's QRG explicitly
-  permits MT *when honestly labelled and clearly scoped*.
+  human-translation-fallback pattern). That is not "many pages".
+  Google has no written exemption for labelled MT, so do not claim one.
 - Machine-translated UI strings: those are i18n, not "content".
 - Content with `lang="auto"` if the audit can't fetch a fallback
   signal (be conservative; don't claim what we can't verify).
@@ -53,8 +58,7 @@ content abuse.
 
 ## Primary sources
 
-- Current QRG (September 11, 2025; 182 pages; nothing newer through 2026-09-23): https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf (the services.google.com hsw-sqrg.pdf file is the 36-page 2023 Overview, not the guidelines)
-- John Mueller on MT (multiple SOTR episodes, 2024-2025): MT is OK
-  when reviewed by a human; bulk MT without review is abuse.
+- Quality Rater Guidelines, December 10, 2026 (189 pages): https://guidelines.raterhub.com/searchqualityevaluatorguidelines.pdf (the services.google.com hsw-sqrg.pdf file is the 36-page 2023 Overview, not the guidelines)
+- Spam policies, scaled content abuse: https://developers.google.com/search/docs/essentials/spam-policies
 
-Last verified: 2026-07-09.
+Last verified: 2026-12-22.

@@ -1,5 +1,9 @@
 # E-E-A-T Evaluation Framework
-## Per Google Quality Rater Guidelines (September 11, 2025); currency-checked June 2026
+
+**Current edition of the Search Quality Rater Guidelines: December 10, 2026**
+(189 pages, [PDF](https://guidelines.raterhub.com/searchqualityevaluatorguidelines.pdf),
+checked 2026-12-22). This file is the one home for the edition and for the
+section numbers; other files link here.
 
 ## Overview
 
@@ -26,15 +30,14 @@ score; it informs the core ranking and helpful-content systems.
 ## YMYL (Your Money or Your Life)
 
 Topics requiring the **highest** E-E-A-T standards (E-E-A-T applies broadly, but YMYL carries the highest bar):
-- Health and safety
-- Financial advice and transactions
-- Legal information
-- News and current events
-- **Elections and civic trust** (added Sept 2025)
-- **Democratic processes** (added Sept 2025)
-- Groups of people (potential for harm)
+- **Health or Safety**: physical, mental and emotional health, and any form of safety, also online
+- **Financial Security**: a person's ability to support themselves and their family
+- **Government, Civics & Society**: groups of people, issues of public interest, trust in public institutions, elections and voting
+- **Other**: topics that could hurt people or the welfare of society
 
----
+These are the four groups in section 2.3. News and law are not groups of their
+own: ask which of the four a legal or news page touches. YMYL is a spectrum, and
+the guidelines say most topics are not YMYL.
 
 ## Experience (claude-seo internal scoring weight: 20%)
 
@@ -46,15 +49,13 @@ First-hand knowledge and personal involvement with the topic.
 - [ ] Case studies or real-world examples with specific details
 - [ ] Personal process documentation or methodology descriptions
 - [ ] Before/after results or outcome data
-- [ ] Specific anecdotes that couldn't be fabricated
+- [ ] First-person narrative with details a reader can verify
 
 ### Scoring
 - **Strong**: Multiple first-hand experience signals, original content
 - **Moderate**: Some personal experience evident
 - **Weak**: Generic information, no personal touch
-- **None**: Clearly AI-generated or scraped content
-
----
+- **None**: Copied or generic content with no sign of first-hand knowledge
 
 ## Expertise (claude-seo internal scoring weight: 25%)
 
@@ -73,8 +74,6 @@ Formal qualifications, training, and demonstrated knowledge.
 - **Moderate**: Demonstrable knowledge, some credentials
 - **Weak**: Surface-level information, no credentials
 - **None**: Factual errors, misinformation
-
----
 
 ## Authoritativeness (claude-seo internal scoring weight: 25%)
 
@@ -95,8 +94,6 @@ Recognition by others as a go-to source.
 - **Weak**: No external recognition
 - **None**: Negative reputation, known for misinformation
 
----
-
 ## Trustworthiness (claude-seo internal scoring weight: 30%)
 
 The most important factor, overall reliability and transparency.
@@ -106,6 +103,7 @@ The most important factor, overall reliability and transparency.
 - [ ] Privacy policy and terms of service
 - [ ] HTTPS with valid certificate
 - [ ] Transparent about who creates content and why
+- [ ] Authors are real. Invented names, AI-generated headshots or false credentials that make content look written by human experts are "a form of deception" ([Google](https://developers.google.com/search/docs/fundamentals/creating-helpful-content), page dated 2026-10-05, checked 2026-12-22). Report what you can see (no trace of the author elsewhere, the same photo under two names) and ask the owner; never state that a person is fake without proof
 - [ ] Customer reviews and testimonials
 - [ ] Corrections and update history visible
 - [ ] No deceptive practices (hidden ads, clickbait)
@@ -118,24 +116,64 @@ The most important factor, overall reliability and transparency.
 - **Weak**: Missing key trust signals
 - **None**: Deceptive practices, scam indicators
 
----
+## Main Content Quality
 
-## September 2025 QRG Updates
+Raters judge the main content by four attributes (section 3.2, also on Google's
+[helpful content page](https://developers.google.com/search/docs/fundamentals/creating-helpful-content)):
 
-### AI Content Assessment
-Raters now formally evaluate whether content appears AI-generated:
-- AI content is **acceptable** if it demonstrates genuine E-E-A-T
-- Low-quality AI content (generic, no unique value) is penalized
-- The presence of AI-generated content is not inherently penalizing
-- What matters: does the content provide unique value regardless of creation method?
+| Attribute | Question |
+|---|---|
+| Effort | How much human work went into the content, or into the system behind it? |
+| Originality | Does it offer something other sites do not have? |
+| Talent or skill | Is it made well enough to satisfy the visitor? |
+| Accuracy | Is it correct and, on YMYL topics, in line with expert consensus? |
 
-### Markers of Low-Quality AI Content
+The title is part of the main content. An exaggerated or misleading title is
+evidence of Low quality (section 5.2).
+
+### Rater Guidelines Sections to Cite
+
+| Section | Subject | Rating it can lead to |
+|---|---|---|
+| 4.6.3 | Expired domain abuse | Lowest |
+| 4.6.4 | Site reputation abuse | Lowest |
+| 4.6.5 | Scaled content abuse, "no matter how they are created" | Lowest |
+| 4.6.6 | Main content copied, paraphrased or AI generated **with** little to no effort, originality and added value | Lowest |
+| 4.6.7 | How to determine if content is copied | method, not a rating |
+| 5.2.2 | Large amounts of filler, or filler that hides the helpful content | Low |
+| 5.2.3 | Mildly misleading content, for example clearly exaggerated product claims (new in December 2026) | Low |
+| 9.4 | Outdated content (new in December 2026) | depends, see below |
+| 12.7.6 | Multi-part queries (new in December 2026) | Needs Met, see `seo-sxo` |
+
+Raters do not set rankings: "No single rating can directly impact how a
+particular webpage, website, or result appears in Google Search".
+
+### Outdated Content and Dates (section 9.4)
+
+- A page that must be current (medical guidance, contact data, prices) and is
+  old: report it. Old advice presented as today's advice can rate Low or Lowest.
+- An old page that is clearly dated and not updated (news archive, past event,
+  old paper) can still rate High. Do not ask for a refresh.
+- "Pages with fake dates that trick readers into thinking old content is new"
+  rate Low or Lowest. Compare the visible date, `dateModified` and the sitemap
+  `lastmod` with what really changed.
+
+### AI-Generated Content
+
+Raters judge effort, originality and added value, however a page was made: "the
+use of Generative AI tools alone does not determine the level of effort or Page
+Quality rating" (section 4.6.6). Do not present an AI-detection guess as a
+quality finding. Report these signs, whoever wrote the page:
 - Generic phrasing without specificity
-- Lack of original insight or unique perspective
-- No first-hand experience signals
+- No original insight, data or first-hand experience
 - Factual inaccuracies
-- Repetitive structure across multiple pages
-- No author attribution or expertise signals
+- The same structure repeated across many pages
+
+Google asks for a manual fact-check of all AI-generated content before
+publishing, and it "also applies to metadata like `<title>` elements, meta
+description elements, structured data, and alternate texts for images"
+([guide](https://developers.google.com/search/docs/fundamentals/using-gen-ai-content),
+page dated 2026-12-01, checked 2026-12-22).
 
 ### Spam Policies (updated 2026-08-30)
 - **Expired domain abuse**: Buying expired domains for their backlinks
@@ -143,27 +181,10 @@ Raters now formally evaluate whether content appears AI-generated:
 - **Scaled content abuse**: Mass-producing content without value, Google's policy now **explicitly** names "using generative AI tools to generate many pages without adding value" (also covers automated transformations like synonymizing/translating).
 - **Back-button hijacking** (NEW, malicious practices): manipulating browser history (`history.pushState`/`replaceState`, including via third-party ad/library scripts) so users can't use the Back button. Announced 2026-04-13; **enforcement live since 2026-06-15** (manual actions + automated demotions).
 
-### AI Overview Evaluation
-Raters assess quality of AI-generated summaries in search results.
-
 ### RSL 1.0 (Really Simple Licensing)
 New machine-readable content licensing standard (December 2025) for AI training:
 - Backed by: Reddit, Yahoo, Medium, Quora, Cloudflare, Akamai, Creative Commons
 - Allows publishers to specify AI licensing terms
 - Augments robots.txt for AI-specific permissions
-
----
-
-## Experience Signals Are Critical Differentiators
-
-The "Experience" dimension is a key differentiator, especially against scaled/AI content:
-- First-person narrative ("I tested this...", "In my experience...")
-- Original photos and screenshots (not stock images)
-- Specific examples with verifiable details
-- Process documentation showing actual work done
-
-**Why:** AI can generate expertise-sounding content but cannot fabricate genuine experience.
-
----
 
 Overall scoring guide and improvement recommendations by score: `eeat-scoring-guide.md`.

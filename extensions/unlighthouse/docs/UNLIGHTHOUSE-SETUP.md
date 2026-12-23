@@ -6,6 +6,11 @@ quota, no credentials, no network egress beyond crawling the target.
 
 ## Install
 
+This extension needs a script install of Claude SEO (`install.sh` or
+`install.ps1`). On a plugin install the installer stops without changes: the
+plugin does not ship this skill, and a copied skill cannot find the plugin's
+scripts. If an earlier release copied it there, `uninstall.sh` removes it.
+
 ```bash
 ./extensions/unlighthouse/install.sh
 .\extensions\unlighthouse\install.ps1

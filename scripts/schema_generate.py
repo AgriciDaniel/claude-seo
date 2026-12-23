@@ -30,8 +30,10 @@ Usage::
     python scripts/schema_generate.py discussion \\
         --headline "How do you score INP correctly?" \\
         --author "Sara Park" \\
+        --author-url https://forum.example.com/u/sara \\
         --url https://forum.example.com/t/123 \\
-        --date 2026-05-12T14:00:00Z
+        --date 2026-05-12T14:00:00Z \\
+        --text "The full text of the post"
 
     python scripts/schema_generate.py profile \\
         --name "Daniel Agrici" \\
@@ -284,6 +286,14 @@ def order_action(
     return payload
 
 
+# Values Google supports for digitalSourceType on forum posts. Without the
+# property Google assumes that a person wrote the post.
+_DIGITAL_SOURCE_TYPES = (
+    "TrainedAlgorithmicMediaDigitalSource",
+    "AlgorithmicMediaDigitalSource",
+)
+
+
 def discussion(
     headline: str,
     author: str,
@@ -294,8 +304,24 @@ def discussion(
     date_modified: Optional[str] = None,
     interaction_count: Optional[dict] = None,
     comment_count: Optional[int] = None,
+    image: Optional[str] = None,
+    video: Optional[str] = None,
+    author_url: Optional[str] = None,
+    digital_source_type: Optional[str] = None,
 ) -> dict:
-    """Build a DiscussionForumPosting JSON-LD block."""
+    """Build a DiscussionForumPosting JSON-LD block.
+
+    Google requires at least one of text, image or video:
+    https://developers.google.com/search/docs/appearance/structured-data/discussion-forum
+    ``video`` is the URL of the video file, not of the page that shows it.
+
+    Raises ``ValueError`` when all three are missing or the digital source
+    type is not one Google supports.
+    """
+    if not (text or image or video):
+        raise ValueError("Google requires the content of the post: give --text, --image or --video")
+    if digital_source_type and digital_source_type not in _DIGITAL_SOURCE_TYPES:
+        raise ValueError(f"Unsupported digital source type: {digital_source_type!r}")
     payload: dict = {
         "@context": "https://schema.org",
         "@type": "DiscussionForumPosting",
@@ -305,8 +331,16 @@ def discussion(
         "url": url,
         "mainEntityOfPage": {"@type": "WebPage", "@id": url},
     }
+    if author_url:
+        payload["author"]["url"] = author_url
     if text:
         payload["text"] = text
+    if image:
+        payload["image"] = image
+    if video:
+        payload["video"] = {"@type": "VideoObject", "contentUrl": video}
+    if digital_source_type:
+        payload["digitalSourceType"] = f"https://schema.org/{digital_source_type}"
     if date_modified:
         payload["dateModified"] = date_modified
     if comment_count is not None:
@@ -438,7 +472,14 @@ def main() -> int:
     disc.add_argument("--author", required=True)
     disc.add_argument("--url", required=True)
     disc.add_argument("--date", dest="date_published", required=True)
-    disc.add_argument("--text")
+    disc.add_argument("--author-url", help="Profile page of the author.")
+    disc.add_argument("--text", help="Text of the post. Text, image or video is required.")
+    disc.add_argument("--image", help="URL of an image in the post.")
+    disc.add_argument("--video", help="URL of the video file in the post, not of its page.")
+    disc.add_argument(
+        "--digital-source-type", choices=_DIGITAL_SOURCE_TYPES,
+        help="Only for posts made by AI (Trained...) or by a simple bot (Algorithmic...).",
+    )
     disc.add_argument("--date-modified")
     disc.add_argument("--comment-count", type=int)
     disc.add_argument(
@@ -480,12 +521,20 @@ def main() -> int:
         )
     elif args.kind == "discussion":
         ic: dict | None = {"LikeAction": args.likes} if args.likes else None
-        payload = discussion(
-            args.headline, args.author, url=args.url,
-            date_published=args.date_published,
-            text=args.text, date_modified=args.date_modified,
-            interaction_count=ic, comment_count=args.comment_count,
-        )
+        try:
+            payload = discussion(
+                args.headline, args.author, url=args.url,
+                date_published=args.date_published,
+                text=args.text, date_modified=args.date_modified,
+                interaction_count=ic, comment_count=args.comment_count,
+                image=args.image, video=args.video, author_url=args.author_url,
+                digital_source_type=args.digital_source_type,
+            )
+        except ValueError as exc:
+            disc.error(str(exc))
+        if args.video:
+            print("note: Google's VideoObject also requires name, thumbnailUrl and "
+                  "uploadDate; add them by hand.", file=sys.stderr)
     elif args.kind == "profile":
         payload = profile(
             args.name, url=args.url, description=args.description,

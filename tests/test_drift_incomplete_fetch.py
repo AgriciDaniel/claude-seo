@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import drift_baseline as capture  # noqa: E402
 import drift_compare as compare  # noqa: E402
+import output_file  # noqa: E402
 from fetch_page import _as_render_result  # noqa: E402
 from parse_html import parse_html  # noqa: E402
 from url_safety import read_bounded  # noqa: E402
@@ -37,8 +38,12 @@ def handoff(monkeypatch, tmp_path):
 
     def run(command, **kwargs):
         state["calls"].append(command)
+        assert command[1:4] == ["-I", "-X", "utf8"]
+        command = [command[0], *command[4:]]
         if command[1].endswith("fetch_page.py"):
             path = Path(command[command.index("--output") + 1])
+            # The temporary file exists already, so without --overwrite the real script stops here.
+            output_file.check(str(path), output_file.PAGE, "--overwrite" in command)
             state["paths"].append(path)
             metadata = state["metadata"]
             if not isinstance(metadata, dict) or metadata.get("output_written"):

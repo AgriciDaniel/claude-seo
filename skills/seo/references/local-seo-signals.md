@@ -1,5 +1,5 @@
-<!-- Updated: 2026-09-23 -->
-# Local SEO Ranking Signals & Benchmarks (September 2026)
+<!-- Updated: 2026-12-22 -->
+# Local SEO Ranking Signals & Benchmarks
 
 ## Source Key
 
@@ -12,7 +12,7 @@
 
 ## Whitespark 2026 Local Search Ranking Factors
 
-Published November 6, 2025. 47 experts surveyed across 187 factors. (Study)
+Published November 6, 2025, checked 2026-12-22: https://whitespark.ca/local-search-ranking-factors/. 47 experts surveyed across 187 factors. (Study: expert opinion, not measured by Google)
 
 ### Local Pack/Maps Factor Groups
 
@@ -29,26 +29,31 @@ Published November 6, 2025. 47 experts surveyed across 187 factors. (Study)
 
 ### Top 15 Individual Local Pack Factors
 
-1. Primary GBP category (score: 193)
-2. Keywords in GBP business title (score: 181)
-3. Proximity of address to search point (score: 176)
-4. Verified GBP
-5. Business open at time of search (Sterling Sky controlled study)
-6. High numerical Google ratings
-7. Quantity of native Google reviews
-8. Additional GBP categories
-9. Review recency/velocity
-10. Dedicated service pages
-11. Domain authority
-12. NAP consistency
-13. Spam listing removal
-14. Quality backlinks
-15. Review sentiment
+1. Primary GBP category (score: 227)
+2. Proximity of address to the point of search (score: 225)
+3. Keywords in GBP business title (score: 223)
+4. Physical address in the city of search (score: 213)
+5. Business open at time of search (score: 189)
+6. High numerical Google ratings (4-5) (score: 181)
+7. Address showing on GBP (not SAB) (score: 176)
+8. Additional GBP categories (score: 173)
+9. Quantity of native Google reviews with text (score: 170)
+10. Proper placement of the map pin (score: 165)
+11. Recency of reviews
+12. Proximity of address to centroid
+13. Click-through rate from local pack/Maps results
+14. Sustained influx of reviews over time
+15. HTML NAP matching GBP NAP
+
+Further down: dedicated page per service is number 24, verified GBP number 29. Keywords in the title help only when they are part of the real business name; adding them breaks Google's name rules.
 
 ### Top Negative Factors
 
-1. Incorrect primary category (score: 176) -- single worst mistake
-2. Duplicate profiles at same address (score: 142)
+1. Business marked as permanently closed (score: 217)
+2. Incorrect primary category (score: 214)
+3. Other profiles in the same category at the same address (score: 188)
+4. Low Google review ratings, 1-2 (score: 168)
+5. Business marked as temporarily closed (score: 166)
 
 ---
 
@@ -94,10 +99,21 @@ XGBoost regression model, explains 92-93% of variance. (Study)
 
 ### Enforcement
 
-- Google blocked/removed **240M+ policy-violating reviews** in 2024 (Confirmed, 40% increase over 2023)
+- Google blocked or removed **over 292 million policy-violating reviews** in 2025 (Confirmed, [Google, 2026-04-16](https://blog.google/products-and-platforms/products/maps/new-ways-were-protecting-businesses-on-maps/))
 - Review deletion rates up **600%+** Jan-Jul 2025; 38% of deleted were 5-star (Study, GMBapi.com)
 - FTC Consumer Review Rule effective Oct 21, 2024: penalties up to **$53,088/violation** (Confirmed, US law; unchanged for 2026 because the 2026 inflation adjustment was cancelled, Federal Register 2026-09-15)
 - **Review gating prohibited** by both Google (fake engagement policy) and FTC (Confirmed)
+
+### Asking for Reviews: Google's Limits
+
+Put these next to every review strategy recommendation (Confirmed,
+[policy](https://support.google.com/contributionpolicy/answer/7400114), checked 2026-12-22). A business may ask for honest reviews. It must not:
+
+- offer payment, discounts or free goods for a review, or for changing or removing one
+- ask only happy customers, or discourage negative reviews
+- require or pressure people to review while they are on the premises
+- ask for specific content, including the name of a staff member
+- have staff collect a set number of reviews
 
 ---
 
@@ -108,7 +124,7 @@ XGBoost regression model, explains 92-93% of variance. (Study)
 | Source | Why It Matters |
 |--------|---------------|
 | Google Business Profile | Primary local signal source |
-| Apple Business (formerly Apple Business Connect) | TechRadar/secondary reporting described a new all-in-one platform launched 2026-04-14, 200+ countries (replaces Business Connect / Manager / Essentials), and Apple Maps Ads beginning summer 2026; unverified against Apple primary. ~14% to 27% usage (BrightLocal 2026, secondary). 1B+ iPhone users |
+| Apple Business | Free, in 200+ countries and regions since 2026-04-14. Replaces Business Connect, Business Manager and Business Essentials; claimed locations move over. Ads on Apple Maps: U.S. and Canada only (Confirmed, [Apple, 2026-03-24](https://www.apple.com/newsroom/2026/03/introducing-apple-business-a-new-all-in-one-platform-for-businesses-of-all-sizes/)). 27% use Apple Maps for reviews (BrightLocal 2026) |
 | Bing Places | Overhauled Oct 2025. Powers ChatGPT, Copilot, Alexa. 900M queries/day |
 | Facebook | Social + citation signal |
 | Yelp | Still ranks on page 1 for many local queries |
@@ -129,21 +145,23 @@ BBB, YellowPages, Manta, Superpages, Foursquare, Nextdoor
 
 ---
 
-## GBP Feature Status (March 2026)
+## GBP Feature Status (checked 2026-12-22)
 
 ### Deprecated/Removed
 
 | Feature | Date | Replacement |
 |---------|------|------------|
-| GBP Messaging/Chat | Jul 31, 2024 | None |
+| GBP Messaging/Chat | Jul 31, 2024 | WhatsApp, text message or Facebook Messenger as a chat option, for verified profiles in select regions ([Google](https://support.google.com/business/answer/15013580)) |
 | Call History/Tracking | Jul 31, 2024 | None |
-| GBP-hosted websites | Historically reported; unverified in this run | Recheck live primary source before advising redirects |
+| GBP-hosted websites (`business.site`, `negocio.site`) | Mar 5, 2024; redirects ended Jun 10, 2024 ([Google, archived](https://web.archive.org/web/20240620152702/https://support.google.com/business/answer/14368911)) | An own website. Links to these domains are dead |
 | School reviews/ratings | Apr 30, 2025 | None |
 | Q&A (API; public Q&A being phased out) | API discontinued Nov 3, 2025 | Put FAQs on the website; answer questions in reviews and the description |
 
 ### Active Features
 
-Posts (with scheduling), Services menu, Attributes (including identity: Women-led, Eco-friendly), Photos/Video, Local Lists (Local Gems, Trending, Top List), AI-generated "Suggest Description", Google Verified badge (replaced Guaranteed/Screened Oct 2025)
+Posts (with scheduling), Services menu, Attributes (including identity: Women-led, Eco-friendly), Photos/Video, Local Lists (Local Gems, Trending, Top List), AI-generated "Suggest Description", chat options (see above)
+
+The **Google Verified badge** is not a profile feature. It belongs to Local Services Ads and needs that program's screening ([Google](https://support.google.com/localservices/answer/16498018)). A claimed and verified profile does not have it by default.
 
 ### Key GBP Insights
 
@@ -153,24 +171,17 @@ Posts (with scheduling), Services menu, Attributes (including identity: Women-le
 
 ---
 
-## Algorithm Updates Affecting Local (2025-2026)
+## Algorithm Updates Affecting Local
 
-| Update | Date | Impact | Source |
-|--------|------|--------|--------|
-| March 2025 Core | Mar 13-27 | Third-party reports: E-E-A-T emphasis, thin/AI content losses | Dates confirmed |
-| June 2025 Core | Jun 30-Jul 17 | General quality focus (third-party reading) | Dates confirmed |
-| August 2025 Spam | Aug 26-Sep 22 | Google named no target; third-party reports cite keyword stuffing, fake reviews, PBNs, with the Local Pack often stable | Dates confirmed |
-| December 2025 Core | Dec 11-29 | Broad core update (rollout confirmed; "impact" is third-party interpretation; Google gave only generic guidance) | Dates confirmed |
-| February 2026 Discover Update | Feb 5-27 | Discover-only; favored original/in-depth/local content, reduced clickbait | Dates confirmed |
-| March 2026 Spam | Mar 24 (~19.5h) | Fast spam refresh; no local-specific guidance | Dates confirmed |
-| March 2026 Core | Mar 27-Apr 8 | First core update of 2026 | Dates confirmed |
-| May 2026 Core | May 21-Jun 2 | Second core update of 2026 | Dates confirmed |
-| June 2026 Spam | Jun 24-26 | Normal spam update, all languages | Dates confirmed |
-| August 2026 Spam | Aug 18-21 | Normal spam update | Dates confirmed |
-| September 2026 Spam | Sep 24-Oct 8 (13 d 16 h) | Normal spam update; Google named no target | Dates confirmed |
-| "Diversity Update" | 2025 | Harder to rank in both map pack AND organic simultaneously | Study (Sterling Sky) |
+Names, dates and state of Google's core, spam and Discover updates have one home, `${CLAUDE_PLUGIN_ROOT}/data/google-updates.json`. Read it with:
 
-> **Note:** core-update *rollout dates* are Google-confirmed (Search Status Dashboard); the **"Impact" descriptions are third-party interpretation**; Google's only on-record statement for broad core updates is generic ("better surface relevant, satisfying content from all types of sites"). Do not present impact framing as Google fact.
+`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --since 2025 --kind core --kind spam --kind discover --limit 0 --json`
+
+If `freshness.stale` is true, check https://status.search.google.com/ before you link a ranking change to an update. An entry with `end_date_unknown` may have ended before the asked date.
+
+Third-party readings, not Google statements: reports on the August 2025 spam update named keyword stuffing, fake reviews and PBNs, with the Local Pack often stable. Sterling Sky's 2025 study of a "Diversity Update" found it harder to rank in the map pack and in organic results at the same time.
+
+> **Note:** rollout dates are confirmed by Google (Search Status Dashboard). For broad core updates Google gives only a general statement ("better surface relevant, satisfying content from all types of sites"). Never present a third-party reading as a Google fact.
 
 ---
 

@@ -77,15 +77,21 @@ def test_returns_a_real_task_error_without_waiting():
 
 @pytest.mark.parametrize("command", ["search", "sellers", "compare"])
 def test_cli_surfaces_a_terminal_task_error_instead_of_empty_success(
-    command, capsys, monkeypatch
+    command, capsys, monkeypatch, tmp_path
 ):
     """A failed task has ``result: null``; it must not print 0 results as success."""
+    # The billed cost goes to the spend ledger; keep it out of the real one.
+    for name, value in (("CONFIG_DIR", ""), ("CONFIG_FILE", "dataforseo-costs.json"),
+                        ("LEDGER_FILE", "dataforseo-ledger.json"), ("LOCK_FILE", "dataforseo-ledger.lock")):
+        monkeypatch.setattr(dataforseo_merchant.dataforseo_costs, name, tmp_path / value)
     monkeypatch.setenv("DATAFORSEO_USERNAME", "user")
     monkeypatch.setenv("DATAFORSEO_PASSWORD", "DUMMY")
     failed = _task_get(40501, None)
     failed["tasks"][0]["status_message"] = "Invalid Field."
     posted = {"status_code": 20000, "tasks": [{"id": "task-1"}]}
     argv = ["dataforseo_merchant.py", command, "standing desk"]
+    if command == "sellers":
+        argv = ["dataforseo_merchant.py", command, "--product-id", "4485466949985702538"]
     with patch.object(sys, "argv", argv), patch.object(
         dataforseo_merchant.time, "sleep"
     ), patch.object(
@@ -96,12 +102,16 @@ def test_cli_surfaces_a_terminal_task_error_instead_of_empty_success(
         dataforseo_merchant.main()
 
     output = json.loads(capsys.readouterr().out)
+    # A task that was accepted is billed also when it fails later.
+    ledger = json.loads((tmp_path / "dataforseo-ledger.json").read_text())["entries"]
+    assert len(ledger) == (2 if command == "compare" else 1)
     if command == "compare":
-        assert output["comparison"] == {
-            "google": {"error": "Invalid Field."},
-            "amazon": {"error": "Invalid Field."},
+        assert {k: v["error"] for k, v in output["comparison"].items()} == {
+            "google": "Invalid Field.",
+            "amazon": "Invalid Field.",
         }
     else:
+        assert output.pop("spend")["cost_source"] == "estimate"
         assert output == {
             "error": "task_error",
             "status_code": 40501,

@@ -5,10 +5,6 @@ Tests for the v2 Checkpoint 2 content-quality scripts:
     scripts/content_verify.py
     scripts/seo_updates.py
     data/google-updates.json
-
-domain_history.py is covered by integration smoke (it hits the system
-``whois`` binary) and is not unit-tested here to avoid flaking when
-network or whois egress is unavailable.
 """
 
 from __future__ import annotations
@@ -104,6 +100,20 @@ def test_content_quality_thin_content_flag() -> None:
     text = "Hello world. This is a short page."
     result = content_quality.analyse(text)
     assert "thin-content" in result["flags"]
+
+
+def test_length_alone_does_not_change_the_score() -> None:
+    """Google has no word count target, so padding must not earn points."""
+    short = " ".join(f"alpha{chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(320))
+    long = " ".join(f"beta{chr(97 + i // 676)}{chr(97 + i // 26 % 26)}{chr(97 + i % 26)}" for i in range(1200))
+    first, second = content_quality.analyse(short), content_quality.analyse(long)
+    assert first["flags"] == second["flags"] == ["low-density"]
+    assert first["overall_quality"] == second["overall_quality"]
+
+
+def test_the_best_possible_score_is_still_100() -> None:
+    text = " ".join(f"{i} Alpha{chr(97 + i % 26)}{chr(97 + i // 26)} Beta{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(200))
+    assert content_quality.analyse(text)["overall_quality"] == 100
 
 
 @pytest.mark.parametrize(
@@ -625,7 +635,8 @@ def test_seo_updates_spam_filter_includes_combined_rollouts() -> None:
 def test_seo_updates_filter_by_year() -> None:
     data = seo_updates._load()
     since_2025 = seo_updates._filter(data["updates"], since="2025")
-    assert all(u["date"] >= "2025-01-01" for u in since_2025)
+    # Older rollouts stay in the list only when nobody recorded when they ended.
+    assert all(u["date"] >= "2025-01-01" or seo_updates._end_unknown(u) for u in since_2025)
 
 
 def test_seo_updates_since_accepts_a_non_zero_padded_month() -> None:

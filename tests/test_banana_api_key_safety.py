@@ -67,7 +67,7 @@ def test_banana_generate_redacts_upstream_http_error_body() -> None:
 def test_banana_edit_redacts_upstream_http_error_body(tmp_path: Path) -> None:
     module = _load_module("banana_edit", "extensions/banana/scripts/edit.py")
     image = tmp_path / "input.png"
-    image.write_bytes(b"not really png")
+    image.write_bytes(b"\x89PNG\r\n\x1a\n")
     with patch.object(module.urllib.request, "urlopen", side_effect=_http_error_with_key()):
         payload = _capture_exit_output(
             lambda: module.edit_image(image, "prompt", module.DEFAULT_MODEL, SECRET)

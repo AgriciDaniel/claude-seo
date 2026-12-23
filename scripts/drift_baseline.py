@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 # Path setup: resolve scripts/ directory relative to this file
 # ---------------------------------------------------------------------------
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+PYTHON = (sys.executable, "-I", "-X", "utf8")  # as the launcher starts a script: nothing is imported from the current folder
 sys.path.insert(0, SCRIPTS_DIR)
 
 from google_auth import validate_url  # noqa: E402
@@ -163,7 +164,7 @@ def fetch_page_data(url: str) -> dict:
             tmp_path = tmp.name
 
         proc = subprocess.run(
-            [sys.executable, fetch_script, url, "--output", tmp_path, "--json", "--max-text", "1"],
+            [*PYTHON, fetch_script, url, "--output", tmp_path, "--overwrite", "--json", "--max-text", "1"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -207,7 +208,7 @@ def fetch_page_data(url: str) -> dict:
         # Step 2: Parse the HTML via parse_html.py
         parse_script = os.path.join(SCRIPTS_DIR, "parse_html.py")
         proc = subprocess.run(
-            [sys.executable, parse_script, tmp_path, "--url", final_url, "--json"],
+            [*PYTHON, parse_script, tmp_path, "--url", final_url, "--json"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -246,7 +247,7 @@ def fetch_cwv_data(url: str) -> dict | None:
     psi_script = os.path.join(SCRIPTS_DIR, "pagespeed_check.py")
     try:
         proc = subprocess.run(
-            [sys.executable, psi_script, url, "--psi-only", "--strategy", "mobile", "--json"],
+            [*PYTHON, psi_script, url, "--psi-only", "--strategy", "mobile", "--json"],
             capture_output=True,
             text=True,
             encoding="utf-8",

@@ -409,7 +409,7 @@ def test_unset_variable_does_not_need_path_home(
 
 
 def test_keyword_planner_error_names_the_config_in_use(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import google_auth
     import keyword_planner
@@ -418,8 +418,11 @@ def test_keyword_planner_error_names_the_config_in_use(
     monkeypatch.setattr(google_auth, "CONFIG_PATH", str(config))
     monkeypatch.setattr(keyword_planner, "HAS_GOOGLE_ADS", True)
     monkeypatch.setattr(keyword_planner, "load_config", lambda: {})
-    assert keyword_planner._build_ads_client() is None
-    assert str(config) in capsys.readouterr().err
+    for result in (
+        keyword_planner.generate_keyword_ideas(["seo"]),
+        keyword_planner.get_keyword_volumes(["seo"]),
+    ):
+        assert str(config) in result["error"]
 
 
 @pytest.mark.parametrize("script", _AUTH_SCRIPTS)

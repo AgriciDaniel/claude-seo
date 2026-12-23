@@ -1,4 +1,4 @@
-<!-- Updated: 2026-02-07 -->
+<!-- Updated: 2026-12-22 -->
 # Generic Business SEO Strategy Template
 
 ## Overview
@@ -36,8 +36,7 @@ This template applies to businesses that don't fit neatly into SaaS, local servi
 ## Universal SEO Principles
 
 ### Every Page Should Have
-- Unique title tag (30-60 chars)
-- Unique meta description (120-160 chars)
+- Unique title tag and meta description (display lengths: `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`)
 - Single H1 matching page intent
 - Logical heading hierarchy (H1→H2→H3)
 - Internal links to related content
@@ -55,14 +54,9 @@ This template applies to businesses that don't fit neatly into SaaS, local servi
 
 ## Content Quality Standards
 
-### Minimum Word Counts
-| Page Type | Min Words |
-|-----------|-----------|
-| Homepage | 500 |
-| Product/Service | 800 |
-| Blog Post | 1,500 |
-| About Page | 400 |
-| Landing Page | 600 |
+### Length
+Plan pages by the questions they must answer. Planning lengths per page type, and why
+they are not minimums: `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`.
 
 ### E-E-A-T Essentials
 1. **Experience**: Share real examples and case studies
@@ -135,7 +129,7 @@ Adjust this template based on:
 ## Generative Engine Optimization (GEO) Checklist
 
 - [ ] Include clear, quotable facts and statistics that AI systems can extract and cite
-- [ ] Use structured data (Schema.org) to help AI systems understand content
+- [ ] Use structured data for rich results; Google does not require it for generative AI search
 - [ ] Build topical authority through comprehensive content clusters
 - [ ] Provide original data, research, or unique perspectives AI cannot find elsewhere
 - [ ] Maintain consistent entity information (brand, people, products) across the web

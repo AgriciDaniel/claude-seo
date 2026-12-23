@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "hooks" / "validate-schema.py"
 
-RETIRED = '{"@context":"https://schema.org","@type":"ClaimReview"}'
+RETIRED = '{"@context":"https://schema.org","@type":"VehicleListing"}'
 PLACEHOLDER = '{"@context":"https://schema.org","@type":"LocalBusiness","name":"[Business Name]"}'
 VALID = '{"@context":"https://schema.org","@type":"Organization","name":"Example"}'
 
@@ -68,7 +68,7 @@ def test_attribute_before_type_is_validated(tmp_path: Path) -> None:
         tmp_path, "page.html", f'<script id="schema" type="application/ld+json">{RETIRED}</script>'
     )
     assert result.returncode == 2
-    assert "ClaimReview" in result.stderr
+    assert "VehicleListing" in result.stderr
 
 
 def test_unquoted_type_value_is_validated(tmp_path: Path) -> None:
@@ -183,14 +183,14 @@ def test_two_plain_ldjson_blocks_are_both_detected(tmp_path: Path) -> None:
     result = _run(tmp_path, "page.html", head)
     assert result.returncode == 2
     assert "Block 2" in result.stderr
-    assert "ClaimReview" in result.stderr
+    assert "VehicleListing" in result.stderr
 
 
 def test_block_with_nonce_and_id_is_validated(tmp_path: Path) -> None:
     head = f'<script id="ld-schema" type="application/ld+json" nonce="r4nd0m">{RETIRED}</script>'
     result = _run(tmp_path, "page.html", head)
     assert result.returncode == 2
-    assert "ClaimReview" in result.stderr
+    assert "VehicleListing" in result.stderr
 
 
 def test_attribute_value_containing_angle_bracket_is_detected(tmp_path: Path) -> None:
@@ -231,7 +231,7 @@ def test_top_level_graph_is_detected(tmp_path: Path) -> None:
     )
     result = _run(tmp_path, "page.html", head)
     assert result.returncode == 2
-    assert "ClaimReview" in result.stderr
+    assert "VehicleListing" in result.stderr
 
 
 def test_blocking_message_goes_to_stderr_not_stdout(tmp_path: Path) -> None:

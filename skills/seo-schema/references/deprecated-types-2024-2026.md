@@ -13,7 +13,7 @@ Announced at
 
 | Type | Retired | Notes |
 |---|---|---|
-| **Vehicle Listing** (`@type: VehicleListing` / `Vehicle`) | June 2025 | No replacement. Google no longer renders dealer inventory rich cards. Use regular `Product` schema if the listing is sold online. |
+| **Vehicle Listing** (`@type: VehicleListing`) | June 2025 | No replacement. Google no longer renders dealer inventory rich cards. Use regular `Product` schema if the listing is sold online. `Vehicle` and `Car` are still valid types, for example in `isAccessoryOrSparePartFor`. |
 | **Claim Review** (`@type: ClaimReview`) | June 2025 | No Search replacement. The fact-check rich result is gone, so the markup has no SERP effect, but Google's Fact Check Explorer still uses it; fact-checking publishers may keep it. |
 | **Estimated Salary** (`@type: EstimatedSalary` / `OccupationalAggregateRating`) | June 2025 | No replacement. `JobPosting` remains live for individual jobs. |
 | **Learning Video** | June 2025 | No replacement. The generic `VideoObject` rich result still renders. |
@@ -55,7 +55,7 @@ When generating schema, prefer these alternatives:
 
 | Asked for | Replacement |
 |---|---|
-| `ClaimReview` | None: explain rich result is dead; suggest `Article` with `dateline` if news context. |
+| `ClaimReview` | None for Search. A fact-checking publisher may keep it for Fact Check Explorer. |
 | `EstimatedSalary` | `JobPosting` with `baseSalary` for specific roles. |
 | `LearningVideo` | `VideoObject` (still live). |
 | Course Info | Course list (Course + ItemList carousel), still live |
@@ -72,4 +72,6 @@ When generating schema, prefer these alternatives:
 - FAQ restriction (August 2023): https://developers.google.com/search/blog/2023/08/howto-faq-changes
 - FAQ rich result retirement (May 7, 2026): https://developers.google.com/search/updates#removing-faq-rich-result
 
-Last verified against developers.google.com: 2026-09-23.
+- ClaimReview in Fact Check Explorer: https://developers.google.com/search/docs/appearance/structured-data/factcheck
+
+Checked 2026-12-22: the search gallery and the fact check page. Other dates were last checked 2026-09-23.

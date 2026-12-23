@@ -4,14 +4,19 @@
 
 1. **Matomo Reporting API** for organic traffic, landing pages, devices,
    countries, referrers, and search keywords via
-   `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_report.py`.
-2. **Live credential probe** via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check`
+   `"$HOME/.claude/skills/seo/scripts/claude-seo" run matomo_report.py`.
+2. **Live credential probe** via `"$HOME/.claude/skills/seo/scripts/claude-seo" run matomo_auth.py --check`
    used by the `/seo matomo` skill and by the audit orchestrator to
    decide whether to spawn the `seo-matomo` agent.
 3. A unified `seo-matomo` skill that routes the right command at the
    right script and an `seo-matomo` agent for `/seo audit`.
 
 ## Install
+
+This extension needs a script install of Claude SEO (`install.sh` or
+`install.ps1`). On a plugin install the installer stops without changes: the
+plugin does not ship this skill, and a copied skill cannot find the plugin's
+scripts.
 
 ```bash
 ./extensions/matomo/install.sh
@@ -103,15 +108,24 @@ will fail with `SSLError` on untrusted certificates.
 ## Verify
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_report.py check --json
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_report.py organic --json
+"$HOME/.claude/skills/seo/scripts/claude-seo" run matomo_auth.py --check
+"$HOME/.claude/skills/seo/scripts/claude-seo" run matomo_report.py check --json
+"$HOME/.claude/skills/seo/scripts/claude-seo" run matomo_report.py organic --json
 ```
 
 `--check` runs `API.getMatomoVersion` against your instance and reports
 the Matomo version string. Any 401/403, network error, or Matomo
 `result=error` payload is surfaced as a friendly error with remediation
 hints.
+
+## Unique visitors
+
+Matomo counts unique visitors per day, week and month, not for a free date range.
+Our reports then show `unique_visitors: null` with a note, and the sum of the daily
+counts as `daily_unique_visitors_sum`. On a self-hosted instance an admin can turn the
+range count on with `enable_processing_unique_visitors_range = 1` in `config.ini.php`.
+It is slow on large sites, and Matomo Cloud does not offer it
+([Matomo FAQ](https://matomo.org/faq/how-to/faq_113/), checked 2026-12-22).
 
 ## Audit integration
 

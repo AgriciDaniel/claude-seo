@@ -1,0 +1,61 @@
+# Files that releases up to v3.0.0 installed and v4.0.0 no longer ships.
+# install.sh and install.ps1 delete one during an upgrade when its text is
+# still a shipped one. Format: path below ~/.claude, then the first 12 digits
+# of the git blob id of each shipped text, as it was installed.
+skills/seo-flow/references/flow-prompts.lock 01e17626b267 7d29c24a9cf5
+skills/seo-flow/references/prompts/find/content-planning-for-topical-relevance-prompt.md 754de8c305c7 0dce88fe75cd
+skills/seo-flow/references/prompts/find/content-prioritization-prompt.md 0818f0abacb5 4928e2d65da9
+skills/seo-flow/references/prompts/find/keyword-research-prompt.md a106c672f82b 97bc8aab9c06
+skills/seo-flow/references/prompts/find/keyword-variations-for-topical-relevance-prompt.md 4e1d0ea1ab56 94fde2b8965d
+skills/seo-flow/references/prompts/find/prompt-audience-avatar.md d8b3b7e29da6 13e92f697641
+skills/seo-flow/references/prompts/leverage/backlink-competition-prompt.md 6499261c9362 d637b0b1049b
+skills/seo-flow/references/prompts/local/ai-homepage-rewrite-prompt.md d9b1aea79fa9 1e45d535458c
+skills/seo-flow/references/prompts/local/claude-deep-research-prompt.md cf275574d494 eadb90698b96
+skills/seo-flow/references/prompts/local/gbp-categories-prompt.md 5c6578f0e778 bd8fb8e38ff5
+skills/seo-flow/references/prompts/local/gbp-description-claude-prompt-1.md 96f9beb798d0 be043701ac89
+skills/seo-flow/references/prompts/local/gbp-description-claude-prompt-2.md cc31bb340ba1 e1d4b6a24c33
+skills/seo-flow/references/prompts/local/gbp-description-claude-prompt-3.md ec42ebf7caf5 e53e6244b626
+skills/seo-flow/references/prompts/local/gbp-services-prompt.md 0f0a2eac195c 120706adedea
+skills/seo-flow/references/prompts/local/prompt-generating-a-meta-description.md 08db649f7ace e071e725a8a7
+skills/seo-flow/references/prompts/local/prompt-generating-a-title-tag.md d77889a16646 b0a7ce2efebd
+skills/seo-flow/references/prompts/local/prompt-rewriting-existing-homepage.md 7117bc1f12d2 84a3d8cd2f39
+skills/seo-flow/references/prompts/local/prompt-rewriting-existing-service-page.md d05f54ab281c e50b960c9b6c
+skills/seo-flow/references/prompts/optimize/ai-detector-test-follow-up-prompt.md 10a9ad0842b4 9dc0c6cfcd88
+skills/seo-flow/references/prompts/optimize/ai-supporting-pages-rewrite-prompt.md b4b4eb03a9e7 c13466aace58
+skills/seo-flow/references/prompts/optimize/basic-prompt.md 1d560ff4963e fa1302d589bb
+skills/seo-flow/references/prompts/optimize/blog-post-outline-prompt.md c51c47089afe cf93d697f9a0
+skills/seo-flow/references/prompts/optimize/blog-post-writing-prompt.md 8d898c8a100d 3ff13932dd3e
+skills/seo-flow/references/prompts/optimize/claude-prompt-1.md af11c870dea3 efbfa455c4f7
+skills/seo-flow/references/prompts/optimize/claude-prompt-2.md d9b446d3ed9e f90cab2116ab
+skills/seo-flow/references/prompts/optimize/ctr-audit-prompt.md f6a27d3e2e70 9d7e8db4924c
+skills/seo-flow/references/prompts/optimize/follow-up-prompt-1.md 52ad63ad68c0 cccb5e703cfa
+skills/seo-flow/references/prompts/optimize/follow-up-prompt-2.md 2977d395a1ad f7d32e77597e
+skills/seo-flow/references/prompts/optimize/follow-up-prompt.md 7f8382d100ad 3e931d13e277
+skills/seo-flow/references/prompts/optimize/paa-question-rewording-prompt.md 85e70e948b93 42f77e38ac43
+skills/seo-flow/references/prompts/optimize/prompt-core-30-content-audit.md d98bc1f1b81d 0e310a2cb9ab
+skills/seo-flow/references/prompts/optimize/property-content-with-authority-audit-prompt.md 5234c9cbea5c b6aafafa1910
+skills/seo-flow/references/prompts/optimize/reddit-claude-prompt.md cb1ef7c39051 77bec3254527
+skills/seo-flow/references/prompts/optimize/schema-prompt-1.md 33900ef8aa0d 76d47e31755f
+skills/seo-flow/references/prompts/optimize/step-1-the-chatgpt-discovery-prompt.md 9712dc5cbe80 c6a3c33d1956
+skills/seo-flow/references/prompts/optimize/step-2-the-follow-up-qualifying-prompt.md 79ab6aacc678 108bee0a8f10
+skills/seo-flow/references/prompts/optimize/technical-audit-prompt.md be5bec90a984 d6591eac24a1
+skills/seo-flow/references/prompts/optimize/visibility-follow-up-prompt.md 50fd17f97e7a e85b9e4e0040
+skills/seo-flow/references/prompts/optimize/visiblity-prompt.md 25355a00a2c3 c86fca171b66
+skills/seo-image-gen/references/mcp-tools.md c1c3b56c8e39 5499ad741d55 e9612830bce0 647b06ed7654 c00ce13e5ad2 d546488bfd73
+skills/seo-image-gen/scripts/setup_mcp.py f685a4a47815 b0a859c34695 4a273887132a e214233bfff2 e421c33190af 789631eee1a2 9183537e9606 d18468c9a5f8
+skills/seo-image-gen/scripts/validate_setup.py 173e6cbda370 6cd705a25585 24860cf65a61 d2a7afb255aa f6200690ac02 ed64f3878fe4 fc9ac9b6c5b1
+skills/seo/extensions/banana/references/cost-tracking.md 80e89d43d403 3d507df6bcce
+skills/seo/extensions/banana/references/gemini-models.md f8e2640e45f2 513de9f4aa2c e37fd6d2e4a8 78fccf58e42d 55d3ae36fa08
+skills/seo/extensions/banana/references/mcp-tools.md c1c3b56c8e39 5499ad741d55 e9612830bce0
+skills/seo/extensions/banana/references/post-processing.md 546ad5c77af7 0b4d07da7af6
+skills/seo/extensions/banana/references/presets.md 2b6df0bb65dd
+skills/seo/extensions/banana/references/prompt-adaptation-safety.md fe5748965b6d d8d23820fe01
+skills/seo/extensions/banana/references/prompt-engineering.md 29f83367c3cb b8b45ba74e5b d56ee79ed5df 9c8d87b20f19 fc4e6443121c
+skills/seo/extensions/banana/references/prompt-templates.md fd9ac9c39bd8 6e089030b9cf
+skills/seo/extensions/banana/references/seo-image-presets.md 88d428fdd5c1 44fbd6631868 ce4880c4e21b ac871f146f51
+skills/seo/extensions/banana/scripts/setup_mcp.py f685a4a47815 b0a859c34695 4a273887132a e214233bfff2 e421c33190af 789631eee1a2 9183537e9606 d18468c9a5f8
+skills/seo/extensions/banana/scripts/validate_setup.py 173e6cbda370 6cd705a25585 24860cf65a61 d2a7afb255aa f6200690ac02 ed64f3878fe4 fc9ac9b6c5b1
+skills/seo/scripts/analyze_visual.py 4b248c97bb50 66f7537dea15 6b2a6f47da8b 547607667473 009d9dc2d95b aac58346cff4 71fb0d582c43 1c49c1e9fddc
+skills/seo/scripts/domain_history.py e2957c2ea653 89625f56001d 77fc79d73d3b f116abdd61fc abd492051035 17b6e06807f6 1dab22d66d89
+skills/seo/scripts/parasite_risk.py 152337d6ed50 26cc31932c4b dd55eebede74 a9a78f817f05 13b24100af92 52acfeead3bc 1fb69ed56ce9
+skills/seo/scripts/sync_flow.py ed8649682496 85637e1bc9f1 50aa4844dff1 fdccd7eade62 8a0ccc77ac1d f970d5200f0f cb30cdb5cdfb 13dbdffc04d3

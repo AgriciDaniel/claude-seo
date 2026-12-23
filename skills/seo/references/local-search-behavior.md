@@ -11,7 +11,7 @@
 | Voice Assistant | Primary Data Source |
 |-----------------|-------------------|
 | Google Assistant | GBP (transitioning to Gemini) |
-| Siri (Apple) | Apple Business (formerly Apple Business Connect) + Yelp |
+| Siri (Apple) | Apple Business + Yelp |
 | Alexa (Amazon) | Bing Places + Yelp + aggregators |
 
 ---
@@ -21,13 +21,18 @@
 | Metric | Value | Source |
 |--------|-------|--------|
 | ChatGPT/AI for local recommendations | 45% of users (up from 6%) | BrightLocal LCRS 2026 |
-| ChatGPT conversion rate | 15.9% | Seer Interactive |
-| Google organic conversion rate | 1.76% | Seer Interactive |
-| AI Overviews on local searches | 68% on average (540 targeted queries); ~0.14% on a broad 500M+ keyword panel | Whitespark 2025; seoClarity March 2025 |
+| ChatGPT vs Google organic conversion rate | 15.9% vs 1.76%. **One client, all traffic, not local** (Oct 2024 to Apr 2025) | [Seer Interactive](https://www.seerinteractive.com/insights/case-study-6-learnings-about-how-traffic-from-chatgpt-converts) |
+| AI Overviews on local searches | Depends on the query set, see below | |
 | AI Overview CTR reduction for pos 1 | -58% | Ahrefs, Feb 2026 |
 | Brand cited in AIO = organic CTR boost | +35% | Seer Interactive |
 | ChatGPT traffic vs Google for local | ~2% | Sterling Sky, Feb 2026 |
 | Top 5 AI visibility factors: 3 are citation-related | -- | Whitespark 2026 |
+
+**AI Overviews on local searches.** Reported shares differ by query set and date, so measure the client's own keywords:
+
+- Hand-run high-intent searches in 12 US markets: 38% in the first round, 99% in the last, September to November 2026 (480 searches, [Semrush, 2026-11-17](https://www.semrush.com/blog/ai-overviews-are-taking-over-the-map-pack/))
+- 540 service-industry queries: 68% on average (Whitespark 2025)
+- Broad panel of all local keywords: 0.14% in March 2025, 0.01% in September 2025 ([seoClarity](https://www.seoclarity.net/research/ai-overviews-impact))
 
 **ChatGPT sources**: Bing web index (primary), Yelp, TripAdvisor, BBB, Reddit. Does NOT access GBP directly. (Study, Search Engine Land)
 

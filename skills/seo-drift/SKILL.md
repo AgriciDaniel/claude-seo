@@ -1,18 +1,13 @@
 ---
 name: seo-drift
-description: >
-  SEO drift monitoring: capture baselines of SEO-critical elements, detect changes,
-  and track regressions over time. Git for SEO: baseline, diff, and track changes
-  to your on-page SEO. Use when user says "SEO drift", "baseline", "track changes",
-  "did anything break", "SEO regression", "compare SEO", "before and after",
-  "monitor SEO changes", or "deployment check".
+description: "Save a baseline of a page's SEO elements and compare it later, to see what a deployment or edit changed or broke."
 user-invocable: true
 argument-hint: "baseline|compare|history <url>"
 license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Dan Colta (Pro Hub Challenge)"
-  version: "3.0.0"
+  version: "4.0.0"
   category: seo
 ---
 
@@ -135,7 +130,7 @@ Fetches the current page state and diffs it against the most recent baseline.
 
 After comparison, offer to generate an HTML report:
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_report.py <comparison_json_file> --output drift-report.html
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_report.py <comparison_json_file> --output drift-report.html --overwrite
 ```
 
 ---

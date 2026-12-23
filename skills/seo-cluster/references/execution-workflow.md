@@ -3,7 +3,7 @@
 ## Overview
 
 The execution phase transforms a `cluster-plan.json` into actual content. It handles
-priority ordering, context injection for the blog writer, backward link updates,
+priority ordering, context for the blog writer, links between posts,
 resume capability, and post-execution quality scoring.
 
 ## Priority Algorithm
@@ -41,7 +41,6 @@ When invoking `blog-write` for each post, pass a structured context block:
       { "url": "/pillar-url", "anchor": "main topic guide", "type": "mandatory" },
       { "url": "/sibling-post", "anchor": "related subtopic", "type": "recommended" }
     ],
-    "incoming_link_placeholder": "<!-- cluster-link:cluster-0-post-1 -->",
     "differentiation_note": "This post should focus on X, while sibling post covers Y"
   }
 }
@@ -58,38 +57,20 @@ When invoking `blog-write` for each post, pass a structured context block:
 | `primary_keyword` | The main target keyword for this post |
 | `secondary_keywords` | Additional keywords to naturally incorporate |
 | `template` | Content template to follow (how-to, listicle, comparison, etc.) |
-| `word_count_target` | Target word count (not a hard limit, a guideline) |
+| `word_count_target` | Planning length, an estimate. Do not pad to reach it or cut a complete post to fit it |
 | `outgoing_links` | Links this post MUST include, with suggested anchor text |
-| `incoming_link_placeholder` | HTML comment marker for future backward link injection |
 | `differentiation_note` | How this post differs from siblings targeting similar topics |
 
-## Backward Link Injection
+## Links Between Posts
 
-After each new post is written, update previously written posts to link to it:
+claude-blog's rules decide. Compare the link matrix in `cluster-plan.json` with each post:
 
-### Process
-
-1. Read the link matrix from `cluster-plan.json`
-2. Identify all posts that should link TO the newly written post
-3. For each of those posts (that is already written):
-   a. Open the post file
-   b. Search for the placeholder comment: `<!-- cluster-link:POST_ID -->`
-   c. Replace the placeholder with an actual contextual link
-   d. If no placeholder found, append a contextual link in the most relevant section
-4. Log all backward links added
-
-### Placeholder Format
-
-```html
-<!-- cluster-link:cluster-0-post-1 -->
-```
-
-This is inserted during content creation at a contextually appropriate location.
-When the target post is later written, the placeholder is replaced with:
-
-```html
-For a deeper dive, see our guide on <a href="/target-url">anchor text</a>.
-```
+- **Not delivered yet:** the link goes into the text before the post's checks run. When the
+  target is not live yet, its exact public address also goes into `planned-links.txt`, one per
+  line, in that post's draft folder. claude-blog then reports it instead of failing the check.
+- **Delivered:** do not edit the post. Its HTML, PDF and review belong to the text that was
+  checked. Write the file, the sentence, the anchor and the target to `cluster-link-patches.md`
+  and tell the user. If they ask for a patch, claude-blog repeats its checks.
 
 ## Resume Capability
 
@@ -110,15 +91,16 @@ Execution can be interrupted and resumed. The resume algorithm:
 2. Filter to `"status": "planned"` posts only
 3. Apply the priority algorithm to the remaining posts
 4. Continue execution from the next unwritten post
-5. Run backward link injection for any links between newly written and
-   previously written posts
+5. List missing links in delivered posts in `cluster-link-patches.md`
 
 ### Edge Cases
 
 - If the pillar is missing but spokes exist, write the pillar first and then
-  inject backward links into existing spokes
-- If a spoke file exists but is incomplete (under 50% of target word count),
-  treat it as unwritten and recreate
+  list the missing links of the existing spokes in `cluster-link-patches.md`
+- If a spoke file exists but looks unfinished (planned subtopics missing, a
+  placeholder left in, text that stops in the middle), show the user what is
+  missing and ask: keep it, extend it, or write it again? A short post can be
+  finished on purpose. Never overwrite or recreate a file without a yes
 - If `cluster-plan.json` has been modified since last execution, re-validate
   the plan before resuming
 
@@ -139,7 +121,7 @@ After execution completes (or on demand), generate `cluster-scorecard.md`:
 | Cannibalization | Count of posts sharing a primary keyword | 0 |
 | Image Count | Posts with at least one image / total posts | >= 90% |
 | Content Gaps | Planned posts not yet written | 0 |
-| Avg Word Count | Mean word count across all written posts | Within 10% of targets |
+| Topic Coverage | Posts that cover every subtopic planned for them / written posts | 100%, or the gap is listed |
 
 ### Scorecard Output Format
 
@@ -174,7 +156,8 @@ Before marking execution as complete, verify:
 3. No post has fewer than 3 incoming internal links
 4. No two posts share the same primary keyword
 5. No orphan pages exist
-6. All posts meet minimum word count (80% of target)
+6. Every post covers the subtopics planned for it. List what is missing and ask the
+   user before changing a finished post; length alone never fails this gate
 
 If any gate fails, flag it in the scorecard and provide specific remediation
 instructions. Do NOT silently pass a failing cluster.

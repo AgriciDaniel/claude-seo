@@ -10,11 +10,19 @@ BroadcastEvent embedded in a VideoObject. Do not submit ordinary URLs.
 URL_UPDATED is not an indexing guarantee; abuse can revoke access. Use
 URL Inspection or sitemaps for ordinary URLs.
 
+A notification is public and cannot be taken back. The script checks the input
+and the sign-in, makes one plan for the whole list and stops (exit 3). It sends
+only after a person approved that plan (scripts/approval_gate.py). `--status`
+only reads and needs no approval.
+
 Usage:
     python indexing_notify.py https://example.com/jobs/123
     python indexing_notify.py https://example.com/jobs/123 --action URL_DELETED
     python indexing_notify.py --batch urls.txt
     python indexing_notify.py --status https://example.com/jobs/123
+
+Exit codes: 0 done, 1 when the sign-in or at least one URL failed, 3 when the
+plan waits for approval, 4 when an approval does not fit the request.
 """
 
 import argparse
@@ -48,6 +56,8 @@ except ImportError:
         indexing_scope_error,
         validate_url,
     )
+
+import approval_gate
 
 INDEXING_SCOPES = ["https://www.googleapis.com/auth/indexing"]
 DAILY_QUOTA = 200
@@ -97,46 +107,77 @@ def _build_indexing_service():
         return None
 
 
+def _connect() -> tuple[object, dict]:
+    """Return (service, {}) or (None, error fields)."""
+    scope_error = indexing_scope_error()
+    if scope_error:
+        return None, {"error_code": "missing_indexing_scope", "error": scope_error}
+    service = _build_indexing_service()
+    if not service:
+        return None, {"error": (
+            "Could not build Indexing service. Ensure the service account has "
+            "'https://www.googleapis.com/auth/indexing' scope and is added as "
+            "Owner in Google Search Console for the target domain."
+        )}
+    return service, {}
+
+
+def _approve(urls: list, action: str, plan_id: str | None) -> None:
+    """Return only when a person approved exactly this list and action."""
+    what = "were removed" if action == "URL_DELETED" else "were added or updated"
+    approval_gate.gate_or_exit(
+        plan_id,
+        app="claude-seo",
+        action=f"tell Google through the Indexing API that {len(urls)} URLs {what} ({action})",
+        target="indexing.googleapis.com",
+        items=len(urls),
+        max_cost_usd="0",
+        details=[
+            "this is public and cannot be taken back",
+            "only for pages with JobPosting, or BroadcastEvent in a VideoObject",
+            *urls,
+        ],
+        params={"action": action},
+        inputs={"requests": json.dumps([{"url": u, "type": action} for u in urls])},
+    )
+
+
 def notify_url(
     url: str,
     action: str = "URL_UPDATED",
+    plan_id: str | None = None,
 ) -> dict:
     """
-    Publish a single URL notification to the Indexing API.
+    Publish a single URL notification to the Indexing API, after approval.
 
     Args:
         url: The URL to notify about.
         action: 'URL_UPDATED' or 'URL_DELETED'.
+        plan_id: An approved plan. Without it this only makes a plan, prints
+            it and exits with code 3.
 
     Returns:
         Dictionary with notification result.
     """
-    result = {
-        "url": url,
-        "action": action,
-        "notify_time": None,
-        "error": None,
-    }
-
     if not validate_url(url):
-        result["error"] = "URL rejected: only public http/https URLs are accepted (SSRF protection)"
-        return result
+        return _result(url, action, error=URL_REJECTED)
+    service, problem = _connect()
+    if problem:
+        return _result(url, action, **problem)
+    _approve([url], action, plan_id)
+    return _publish(service, url, action)
 
-    scope_error = indexing_scope_error()
-    if scope_error:
-        result["error_code"] = "missing_indexing_scope"
-        result["error"] = scope_error
-        return result
 
-    service = _build_indexing_service()
-    if not service:
-        result["error"] = (
-            "Could not build Indexing service. Ensure the service account has "
-            "'https://www.googleapis.com/auth/indexing' scope and is added as "
-            "Owner in Google Search Console for the target domain."
-        )
-        return result
+URL_REJECTED = "URL rejected: only public http/https URLs are accepted (SSRF protection)"
 
+
+def _result(url: str, action: str, **fields) -> dict:
+    return {"url": url, "action": action, "notify_time": None, "error": None, **fields}
+
+
+def _publish(service, url: str, action: str) -> dict:
+    """Send one notification that was approved already."""
+    result = _result(url, action)
     body = {
         "url": url,
         "type": action,
@@ -229,6 +270,7 @@ def get_notification_metadata(url: str) -> dict:
             result["error_code"] = "missing_indexing_scope"
             result["error"] = _missing_scope_message()
         elif "404" in str(e):
+            result["error_code"] = "no_notification"
             result["error"] = "No notification metadata found for this URL."
         else:
             result["error"] = f"Error fetching metadata: {e}"
@@ -240,18 +282,21 @@ def batch_notify(
     urls: list,
     action: str = "URL_UPDATED",
     delay: float = 0.5,
+    plan_id: str | None = None,
 ) -> dict:
     """
-    Batch notify multiple URLs with quota awareness.
+    Batch notify multiple URLs with quota awareness, after one approval for all.
 
     Args:
         urls: List of URLs.
         action: 'URL_UPDATED' or 'URL_DELETED'.
         delay: Seconds between requests.
+        plan_id: An approved plan, see notify_url.
 
     Returns:
         Dictionary with results and quota usage.
     """
+    urls = [url.strip() for url in urls if url.strip()]
     result = {
         "action": action,
         "total": len(urls),
@@ -273,14 +318,30 @@ def batch_notify(
             f"of your daily quota."
         )
 
-    for i, url in enumerate(urls):
-        url = url.strip()
-        if not url:
-            continue
+    rejected = [url for url in urls if not validate_url(url)]
+    service = None
+    if not urls:
+        result["error"] = "The list has no URLs."
+    elif rejected:
+        result["results"] = [_result(url, action, error=URL_REJECTED) for url in rejected]
+        result["error"] = f"{len(rejected)} URLs were rejected, so nothing was sent. First: {rejected[0]}"
+    else:
+        service, problem = _connect()
+        if problem:
+            result["results"] = [_result(urls[0], action, **problem)]
+            result["error"] = problem["error"]
+    result["summary"]["error"] = len(result["results"])
+    if result["error"]:
+        result["estimated_remaining_quota"] = DAILY_QUOTA
+        return result
+    if result["quota_warning"]:
+        print(f"Note: {result['quota_warning']}", file=sys.stderr)
+    _approve(urls, action, plan_id)
 
+    for i, url in enumerate(urls):
         print(f"Notifying [{i + 1}/{len(urls)}]: {url}", file=sys.stderr)
 
-        notification = notify_url(url, action)
+        notification = _publish(service, url, action)
         result["results"].append(notification)
 
         if notification.get("error"):
@@ -327,6 +388,7 @@ def main():
         help="Delay between batch requests in seconds (default: 0.5)",
     )
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
+    approval_gate.add_plan_argument(parser)
 
     args = parser.parse_args()
 
@@ -335,15 +397,15 @@ def main():
     elif args.batch:
         print(SCOPE_WARNING, file=sys.stderr)
         try:
-            with open(args.batch, "r") as f:
+            with open(args.batch, "r", encoding="utf-8-sig") as f:
                 urls = [line.strip() for line in f if line.strip()]
-        except IOError as e:
-            print(f"Error reading batch file: {e}", file=sys.stderr)
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"Error: cannot read {args.batch} as UTF-8 text: {e}", file=sys.stderr)
             sys.exit(1)
-        result = batch_notify(urls, args.action, delay=args.delay)
+        result = batch_notify(urls, args.action, delay=args.delay, plan_id=args.plan)
     elif args.url:
         print(SCOPE_WARNING, file=sys.stderr)
-        result = notify_url(args.url, args.action)
+        result = notify_url(args.url, args.action, plan_id=args.plan)
     else:
         parser.print_help()
         sys.exit(1)
@@ -377,6 +439,11 @@ def main():
                 print(f"Notified: {result['url']} ({result['action']}) at {result['notify_time']}")
             elif not result.get("error"):
                 print(f"Notification sent for: {result['url']} ({result['action']})")
+
+    # "Google was never told about this URL" is an answer to --status, not a failure.
+    failed = result.get("error") and result.get("error_code") != "no_notification"
+    if failed or result.get("summary", {}).get("error"):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

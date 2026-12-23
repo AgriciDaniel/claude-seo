@@ -1,4 +1,4 @@
-<!-- Updated: 2026-12-14 -->
+<!-- Updated: 2026-12-22 -->
 # Free Maps APIs for claude-seo
 
 ## Source Key
@@ -21,24 +21,41 @@
 - Default timeout: 180 seconds, 512 MiB memory per query
 - Use `[timeout:25]` for lighter queries
 
+### Request
+
+Write the query to a file with the Write tool, then send the file. Names from a
+page never go into the shell command. The `User-Agent` is required: the server
+refuses curl's own one with 406 (tested 2026-12-22).
+
+```bash
+curl -s -A "claude-seo" -o overpass.json -w '%{http_code}\n' \
+  "https://overpass-api.de/api/interpreter" --data-urlencode "data@query.txt"
+```
+
+| Status | Meaning | Do |
+|--------|---------|----|
+| 200 | OK | Read `overpass.json`. An empty `elements` list means OSM has no match, not that there are no competitors |
+| 406 | The server refuses this client | Stop. Do not retry and do not try another User-Agent |
+| 429, 502, 504 | Busy | Wait 30 seconds, then 60, then stop |
+
+After a stop, report competitor discovery as "Not checked (Overpass status
+<code>)", never as zero competitors.
+
 ### Query Templates
 
 **Restaurants within 5km radius:**
-```bash
-curl -s "https://overpass-api.de/api/interpreter" \
-  --data-urlencode 'data=[out:json][timeout:25];(node["amenity"="restaurant"](around:5000,LAT,LNG);way["amenity"="restaurant"](around:5000,LAT,LNG););out center tags;'
+```
+[out:json][timeout:25];nwr["amenity"="restaurant"](around:5000,LAT,LNG);out center tags;
 ```
 
 **All businesses on a street:**
-```bash
-curl -s "https://overpass-api.de/api/interpreter" \
-  --data-urlencode 'data=[out:json][timeout:25];way["name"="STREET_NAME"]["addr:city"="CITY"];(._;>;);out body;'
+```
+[out:json][timeout:25];nwr["addr:street"="STREET_NAME"]["addr:city"="CITY"]["name"];out center tags;
 ```
 
 **Competitor POIs by category in bounding box:**
-```bash
-curl -s "https://overpass-api.de/api/interpreter" \
-  --data-urlencode 'data=[out:json][timeout:25];(node["amenity"="dentist"](SOUTH,WEST,NORTH,EAST);way["amenity"="dentist"](SOUTH,WEST,NORTH,EAST););out center tags;'
+```
+[out:json][timeout:25];nwr["amenity"="dentist"](SOUTH,WEST,NORTH,EAST);out center tags;
 ```
 
 ### Key OSM Tags for Local SEO
@@ -76,26 +93,41 @@ Each element returns: `id`, `lat`/`lon` (nodes) or a `center` object (ways, with
 **Policy:** https://operations.osmfoundation.org/policies/nominatim/
 **License:** ODbL (attribution required: "Data from OpenStreetMap")
 
-### Rate Limits (STRICT)
+### Usage Rules (STRICT)
 
-- **1 request/second** (absolute)
-- Must include valid `User-Agent` header (stock library agents rejected)
-- Auto-complete queries **forbidden**
-- Bulk geocoding **forbidden** on public instance
-- Repeated identical queries trigger bans (cache results)
+**Before the first call, show the user the policy link above and these limits.**
+The policy (read 2026-12-22) says an LLM may suggest this service only if it
+"prominently" points to the policy and explains its restrictions:
+
+- At most **1 request per second**, one at a time, with a `User-Agent` that names the application
+- Results **must be cached**; repeating the same query can get the client blocked
+- **Forbidden:** auto-complete, reverse queries in a grid, and searching for complete lists. Never reverse geocode geo-grid points
+- Bulk geocoding is discouraged. A small one-time batch may be fine with a single thread and caching
+- Do not send personal or confidential data. Regular or commercial use needs another provider or an own server
+
+If the user has the coordinates, use them and skip Nominatim.
 
 ### Forward Geocoding
 
+Write the address to a file with the Write tool:
+
 ```bash
-curl -s "https://nominatim.openstreetmap.org/search?q=123+Main+St+Austin+TX&format=json&addressdetails=1" \
-  -H "User-Agent: claude-seo/1.7.0"
+curl -sG -A "claude-seo" -o geocode.json -w '%{http_code}\n' \
+  "https://nominatim.openstreetmap.org/search" \
+  --data-urlencode "q@address.txt" -d format=jsonv2 -d addressdetails=1
 ```
+
+Keep the response file and read it again instead of asking twice. For several
+addresses, use one file pair per address, skip an address whose response file
+exists, and `sleep 1.1` between requests. On 403 or 429, stop.
 
 ### Reverse Geocoding
 
+One known point only, for example to check a business address:
+
 ```bash
-curl -s "https://nominatim.openstreetmap.org/reverse?lat=40.7128&lon=-74.0060&format=json" \
-  -H "User-Agent: claude-seo/1.7.0"
+curl -s -A "claude-seo" -o reverse.json \
+  "https://nominatim.openstreetmap.org/reverse?lat=40.7128&lon=-74.0060&format=jsonv2"
 ```
 
 ### Response Fields
@@ -107,21 +139,6 @@ curl -s "https://nominatim.openstreetmap.org/reverse?lat=40.7128&lon=-74.0060&fo
 - Address-to-coordinates conversion for geo-grid center point
 - Reverse geocoding to validate business addresses
 - **NOT suitable** for business listing discovery (use Overpass)
-
----
-
-## Rate Limit Enforcement Pattern
-
-```bash
-# Nominatim: enforce 1 req/sec with sleep
-for addr in "${addresses[@]}"; do
-  curl -s "https://nominatim.openstreetmap.org/search?q=${addr}&format=json" \
-    -H "User-Agent: claude-seo/1.7.0"
-  sleep 1.1
-done
-
-# Overpass: slot-based (~2 concurrent queries per IP); on HTTP 429 or 504, back off exponentially
-```
 
 ---
 

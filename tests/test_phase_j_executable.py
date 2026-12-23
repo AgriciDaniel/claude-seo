@@ -13,6 +13,7 @@ surface of each script.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from unittest import mock
@@ -172,8 +173,38 @@ def test_iptc_vocab_contains_required_merchant_center_value():
     # Google Merchant Center requires this exact label on AI-generated images.
     assert "trainedAlgorithmicMedia" in iptc_ai_label.IPTC_VOCAB
     uri = iptc_ai_label.IPTC_VOCAB["trainedAlgorithmicMedia"]
-    assert uri.startswith("https://cv.iptc.org/")
-    assert uri.endswith("/trainedAlgorithmicMedia")
+    # The scheme URI is an identifier and starts with http://.
+    assert uri == "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
+    assert all(u.startswith("http://cv.iptc.org/") for u in iptc_ai_label.IPTC_VOCAB.values())
+
+
+def test_inject_writes_the_official_uri(tmp_path, monkeypatch):
+    img = tmp_path / "a.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(iptc_ai_label, "exiftool_available", lambda: True)
+    fake_result = mock.Mock(returncode=0, stdout="ok", stderr="")
+    with mock.patch.object(iptc_ai_label.subprocess, "run", return_value=fake_result) as run:
+        iptc_ai_label.inject(img, "trainedAlgorithmicMedia")
+    assert (
+        "-XMP-iptcExt:DigitalSourceType=http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
+        in run.call_args.args[0]
+    )
+
+
+@pytest.mark.parametrize("failure", ["timeout", "exit-code"])
+def test_audit_never_calls_an_unreadable_file_unlabelled(tmp_path, monkeypatch, failure):
+    img = tmp_path / "a.avif"
+    img.write_bytes(b"x")
+    monkeypatch.setattr(iptc_ai_label, "exiftool_available", lambda: True)
+
+    def run(*args, **kwargs):
+        if failure == "timeout":
+            raise iptc_ai_label.subprocess.TimeoutExpired("exiftool", 15)
+        return mock.Mock(returncode=1, stdout="", stderr="Error: file is busy")
+
+    monkeypatch.setattr(iptc_ai_label.subprocess, "run", run)
+    summary = iptc_ai_label.audit(tmp_path)["summary"]
+    assert (summary["total"], summary["missing"], summary["not_checked"]) == (1, 0, 1)
 
 
 def test_audit_reports_target_not_found(tmp_path):
@@ -220,6 +251,7 @@ def test_inject_succeeds_when_subprocess_returns_zero(tmp_path, monkeypatch):
 
 
 def test_audit_classifies_files_via_mocked_exiftool(tmp_path, monkeypatch):
+    # Labels with https:// come from releases up to v3.0.0 and still count.
     # Lay out three images: one labeled correctly, one unlabeled, one with a
     # different source type. Mock _read_source_type to return canned values.
     for name in ("ai.jpg", "missing.jpg", "real.jpg"):
@@ -232,7 +264,7 @@ def test_audit_classifies_files_via_mocked_exiftool(tmp_path, monkeypatch):
         ),
         tmp_path / "missing.jpg": None,
         tmp_path / "real.jpg": (
-            "https://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
+            "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
         ),
     }
     monkeypatch.setattr(iptc_ai_label, "_read_source_type",
@@ -436,3 +468,22 @@ def test_render_page_cli_exposes_a11y_tree_flag():
     src = inspect.getsource(render_page._cli)
     assert "--a11y-tree" in src
     assert "extract_accessibility" in src
+
+
+def test_a_file_name_with_a_leading_dash_is_not_an_exiftool_option(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "-delete_original.jpg").write_bytes(b"x")
+    (tmp_path / "plain.jpg").write_bytes(b"x")
+    monkeypatch.setattr(iptc_ai_label, "exiftool_available", lambda: True)
+    names = []
+
+    def fake_run(command, **_):
+        names.append(command[-1])
+        return iptc_ai_label.subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(iptc_ai_label.subprocess, "run", fake_run)
+    report = iptc_ai_label.audit(Path("."))
+    assert iptc_ai_label.inject(Path("-delete_original.jpg"), "trainedAlgorithmicMedia")["ok"]
+    dashed = os.path.join(".", "-delete_original.jpg")
+    assert names == [dashed, "plain.jpg", dashed]
+    assert [image["path"] for image in report["images"]] == ["-delete_original.jpg", "plain.jpg"]

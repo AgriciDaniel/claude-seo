@@ -37,6 +37,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from typing import Optional
 
 try:
@@ -48,6 +49,7 @@ except ImportError:
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 from url_safety import (  # noqa: E402
     DEFAULT_REQUEST_HEADERS,
     URLSafetyError,
@@ -342,7 +344,7 @@ def _as_render_result(result: dict, *, mode_used: str) -> dict:
     }
 
 
-def _emit_json(result: dict, output: Optional[str], *, max_text: int = 0) -> None:
+def _emit_json(result: dict, output: Optional[Path], *, max_text: int = 0, overwrite: bool = False) -> None:
     """Emit a fetch result as JSON via ``render_page._json_summary``.
 
     Both the raw and rendered fetch paths are normalized onto the render_page
@@ -358,8 +360,7 @@ def _emit_json(result: dict, output: Optional[str], *, max_text: int = 0) -> Non
 
     output_written = False
     if output and not result.get("error"):
-        with open(output, "w", encoding="utf-8") as f:
-            f.write(result.get("content") or "")
+        output_file.write_text(output, result.get("content") or "", overwrite)
         output_written = True
     summary = _json_summary(result, max_text=max_text)
     summary["output_written"] = output_written
@@ -370,7 +371,8 @@ def _emit_json(result: dict, output: Optional[str], *, max_text: int = 0) -> Non
 def main():
     parser = argparse.ArgumentParser(description="Fetch a web page for SEO analysis")
     parser.add_argument("url", help="URL to fetch")
-    parser.add_argument("--output", "-o", help="Output file path")
+    parser.add_argument("--output", "-o", help="Output file (.html, .htm, .txt or .xml) in the working or temporary folder")
+    output_file.add_overwrite_argument(parser)
     parser.add_argument("--json", action="store_true", help="Emit full fetch result as JSON")
     parser.add_argument(
         "--max-text",
@@ -430,6 +432,7 @@ def main():
     )
 
     args = parser.parse_args()
+    output = output_file.target_or_error(parser, args.output, output_file.PAGE, args.overwrite)
 
     extra_headers: dict[str, str] = {}
     for raw_header in args.header:
@@ -455,13 +458,12 @@ def main():
             extra_headers=extra_headers or None,
         )
         if args.json:
-            _emit_json(rendered, args.output, max_text=args.max_text)
+            _emit_json(rendered, output, max_text=args.max_text, overwrite=args.overwrite)
         if rendered["error"]:
             print(f"Error: {rendered['error']}", file=sys.stderr)
             sys.exit(1)
-        if args.output:
-            with open(args.output, "w", encoding="utf-8") as f:
-                f.write(rendered["content"] or "")
+        if output:
+            output_file.write_text(output, rendered["content"] or "", args.overwrite)
             print(f"Saved to {args.output}")
         else:
             print(rendered["content"])
@@ -485,17 +487,17 @@ def main():
     if args.json:
         _emit_json(
             _as_render_result(result, mode_used="raw"),
-            args.output,
+            output,
             max_text=args.max_text,
+            overwrite=args.overwrite,
         )
 
     if result["error"]:
         print(f"Error: {result['error']}", file=sys.stderr)
         sys.exit(1)
 
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(result["content"])
+    if output:
+        output_file.write_text(output, result["content"], args.overwrite)
         print(f"Saved to {args.output}")
     else:
         print(result["content"])

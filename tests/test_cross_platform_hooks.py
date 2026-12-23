@@ -27,7 +27,14 @@ def _post_tool_handler() -> dict:
     return config["hooks"]["PostToolUse"][0]["hooks"][0]
 
 
-def _all_handlers() -> list[tuple[str, str, dict]]:
+# The approval gate's own hook is shared by several plugins and copied as it is.
+# It is one shell string, because Copilot CLI ignores `args` and would deny every
+# Bash call if the hook failed; `; exit 0` keeps it from failing. This is the only
+# exception to the exec form that every hook of ours has to keep.
+APPROVAL_GATE_COMMAND = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py" hook; exit 0'
+
+
+def _handlers() -> list[tuple[str, str, dict]]:
     config = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
     return [
         (event, entry["matcher"], handler)
@@ -35,6 +42,11 @@ def _all_handlers() -> list[tuple[str, str, dict]]:
         for entry in entries
         for handler in entry["hooks"]
     ]
+
+
+def _all_handlers() -> list[tuple[str, str, dict]]:
+    """Every hook except the approval gate's own entries."""
+    return [row for row in _handlers() if row[2]["command"] != APPROVAL_GATE_COMMAND]
 
 
 def _hook_script(handler: dict) -> str:
@@ -47,13 +59,13 @@ def _handler_for(event: str, alternative: str) -> dict:
     (handler,) = [
         handler
         for ev, matcher, handler in _all_handlers()
-        if ev == event and alternative in matcher.split("|")
+        if ev == event and (alternative in matcher.split("|") or ("(" in alternative and alternative in matcher))
     ]
     return handler
 
 
-# What main shipped before #564: every hook runs one of these two scripts with
-# these matchers and timeouts. Adding the Copilot variants must not narrow a
+# What main shipped before #564, plus the guard for the other paid MCP servers:
+# every hook runs one of these two scripts with these matchers and timeouts. Adding the Copilot variants must not narrow a
 # matcher, swap a script or change a timeout. A later change may add matcher
 # alternatives (for example Copilot CLI tool names), so a matcher is compared by
 # the set of its `|` alternatives, which must still contain all of these.
@@ -61,6 +73,7 @@ GUARDS_ON_MAIN = [
     ("PreToolUse", "mcp__[Pp][Oo][Ss][Tt][Hh][Oo][Gg]__exec", "pretool-guard.py", 15),
     ("PreToolUse", "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*", "pretool-guard.py", 15),
     ("PreToolUse", "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob", "pretool-guard.py", 15),
+    ("PreToolUse", "mcp__(firecrawl(-mcp)?|nanobanana-mcp)__.*", "pretool-guard.py", 15),
     ("PostToolUse", "Edit|Write", "validate-schema.py", 30),
     ("PostToolUse", "mcp__[Dd][Aa][Tt][Aa][Ff][Oo][Rr][Ss][Ee][Oo]__.*", "pretool-guard.py", 15),
 ]
@@ -77,13 +90,13 @@ BASH_TEMPLATE = (
     'r="$COPILOT_PLUGIN_ROOT"; [ -n "$r" ] || r="$CLAUDE_PLUGIN_ROOT"; '
     '[ -n "$r" ] || r="$PLUGIN_ROOT"; [ -n "$r" ] || exit 1; '
     "command -v node >/dev/null 2>&1 || exit 1; "
-    'exec node "$r/hooks/run-python-hook.js" "$r/hooks/{script}"'
+    'exec node "$r/hooks/run-python-hook.js" "$r/hooks/{script}"{flag}'
 )
 POWERSHELL_TEMPLATE = (
     "$r = @($env:COPILOT_PLUGIN_ROOT, $env:CLAUDE_PLUGIN_ROOT, $env:PLUGIN_ROOT) "
     "| Where-Object {{ $_ }} | Select-Object -First 1; "
     "if (-not $r) {{ exit 1 }}; $global:LASTEXITCODE = $null; "
-    'try {{ & node "$r/hooks/run-python-hook.js" "$r/hooks/{script}" }} catch {{ exit 1 }}; '
+    'try {{ & node "$r/hooks/run-python-hook.js" "$r/hooks/{script}"{flag} }} catch {{ exit 1 }}; '
     "if ($LASTEXITCODE -isnot [int]) {{ exit 1 }}; exit $LASTEXITCODE"
 )
 
@@ -127,7 +140,7 @@ def test_claude_code_runs_every_hook_in_exec_form() -> None:
     assert handlers
     for event, matcher, handler in handlers:
         where = f"{event} {matcher}"
-        assert set(handler) == {"type", "command", "args", "bash", "powershell", "timeout"}, where
+        assert set(handler) == {"type", "command", "args", "bash", "powershell", "timeout", "onFailure"}, where
         assert handler["type"] == "command", where
         assert handler["command"] == "node", where
         assert "$" not in handler["command"], where
@@ -137,15 +150,87 @@ def test_claude_code_runs_every_hook_in_exec_form() -> None:
         assert script.startswith("${CLAUDE_PLUGIN_ROOT}/hooks/"), where
         assert (REPO_ROOT / "hooks" / Path(script).name).is_file(), where
         extra = ["${tool_input.file_path}"] if Path(script).name == "validate-schema.py" else []
+        if _must_fail_closed(event, matcher):
+            extra = ["--fail-closed"]
         assert args[2:] == extra, where
+
+
+def _must_fail_closed(event: str, matcher: str) -> bool:
+    return event == "PreToolUse" and "mcp__" in matcher
+
+
+def test_guards_of_paid_and_read_only_tools_block_when_the_hook_fails() -> None:
+    # Claude Code lets a call through when a hook cannot start or crashes, unless
+    # onFailure is "block". The file guard and the schema hook must not stop
+    # normal work when Node or Python is missing.
+    policy = {matcher: h["onFailure"] for event, matcher, h in _all_handlers() if event == "PreToolUse"}
+    assert sorted(policy.values()) == ["block", "block", "block", "continue"]
+    assert policy["Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob"] == "continue"
+    for name in ("mcp__dataforseo__x", "mcp__firecrawl-mcp__x", "mcp__nanobanana-mcp__x", "mcp__posthog__exec"):
+        assert [v for m, v in policy.items() if re.fullmatch(m, name)] == ["block"], name
+    assert {h["onFailure"] for event, _, h in _all_handlers() if event == "PostToolUse"} == {"continue"}
+
+
+def test_the_approval_gate_hook_is_the_shared_one() -> None:
+    entries = [(event, matcher, h) for event, matcher, h in _handlers() if "approval_gate" in json.dumps(h)]
+    base = {"type": "command", "command": APPROVAL_GATE_COMMAND, "timeout": 10, "onFailure": "continue"}
+    commands = [
+        "Bash(*approval_gate*)", "Bash(*skill-approvals*)", "Bash(*--plan*)", "Bash(*APPROVAL_TICKET=*)",
+        "PowerShell(*approval_gate*)", "PowerShell(*skill-approvals*)", "PowerShell(*--plan*)", "PowerShell(*APPROVAL_TICKET*)",
+    ]
+    assert entries == [
+        *(("PreToolUse", "Bash|PowerShell", {**base, "if": pattern}) for pattern in commands),
+        ("PreToolUse", "Write|Edit|MultiEdit|NotebookEdit", base),
+    ]
+
+
+@pytest.mark.parametrize("host", ["exec form", "bash field"])
+@pytest.mark.parametrize("stdin", ["", " \n"])
+def test_an_empty_event_blocks_only_the_paid_and_read_only_gates(tmp_path: Path, host: str, stdin: str) -> None:
+    node = shutil.which("node")
+    if not node or os.name == "nt":
+        pytest.skip("needs node and a POSIX shell")
+    plugin_root, _, workspace, env = _plugin_fixture(tmp_path, "plugin root")
+    env["CLAUDE_PLUGIN_ROOT"] = str(plugin_root)
+    seen = []
+    for event, matcher, handler in _all_handlers():
+        if event != "PreToolUse":
+            continue
+        args = [a.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin_root)) for a in handler["args"]]
+        command = [node, *args] if host == "exec form" else ["bash", "-c", handler["bash"]]
+        proc = subprocess.run(command, input=stdin, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
+        seen.append((handler["onFailure"], proc.returncode))
+    assert sorted(seen) == [("block", 2), ("block", 2), ("block", 2), ("continue", 0)]
+
+
+@pytest.mark.parametrize("broken", ["guard script", "node launcher", "node"])
+def test_a_broken_paid_guard_never_reports_success(tmp_path: Path, broken: str) -> None:
+    """Every failure is an exit code other than 0, which onFailure "block" turns into a block."""
+    if os.name == "nt" or not shutil.which("node"):
+        pytest.skip("needs node and a POSIX shell")
+    plugin_root, _, workspace, env = _plugin_fixture(tmp_path, "plugin root")
+    env["CLAUDE_PLUGIN_ROOT"] = str(plugin_root)
+    if broken == "node":
+        (tmp_path / "bin").mkdir()
+        env["PATH"] = str(tmp_path / "bin")
+    else:
+        (plugin_root / "hooks" / ("pretool-guard.py" if broken == "guard script" else "run-python-hook.js")).unlink()
+    handler = _handler_for("PreToolUse", "mcp__(firecrawl(-mcp)?|nanobanana-mcp)__.*")
+    proc = subprocess.run(
+        [shutil.which("bash"), "-c", handler["bash"]], env=env, cwd=workspace, capture_output=True, text=True, timeout=30,
+        input=json.dumps({"tool_name": "mcp__firecrawl-mcp__firecrawl_scrape", "tool_input": {}}),
+    )
+    assert proc.returncode != 0
+    assert "permissionDecision" not in proc.stdout
 
 
 def test_copilot_variants_read_the_plugin_root_from_the_environment() -> None:
     for event, matcher, handler in _all_handlers():
         where = f"{event} {matcher}"
         script = _hook_script(handler)
-        assert handler["bash"] == BASH_TEMPLATE.format(script=script), where
-        assert handler["powershell"] == POWERSHELL_TEMPLATE.format(script=script), where
+        flag = " --fail-closed" if _must_fail_closed(event, matcher) else ""
+        assert handler["bash"] == BASH_TEMPLATE.format(script=script, flag=flag), where
+        assert handler["powershell"] == POWERSHELL_TEMPLATE.format(script=script, flag=flag), where
         for variant in (handler["bash"], handler["powershell"]):
             # No placeholder a host could replace with the path as text.
             assert "${" not in variant, where
@@ -160,7 +245,7 @@ def test_hook_scripts_matchers_and_timeouts_match_main() -> None:
         found = [
             handler
             for ev, m, handler in handlers
-            if ev == event and wanted <= set(m.split("|"))
+            if ev == event and (matcher in m if "(" in matcher else wanted <= set(m.split("|")))
         ]
         assert len(found) == 1, (event, matcher)
         assert _hook_script(found[0]) == script, (event, matcher)
@@ -177,7 +262,7 @@ def _plugin_fixture(tmp_path: Path, root_name: str) -> tuple[Path, Path, Path, d
     workspace.mkdir()
     (workspace / "notes.md").write_text("notes\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ROOT_VARIABLES}
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
     env["CLAUDE_SEO_CONFIG_DIR"] = str(store)
     return plugin_root, store, workspace, env
 
@@ -411,7 +496,7 @@ def test_hook_launcher_preserves_blocking_exit_code_two(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     proc = subprocess.run(
         [node, str(HOOK_LAUNCHER), str(script), "payload"],
@@ -434,7 +519,7 @@ def test_hook_launcher_skips_files_that_cannot_hold_schema(tmp_path: Path) -> No
     script = tmp_path / "validate-schema.py"
     script.write_text("import sys\nsys.exit(2)\n", encoding="utf-8")
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     def run(path_arg: str) -> int:
         return subprocess.run(
@@ -461,7 +546,7 @@ def test_hook_launcher_extension_skip_applies_only_to_schema_hook(tmp_path: Path
     script = tmp_path / "other-hook.py"
     script.write_text("import sys\nsys.exit(2)\n", encoding="utf-8")
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     # Any other hook script runs whatever the file argument looks like.
     for path_arg in ("notes.md", "app/main.py", "page.html"):
@@ -531,7 +616,7 @@ def test_fail_closed_gate_maps_unexpected_exit_codes_to_blocking_two(
     script = tmp_path / "pretool-guard.py"
     script.write_text(body, encoding="utf-8")
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     proc = _run_launcher(script, env=env, stdin=POSTHOG_EVENT)
 
@@ -547,7 +632,7 @@ def test_fail_closed_gate_maps_unexpected_exit_codes_to_blocking_two(
 def test_schema_validator_exit_codes_stay_non_blocking(tmp_path: Path) -> None:
     script = tmp_path / "validate-schema.py"
     env = os.environ.copy()
-    env["CLAUDE_SEO_PYTHON"] = sys.executable
+    env["CLAUDE_SEO_PYTHON"] = os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"]
 
     for code in (0, 1, 2, 3):
         script.write_text(f"import sys\nsys.exit({code})\n", encoding="utf-8")
@@ -563,10 +648,10 @@ def test_probe_skips_python_too_old_for_the_guard(tmp_path: Path) -> None:
     old_python = old_dir / "python3"
     old_python.write_text(
         "#!/bin/sh\n"
-        'if [ "$1" = "-c" ]; then\n'
+        'if [ "$1 $2" = "-I -c" ]; then\n'
         f'  exec "{sys.executable}" -c "import sys\n'
         "sys.version_info = (3, 6, 15, 'final', 0)\n"
-        '$2"\n'
+        '$3"\n'
         "fi\n"
         "echo 'SyntaxError: future feature annotations is not defined' >&2\n"
         "exit 1\n",
@@ -593,3 +678,15 @@ def test_probe_skips_python_too_old_for_the_guard(tmp_path: Path) -> None:
     proc = _run_launcher(script, env=env, stdin=POSTHOG_EVENT)
     assert proc.returncode == 0, proc.stderr
     assert proc.stderr == ""
+
+
+def test_launcher_starts_hooks_isolated_and_in_utf8_mode(tmp_path):
+    """Isolated mode ignores PYTHONPATH, the user site folder and PYTHONUTF8, so UTF-8 needs its own option."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    hook = tmp_path / "report.py"
+    hook.write_text("import sys\nprint(sys.flags.isolated, sys.flags.no_user_site, sys.flags.utf8_mode, sys.argv[1])\n")
+    proc = subprocess.run([node, str(HOOK_LAUNCHER), str(hook), "é"], capture_output=True, encoding="utf-8", timeout=30,
+                          env={**os.environ, "CLAUDE_SEO_PYTHON": sys.executable, "LC_ALL": "C"})
+    assert (proc.returncode, proc.stdout.split()) == (0, ["1", "1", "1", "é"]), proc.stderr

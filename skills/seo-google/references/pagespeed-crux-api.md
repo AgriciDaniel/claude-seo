@@ -58,6 +58,8 @@ Each metric contains: `percentile` (p75), `distributions[]` ({min, max, proporti
 
 `first-contentful-paint`, `largest-contentful-paint`, `total-blocking-time`, `cumulative-layout-shift`, `speed-index`, `interactive`
 
+Lighthouse 13 replaced the old opportunity audits with insight audits (`render-blocking-insight`, `cache-insight`, `image-delivery-insight` and others). Their estimated savings are in `metricSavings` per metric (`FCP`, `LCP`, `TBT`, `INP` in ms, `CLS` unitless), not in `overallSavingsMs`. The script takes the largest value in ms per failed audit. Estimates of different audits overlap, so do not add them up.
+
 ### Rate Limits
 - 25,000 QPD with API key
 - 240 QPM
@@ -105,9 +107,16 @@ Send the API key in the `X-Goog-Api-Key` header, not in the URL.
 | `cumulative_layout_shift` | **string** | Core Web Vital. **String-encoded!** Parse carefully. |
 | `first_contentful_paint` | int (ms) | |
 | `experimental_time_to_first_byte` | int (ms) | |
+| `experimental_largest_contentful_paint_with_softnavs` | int (ms) | Experimental, soft navigations included |
+| `experimental_interaction_to_next_paint_with_softnavs` | int (ms) | Experimental, soft navigations included |
+| `experimental_cumulative_layout_shift_with_softnavs` | **string** | Experimental, soft navigations included |
+| `experimental_first_contentful_paint_with_softnavs` | int (ms) | Experimental, soft navigations included |
+| `experimental_navigation_types_with_softnavs` | fractions | Experimental; not returned by the scripts |
 | `round_trip_time` | int (ms) | Replaced effectiveConnectionType (Feb 2025) |
 | `navigation_types` | fractions | navigate, navigate_cache, reload, etc. |
 | `form_factors` | fractions | desktop/phone/tablet distribution |
+
+What the soft navigation metrics mean and when they are planned to become stable: `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/cwv-thresholds.md`.
 
 ### Response
 

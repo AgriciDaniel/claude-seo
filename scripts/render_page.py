@@ -147,6 +147,7 @@ except ImportError:  # pragma: no cover
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 from browser_proxy import (  # noqa: E402
     PageNotLoadedError,
     chromium_sandboxed,
@@ -1098,8 +1099,13 @@ def _cli() -> None:
             "on a redirect to any other origin"
         ),
     )
-    parser.add_argument("--output", "-o", help="write HTML content to file")
+    parser.add_argument(
+        "--output", "-o", help="write HTML content to a .html, .htm, .txt or .xml file in the working or temporary folder"
+    )
+    output_file.add_overwrite_argument(parser)
     args = parser.parse_args()
+    output = output_file.target_or_error(parser, args.output, output_file.PAGE, args.overwrite)
+    json_ld_output = output_file.target_or_error(parser, args.json_ld_output, output_file.DATA, args.overwrite)
 
     extra_headers: dict[str, str] = {}
     for raw_header in args.header:
@@ -1123,21 +1129,13 @@ def _cli() -> None:
     )
 
     full_content = res.get("content") or res.get("raw_content") or ""
-    if args.json_ld_output:
-        parent = os.path.dirname(args.json_ld_output)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
+    if json_ld_output:
         extraction = _extract_json_ld(full_content, include_full=True)
-        with open(args.json_ld_output, "w", encoding="utf-8") as fh:
-            json.dump(extraction, fh, indent=2, ensure_ascii=False)
+        output_file.write_text(json_ld_output, json.dumps(extraction, indent=2, ensure_ascii=False), args.overwrite)
 
     output_written = False
-    if args.output and not res["error"]:
-        parent = os.path.dirname(args.output)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(args.output, "w", encoding="utf-8") as fh:
-            fh.write(res["content"] or "")
+    if output and not res["error"]:
+        output_file.write_text(output, res["content"] or "", args.overwrite)
         output_written = True
 
     if args.json:

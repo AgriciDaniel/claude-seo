@@ -74,9 +74,17 @@ main() {
         # no ${CLAUDE_PLUGIN_ROOT}, so the launcher token becomes the absolute
         # manual-install path. In a basic regular expression "$" is literal
         # unless it ends the expression, so the token needs no escaping.
+        # Reference paths are opened with the Read tool, which expands no
+        # variables, so they get the absolute path.
+        # shellcheck source=extensions/common.sh
+        . "${SOURCE_DIR}/../common.sh"
+        ext_claim "skills/seo-bing" "seo-bing"
         mkdir -p "${SKILL_DIR}/seo-bing"
-        sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+        skills_root_esc=$(printf '%s' "${SKILL_DIR}/" | sed 's/[#&\\]/\\&/g')
+        sed -e "s#\${CLAUDE_PLUGIN_ROOT}/skills/#${skills_root_esc}#g" \
+            -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
             "${SOURCE_DIR}/skills/seo-bing/SKILL.md" > "${SKILL_DIR}/seo-bing/SKILL.md"
+        ext_record "seo-bing" "skills/seo-bing"
         echo "✓ Installed skill: ${SKILL_DIR}/seo-bing/SKILL.md"
     fi
 
@@ -85,7 +93,7 @@ main() {
     # INDEXNOW_KEY, and INDEXNOW_KEY_LOCATION still take precedence when set.
     mkdir -p "$(dirname "${CONFIG_JSON}")"
 
-    CLAUDE_SEO_SECRET="${BING_KEY}" CLAUDE_SEO_INDEXNOW_KEY="${INDEXNOW_KEY}" python3 - "${CONFIG_JSON}" "${INDEXNOW_LOC}" <<'PY'
+    CLAUDE_SEO_SECRET="${BING_KEY}" CLAUDE_SEO_INDEXNOW_KEY="${INDEXNOW_KEY}" python3 -I - "${CONFIG_JSON}" "${INDEXNOW_LOC}" <<'PY'
 import json, os, sys, tempfile
 
 path = sys.argv[1]

@@ -5,7 +5,7 @@
 > **OpenAI Codex CLI**, **Cline**, **Aider**, and any other agent harness that
 > reads project-root agent instructions.
 >
-> Claude Code users: see `CLAUDE.md` instead.
+> Claude Code users: see `.claude/CLAUDE.md` instead.
 
 ## Cross-platform portability (v2.0.0)
 
@@ -56,7 +56,7 @@ in case a recipe needs a specific call.
 
 Claude SEO is a Tier 4 SEO analysis skill with 30 sub-skills (23 core + 1 orchestrator +
 1 framework integration + 5 extension mirrors), 20 sub-agents (16 core + 1 framework
-integration + 3 extension mirrors), and 71 Python execution scripts.
+integration + 3 extension mirrors), and Python execution scripts.
 
 ## Quick Reference
 
@@ -82,7 +82,7 @@ integration + 3 extension mirrors), and 71 Python execution scripts.
 | `/seo ecommerce <url>` | E-commerce SEO: product schema, marketplace intelligence |
 | `/seo programmatic [url]` | Programmatic SEO at scale |
 | `/seo competitor-pages [url]` | Competitor comparison pages |
-| `/seo flow [stage]` | FLOW framework prompts (Find, Leverage, Optimize, Win, Local; prompts/sync utilities.) |
+| `/seo flow [stage]` | FLOW framework prompts (Find, Leverage, Optimize, Win, Local) |
 | `/seo local <url>` | Local SEO analysis (GBP, citations, reviews) |
 | `/seo maps [cmd] [args]` | Maps intelligence (geo-grid, GBP audit, competitors) |
 | `/seo hreflang <url>` | Hreflang/i18n SEO audit, cultural profiles, content parity |
@@ -172,9 +172,9 @@ skills/                    # 30 sub-skills (auto-discovered)
   seo-shopify/            # Shopify Crawler Access signed crawl (extension)
   seo-posthog/            # PostHog analytics via MCP (extension)
 agents/                    # 20 subagents
-scripts/                   # 71 Python scripts, including the managed runtime
+scripts/                   # Python scripts, including the managed runtime
 schema/                    # JSON-LD templates
-extensions/                # 8 extensions. 4 MCP: DataForSEO, Firecrawl, Banana, PostHog. 4 non-MCP: Bing Webmaster, Matomo, Unlighthouse, Shopify
+extensions/                # 8 extensions. 3 MCP: DataForSEO, Firecrawl, PostHog. 5 non-MCP: Banana, Bing Webmaster, Matomo, Unlighthouse, Shopify
 ```
 
 ## Key Principles

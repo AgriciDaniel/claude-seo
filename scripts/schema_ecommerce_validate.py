@@ -2,24 +2,29 @@
 """
 Product schema validator focused on Google merchant-listing fields.
 
-Google Search's Product structured data documentation covers these
-merchant listing diagnostics:
+Rules follow Google's merchant listing documentation (page dated 2026-09-08,
+checked 2026-12-22):
+https://developers.google.com/search/docs/appearance/structured-data/merchant-listing
 
-  - ``name`` + ``image`` + ``offers``   (confirmed merchant listing minimum)
+  - ``name`` + ``image`` + ``offers``   (required)
   - ``offers.@type`` must be ``Offer``  (not ``AggregateOffer``)
-  - ``description``                     (recommended Product field)
-  - ``hasMerchantReturnPolicy``         (recommended or conditional)
-  - ``shippingDetails``                 (recommended or conditional)
-  - ``MemberProgram``                    (loyalty pricing visibility)
+  - an active price above zero with its currency, on the Offer or in its
+    ``priceSpecification``              (required)
+  - ``description``, ``availability``   (recommended)
+  - ``hasMerchantReturnPolicy``         (recommended; inline fields checked)
+  - ``shippingDetails``                 (recommended; inline fields checked)
+  - ``MemberProgram``                    (belongs under Organization, not Product)
   - ``hasCertification``                 (EPREL energy labels in ``--eu`` mode;
                                           legacy energy markup also supported)
   - ``ProductGroup`` for size/colour variants
 
 The Rich Results Test catches structural errors. This validator catches
 the *policy* errors: fields that parse fine but disqualify the product
-from a rich feature. It also flags the deprecated v1.x types
-(Vehicle Listing, Claim Review, Estimated Salary, Learning Video,
-Special Announcement). Course is not flagged: Google retired Course
+from a rich feature. A policy or variant that is only referenced on another
+page is reported as Info "not checked", never as a pass. It also flags the
+deprecated v1.x types (Vehicle Listing, Estimated Salary, Learning Video,
+Special Announcement; Claim Review only as a warning, because Google's Fact
+Check Explorer still reads it). Course is not flagged: Google retired Course
 Info, which has no type of its own, and Course list is still live.
 
 Usage::
@@ -39,17 +44,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
 # Types Google retired June 2025 (announced via developers.google.com/search/blog
 # /2025/06/simplifying-search-results). Generating any of these in 2026 is a
-# Critical finding because the rich result no longer renders.
+# Critical finding because the rich result no longer renders. ClaimReview is a
+# warning: https://developers.google.com/search/docs/appearance/structured-data/factcheck
+# says it "remains supported by the Factcheck Explorer Tool".
 # Course is excluded: only Course Info was retired; Course list remains live.
+# Vehicle is excluded: it is a valid type, for example in isAccessoryOrSparePartFor.
 _DEPRECATED_TYPES: dict[str, str] = {
-    "Vehicle": "Vehicle Listing rich result retired June 2025.",
     "VehicleListing": "Vehicle Listing rich result retired June 2025.",
-    "ClaimReview": "Claim Review rich result retired June 2025.",
+    "ClaimReview": (
+        "Claim Review rich result retired June 2025. Google's Fact Check "
+        "Explorer still reads the markup, so fact-checking publishers may keep it."
+    ),
     "EstimatedSalary": "Estimated Salary rich result retired June 2025.",
     "LearningVideo": "Learning Video rich result retired June 2025.",
     "SpecialAnnouncement": (
@@ -58,9 +70,10 @@ _DEPRECATED_TYPES: dict[str, str] = {
 }
 
 
+_EMPTY = (None, "", [])
 _REQUIRED_PRODUCT_FIELDS = ("name", "image", "offers")
 _RECOMMENDED_PRODUCT_FIELDS = ("description",)
-_RECOMMENDED_OFFER_FIELDS = ("price", "priceCurrency", "availability")
+_RECOMMENDED_OFFER_FIELDS = ("availability",)
 _REQUIRED_RETURN_POLICY_FIELDS = (
     "applicableCountry",
     "returnPolicyCategory",
@@ -68,7 +81,14 @@ _REQUIRED_RETURN_POLICY_FIELDS = (
 _REQUIRED_SHIPPING_FIELDS = (
     "shippingDestination",
     "deliveryTime",
+    "shippingRate",
 )
+# A product under one of these is only mentioned by another item. It is not
+# sold here, so the listing rules do not apply to it.
+_RELATION_PROPERTIES = frozenset({
+    "isRelatedTo", "isSimilarTo", "isAccessoryOrSparePartFor", "isConsumableFor",
+    "itemReviewed",
+})
 _EU_ENERGY_CATEGORIES = {
     f"{namespace}EUEnergyEfficiencyCategory{category}"
     for namespace in ("https://schema.org/", "http://schema.org/")
@@ -95,16 +115,20 @@ def _node_types(payload: dict) -> list[str]:
     return names
 
 
-def _iter_typed(payload, target_type: str):
-    """Yield every dict in ``payload`` whose @type matches ``target_type``."""
+def _iter_typed(payload, target_type: str, skip: frozenset = frozenset()):
+    """Yield every dict in ``payload`` whose @type matches ``target_type``.
+
+    Properties named in ``skip`` are not entered.
+    """
     if isinstance(payload, dict):
         if _has_type(payload, target_type):
             yield payload
-        for v in payload.values():
-            yield from _iter_typed(v, target_type)
+        for key, v in payload.items():
+            if key not in skip:
+                yield from _iter_typed(v, target_type, skip)
     elif isinstance(payload, list):
         for v in payload:
-            yield from _iter_typed(v, target_type)
+            yield from _iter_typed(v, target_type, skip)
 
 
 def _all_types(payload) -> list[str]:
@@ -201,6 +225,96 @@ def _has_type(payload: dict, target_type: str) -> bool:
     return target_type in _node_types(payload)
 
 
+def _is_reference(value) -> bool:
+    """True for a bare ``{"@id": ...}`` that points at a node defined elsewhere."""
+    return isinstance(value, dict) and set(value) == {"@id"}
+
+
+def _is_variant_link(product: dict) -> bool:
+    """Google's multi-page variant pattern: only a link to the variant's own page.
+
+    https://developers.google.com/search/docs/appearance/structured-data/product-variants
+    """
+    return bool(product.get("url")) and set(product) <= {
+        "@context", "@type", "@id", "url", "isVariantOf", "inProductGroupWithID",
+    }
+
+
+def _active_price_source(offer: dict, resolve) -> dict | None:
+    """The object holding the active price, or None when no price is declared.
+
+    Google reads ``offers.price`` first. Otherwise the active price is the
+    price specification with neither ``priceType`` (strikethrough price) nor
+    ``validForMemberTier`` (member price).
+    """
+    if offer.get("price") not in _EMPTY:
+        return offer
+    for value in _as_dicts(offer.get("priceSpecification")):
+        spec = resolve(value)
+        if (spec.get("price") not in _EMPTY and not spec.get("priceType")
+                and not spec.get("validForMemberTier")):
+            return spec
+    return None
+
+
+def _price_findings(offer: dict, resolve) -> list[dict]:
+    """Check the active price of one Offer against the merchant listing rules."""
+    source = _active_price_source(offer, resolve)
+    if source is None:
+        if any(_is_reference(resolve(v)) for v in _as_dicts(offer.get("priceSpecification"))):
+            return [{
+                "severity": "Medium",
+                "rule": "offer-price-not-checked",
+                "message": "priceSpecification points to an @id that is not defined in "
+                           "this markup, so the required price was not checked.",
+            }]
+        return [{
+            "severity": "High",
+            "rule": "missing-offer-price",
+            "message": "Offer has no active price. Merchant listings require price, on "
+                       "the Offer or in a priceSpecification without priceType and "
+                       "validForMemberTier.",
+        }]
+
+    findings: list[dict] = []
+    price = source["price"]
+    try:
+        number = math.nan if isinstance(price, bool) else float(price)
+    except (TypeError, ValueError):
+        number = math.nan
+    if not math.isfinite(number):
+        findings.append({
+            "severity": "High",
+            "rule": "offer-price-unreadable",
+            "message": f"Offer price {price!r} is not a plain number such as 39.99. "
+                       "Google requires a price greater than zero. Remove currency "
+                       "symbols, thousands separators and template placeholders.",
+        })
+    elif number <= 0:
+        findings.append({
+            "severity": "High",
+            "rule": "offer-price-not-positive",
+            "message": f"Offer price is {price!r}. Merchant listings require a price "
+                       "greater than zero.",
+        })
+    currency = source.get("priceCurrency")
+    if currency in _EMPTY:
+        findings.append({
+            "severity": "High",
+            "rule": "missing-offer-priceCurrency",
+            "message": "The active price has no priceCurrency beside it (three-letter "
+                       "ISO 4217 code). Google requires it with the price.",
+        })
+    elif not (isinstance(currency, str) and re.fullmatch(r"[A-Z]{3}", currency)):
+        findings.append({
+            "severity": "High",
+            "rule": "offer-priceCurrency-invalid",
+            "message": f"priceCurrency {currency!r} is not a three-letter ISO 4217 code in "
+                       "capitals, such as EUR.",
+        })
+    return findings
+
+
 def _has_eu_energy_label(product: dict, resolve) -> bool:
     """Recognize Google's EPREL markup and supported legacy energy categories.
 
@@ -245,20 +359,53 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
     for kind in _all_types(payload):
         if kind in _DEPRECATED_TYPES:
             findings.append({
-                "severity": "Critical",
+                "severity": "Medium" if kind == "ClaimReview" else "Critical",
                 "rule": "deprecated-type",
                 "message": f"@type={kind!r}: {_DEPRECATED_TYPES[kind]}",
             })
 
-    products = list(_iter_typed(payload, "Product"))
-    if not products:
+    every_product = list(_iter_typed(payload, "Product"))
+    products = list(_iter_typed(payload, "Product", _RELATION_PROPERTIES))
+    related = len(every_product) - len(products)
+    if related:
+        findings.append({
+            "severity": "Info",
+            "rule": "related-product-not-checked",
+            "message": f"{related} product(s) only named as related, similar or reviewed "
+                       "items were not checked as listings.",
+        })
+    if not every_product:
         findings.append({
             "severity": "High",
             "rule": "missing-product",
             "message": "No @type=\"Product\" block found in the JSON-LD.",
         })
 
+    group_variants = {
+        id(variant)
+        for group in _iter_typed(payload, "ProductGroup")
+        for variant in _as_dicts(group.get("hasVariant"))
+    }
+    linked = [p for p in products if _is_variant_link(p)
+              and (id(p) in group_variants or "isVariantOf" in p or "inProductGroupWithID" in p)]
+    if linked and len(linked) == len(products):
+        findings.append({
+            "severity": "High",
+            "rule": "missing-product",
+            "message": "Every variant here is only a link. Google's multi-page pattern "
+                       "needs full Product markup for the variant this page sells.",
+        })
+
     for prod in products:
+        if any(prod is variant for variant in linked):
+            findings.append({
+                "severity": "Info",
+                "rule": "variant-not-checked",
+                "message": f"Variant {prod['url']!r} is only linked here. Its markup is on "
+                           "its own page and was not checked.",
+            })
+            continue
+
         # 2. Required base Product fields.
         for field in _REQUIRED_PRODUCT_FIELDS:
             if field not in prod or prod[field] in (None, "", []):
@@ -276,8 +423,8 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
                     "message": f"Product is missing recommended {field!r}.",
                 })
 
-        # 3. Offers must use @type Offer. Price, currency, and availability
-        # are recommended diagnostics, not merchant-listing failure gates.
+        # 3. Offers must use @type Offer and carry an active price above zero
+        # with its currency. Availability is recommended.
         offers = prod.get("offers", [])
         if isinstance(offers, dict):
             offers_list = [offers]
@@ -311,6 +458,9 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
                     "rule": "merchant-listing-offer-type",
                     "message": "Merchant listings require offers.@type='Offer'.",
                 })
+            # AggregateOffer has lowPrice instead, and already failed above.
+            if not _has_type(offer, "AggregateOffer"):
+                findings.extend(_price_findings(offer, resolve))
             for field in _RECOMMENDED_OFFER_FIELDS:
                 if field not in offer or offer[field] in (None, "", []):
                     findings.append({
@@ -323,7 +473,8 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
         # below read the first offer that is an object.
         first_offer = next((o for o in offers_list if isinstance(o, dict)), {})
 
-        # 4. hasMerchantReturnPolicy (recommended or conditional).
+        # 4. hasMerchantReturnPolicy (recommended). Google prefers one policy
+        # under Organization, which an Offer references by @id only.
         return_policy = prod.get("hasMerchantReturnPolicy") or first_offer.get(
             "hasMerchantReturnPolicy"
         )
@@ -331,50 +482,84 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
             findings.append({
                 "severity": "Medium",
                 "rule": "missing-return-policy",
-                "message": "Product (or its Offer) is missing "
-                           "hasMerchantReturnPolicy.",
+                "message": "No hasMerchantReturnPolicy on the Product or its Offer. "
+                           "No action is needed if the policy is set under "
+                           "Organization, in Merchant Center or in Search Console.",
             })
         else:
-            for policy in _as_dicts(return_policy):
-                policy = resolve(policy)
-                for field in _REQUIRED_RETURN_POLICY_FIELDS:
-                    if field not in policy:
+            for value in _as_dicts(return_policy):
+                policy = resolve(value)
+                if _is_reference(policy):
+                    findings.append({
+                        "severity": "Info",
+                        "rule": "return-policy-not-checked",
+                        "message": f"Return policy {policy['@id']!r} is not defined in this "
+                                   "markup, so its fields were not checked.",
+                    })
+                    continue
+                # Under Organization, merchantReturnLink alone is a complete policy.
+                if policy is not value and policy.get("merchantReturnLink"):
+                    continue
+                required = _REQUIRED_RETURN_POLICY_FIELDS
+                if str(policy.get("returnPolicyCategory")).endswith(
+                    "MerchantReturnFiniteReturnWindow"
+                ):
+                    required += ("merchantReturnDays",)
+                for field in required:
+                    if policy.get(field) in _EMPTY:
                         findings.append({
                             "severity": "Medium",
                             "rule": f"return-policy-{field}",
                             "message": f"MerchantReturnPolicy is missing {field!r}.",
                         })
 
-        # 5. shippingDetails (recommended or conditional).
+        # 5. shippingDetails (recommended). Google prefers one policy under
+        # Organization, referenced through hasShippingService.
         shipping = prod.get("shippingDetails") or first_offer.get("shippingDetails")
         if not shipping:
             findings.append({
                 "severity": "Medium",
                 "rule": "missing-shipping-details",
-                "message": "Product (or its Offer) is missing "
-                           "shippingDetails.",
+                "message": "No shippingDetails on the Product or its Offer. "
+                           "No action is needed if shipping is set under "
+                           "Organization, in Merchant Center or in Search Console.",
             })
         else:
             for details in _as_dicts(shipping):
                 details = resolve(details)
+                if _is_reference(details) or details.get("hasShippingService"):
+                    findings.append({
+                        "severity": "Info",
+                        "rule": "shipping-not-checked",
+                        "message": "Shipping is defined in a referenced shipping policy. "
+                                   "Its fields were not checked.",
+                    })
+                    continue
                 for field in _REQUIRED_SHIPPING_FIELDS:
-                    if field not in details:
+                    if details.get(field) in _EMPTY:
                         findings.append({
                             "severity": "Medium",
                             "rule": f"shipping-{field}",
                             "message": f"OfferShippingDetails is missing {field!r}.",
                         })
 
-        # 6. Loyalty / MemberProgram visibility (Medium).
-        if not prod.get("hasMemberProgram") and not any(
-            _has_loyalty_price(o, resolve) for o in offers_list if isinstance(o, dict)
-        ):
+        # 6. Loyalty. Google reads MemberProgram under Organization, on the page
+        # with the shop's policies, or from Merchant Center. Most shops have no
+        # program, so its absence is not a finding.
+        if prod.get("hasMemberProgram"):
             findings.append({
-                "severity": "Medium",
-                "rule": "missing-member-program",
-                "message": "No MemberProgram or loyalty-tier pricing declared. "
-                           "Add hasMemberProgram for visibility of loyalty "
-                           "pricing in Google Shopping.",
+                "severity": "Info",
+                "rule": "member-program-on-product",
+                "message": "hasMemberProgram belongs under Organization, not Product. "
+                           "On the Offer, mark the member price with validForMemberTier.",
+            })
+        elif any(_has_loyalty_price(o, resolve) for o in offers_list if isinstance(o, dict)):
+            findings.append({
+                "severity": "Info",
+                "rule": "member-program-not-checked",
+                "message": "Member price found. The program must be defined in Merchant "
+                           "Center or as MemberProgram under Organization; this was not "
+                           "checked.",
             })
 
         # 7. Energy markup for products the caller selected with --eu.
@@ -395,9 +580,8 @@ def validate(payload: dict | list, *, require_eu_energy: bool = False) -> dict:
         findings.append({
             "severity": "Info",
             "rule": "no-product-group",
-            "message": "Consider ProductGroup if the product has size/colour "
-                       "variants; Google increasingly enforces this for "
-                       "apparel.",
+            "message": "Consider ProductGroup if the product has variants such as "
+                       "size or colour.",
         })
 
     severities = [f["severity"] for f in findings]
@@ -425,7 +609,7 @@ def main() -> int:
     args = parser.parse_args()
 
     raw = sys.stdin.read() if args.source == "-" \
-        else Path(args.source).read_text(encoding="utf-8")
+        else Path(args.source).read_text(encoding="utf-8-sig")
 
     try:
         payload = json.loads(raw)

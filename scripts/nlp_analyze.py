@@ -6,8 +6,15 @@ Adds NLP entity coverage, sentiment analysis, and content classification
 as internal content-analysis enrichment only. It is unrelated to Google
 Search ranking or official E-E-A-T scoring.
 
+Every run can cost money, also when Google's free units are used up. So the
+script makes a plan with the highest possible price and stops (exit 3). It sends
+the text only after a person approved that plan (scripts/approval_gate.py).
+The API key must come from GOOGLE_API_KEY or the saved config: a key on the
+command line would be stored in the plan, so it is refused.
+
 Usage:
     python nlp_analyze.py --text "Your content here" --json
+    python nlp_analyze.py --text-file page.txt --json
     python nlp_analyze.py --url https://example.com --json
     python nlp_analyze.py --text "Your content" --features entities,sentiment,classify
     python nlp_analyze.py --url https://example.com.br --language pt-BR --json
@@ -15,8 +22,10 @@ Usage:
 
 import argparse
 import json
+import os
 import re
 import sys
+from decimal import ROUND_UP, Decimal
 from typing import Optional
 
 try:
@@ -34,7 +43,6 @@ try:
     )
     from url_safety import URLSafetyError, decode_response_text, safe_requests_get
 except ImportError:
-    import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from google_auth import (
         get_api_key,
@@ -43,12 +51,25 @@ except ImportError:
         validate_url,
     )
     from url_safety import URLSafetyError, decode_response_text, safe_requests_get
+import approval_gate
 
 NLP_ENDPOINT = "https://language.googleapis.com/v2/documents:annotateText"
 NLP_V1_ENTITIES_ENDPOINT = "https://language.googleapis.com/v1/documents:analyzeEntities"
 
-# Free tier: 5,000 units/month per feature
-# Paid: $0.001 per 1,000-character unit for entity/sentiment
+# The script's own cap per request, to limit the cost. The API takes 1,000,000 bytes
+# (https://docs.cloud.google.com/natural-language/quotas, checked 2026-12-22).
+MAX_CHARS = 100_000
+
+# Highest price per billed unit in USD, and the characters in one unit. Each feature
+# is billed on its own and each request is rounded up to a full unit. The page gives
+# $1.00, $1.00, $2.00 and $5.00 without naming the quantity; read as per 1,000 units.
+# https://cloud.google.com/products/natural-language/pricing (checked 2026-12-22)
+PRICES = {
+    "extractEntities": (Decimal("0.001"), 1000),
+    "extractDocumentSentiment": (Decimal("0.001"), 1000),
+    "classifyText": (Decimal("0.002"), 1000),
+    "moderateText": (Decimal("0.005"), 100),
+}
 FEATURES = {
     "entities": "extractEntities",
     "sentiment": "extractDocumentSentiment",
@@ -71,27 +92,67 @@ def language_code(value: str) -> str:
     return code
 
 
+def max_cost(characters: int, api_features: set[str]) -> Decimal:
+    """Highest price of one analysis, without counting free units."""
+    total = Decimal(0)
+    for feature in api_features:
+        price, unit = PRICES[feature]
+        total += price * -(-characters // unit)
+    return total
+
+
+def build_requests(text: str, features: list, language: Optional[str] = None) -> list[tuple[str, bytes]]:
+    """The exact requests, as (endpoint, body bytes).
+
+    Entities still use v1 because it returns Knowledge Graph metadata and
+    salience consistently. Other features stay on v2 annotateText. Without a
+    language field the API detects the language. v1 names the field "language"
+    and rejects "languageCode" with HTTP 400.
+    """
+    document = {"type": "PLAIN_TEXT", "content": text}
+    wanted = {FEATURES[f] for f in features}
+    requests_to_send = []
+    if "extractEntities" in wanted:
+        v1_document = {**document, "language": language} if language else document
+        requests_to_send.append((NLP_V1_ENTITIES_ENDPOINT, {"document": v1_document, "encodingType": "UTF8"}))
+    others = sorted(wanted - {"extractEntities"})
+    if others:
+        v2_document = {**document, "languageCode": language} if language else document
+        requests_to_send.append((NLP_ENDPOINT, {
+            "document": v2_document, "features": dict.fromkeys(others, True), "encodingType": "UTF8",
+        }))
+    return [(url, json.dumps(body, ensure_ascii=False).encode("utf-8")) for url, body in requests_to_send]
+
+
 def analyze_text(
     text: str,
     features: Optional[list] = None,
     api_key: Optional[str] = None,
     language: Optional[str] = None,
+    plan_id: Optional[str] = None,
+    source: str = "text given by the user",
 ) -> dict:
     """
     Analyze text using Google Cloud Natural Language API.
 
     Args:
-        text: Text content to analyze (max 1M characters).
+        text: Text content to analyze. Only the first MAX_CHARS characters are
+            sent; `truncated` says when that happened.
         features: List of features: entities, sentiment, classify, moderate.
         api_key: Google API key.
         language: BCP-47 language code. Omitted by default so the API
             detects the language; the result then reports the detected code.
+        plan_id: An approved plan. Without it the function only makes a plan,
+            prints it and exits with code 3.
+        source: Where the text is from, for the plan.
 
     Returns:
         Dictionary with entities, sentiment, categories, and moderation results.
     """
     result = {
         "text_length": len(text),
+        "analyzed_length": min(len(text), MAX_CHARS),
+        "truncated": len(text) > MAX_CHARS,
         "language": language,
         "entities": [],
         "sentiment": None,
@@ -107,31 +168,46 @@ def analyze_text(
 
     if features is None:
         features = ["entities", "sentiment", "classify"]
+    unknown = [f for f in features if f not in FEATURES]
+    if unknown or not features:
+        result["error"] = f"Unknown features: {', '.join(unknown) or 'none given'}. Use: {', '.join(FEATURES)}."
+        return result
+    if not text.strip():
+        result["error"] = "There is no text to analyze."
+        return result
 
-    document = {
-        "type": "PLAIN_TEXT",
-        "content": text[:100000],  # API limit
-    }
-    v1_document = dict(document)
-    # Without a language field the API auto-detects. v1 names the field
-    # "language" and rejects "languageCode" with HTTP 400.
-    if language:
-        document["languageCode"] = language
-        v1_document["language"] = language
+    text = text[:MAX_CHARS]
+    to_send = build_requests(text, features, language)
+    wanted = {FEATURES[f] for f in features}
+    cost = max_cost(len(text), wanted)
+    size = f"{len(text):,} characters"
+    if result["truncated"]:
+        size = f"the first {len(text):,} of {result['text_length']:,} characters"
+    approval_gate.gate_or_exit(
+        plan_id,
+        app="claude-seo",
+        action="analyze text with the Google Cloud Natural Language API",
+        target="language.googleapis.com",
+        items=1,
+        # Rounded up to a full cent: a limit that is easy to read and to type.
+        max_cost_usd=str(cost.quantize(Decimal("0.01"), rounding=ROUND_UP)),
+        details=[
+            f"features: {', '.join(sorted(wanted))}",
+            f"sends {size} to Google, from: {source}",
+            f"list price ${cost}, less if your project still has free units this month (not checked)",
+        ],
+        params={"features": sorted(wanted), "language": language, "source": source},
+        inputs={url: body for url, body in to_send},
+    )
+    headers = {**google_api_key_headers(key), "Content-Type": "application/json; charset=utf-8"}
+    bodies = dict(to_send)
 
-    # Entities still use v1 because it returns Knowledge Graph metadata
-    # and salience consistently. Other features stay on v2 annotateText.
-    wants_entities = "entities" in features
-    if wants_entities:
-        body = {
-            "document": v1_document,
-            "encodingType": "UTF8",
-        }
+    if NLP_V1_ENTITIES_ENDPOINT in bodies:
         try:
             resp = requests.post(
                 NLP_V1_ENTITIES_ENDPOINT,
-                headers=google_api_key_headers(key),
-                json=body,
+                headers=headers,
+                data=bodies[NLP_V1_ENTITIES_ENDPOINT],
                 timeout=30,
             )
 
@@ -144,7 +220,7 @@ def analyze_text(
                 return result
 
             if resp.status_code == 429:
-                result["error"] = "NLP API quota exceeded. Free tier: 5,000 units/month."
+                result["error"] = "NLP API quota exceeded. Check the quota page of your Google Cloud project."
                 return result
 
             resp.raise_for_status()
@@ -168,26 +244,14 @@ def analyze_text(
         result["entities"].sort(key=lambda e: e["salience"], reverse=True)
         result["language"] = result["language"] or entity_data.get("language")
 
-    feature_map = {}
-    for f in features:
-        api_feature = FEATURES.get(f)
-        if api_feature and api_feature != "extractEntities":
-            feature_map[api_feature] = True
-
-    if not feature_map:
+    if NLP_ENDPOINT not in bodies:
         return result
-
-    body = {
-        "document": document,
-        "features": feature_map,
-        "encodingType": "UTF8",
-    }
 
     try:
         resp = requests.post(
             NLP_ENDPOINT,
-            headers=google_api_key_headers(key),
-            json=body,
+            headers=headers,
+            data=bodies[NLP_ENDPOINT],
             timeout=30,
         )
 
@@ -200,7 +264,7 @@ def analyze_text(
             return result
 
         if resp.status_code == 429:
-            result["error"] = "NLP API quota exceeded. Free tier: 5,000 units/month."
+            result["error"] = "NLP API quota exceeded. Check the quota page of your Google Cloud project."
             return result
 
         resp.raise_for_status()
@@ -266,6 +330,7 @@ def analyze_url(
     features: Optional[list] = None,
     api_key: Optional[str] = None,
     language: Optional[str] = None,
+    plan_id: Optional[str] = None,
 ) -> dict:
     """
     Fetch a URL's text content and analyze it.
@@ -275,6 +340,7 @@ def analyze_url(
         features: NLP features to extract.
         api_key: API key override.
         language: BCP-47 language code (default: auto-detect).
+        plan_id: An approved plan, see analyze_text.
 
     Returns:
         Dictionary with NLP analysis results.
@@ -306,7 +372,6 @@ def analyze_url(
         text = soup.get_text(separator=" ", strip=True)
     except ImportError:
         # Fallback: regex-based text extraction
-        import re
         text = re.sub(r"<script[^>]*>.*?</script[^>]*>", "", html, flags=re.DOTALL | re.IGNORECASE)
         text = re.sub(r"<style[^>]*>.*?</style[^>]*>", "", text, flags=re.DOTALL | re.IGNORECASE)
         text = re.sub(r"<[^>]+>", " ", text)
@@ -315,17 +380,30 @@ def analyze_url(
     if not text or len(text) < 50:
         return {"error": "Extracted text too short for meaningful NLP analysis."}
 
-    result = analyze_text(text, features=features, api_key=api_key, language=language)
+    if not plan_id:
+        print(
+            "Note: the page is read again after approval. If its text changed, the approval is refused; "
+            "then save the text to a file and use --text-file.",
+            file=sys.stderr,
+        )
+    result = analyze_text(
+        text, features=features, api_key=api_key, language=language, plan_id=plan_id, source=url
+    )
     result["source_url"] = url
     result["extracted_text_length"] = len(text)
     return result
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        # A paid answer must not be lost because the console cannot show a character.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(
         description="Google Cloud Natural Language API - Entity/sentiment/classification for SEO"
     )
     parser.add_argument("--text", "-t", help="Text to analyze")
+    parser.add_argument("--text-file", help="UTF-8 file with the text to analyze")
     parser.add_argument("--url", "-u", help="URL to fetch and analyze")
     parser.add_argument(
         "--features", "-f",
@@ -337,38 +415,50 @@ def main():
         type=language_code,
         help="Content language as a BCP-47 code, e.g. en or pt-BR (default: auto-detect)",
     )
-    parser.add_argument("--api-key", help="API key override (deprecated on argv; use GOOGLE_API_KEY or --api-key-stdin)")
-    parser.add_argument("--api-key-stdin", action="store_true", help="Read API key from stdin")
+    parser.add_argument("--api-key", help="Deprecated and refused: use GOOGLE_API_KEY or the saved config")
+    parser.add_argument("--api-key-stdin", action="store_true", help="Refused: use GOOGLE_API_KEY or the saved config")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
+    approval_gate.add_plan_argument(parser)
 
     args = parser.parse_args()
 
-    if not args.text and not args.url:
-        print("Error: Provide --text or --url to analyze.", file=sys.stderr)
-        sys.exit(1)
-
-    cli_key = None
-    if args.api_key:
+    if args.api_key or args.api_key_stdin:
         print(
-            "Warning: --api-key on the command line is deprecated (visible in process listings); "
-            "use GOOGLE_API_KEY or --api-key-stdin instead.",
+            "Error: this paid call starts again after approval, so a key from the command line or from stdin "
+            "cannot be used: the first would be stored in the plan, the second would be lost. "
+            "Set GOOGLE_API_KEY, or save the key with google_auth.py. Nothing was sent.",
             file=sys.stderr,
         )
-        cli_key = args.api_key
-    elif args.api_key_stdin:
-        cli_key = sys.stdin.read().strip() or None
+        sys.exit(2)
+    if sum(1 for given in (args.text, args.text_file, args.url) if given) != 1:
+        print("Error: Provide exactly one of --text, --text-file or --url to analyze.", file=sys.stderr)
+        sys.exit(1)
+    if args.text_file:
+        try:
+            with open(args.text_file, encoding="utf-8-sig") as f:
+                args.text = f.read()
+        except (OSError, UnicodeDecodeError) as exc:
+            print(f"Error: cannot read {args.text_file} as UTF-8 text: {exc}", file=sys.stderr)
+            sys.exit(1)
 
-    features = [f.strip() for f in args.features.split(",")]
+    features = [f.strip() for f in args.features.split(",") if f.strip()]
 
     if args.url:
         result = analyze_url(
-            args.url, features=features, api_key=cli_key, language=args.language
+            args.url, features=features, language=args.language, plan_id=args.plan
         )
     else:
         result = analyze_text(
-            args.text, features=features, api_key=cli_key, language=args.language
+            args.text, features=features, language=args.language, plan_id=args.plan,
+            source=args.text_file or "the command line",
         )
 
+    if result.get("truncated"):
+        print(
+            f"Note: only the first {result['analyzed_length']:,} of {result['text_length']:,} characters were analyzed "
+            "(this script's own cost cap).",
+            file=sys.stderr,
+        )
     if result.get("error"):
         print(f"Error: {result['error']}", file=sys.stderr)
         if not args.json:

@@ -12,7 +12,7 @@ main() {
     # This default MUST be bumped on every release. CI guard
     # (tests/test_manifest_consistency.py) enforces this matches plugin.json.
     # Override: CLAUDE_SEO_TAG=main bash install.sh
-    REPO_TAG="${CLAUDE_SEO_TAG:-v3.0.0}"
+    REPO_TAG="${CLAUDE_SEO_TAG:-v4.0.0}"
 
     echo "════════════════════════════════════════"
     echo "║   Claude SEO - Installer             ║"
@@ -235,6 +235,28 @@ main() {
         done
     fi
 
+    # Copying over an earlier install leaves the files this release no longer
+    # ships. Delete each one whose text a release shipped; keep a changed one.
+    retired_list="${TEMP_DIR}/claude-seo/data/retired-files.txt"
+    if [ -f "${retired_list}" ]; then
+        removed_files=0
+        while read -r key blobs; do
+            case "${key}" in skills/*) ;; *) continue ;; esac
+            path="${HOME}/.claude/${key}"
+            [ -f "${path}" ] && [ ! -L "${path}" ] || continue
+            blob=$(git hash-object --no-filters -- "${path}" 2>/dev/null || true)
+            case " ${blobs} " in
+                *" ${blob:0:12} "*)
+                    rm -f -- "${path}"
+                    rmdir -- "$(dirname "${path}")" 2>/dev/null || true
+                    removed_files=$((removed_files + 1))
+                    ;;
+                *) echo "  Left in place (changed since it was installed, no longer used): ${path}" ;;
+            esac
+        done < "${retired_list}"
+        [ "${removed_files}" -eq 0 ] || echo "  Removed ${removed_files} file(s) of an older release that are no longer used."
+    fi
+
     # Keep the earlier manifest's entries that are still on disk but that this
     # release no longer ships, so uninstall.sh can still remove them.
     if [ -n "${OLD_MANIFEST}" ]; then
@@ -248,6 +270,16 @@ main() {
             fi
             grep -qxF -- "${key}" "${NEW_MANIFEST}" || echo "${key}" >> "${NEW_MANIFEST}"
         done <<< "${OLD_MANIFEST}"
+    fi
+
+    # An install from before the manifest can hold skills and agents that this
+    # release no longer ships. Record those too, or uninstall.sh would leave them.
+    if [ "${LEGACY_INSTALL}" -eq 1 ]; then
+        for key in $(printf 'skills/%s ' ${LEGACY_SKILLS}; printf 'agents/%s.md ' ${LEGACY_AGENTS}); do
+            if owned_by_claude_seo "${HOME}/.claude/${key}" "${key}" && ! grep -qxF -- "${key}" "${NEW_MANIFEST}"; then
+                echo "${key}" >> "${NEW_MANIFEST}"
+            fi
+        done
     fi
 
     # Record what this install owns, for the next install and for uninstall.sh.

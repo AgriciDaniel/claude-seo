@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from gate_helpers import plan_of, ticket
 
 _REPO = Path(__file__).resolve().parents[1]
 _SCRIPT = _REPO / "extensions" / "banana" / "scripts" / "cost_tracker.py"
@@ -51,6 +52,17 @@ def _run(home: Path, *argv: str) -> subprocess.CompletedProcess:
         text=True,
         env=env,
     )
+
+
+def _reset(home: Path) -> subprocess.CompletedProcess:
+    """Reset as after a person's approval of the plan that a first run makes."""
+    first = _run(home, "reset")
+    if first.returncode != 3:
+        return first
+    plan_id = plan_of(first.stdout)["plan_id"]
+    env = {**os.environ, "BANANA_HOME": str(home), "APPROVAL_TICKET": ticket(plan_id)}
+    argv = [sys.executable, str(_SCRIPT), "reset", "--plan", plan_id]
+    return subprocess.run(argv, capture_output=True, text=True, env=env)
 
 
 def _ledger(home: Path) -> dict:
@@ -99,9 +111,11 @@ def test_concurrent_logs_keep_aggregates_correct(tmp_path) -> None:
     in the same lost write as the entry itself.
     """
     calls = 20
+    # Before the threads start: a child must never read a half-written price file.
+    _seed_pricing(tmp_path)
 
     with ThreadPoolExecutor(max_workers=calls) as pool:
-        list(
+        results = list(
             pool.map(
                 lambda i: _run(
                     tmp_path, "log", "--model", MODEL, "--resolution", "1K",
@@ -110,6 +124,7 @@ def test_concurrent_logs_keep_aggregates_correct(tmp_path) -> None:
                 range(calls),
             )
         )
+    assert [r.stderr for r in results if r.returncode] == []
 
     ledger = _ledger(tmp_path)
     assert ledger["total_images"] == calls
@@ -130,7 +145,7 @@ def test_concurrent_log_and_reset_keep_the_ledger_parseable(tmp_path) -> None:
 
     def job(i: int) -> subprocess.CompletedProcess:
         if i % 5 == 4:
-            return _run(tmp_path, "reset", "--confirm")
+            return _reset(tmp_path)
         return _run(tmp_path, "log", "--model", MODEL, "--resolution", "1K",
                     "--prompt", f"p{i}")
 
@@ -171,7 +186,7 @@ def test_reset_recovers_a_corrupt_ledger(tmp_path) -> None:
     tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "costs.json").write_text("{ this is not json")
 
-    assert _run(tmp_path, "reset", "--confirm").returncode == 0
+    assert _reset(tmp_path).returncode == 0
     assert _ledger(tmp_path) == {
         "total_cost": 0.0, "total_images": 0, "entries": [], "daily": {},
     }

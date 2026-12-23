@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from gate_helpers import plan_of, ticket
 
 _REPO = Path(__file__).resolve().parents[1]
 _SCRIPT = _REPO / "scripts" / "dataforseo_costs.py"
@@ -35,6 +36,18 @@ def _run(config_dir: Path, *argv: str) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         env=env,
+    )
+
+
+def _run_approved(config_dir: Path, *argv: str) -> subprocess.CompletedProcess:
+    """Make a plan, approve it as the prompt would, and run it once."""
+    first = _run(config_dir, *argv)
+    if first.returncode != 3:
+        return first
+    plan_id = plan_of(first.stdout)["plan_id"]
+    env = {**os.environ, "CLAUDE_SEO_CONFIG_DIR": str(config_dir), "APPROVAL_TICKET": ticket(plan_id)}
+    return subprocess.run(
+        [sys.executable, str(_SCRIPT), *argv, "--plan", plan_id], capture_output=True, text=True, env=env
     )
 
 
@@ -88,7 +101,7 @@ def test_concurrent_log_and_reset_keep_the_ledger_parseable(tmp_path) -> None:
 
     def job(i: int) -> subprocess.CompletedProcess:
         if i % 5 == 4:
-            return _run(tmp_path, "reset", "--confirm")
+            return _run_approved(tmp_path, "reset")
         return _run(tmp_path, "log", "serp_organic_live_advanced", "0.01")
 
     with ThreadPoolExecutor(max_workers=10) as pool:

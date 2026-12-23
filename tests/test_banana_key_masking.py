@@ -1,4 +1,4 @@
-"""The banana setup checks show no part of the key, only whether one is set.
+"""The banana setup check shows no part of the key, only whether one is set.
 
 They used to print the first eight characters and later the last four. Any
 part of a secret in a log is flagged by CodeQL
@@ -22,6 +22,8 @@ FAKE_KEY = "AIzaSyFAKEFAKEFAKEFAKEFAKEFAKEFAKEwxyz"
 def _load(monkeypatch, home: Path, name: str):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
+    for variable in ("GOOGLE_AI_API_KEY", "GOOGLE_API_KEY", "CLAUDE_SEO_PROFILE_DIR"):
+        monkeypatch.delenv(variable, raising=False)
     (home / ".claude.json").write_text(json.dumps({"mcpServers": {"nanobanana-mcp": {
         "command": "npx", "args": ["-y", "@ycse/nanobanana-mcp"],
         "env": {"GOOGLE_AI_API_KEY": FAKE_KEY},
@@ -35,13 +37,15 @@ def _load(monkeypatch, home: Path, name: str):
 
 
 @pytest.mark.parametrize("name,call", [
-    ("setup_mcp", lambda m: m.check_setup()),
-    ("validate_setup", lambda m: m.main()),
+    ("setup_key", lambda m: m.check()),
+    ("setup_key", lambda m: m.migrate()),
+    ("setup_key", lambda m: (m.migrate(), m.check())),
 ])
 def test_no_part_of_the_key_is_shown(monkeypatch, tmp_path, capsys, name, call):
     module = _load(monkeypatch, tmp_path, name)
     monkeypatch.setattr(sys, "argv", [name])
     call(module)
     out = capsys.readouterr().out
+    assert out
     assert FAKE_KEY[-4:] not in out
     assert FAKE_KEY[:8] not in out

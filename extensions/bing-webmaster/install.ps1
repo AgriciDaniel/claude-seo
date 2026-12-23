@@ -11,7 +11,7 @@ function Resolve-Python {
         if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { continue }
         try {
             $ErrorActionPreference = "Continue"
-            $out = & $c.Exe @($c.Args + @('-c', 'print("OK")')) 2>&1 | Out-String
+            $out = & $c.Exe @($c.Args + @('-I', '-c', 'print("OK")')) 2>&1 | Out-String
             if ($LASTEXITCODE -eq 0 -and $out.Trim() -eq 'OK' -and $out -notmatch 'Microsoft Store|WindowsApps|App execution alias|was not found') {
                 return $c
             }
@@ -56,11 +56,16 @@ $BingPlain = [System.Net.NetworkCredential]::new("", $BingKey).Password
 if (-not $BingPlain -and -not $IdxKey) { throw "Provide at least one of: Bing API key, IndexNow key." }
 if ($InstallMode -eq "manual") {
     $SkillTarget = Join-Path $SkillDir "seo-bing"
+    . (Join-Path (Split-Path -Parent $SourceDir) "common.ps1")
+    Protect-ExtItem "skills/seo-bing" "seo-bing"
     New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
     # Same rewrite the main installer applies; Claude Code's Bash tool expands $HOME on Windows too.
     $Doc = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-bing/SKILL.md"))
     $Doc = $Doc.Replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', '"$HOME/.claude/skills/seo/scripts/claude-seo"')
+    # Read-tool paths need the absolute skills directory, not a variable.
+    $Doc = $Doc.Replace('${CLAUDE_PLUGIN_ROOT}/skills/', (($SkillDir -replace '\\', '/') + '/'))
     [System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $Doc, (New-Object System.Text.UTF8Encoding $false))
+    Save-ExtRecord "seo-bing" @("skills/seo-bing")
     Write-Host "Installed skill: $SkillTarget"
 }
 $ConfigParent = Split-Path -Parent $ConfigJson
@@ -122,7 +127,7 @@ $env:CLAUDE_SEO_SECRET = $BingPlain
 $env:CLAUDE_SEO_INDEXNOW_KEY = $IdxKey
 $env:CLAUDE_SEO_WIN_SID = $Sid
 try {
-    $py | & $PyCmd.Exe @($PyCmd.Args + @('-', $ConfigJson, $IdxLoc))
+    $py | & $PyCmd.Exe @($PyCmd.Args + @('-I', '-', $ConfigJson, $IdxLoc))
     # A native command's non-zero exit does not throw, even with Stop.
     if ($LASTEXITCODE -ne 0) { throw "Nothing was saved (python exited $LASTEXITCODE). See the message above." }
 } finally {

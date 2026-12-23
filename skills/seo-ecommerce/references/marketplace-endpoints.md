@@ -1,120 +1,59 @@
-# DataForSEO Merchant API Reference
+# DataForSEO Merchant API reference
 
-Endpoint details for Google Shopping and Amazon marketplace data.
+Checked 2026-12-22 against DataForSEO's docs (pages modified 2026-07-29).
 
-## Endpoints
+**Prices** are only in
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/references/cost-tiers.md`. Our script uses
+the standard queue. Google Shopping has no live mode; the priority queue costs twice
+the standard price.
 
-### Google Shopping Products
+## Requests
 
-| Field | Value |
-|-------|-------|
-| Endpoint | `merchant_google_products_search` |
-| Method | POST (task) / GET (results) |
-| Cost | $0.02 per call |
-| Queue | Standard (60-80% savings vs live) |
+| | Google Shopping products | Google Shopping sellers | Amazon products |
+|---|---|---|---|
+| Cost key | `merchant_google_products_search` | `merchant_google_sellers_search` | `merchant_amazon_products_search` |
+| Looks up | A keyword | **One product**, not a keyword | A keyword |
+| Required | `keyword` | One of `product_id`, `data_docid`, `gid`; all three together work best | `keyword` |
+| `depth` (API) | Default 40, maximum 120 | Default 10, maximum 200 | Default 100, maximum 700 |
+| `sort_by` | `review_score`, `price_low_to_high`, `price_high_to_low` | none | `relevance`, `price_low_to_high`, `price_high_to_low`, `featured`, `avg_customer_review`, `newest_arrival` |
+| `price_min`, `price_max` | Whole numbers | none | Whole numbers |
 
-**Parameters:**
-- `keyword` (required) -- search query
-- `location_code` (default: 2840 = US) -- DataForSEO location ID
-- `language_code` (default: "en") -- language
-- `price_min` / `price_max` (optional) -- filter by price range
-- `sort_by` (optional) -- "relevance", "price_low_to_high", "price_high_to_low", "rating"
-- `depth` (optional, default: 100) -- number of results
+All three take `location_code` (2840 is the US) and `language_code`. Amazon language
+codes include the region, such as `en_US`. Billing goes by block of results, so a depth
+above one block costs more.
 
-**Response fields:**
-- `title` -- product listing title
-- `price` -- numeric price value
-- `currency` -- currency code (USD, EUR, etc.)
-- `seller` -- merchant name
-- `rating` -- product rating (float, 0-5)
-- `reviews_count` -- number of reviews
-- `url` -- product listing URL
-- `image_url` -- product image URL
-- `availability` -- `in_stock`, `out_of_stock`, `preorder`, `limited_stock`,
-  `backordered`, `on_display_to_order`, or `unknown`
-- `delivery_info` -- shipping details text
-- `product_id` -- Google Shopping product ID
+Take the seller ids from a product search first:
 
-### Google Shopping Sellers
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_merchant.py search "<keyword>" --marketplace google
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_merchant.py sellers --product-id <id> --data-docid <id> --gid <id>
+```
 
-| Field | Value |
-|-------|-------|
-| Endpoint | `merchant_google_sellers_search` |
-| Method | POST (task) / GET (results) |
-| Cost | $0.02 per call |
+Docs: [products](https://docs.dataforseo.com/v3/merchant/google/products/task_post/),
+[sellers](https://docs.dataforseo.com/v3/merchant/google/sellers/task_post/),
+[Amazon](https://docs.dataforseo.com/v3/merchant/amazon/products/task_post/).
 
-**Parameters:** Same as products search.
+## Output fields
 
-**Response fields:**
-- `seller_name` -- merchant name
-- `seller_rating` -- merchant rating (float)
-- `seller_reviews_count` -- merchant review count
-- `price` -- price offered by this seller
-- `delivery_info` -- shipping and delivery text
-- `url` -- seller listing URL
+- **search:** `marketplace`, `title`, `price`, `currency`, `seller`, `rating` (0 to 5),
+  `reviews_count`, `url`, `image_url`, `availability`, and the ids for a sellers lookup.
+- **sellers:** `seller_name`, `seller_rating`, `seller_reviews_count`, `price`,
+  `delivery_info`, `url`, `availability`.
+- `availability` is `in_stock`, `out_of_stock`, `preorder`, `limited_stock`,
+  `backordered`, `on_display_to_order` or `unknown`. `unknown` is not "out of stock".
+- A missing rating or review count is shown as 0. Do not report it as a bad rating.
+- Compare prices only within one currency.
 
-### Amazon Products
+For a raw DataForSEO response saved to a file (adds `asin` and `is_prime` for Amazon):
 
-| Field | Value |
-|-------|-------|
-| Endpoint | `merchant_amazon_products_search` |
-| Method | POST (task) / GET (results) |
-| Cost | $0.02 per call |
-| Note | In `warn_endpoints` -- always requires user approval |
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_normalize.py results.json --module merchant
+```
 
-**Parameters:**
-- `keyword` (required) -- search query
-- `location_code` (default: 2840 = US)
-- `language_code` (default: "en")
-- `depth` (optional, default: 100)
-- `sort_by` (optional) -- "relevance", "price_low_to_high", "price_high_to_low", "avg_customer_review"
+## Task pattern and limits
 
-**Response fields:**
-- `title` -- product title
-- `price` -- numeric price
-- `currency` -- currency code
-- `seller` -- seller/brand name
-- `rating` -- star rating (float, 0-5)
-- `reviews_count` -- review count
-- `url` -- Amazon product URL
-- `image_url` -- product image
-- `availability` -- stock status
-- `asin` -- Amazon Standard Identification Number
-- `is_prime` -- Prime eligibility (boolean)
-- `is_best_seller` -- Best Seller badge (boolean)
+The script posts a task, then asks for the result with growing pauses for about 11
+minutes. DataForSEO says a standard task can take up to 45 minutes, so `poll_timeout`
+can happen. It means "not ready", not "no results". Posting the task again costs again.
 
-## Task/Poll Pattern
-
-All Merchant endpoints use the standard DataForSEO queue pattern:
-
-1. **POST** task with parameters to create endpoint
-2. **Poll** for results with exponential backoff (2s, 4s, 8s, max 60s)
-3. **GET** completed results by task ID
-
-This saves 60-80% compared to live endpoints.
-
-## Rate Limits
-
-- General limit of 10,000 API calls per minute. Standard POST requests accept up to 100 tasks. Endpoint limits also apply.
-- Max 30,000 tasks per day on standard plans
-- Backoff on HTTP 429: wait 60 seconds, then retry
-
-## Data Normalization
-
-When consuming responses, normalize:
-
-| Field | Raw | Normalized |
-|-------|-----|-----------|
-| Price | String "$29.99" or float | Float `29.99` |
-| Currency | Mixed formats | ISO 4217 code (USD, EUR, GBP) |
-| Availability | `availability` or native `product_availability` | Enum: `in_stock`, `out_of_stock`, `preorder`, `limited_stock`, `backordered`, `on_display_to_order`, `unknown` |
-| Rating | Integer or float | Float rounded to 1 decimal |
-| Reviews | String or int | Integer |
-
-Use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_normalize.py --module merchant` for automatic normalization.
-
-## Cost Reference
-
-See `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/references/cost-tiers.md` for the full pricing table,
-budget presets, and cost reduction tips. All Merchant endpoints are $0.02/call
-on standard queue.
+DataForSEO allows 10,000 API calls per minute and 100 tasks per POST.

@@ -117,6 +117,8 @@ def test_seller_normalisation_keeps_its_existing_keys():
         "seller_rating": 4.6,
         "seller_reviews_count": 12,
         "price": 1299.5,
+        "total_price": None,
+        "currency": "",
         "delivery_info": "Free delivery",
         "url": "https://shop.example/item",
         "availability": "in_stock",

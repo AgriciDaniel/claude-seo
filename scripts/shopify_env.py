@@ -7,7 +7,7 @@ Online Store > Preferences > Crawler access. The admin prints three HTTP
 header values (RFC 9421 message signature, tag "web-bot-auth"). A crawler
 that replays them is one the merchant authorized; Shopify's help page says a
 signed crawler that gets rate-limit errors has an invalid signature. The
-signature is bound to one authority (host) and expires after roughly 90 days.
+signature is bound to one authority (host) and expires after 15, 30, 60 or 90 days.
 
 The file lives in the folder an audit runs from, one block per shop. A new
 `Domain=` line starts a block; keys before the first `Domain=` are crawl
@@ -224,7 +224,7 @@ def parse_env_file(path: Path) -> dict:
     result: dict = {"path": str(path), "authorities": {}, "crawl": {}, "problems": []}
     block: dict | None = None
 
-    for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         line = raw.strip()
         if not line or line[0] in "#;":
             continue
@@ -333,10 +333,10 @@ def gitignore_warning(path) -> str:
     path = Path(path)
     try:
         inside = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
+            ["git", "-c", "core.fsmonitor=false", "rev-parse", "--is-inside-work-tree"],
             cwd=str(path.parent), capture_output=True, timeout=10)
         ignored = subprocess.run(
-            ["git", "check-ignore", "-q", path.name],
+            ["git", "-c", "core.fsmonitor=false", "check-ignore", "-q", path.name],
             cwd=str(path.parent), capture_output=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return ""

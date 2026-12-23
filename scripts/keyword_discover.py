@@ -32,6 +32,7 @@ from urllib.parse import quote_plus, urlparse
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 
 DISCOVERY_NOTE = (
     "Free discovery (on-site n-grams + optional autocomplete). "
@@ -840,8 +841,9 @@ def main() -> int:
     parser.add_argument(
         "--output",
         "-o",
-        help="Write discovery output JSON to this file path",
+        help="Write discovery output JSON to this .json file in the working or temporary folder",
     )
+    output_file.add_overwrite_argument(parser)
     parser.add_argument(
         "--json",
         "-j",
@@ -850,13 +852,14 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+    output = output_file.target_or_error(parser, args.output, output_file.DATA, args.overwrite)
     if not args.crawl and not args.seeds.strip():
         parser.error("Provide --crawl <crawl-summary.json> and/or --seeds")
 
     crawl_data: dict[str, Any] = {"pages": []}
     if args.crawl:
         try:
-            with open(os.path.realpath(args.crawl), "r", encoding="utf-8") as fh:
+            with open(os.path.realpath(args.crawl), "r", encoding="utf-8-sig") as fh:
                 crawl_data = json.load(fh)
         except (OSError, ValueError, RecursionError) as exc:
             print(f"Error loading crawl file: {exc}", file=sys.stderr)
@@ -870,13 +873,8 @@ def main() -> int:
         max_queries=args.max_queries,
     )
 
-    if args.output:
-        out_path = os.path.abspath(args.output)
-        parent = os.path.dirname(out_path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(out_path, "w", encoding="utf-8") as fh:
-            json.dump(result, fh, indent=2)
+    if output:
+        output_file.write_text(output, json.dumps(result, indent=2), args.overwrite)
 
     if args.json:
         print(json.dumps(result, indent=2))

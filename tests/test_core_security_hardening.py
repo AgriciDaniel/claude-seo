@@ -14,16 +14,13 @@ Covers:
     severity and coerces/escapes summary counts.
   - A1 + DEP-4: browser_proxy refuses forwarding authenticated upstream creds without local auth
     unless explicitly opted in; unlighthouse_run enforces Node 22+; preload supports proxy auth.
-  - AG5 + SEC-3: lighthouse_agentic --local uses pinned lighthouse@13.8.0 behind guarded_proxy
+  - AG5 + SEC-3: lighthouse_agentic --local uses pinned lighthouse@13.9.1 behind guarded_proxy
     and Node 22+ check; --api-key warns on stderr; --api-key-stdin reads key safely.
-  - V3 + TI-2: sync_flow confines record_write to references dir, validates filenames, blocks
-    cross-host redirects and strips Authorization, and warns when --ref is not a 40-char SHA.
 """
 
 from __future__ import annotations
 
 import gzip
-import importlib.util
 import io
 import json
 import re
@@ -52,14 +49,6 @@ import render_page as rp  # noqa: E402
 import schema_generate as sg  # noqa: E402
 import unlighthouse_run as ul  # noqa: E402
 import url_safety as us  # noqa: E402
-
-
-def _load_sync_flow():
-    spec = importlib.util.spec_from_file_location("sync_flow_test_mod", SCRIPTS / "sync_flow.py")
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _html_resp(html: str, url: str, status: int = 200) -> dict:
@@ -302,6 +291,7 @@ def test_ag6_schema_generate_script_tag_escapes_closing_script_and_comments(
         "Alice",
         url="https://example.com/t/1",
         date_published="2026-05-01T00:00:00Z",
+        text="Post text",
     )
     args = types.SimpleNamespace(indent=2, script_tag=True)
     assert sg._print(payload, args) == 0
@@ -532,7 +522,7 @@ def test_ag5_lighthouse_agentic_local_mode_pinned_and_guarded(
     with pytest.raises(RuntimeError, match="22\\+"):
         la.run_local("https://example.com/")
 
-    # Guarded local run uses pinned lighthouse@13.8.0 and passes active --proxy-server.
+    # Guarded local run uses pinned lighthouse@13.9.1 and passes active --proxy-server.
     captured_cmd: list[str] = []
 
     def fake_run(cmd, **kwargs):
@@ -541,6 +531,8 @@ def test_ag5_lighthouse_agentic_local_mode_pinned_and_guarded(
         captured_cmd.extend(cmd)
         out_arg = next(a for a in cmd if a.startswith("--output-path="))
         out_file = Path(out_arg.split("=", 1)[1])
+        # npx prefers a package found in the current folder, so it starts in an empty one.
+        assert Path(kwargs["cwd"]).is_dir() and not list(Path(kwargs["cwd"]).iterdir())
         out_file.write_text(
             json.dumps(
                 {
@@ -560,7 +552,7 @@ def test_ag5_lighthouse_agentic_local_mode_pinned_and_guarded(
 
     monkeypatch.setattr(la.subprocess, "run", fake_run)
     lhr = la.run_local("https://example.com/", strategy="desktop", categories=["performance", "seo"])
-    assert "lighthouse@13.8.0" in captured_cmd and la.LOCAL_LIGHTHOUSE_PIN == "13.8.0"
+    assert "lighthouse@13.9.1" in captured_cmd and la.LOCAL_LIGHTHOUSE_PIN == "13.9.1"
     assert "--only-categories=performance,seo" in captured_cmd
     assert "--preset=desktop" in captured_cmd
     chrome_arg = next(a for a in captured_cmd if a.startswith("--chrome-flags="))
@@ -690,58 +682,3 @@ def test_sec3_lighthouse_agentic_api_key_warning_and_stdin(
     captured2 = capsys.readouterr()
     assert "deprecated" not in captured2.err.lower()
     assert seen_keys[-1] == "stdin-secret-key"
-
-
-# ---------------------------------------------------------------------------
-# V3 + TI-2: sync_flow.py
-# ---------------------------------------------------------------------------
-
-
-def test_v3_ti2_sync_flow_containment_filename_redirect_and_sha_warning(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    sf = _load_sync_flow()
-
-    # 1. record_write confines writes strictly to skills/seo-flow/references/
-    root = tmp_path / "repo"
-    refs = root / "skills" / "seo-flow" / "references"
-    refs.mkdir(parents=True)
-    changes = {"added": [], "updated": [], "unchanged": [], "hashes": {}}
-
-    with pytest.raises(ValueError, match="Path traversal blocked"):
-        sf.record_write(root, root / "scripts" / "evil.py", "bad", dry_run=True, changes=changes)
-
-    sf.record_write(root, refs / "ok.md", "good", dry_run=True, changes=changes)
-    assert "skills/seo-flow/references/ok.md" in changes["added"]
-
-    # 2. list_markdown_files rejects traversal filenames
-    monkeypatch.setattr(
-        sf,
-        "api_get",
-        lambda *_a, **_kw: [{"type": "file", "path": "docs/x", "name": "../../evil.md"}],
-    )
-    with pytest.raises(ValueError, match="Unsafe filename"):
-        sf.list_markdown_files("docs/09-prompts/find", None, sf._base_headers())
-
-    # 3. _StrictGitHubRedirectHandler refuses cross-host redirects and strips Authorization
-    handler = sf._StrictGitHubRedirectHandler()
-    req = sf.urllib.request.Request(
-        "https://api.github.com/repos/AgriciDaniel/flow/contents/a",
-        headers={"Authorization": "Bearer secret-token"},
-    )
-    with pytest.raises(ValueError, match="Blocked"):
-        handler.redirect_request(req, None, 302, "Found", {}, "https://evil.example/steal")
-
-    same_host = handler.redirect_request(
-        req, None, 302, "Found", {}, "https://api.github.com/repos/AgriciDaniel/flow/contents/b"
-    )
-    assert same_host is not None
-    assert same_host.get_header("Authorization") is None
-
-    # 4. Warning emitted when --ref is not a 40-char hex SHA
-    monkeypatch.setattr(sf, "script_root", lambda: root)
-    monkeypatch.setattr(sf, "STATIC_FILES", [])
-    monkeypatch.setattr(sf, "PROMPT_STAGES", [])
-    sf.sync(types.SimpleNamespace(dry_run=True, ref="main"))
-    err = capsys.readouterr().err
-    assert "40-character hex commit SHA" in err

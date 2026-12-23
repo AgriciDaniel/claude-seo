@@ -85,7 +85,7 @@ These changes may impact rankings or CTR but are sometimes intentional.
 - **Compare**: Lighthouse performance score baseline vs current
 - **Threshold**: Drop of 10 or more points (e.g., 85 to 74)
 - **Action**: Run full PageSpeed analysis to identify new bottlenecks.
-- **Cross-ref**: `/seo google psi <url>`
+- **Cross-ref**: `/seo google pagespeed <url>`
 
 ### Rule 13: OG Tags Removed
 - **Compare**: Baseline `open_graph` had entries, current is empty

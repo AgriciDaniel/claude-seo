@@ -105,8 +105,9 @@ def inspect_url(
         status = e.resp.status if isinstance(e, HttpError) else None
         if status == 403:
             result["error"] = (
-                f"Permission denied. Add the service account as an Owner "
-                f"in GSC property '{site_url}'."
+                f"Permission denied. In GSC property '{site_url}', add the signed-in "
+                "account (for a service account, its email) as a Full user in Search "
+                "Console > Settings > Users and permissions."
             )
         elif status == 429:
             result["error"] = (
@@ -297,9 +298,18 @@ def main():
     if args.batch:
         # Batch mode
         try:
-            with open(args.batch, "r") as f:
+            # utf-8-sig also drops the byte order mark some editors add, which
+            # would otherwise become part of the first URL.
+            with open(args.batch, "r", encoding="utf-8-sig") as f:
                 urls = [line.strip() for line in f if line.strip()]
-        except IOError as e:
+        except UnicodeDecodeError:
+            print(
+                f"Error reading batch file: {args.batch} is not UTF-8 text. "
+                "Save it as UTF-8 and retry.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        except OSError as e:
             print(f"Error reading batch file: {e}", file=sys.stderr)
             sys.exit(1)
 

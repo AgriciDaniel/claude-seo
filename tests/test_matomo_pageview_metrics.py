@@ -28,6 +28,8 @@ def fake_api(monkeypatch, daily):
         calls.append(dict(params))
         if params["method"] == "Actions.getEntryPageUrls":
             return report._envelope("success", [])
+        if params["period"] == "range":
+            return report._envelope("success", {"nb_visits": 100, "nb_uniq_visitors": 65})
         values = copy.deepcopy(daily)
         # VisitsSummary reports actions; API.get combines explicitly requested
         # VisitsSummary and Actions metrics in the same date-keyed response.
@@ -47,7 +49,9 @@ def test_organic_report_uses_authoritative_pageviews(monkeypatch):
     assert data["totals"]["pageviews"] == 165
     assert data["totals"]["actions"] == 210
     assert [row["pageviews"] for row in data["daily_data"]] == [120, 45]
-    assert len(calls) == 2
+    assert [(c["method"], c["period"]) for c in calls] == [
+        ("API.get", "day"), ("Actions.getEntryPageUrls", "range"), ("API.get", "range"),
+    ]
     assert calls[0]["idSite"] == "7"
     assert calls[0]["period"] == "day"
     assert calls[0]["segment"] == "referrerType==search"

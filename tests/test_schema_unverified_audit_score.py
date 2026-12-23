@@ -2,10 +2,9 @@
 
 `skills/seo-audit/references/audit-deliverables.md` tells the auditor what to do
 when crawler gating leaves the whole `Schema / Structured Data` category
-unverified. `scripts/validate_audit_data.py` (which `google_report.py` also runs
-automatically) rejects a `null` or text category score, so the rule must drop
-the category and re-spread its weight instead. These tests build the envelope
-the instructions describe and run it through the real validator.
+unverified. Since v4 the category keeps its weight and gets the score `null`;
+`scripts/audit_score.py` scores the measured weight only. Audits written under
+the older rule dropped the category and re-spread its weight, and stay valid.
 """
 
 from __future__ import annotations
@@ -44,35 +43,18 @@ def _default_weights() -> dict[str, float]:
 
 
 def _respread_weights() -> dict[str, float]:
-    section = _schema_findings_section()
-    names = [name for name in _default_weights() if name != SCHEMA_CATEGORY]
-    found: dict[str, float] = {}
-    for name in names:
-        m = re.search(re.escape(name) + r" (\d+(?:\.\d+)?)", section)
-        assert m, f"re-spread weight for {name!r} missing from the schema scoring rule"
-        found[name] = float(m.group(1))
-    return found
+    kept = {n: w for n, w in _default_weights().items() if n != SCHEMA_CATEGORY}
+    return {n: round(w * 100.0 / sum(kept.values()), 1) for n, w in kept.items()}
 
 
-def test_rule_does_not_ask_for_a_non_numeric_category_score() -> None:
+def test_rule_asks_for_a_null_score_and_never_a_zero_or_a_text() -> None:
     section = _schema_findings_section()
     assert not re.search(r'score as `"?unverified"?`', section, re.IGNORECASE)
-    assert "(or `null`" not in section
-    assert "leave that category out of `categories`" in section
-    assert "never score it `0`" in section
+    assert "set its score to `null` (never score it `0`)" in section
+    assert "`audit_score.py` then renormalizes its 10% weight" in section
 
 
-def test_respread_weights_are_proportional_and_sum_to_100() -> None:
-    defaults = _default_weights()
-    assert defaults[SCHEMA_CATEGORY] == 10.0
-    respread = _respread_weights()
-    remaining = sum(w for n, w in defaults.items() if n != SCHEMA_CATEGORY)
-    for name, weight in respread.items():
-        assert abs(weight - defaults[name] * 100.0 / remaining) < 0.06, name
-    assert abs(sum(respread.values()) - 100.0) < 0.05
-
-
-def test_envelope_following_the_rule_passes_the_validator() -> None:
+def test_envelope_following_the_older_respread_rule_still_passes() -> None:
     respread = _respread_weights()
     scores = dict(zip(respread, (80, 70, 60, 50, 40, 90)))
     health = round(sum(respread[n] * scores[n] for n in respread) / 100.0)
@@ -91,28 +73,32 @@ def test_envelope_following_the_rule_passes_the_validator() -> None:
     assert result["errors"] == [], result
 
 
-def test_unverified_or_null_schema_score_is_rejected_by_the_validator() -> None:
-    """Documents why the rule drops the category rather than writing a placeholder score."""
-    defaults = _default_weights()
-    for placeholder in ("Unverified", None):
-        categories = [
-            {
-                "name": n,
-                "weight": w,
-                "score": placeholder if n == SCHEMA_CATEGORY else 70,
-            }
-            for n, w in defaults.items()
-        ]
-        data = {"summary": {"health_score": 70}, "categories": categories}
-        result = vad.validate_audit_data(data)
+def _envelope(schema_score, health) -> dict:
+    return {
+        "summary": {"health_score": health},
+        "categories": [
+            {"name": n, "weight": w, "score": schema_score if n == SCHEMA_CATEGORY else 70}
+            for n, w in _default_weights().items()
+        ],
+        "limitations": [
+            "Schema / Structured Data: not visible to non-crawler fetches; unverified for crawlers."
+        ],
+    }
+
+
+def test_envelope_following_the_rule_passes_the_validator() -> None:
+    assert vad.validate_audit_data(_envelope(None, 70))["errors"] == []
+
+
+def test_a_text_or_zero_schema_score_is_rejected_by_the_validator() -> None:
+    for placeholder, health in (("Unverified", 70), (0, 63)):
+        result = vad.validate_audit_data(_envelope(placeholder, health))
         assert result["status"] == "FAIL"
-        assert any(SCHEMA_CATEGORY in e and "score" in e for e in result["errors"])
+        assert any(SCHEMA_CATEGORY in e and "Use null" in e for e in result["errors"]), result
 
 
-def test_weighted_breakdown_template_allows_an_unscored_schema_row() -> None:
-    """The breakdown template must not promise "all 7 categories" when the rule
-    above can leave Schema unscored."""
+def test_weighted_breakdown_template_shows_an_unscored_category() -> None:
     raw = AUDIT_DELIVERABLES.read_text(encoding="utf-8")
     line = next(ln for ln in raw.splitlines() if "**Weighted Score Breakdown:**" in ln)
-    assert "all 7 categories" not in line
-    assert "Unverified (weight re-spread)" in line
+    assert "every category" in line
+    assert 'a row reading "Not measured"' in line

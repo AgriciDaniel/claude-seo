@@ -20,7 +20,7 @@ All page fetching goes through the project's existing scripts with SSRF protecti
 - `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_baseline.py <url>` -- capture a new baseline
 - `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_compare.py <url>` -- compare current state to baseline
 - `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_history.py <url>` -- show change history
-- `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_report.py <file> --output report.html` -- generate HTML report
+- `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run drift_report.py <file> --output drift-report.html --overwrite` -- generate HTML report
 
 Never use curl, wget, or raw HTTP requests. All fetching is handled by
 the bundled `fetch_page.py` module internally, which validates URLs against private/loopback
@@ -51,7 +51,7 @@ IP ranges.
 
 When drift is detected, recommend the appropriate skill:
 - Schema issues: `/seo schema <url>`
-- Performance regression: `/seo technical <url>` or `/seo google psi <url>`
+- Performance regression: `/seo technical <url>` or `/seo google pagespeed <url>`
 - Content/title changes: `/seo page <url>` or `/seo content <url>`
 - Canonical/indexability: `/seo technical <url>`
 
@@ -64,6 +64,9 @@ For comparisons, present:
 4. Offer HTML report generation for sharing with stakeholders
 
 ## Audit Persistence
+
+Write findings files only under `output_dir`. Without one (a standalone run), write none and
+return the results in your reply.
 
 If `output_dir` is provided by the audit orchestrator, write a partial findings
 file after the first analysis pass and overwrite it with the complete findings

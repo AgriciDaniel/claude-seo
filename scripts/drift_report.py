@@ -18,6 +18,11 @@ import os
 import sys
 from datetime import datetime, timezone
 
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
+
 # ---------------------------------------------------------------------------
 # Claude-SEO color palette
 # ---------------------------------------------------------------------------
@@ -344,10 +349,12 @@ def main():
     parser.add_argument(
         "--output", "-o",
         default=None,
-        help="Output HTML file path (default: stdout)",
+        help="Output .html file in the working or temporary folder (default: stdout)",
     )
+    output_file.add_overwrite_argument(parser)
 
     args = parser.parse_args()
+    output = output_file.target_or_error(parser, args.output, output_file.REPORT, args.overwrite)
 
     # Load comparison data
     if args.stdin:
@@ -357,7 +364,7 @@ def main():
         if not os.path.isfile(real_path):
             print(f"Error: File not found: {args.file}", file=sys.stderr)
             sys.exit(1)
-        with open(real_path, "r", encoding="utf-8") as f:
+        with open(real_path, "r", encoding="utf-8-sig") as f:
             raw = f.read()
     else:
         print("Error: Provide a JSON file path or use --stdin", file=sys.stderr)
@@ -375,9 +382,8 @@ def main():
 
     html_content = generate_html(comparison)
 
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(html_content)
+    if output:
+        output_file.write_text(output, html_content, args.overwrite)
         print(f"Report saved to {args.output}", file=sys.stderr)
     else:
         print(html_content)

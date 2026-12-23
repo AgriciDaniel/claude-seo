@@ -20,6 +20,9 @@ const FILE_TOOLS = new Set(["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"
 const SEARCH_TOOLS = new Set(["Grep", "Glob"]);
 const MAX_STDIN_BYTES = 16 * 1024 * 1024;
 const PROBE_SENTINEL = "CLAUDE_SEO_PY_OK";
+// As in scripts/runtime.py: no code from PYTHONPATH or the user site folder. Python then also ignores
+// PYTHONUTF8, so UTF-8 mode is an option here.
+const ISOLATED = ["-I", "-X", "utf8"];
 // Oldest Python that can parse the hook scripts (from __future__ import annotations).
 const MIN_PYTHON = [3, 7];
 // Filesystems that are case-insensitive by default; mirrors _norm_compare in pretool-guard.py.
@@ -272,6 +275,8 @@ function checkCredentialStoreFast(toolName, toolInput) {
       return { decision: "allow", reason: "" };
     }
   }
+  // Grep returns the text of every file below its root; Glob returns names only.
+  const grepRoots = toolName === "Grep" ? rawPaths.slice() : [];
   if (SEARCH_TOOLS.has(toolName)) {
     rawPaths.push(...searchPatternTargets(toolName, toolInput, rawPaths.slice()));
   }
@@ -348,6 +353,30 @@ function checkCredentialStoreFast(toolName, toolInput) {
     }
   }
 
+  for (const rawPath of grepRoots) {
+    const expanded = expandTilde(rawPath, homeDir);
+    const roots = uniqueList([path.resolve(expanded), resolveRealPath(expanded)]);
+    const holds = (target) => fs.existsSync(target) && roots.some((root) => isWithin(target, root));
+    const store = protectedDirs.find(holds);
+    if (store) {
+      return {
+        decision: "block",
+        reason:
+          `Grep from '${rawPath}' is blocked: it would also read '${store}', an isolated ` +
+          "claude-seo credential/config store. Search a narrower folder that does not contain it.",
+      };
+    }
+    const shared = askHit ? undefined : sharedClaudeFiles.find(holds);
+    if (shared) {
+      askHit = {
+        decision: "ask",
+        reason:
+          `Grep from '${rawPath}' would also read shared Claude Code config ('${shared}'), ` +
+          "which may contain MCP or API secrets. Confirm, or search a narrower folder.",
+      };
+    }
+  }
+
   return askHit || { decision: "allow", reason: "" };
 }
 
@@ -380,7 +409,7 @@ function probe(candidate) {
   // Must parse on Python 2 as well, so an old interpreter is skipped instead of crashing later.
   const script =
     `import sys; print('${PROBE_SENTINEL}' if sys.version_info >= (${MIN_PYTHON.join(", ")}) else 'TOO_OLD')`;
-  const result = spawnSync(candidate.exe, [...candidate.args, "-c", script], {
+  const result = spawnSync(candidate.exe, [...candidate.args, "-I", "-c", script], {
     encoding: "utf8",
   });
   const stdout = (result.stdout || "").trim();
@@ -436,20 +465,11 @@ function readAllStdin(callback, maxBytes = MAX_STDIN_BYTES) {
 
 function runPythonHook(hookScript, hookArgs, spawnOpts, failClosed = false) {
   const errorExitCode = failClosed ? 2 : 1;
-  const opts = {
-    ...spawnOpts,
-    env: {
-      ...process.env,
-      PYTHONUTF8: "1",
-      PYTHONIOENCODING: "utf-8",
-      ...(spawnOpts && spawnOpts.env ? spawnOpts.env : {}),
-    },
-  };
   for (const candidate of pythonCandidates()) {
     if (!probe(candidate)) {
       continue;
     }
-    const result = spawnSync(candidate.exe, [...candidate.args, hookScript, ...hookArgs], opts);
+    const result = spawnSync(candidate.exe, [...candidate.args, ...ISOLATED, hookScript, ...hookArgs], spawnOpts);
     if (result.error) {
       continue;
     }
@@ -482,6 +502,11 @@ function handlePretoolGuard(hookScript, hookArgs, stdinText, overflow) {
     process.exit(2);
   }
   if (!stdinText || !stdinText.trim()) {
+    // The gates for paid and read-only MCP tools pass this flag in hooks.json.
+    if (hookArgs.includes("--fail-closed")) {
+      console.error("Blocked by claude-seo PreToolUse guard: the PreToolUse event is empty.");
+      process.exit(2);
+    }
     process.exit(0);
   }
 

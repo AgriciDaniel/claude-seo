@@ -100,6 +100,49 @@ def test_short_pages_reach_the_cap_and_preserve_metrics_and_targeting(ads):
     }
 
 
+NO_METRICS = {"keyword": "rare", "avg_monthly_searches": None, "competition": "UNSPECIFIED",
+              "competition_index": None, "low_top_of_page_bid": None, "high_top_of_page_bid": None}
+
+
+def test_an_idea_without_metrics_is_unknown_and_a_real_zero_stays_zero(ads):
+    ads({"": {"results": [{"text": "rare"}, _idea("zero", 0), _idea("one", 100)]}})
+
+    ideas = keyword_planner.generate_keyword_ideas(["seo"])["ideas"]
+
+    assert [(i["keyword"], i["avg_monthly_searches"]) for i in ideas] == [
+        ("one", 100), ("rare", None), ("zero", 0)]
+    assert ideas[1] == {**NO_METRICS, "monthly_volumes": []}
+    assert ideas[2]["competition_index"] == 50
+
+
+def test_a_volume_without_metrics_is_unknown_in_json_and_text(monkeypatch, capsys):
+    client = GoogleAdsClient(credentials=AnonymousCredentials(), developer_token="unit-test", use_proto_plus=True)
+    response = type(client.get_type("GenerateKeywordHistoricalMetricsResponse"))(
+        results=[{"text": "rare"}, {"text": "zero", "keyword_metrics": {"avg_monthly_searches": 0}}])
+
+    class Service:
+        def generate_keyword_historical_metrics(self, request):
+            return response
+
+    monkeypatch.setattr(client, "get_service", lambda name: Service())
+    monkeypatch.setattr(keyword_planner, "_build_ads_client", lambda: (client, "1234567890"))
+    found = keyword_planner.get_keyword_volumes(["rare", "zero"])["keywords"]
+    assert found[0] == NO_METRICS
+    assert found[1]["avg_monthly_searches"] == 0
+
+    monkeypatch.setattr(sys, "argv", ["keyword_planner.py", "volume", "rare,zero"])
+    keyword_planner.main()
+    rare, zero = capsys.readouterr().out.splitlines()[1:]
+    assert "Vol:  no data" in rare and "Vol:        0" in zero
+
+
+def test_text_output_of_ideas_says_no_data(ads, monkeypatch, capsys):
+    ads({"": {"results": [{"text": "rare"}]}})
+    monkeypatch.setattr(sys, "argv", ["keyword_planner.py", "ideas", "seo"])
+    keyword_planner.main()
+    assert "Vol:  no data" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("limit", [1, 2])
 def test_limit_within_or_at_first_page_does_not_request_next_page(ads, limit):
     calls = ads({

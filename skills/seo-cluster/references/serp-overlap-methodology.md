@@ -148,7 +148,7 @@ compared below depth 10 can carry one decimal (6.7).
 ## Data Source Priority
 
 1. **DataForSEO** (if available): Most reliable, consistent SERP data. Use
-   `serp_organic_live_advanced` with `location_code: 2840` (US) and `language_code: "en"`.
+   `serp_organic_live_advanced` with `location_name: "United States"` and `language_code: "en"`.
 2. **WebSearch** (fallback): Adequate for clustering but results may vary by session.
    Run multiple searches for the same keyword and use the most common result set.
 

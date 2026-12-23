@@ -48,6 +48,17 @@ on stdout. `output_written` indicates whether HTML was saved. On fetch errors,
 the output file is left untouched. Without `--json`, existing text output is
 unchanged.
 
+`--output` of `fetch_page.py`, `render_page.py` (also `--json-ld-output`), `crawl_site.py`,
+`keyword_discover.py`, `drift_report.py`, `product_matrix.py`, `content_humanize.py` and `agentic_fix.py` writes only a
+data file, such as `.html` or `.json`, in the current folder or the temporary folder. Links, hidden
+folders and names that other tools run or follow (`requirements.txt`, `package.json`, `CLAUDE.md`)
+are refused. Folders that tools load from, such as `.claude`, `.git` and `.github`, are refused even when
+you work inside them or when `TMPDIR` names them; a project copy below `.claude/worktrees` is fine. An existing file stays as it is unless you add `--overwrite`; an existing `index.html` is never replaced. The output
+folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` follows the same places, and
+`capture_screenshot.py` also takes a folder in your home directory. New files in such a folder replace files of an
+earlier run that have the same name. To save somewhere else,
+change to that folder first.
+
 ## Command List
 
 ### `/seo setup`
@@ -73,7 +84,7 @@ Full website SEO audit with parallel analysis.
 **What it does:**
 1. Runs Stage 0 fetch-once corpus sharing (`crawl_site.py` default 100 pages, ceiling 500; `keyword_discover.py`)
 2. Detects business type
-3. Delegates to up to 18 specialist subagents in parallel (11 always-on, including `seo-cluster`, `seo-agentic`, `seo-sxo`, and `seo-backlinks` + 7 conditional: `seo-google`, `seo-posthog`, `seo-dataforseo`, `seo-local`, `seo-maps`, `seo-ecommerce`, `seo-drift`). The Matomo extension adds a 19th, `seo-matomo`, when it is installed and configured
+3. Delegates to up to 18 specialist subagents, at most 10 at the same time (11 always-on, including `seo-cluster`, `seo-agentic`, `seo-sxo`, and `seo-backlinks` + 7 conditional: `seo-google`, `seo-posthog`, `seo-dataforseo`, `seo-local`, `seo-maps`, `seo-ecommerce`, `seo-drift`). The Matomo extension adds a 19th, `seo-matomo`, when it is installed and configured
 4. Generates SEO Health Score (0-100) and validates `audit-data.json`
 5. Creates prioritized action plan, Ready-to-Paste Fix Kit, and optional PDF/Interactive HTML Workbench
 
@@ -184,9 +195,9 @@ The last step for an article that already exists as a Markdown or MDX file. It r
 - Reads the default branch from `origin`, checks its name, and checks for an existing post with the same slug there
 - Writes the post and copies only image files that sit inside the article's folder or the site repo (no `..`, no symlinks out), each with its own name, stages exactly those files, and commits with a message file
 - Never writes outside the site repo or over an existing file, ignored files included: target folders that are symlinks and targets that already exist are refused before anything is written
-- Needs a remote named `origin`; asks before pushing the branch or opening a Pull Request, names the GitHub repository (`owner/name`, read from `origin`) in that question and opens the PR there; never pushes to the default branch
+- Needs a remote named `origin`. Makes a plan with the remote, the commit and every file; pushes the branch and opens the Pull Request only after you approve that plan; never pushes to the default branch
 - Leaves your repository on the new `seo/<slug>` branch and tells you how to switch back
-- Publishes to a CMS only when you ask and have a CMS tool connected (off by default, draft first)
+- Creates a draft in a CMS only when you ask and have a CMS tool connected (off by default). It never sets a post live; you publish it in the CMS
 
 ---
 
@@ -407,7 +418,7 @@ Local SEO analysis covering Google Business Profile, citations, reviews, and the
 
 ### `/seo maps [command] [args]`
 
-Maps intelligence: geo-grid rank tracking, GBP profile audits, review intelligence, cross-platform NAP verification, competitor radius mapping.
+Maps intelligence: geo-grid rank tracking, GBP profile audits, review intelligence, cross-platform NAP verification, competitor radius mapping. The geo-grid, live profile and reviews need DataForSEO server 3.x, which you install yourself; the extension here installs 2.8.10, which has only business listings.
 
 **Examples:**
 ```
@@ -508,7 +519,7 @@ SEO drift monitoring. Captures baselines of SEO-critical page elements and compa
 
 **What it tracks:** title, meta description, canonical, hreflang, Open Graph, schema, headings, internal links, robots, sitemap entry, indexability, Core Web Vitals, response status, redirect chain.
 
-**17 comparison rules** classify changes by severity (CRITICAL, HIGH, MEDIUM). SQLite-backed baselines.
+**17 comparison rules** classify changes by severity (CRITICAL, WARNING, INFO). SQLite-backed baselines.
 
 ---
 
@@ -547,16 +558,15 @@ FLOW framework integration: evidence-led prompts for the Find, Leverage, Optimiz
 /seo flow win https://example.com/page
 /seo flow local https://example.com
 /seo flow prompts
-/seo flow sync
 ```
 
-**41 prompts** sourced from FLOW (CC BY 4.0). Each prompt is grounded in a specific evidence source (SERP data, GSC, GA4, customer interviews) with attribution preserved.
+The prompts come from FLOW (CC BY 4.0): one stage prompt with a topic field, and three for the Win stage.
 
 ---
 
 ### `/seo google [command] [url]`
 
-Google SEO APIs. 4-tier credential system covering PageSpeed Insights, CrUX, CrUX History, Search Console, URL Inspection, Indexing API, GA4, and Keyword Planner.
+Google SEO APIs. Tiered credential system covering PageSpeed Insights, CrUX, CrUX History, Search Console, URL Inspection, Indexing API, GA4, and Keyword Planner.
 
 **Setup & reporting:**
 ```
@@ -572,7 +582,7 @@ Google SEO APIs. 4-tier credential system covering PageSpeed Insights, CrUX, CrU
 ```
 /seo google pagespeed <url>            # PageSpeed Insights (lab) + CWV
 /seo google crux <url>                 # CrUX field data
-/seo google crux-history <url>         # 25-week CrUX history
+/seo google crux-history <url>         # Weekly CrUX history (25 weeks, up to 40 with --weeks)
 ```
 
 **Search Console / Indexing (Tier 1):**
@@ -597,8 +607,8 @@ Use Indexing API commands only for pages with JobPosting or BroadcastEvent embed
 /seo google nlp <url-or-text>          # NLP content analysis
 /seo google entities <url-or-text>     # Entity extraction
 /seo google entity <query>             # Entity lookup
-/seo google keywords <seed>            # Keyword Planner ideas (Tier 3)
-/seo google volume <keywords>          # Keyword search volume (Tier 3)
+/seo google keywords <seed>            # Keyword Planner ideas
+/seo google volume <keywords>          # Keyword search volume
 /seo google youtube <query>            # YouTube search
 /seo google youtube-video <video_id>   # YouTube video analysis
 /seo google safety <url>               # Safe Browsing check
@@ -606,10 +616,10 @@ Use Indexing API commands only for pages with JobPosting or BroadcastEvent embed
 
 **Tiers:**
 - Tier 0 (API key only): PSI, CrUX, CrUX History
-- Tier 1 (+ OAuth or Service Account): GSC, URL Inspection, Indexing API
+- Tier 1 (+ OAuth or Service Account): GSC, URL Inspection, Indexing API. A gcloud sign-in covers Search Console only
   (an OAuth sign-in is read-only by default; add `--indexing` to `google_auth.py --auth` for the Indexing API)
 - Tier 2 (+ GA4 property config): GA4 organic traffic
-- Tier 3 (+ Google Ads developer token): Keyword Planner
+- Keyword Planner, separate from the tiers: `ads_customer_id`, `google_auth.py --auth --ads --creds <client file>`, and Basic access to the Google Ads API for your Cloud project
 
 PDF and HTML reports generated via WeasyPrint and matplotlib.
 
@@ -617,9 +627,9 @@ PDF and HTML reports generated via WeasyPrint and matplotlib.
 
 ### `/seo image-gen [use-case] <description>`
 
-AI image generation for SEO assets (extension). Powered by Gemini via nanobanana-mcp.
+AI image generation for SEO assets (extension). The bundled scripts call the Google Gemini API.
 
-**Prerequisites:** Banana extension installed (`./extensions/banana/install.sh`)
+**Prerequisites:** a Google AI API key with billing enabled (`./extensions/banana/install.sh` stores it). There is no free tier for image models.
 
 **Use Cases:**
 ```
@@ -634,8 +644,9 @@ AI image generation for SEO assets (extension). Powered by Gemini via nanobanana
 **What it does:**
 1. Maps SEO use case to optimized domain mode, aspect ratio, and resolution
 2. Constructs 6-component Reasoning Brief (Creative Director pipeline)
-3. Generates image via Gemini API
-4. Provides SEO checklist (alt text, file naming, WebP, schema markup)
+3. Shows a plan with the usual price and the highest cost, and waits for your approval
+4. Generates the image via the Gemini API
+5. Provides SEO checklist (alt text, file naming, WebP, AI label, schema markup)
 
 ---
 
@@ -657,7 +668,7 @@ Full-site crawling and URL discovery via Firecrawl MCP (extension).
 - `crawl` walks the site discovering URLs and capturing content
 - `map` returns the full URL inventory for a domain
 - `scrape` extracts a single page in a model-friendly format
-- `search` searches within a crawled site for a query
+- `search` searches the web for a query, limited to one site
 
 ---
 
@@ -692,7 +703,7 @@ Live SEO data via DataForSEO MCP server (extension). 23 data commands across 9 A
 /seo dataforseo intersection <domains>      # Keyword/backlink overlap
 /seo dataforseo traffic <domains>           # Traffic estimation
 /seo dataforseo subdomains <domain>         # Subdomains with ranking data
-/seo dataforseo top-searches <domain>       # Top queries mentioning domain
+/seo dataforseo top-searches <domain>       # Popular queries that contain the brand name
 ```
 
 **Technical / On-Page:**
@@ -704,7 +715,7 @@ Live SEO data via DataForSEO MCP server (extension). 23 data commands across 9 A
 
 **Content & Business Data:**
 ```
-/seo dataforseo content <keyword/url>       # Content analysis and trends
+/seo dataforseo content <keyword>           # Content analysis and trends
 /seo dataforseo listings <keyword>          # Business listings search
 ```
 
@@ -738,7 +749,7 @@ Bing Webmaster Tools + IndexNow (extension). The `seo-bing` skill ships with the
 
 ### `/seo matomo [command] [site-id]`
 
-Matomo Reporting API (extension). **Prerequisites:** Matomo extension installed (`./extensions/matomo/install.sh`), which writes the instance URL, API token, and optional default site ID to `~/.config/claude-seo/matomo.json` (0600), or to `matomo.json` in `CLAUDE_SEO_PROFILE_DIR` when it is set. `MATOMO_URL`, `MATOMO_API_TOKEN`, and `MATOMO_SITE_ID` in the environment override the file. Works against self-hosted Matomo or Matomo Cloud; an instance on a private address must be named in `CLAUDE_SEO_LOCAL_TARGETS`.
+Matomo Reporting API (extension). **Prerequisites:** a script install of Claude SEO (not the plugin) with the Matomo extension installed (`./extensions/matomo/install.sh`), which writes the instance URL, API token, and optional default site ID to `~/.config/claude-seo/matomo.json` (0600), or to `matomo.json` in `CLAUDE_SEO_PROFILE_DIR` when it is set. `MATOMO_URL`, `MATOMO_API_TOKEN`, and `MATOMO_SITE_ID` in the environment override the file. Works against self-hosted Matomo or Matomo Cloud; an instance on a private address must be named in `CLAUDE_SEO_LOCAL_TARGETS`.
 
 Use as a GA4 alternative or supplement when you want full data ownership, no Google dependency, or privacy-first analytics.
 ```
@@ -778,7 +789,7 @@ spawns the `seo-posthog` agent automatically when the MCP is connected.
 
 ### `/seo unlighthouse <url>`
 
-Multi-page Lighthouse audit via Unlighthouse (extension, MIT, no API quota). **Prerequisites:** Node.js 22+ and the unlighthouse npm package (`./extensions/unlighthouse/install.sh`).
+Multi-page Lighthouse audit via Unlighthouse (extension, MIT, no API quota). **Prerequisites:** a script install of Claude SEO (not the plugin), Node.js 22+ and the unlighthouse npm package (`./extensions/unlighthouse/install.sh`).
 ```
 /seo unlighthouse https://example.com
 /seo unlighthouse https://example.com --device desktop
@@ -808,7 +819,7 @@ Uncapped, sitemap-complete crawl of a Shopify store you administer, signed with 
 | `/seo technical <url>` | Technical SEO across 9 categories |
 | `/seo content <url>` | E-E-A-T and content quality |
 | `/seo content-brief <topic>` | Detailed content brief: keywords, outline, internal links |
-| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (asks before push) |
+| `/seo publish <file> [repo]` | Pre-publish checks on an existing article, then a Git branch and PR (after you approve the plan) |
 | `/seo schema <url>` | Schema markup detection, validation, generation |
 | `/seo sitemap <url>` | Sitemap validation |
 | `/seo sitemap generate` | Create new sitemap with industry templates |

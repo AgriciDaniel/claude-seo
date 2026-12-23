@@ -26,7 +26,7 @@ Real Chrome user experience data from the Chrome UX Report.
 | Best Practices | {bp_score}/100 |
 | SEO | {seo_score}/100 |
 
-## CrUX History Trends (25-week)
+## CrUX History Trends ({weeks} weeks)
 
 | Metric | Direction | Change | Earliest → Latest |
 |--------|-----------|--------|-------------------|
@@ -34,9 +34,11 @@ Real Chrome user experience data from the Chrome UX Report.
 
 ## Top Opportunities
 
-| Opportunity | Estimated Savings |
-|-------------|-------------------|
+| Opportunity | Estimated Savings | Metric |
+|-------------|-------------------|--------|
 {opportunities_table}
+
+Savings are Lighthouse estimates that overlap. Do not add them up.
 
 ## Recommendations
 

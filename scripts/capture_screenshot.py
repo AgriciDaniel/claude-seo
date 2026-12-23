@@ -79,6 +79,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from urllib.parse import ParseResult, urlparse
 
 try:
@@ -98,6 +99,7 @@ except ImportError:
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import output_file  # noqa: E402
 from browser_proxy import (  # noqa: E402
     PageNotLoadedError,
     chromium_sandboxed,
@@ -547,31 +549,15 @@ def capture_screenshot(
     return result
 
 
-def _within(path: str, root: str) -> bool:
-    """True when ``path`` is ``root`` or inside it (both already resolved)."""
-    try:
-        return os.path.commonpath([path, root]) == root
-    except ValueError:  # different drives on Windows
-        return False
-
-
-def safe_output_dir(path: str) -> str | None:
-    """Resolve ``path`` and return it when it lies within the current
-    directory or the home directory, else None.
-
-    Both roots are resolved too: a plain string prefix check let
-    ``/home/user2`` pass for ``/home/user``, and a symlinked home (for
-    example ``/home`` -> ``/var/home``) never matched a resolved path.
-    """
-    resolved = os.path.realpath(path)
-    roots = (os.path.realpath(os.getcwd()), os.path.realpath(os.path.expanduser("~")))
-    return resolved if any(_within(resolved, root) for root in roots) else None
+def output_roots() -> list[Path]:
+    """Screenshots may also go to any folder in the home directory, such as ~/shots."""
+    return [Path(os.path.realpath(folder)) for folder in (os.getcwd(), os.path.expanduser("~"))]
 
 
 def main():
     parser = argparse.ArgumentParser(description="Capture web page screenshots")
     parser.add_argument("url", help="URL to capture")
-    parser.add_argument("--output", "-o", default="screenshots", help="Output directory")
+    parser.add_argument("--output", "-o", default="screenshots", help="Output directory in the current or home directory")
     parser.add_argument("--viewport", "-v", default="desktop", choices=VIEWPORTS.keys())
     parser.add_argument("--all", "-a", action="store_true", help="Capture all viewports")
     parser.add_argument("--full", "-f", action="store_true", help="Capture full page")
@@ -591,11 +577,7 @@ def main():
 
     args = parser.parse_args()
 
-    # Sanitize output path - prevent directory traversal
-    output_dir = safe_output_dir(args.output)
-    if output_dir is None:
-        print("Error: Output path must be within current directory or home directory", file=sys.stderr)
-        sys.exit(1)
+    output_dir = output_file.folder_or_error(parser, args.output, "*.png", roots=output_roots())
 
     # Create output directory
     os.makedirs(output_dir, exist_ok=True)

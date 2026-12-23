@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
-SKILL_DIR="${HOME}/.claude/skills/seo-bing"
+SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+# shellcheck source=extensions/common.sh
+. "${SOURCE_DIR}/../common.sh"
 CONFIG_DIR="${CLAUDE_SEO_PROFILE_DIR:-${HOME}/.config/claude-seo}"
 CONFIG_JSON="${CONFIG_DIR}/bing-webmaster.json"
 SETTINGS_JSON="${HOME}/.claude/settings.json"
-[ -d "${SKILL_DIR}" ] && rm -rf "${SKILL_DIR}" && echo "✓ Removed ${SKILL_DIR}"
+ext_remove "skills/seo-bing" "seo-bing"
 [ -f "${CONFIG_JSON}" ] && rm -f "${CONFIG_JSON}" && echo "✓ Removed ${CONFIG_JSON}"
 if [ -f "${SETTINGS_JSON}" ]; then
-  python3 - "${SETTINGS_JSON}" <<'PY'
+  python3 -I - "${SETTINGS_JSON}" <<'PY'
 import json, os, sys, tempfile
 
-path = sys.argv[1]
+# A linked settings.json (dotfiles) stays a link: write to its target.
+path = os.path.realpath(sys.argv[1])
 try:
     with open(path, "r", encoding="utf-8") as fh:
         data = json.load(fh)

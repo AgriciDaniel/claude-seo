@@ -27,12 +27,11 @@ ROOT = Path(__file__).resolve().parents[1]
 INSTALLERS = {
     "extensions/dataforseo/install.sh": (["field.json"], "CLAUDE_SEO_SECRET"),
     "extensions/firecrawl/install.sh": ([], "CLAUDE_SEO_SECRET"),
-    "extensions/banana/install.sh": ([], "CLAUDE_SEO_SECRET"),
     "extensions/bing-webmaster/install.sh": (["https://e.test/key.txt"], "CLAUDE_SEO_SECRET"),
 }
 BASE_ENV = {"CLAUDE_SEO_USERNAME": "user", "CLAUDE_SEO_INDEXNOW_KEY": "idx"}
 
-_HEREDOC_RE = re.compile(r"python3 - [^\n]*<<'PY'\n(.*?)\nPY\n", re.DOTALL)
+_HEREDOC_RE = re.compile(r"python3 -I - [^\n]*<<'PY'\n(.*?)\nPY\n", re.DOTALL)
 
 
 def _extract_writer(text: str) -> str:

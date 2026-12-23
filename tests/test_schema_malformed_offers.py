@@ -17,7 +17,10 @@ def test_scalar_offers_fail_validation(offers):
                for f in result["findings"])
 
 
-@pytest.mark.parametrize("offers", [{"@type": "Offer"}, [{"@type": "Offer"}]])
+OFFER = {"@type": "Offer", "price": 12, "priceCurrency": "EUR"}
+
+
+@pytest.mark.parametrize("offers", [OFFER, [OFFER]])
 def test_offer_object_and_list_remain_supported(offers):
     result = validate({"@type": "Product", "name": "Book", "image": "book.jpg", "offers": offers})
     assert result["ok"] is True

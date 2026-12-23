@@ -18,7 +18,14 @@ main() {
     echo "════════════════════════════════════════"
 
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
-    [ ! -d "${SKILL_DIR}/seo" ] && { echo "✗ claude-seo base not installed."; exit 1; }
+    # The plugin does not ship this skill, and a copy has no ${CLAUDE_PLUGIN_ROOT}
+    # to find the plugin's launcher with, so a plugin install is refused.
+    if [ ! -d "${SKILL_DIR}/seo" ]; then
+        echo "✗ The Matomo extension needs a script install of Claude SEO (${SKILL_DIR}/seo)."
+        echo "  Its skill cannot run the scripts of a plugin install. Nothing was installed."
+        echo "  To make a script install, run install.sh of claude-seo. See docs/INSTALLATION.md."
+        exit 1
+    fi
 
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     REPO_ROOT="$(cd "${SOURCE_DIR}/../.." >/dev/null 2>&1 && pwd)"
@@ -47,6 +54,10 @@ main() {
     read -rp "Default site ID (idSite, optional, e.g. 1): " MATOMO_SITE_ID
     echo
 
+    # shellcheck source=extensions/common.sh
+    . "${SOURCE_DIR}/../common.sh"
+    ext_claim "agents/seo-matomo.md" "seo-matomo"
+    ext_claim "skills/seo-matomo" "seo-matomo"
     mkdir -p "${SKILL_DIR}/seo-matomo"
     sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
         "${SOURCE_DIR}/skills/seo-matomo/SKILL.md" > "${SKILL_DIR}/seo-matomo/SKILL.md"
@@ -55,6 +66,7 @@ main() {
     mkdir -p "${AGENTS_DIR}"
     sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
         "${SOURCE_DIR}/agents/seo-matomo.md" > "${AGENTS_DIR}/seo-matomo.md"
+    ext_record "seo-matomo" "skills/seo-matomo" "agents/seo-matomo.md"
     echo "✓ Installed agent: ${AGENTS_DIR}/seo-matomo.md"
 
     # Credentials go to matomo.json (0600, atomic) in ~/.config/claude-seo/,
@@ -64,7 +76,7 @@ main() {
     # business in it. matomo_auth.py still falls back to the MATOMO_*
     # environment variables, which stays the right choice on a shared machine.
     [ -f "${MATOMO_AUTH}" ] || { echo "✗ ${MATOMO_AUTH} not found."; exit 1; }
-    CLAUDE_SEO_SECRET="${MATOMO_TOKEN}" python3 - "${MATOMO_AUTH}" "${MATOMO_URL}" "${MATOMO_SITE_ID}" <<'PY'
+    CLAUDE_SEO_SECRET="${MATOMO_TOKEN}" python3 -I - "${MATOMO_AUTH}" "${MATOMO_URL}" "${MATOMO_SITE_ID}" <<'PY'
 import importlib.util, os, sys
 
 # PowerShell 5.1 drops an empty string argument to a native command, so the
@@ -89,8 +101,8 @@ PY
 
     echo
     echo "Done. Verify with:"
-    echo "  \"\${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run matomo_auth.py --check"
-    echo "  \"\${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run matomo_report.py check --json"
+    echo "  \"\$HOME/.claude/skills/seo/scripts/claude-seo\" run matomo_auth.py --check"
+    echo "  \"\$HOME/.claude/skills/seo/scripts/claude-seo\" run matomo_report.py check --json"
     echo "MATOMO_URL / MATOMO_API_TOKEN / MATOMO_SITE_ID still override the file."
     echo "Full docs: extensions/matomo/docs/MATOMO-SETUP.md"
 }

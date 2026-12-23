@@ -9,12 +9,14 @@ GA4 + Ads in EU. The operational effect for SEO audits:
   after the DMA enforcement date (an inference: Google publishes no
   measurement of this). Treat year-over-year CTR comparisons across that
   boundary with care.
-- GA4 organic-traffic reports for EU users show systematic
-  under-reporting when consent-mode v2 is configured as "denied for
-  ad_storage" (a common EEA setup defaults every consent type to denied
-  until the user consents).
-  Conversion modelling fills the gap, but the raw counts are lower
-  than pre-2024.
+- GA4 organic-traffic reports for EU users can be too low when Consent Mode
+  denies `analytics_storage` (a common EEA setup denies every consent type
+  until the user agrees). GA4 then receives only cookieless pings. It can fill
+  the gap in users and sessions with **behavioral modeling**, but only for
+  eligible properties (at least 1,000 events a day with `analytics_storage`
+  denied for 7 days, and at least 1,000 daily users who agreed on 7 of the last
+  28 days) and only in reports that use the Blended reporting identity. Event
+  counts are never modeled.
 
 ## What the seo-google skill should do
 
@@ -23,8 +25,9 @@ GA4 + Ads in EU. The operational effect for SEO audits:
    apples-to-apples (DMA + consent-mode v2 took effect)."
 2. **When pulling GA4 organic traffic**, surface the consent-mode
    configuration if it is visible. If default consent denies
-   ad_storage or analytics_storage for EEA users, note "EU traffic
-   counts are conservative; conversion-modelled uplift may apply."
+   `analytics_storage` for EEA users, note "EU traffic counts may be too
+   low; GA4 models the gap only if the property is eligible." Do not blame
+   `ad_storage`: it controls advertising cookies.
 3. **Do not lecture the user on cookie consent UX**: that's a legal
    team / engineering concern outside SEO scope. Just attach the
    diagnostic note.
@@ -35,6 +38,8 @@ GA4 + Ads in EU. The operational effect for SEO audits:
   including `ad_user_data` and `ad_personalization`, set before any tags
   fire; https://developers.google.com/tag-platform/security/guides/consent).
 - `ads_data_redaction` flag set on EU traffic.
+- Consent Mode covers ad data. Since 2026-06-15 it is the only control for
+  Google Ads cookies and IDs; turning Google Signals off no longer limits them.
 - Server-side tagging at consent transitions (recommended pattern;
   not legally required).
 
@@ -61,5 +66,8 @@ For audits as of September 2026:
 - Google's third-party cookie reversal: https://privacysandbox.google.com/blog/privacy-sandbox-next-steps
 - Privacy Sandbox API retirements (2025-10-17): https://privacysandbox.google.com/blog/update-on-plans-for-privacy-sandbox-technologies
 - Consent Mode v2, EEA consent updates: https://support.google.com/google-ads/answer/13695607
+- Consent types and GA4: https://support.google.com/analytics/answer/9976101
+- Behavioral modeling: https://support.google.com/analytics/answer/11161109
+- Google Signals change of 2026-06-15: https://support.google.com/analytics/answer/17016975
 
-Last verified: 2026-09-23.
+Last verified: GA4 consent, modeling and Signals 2026-12-22; the rest 2026-09-23.

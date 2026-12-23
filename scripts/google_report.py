@@ -48,7 +48,12 @@ except ImportError:
         except ImportError:
             _validate_audit_mod = None
 
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import output_file  # noqa: E402
+
 validate_audit_data = getattr(_validate_audit_mod, "validate_audit_data", None)
+_audit_score = getattr(_validate_audit_mod, "audit_score", None)
 _is_live_assistant_visibility_source = getattr(
     _validate_audit_mod, "is_live_assistant_visibility_source", None
 )
@@ -225,16 +230,60 @@ def _to_number(val, default=None):
     return default
 
 
-def _gsc_row_query(row) -> str:
-    """Extract a query string safely from a GSC row dict."""
+def _gsc_row_query(row, key_index: int = 0) -> str:
+    """The query of a GSC row dict, or its key at ``key_index`` (the page of a page row)."""
     row = _as_dict(row)
     q = row.get("query")
     if q is not None and str(q) != "":
         return str(q)
     keys = _as_list(row.get("keys"))
-    if keys and keys[0] is not None and str(keys[0]) != "":
-        return str(keys[0])
+    if key_index < len(keys) and keys[key_index] is not None and str(keys[key_index]) != "":
+        return str(keys[key_index])
     return "?"
+
+
+# Search Console dimension -> (one, many) as a reader would name the rows.
+_GSC_ROW_NOUNS = {
+    "query": ("query", "queries"),
+    "page": ("page", "pages"),
+    "country": ("country", "countries"),
+    "device": ("device", "devices"),
+    "date": ("date", "dates"),
+    "hour": ("hour", "hours"),
+    "searchAppearance": ("search appearance", "search appearances"),
+}
+
+
+def _gsc_dimensions(gsc: dict) -> list[str]:
+    """The dimensions of the exported rows, in order, read from the row keys."""
+    for row in _as_list(_as_dict(gsc).get("rows")):
+        if isinstance(row, dict):
+            return [name for name in row if name in _GSC_ROW_NOUNS]
+    return []
+
+
+def _gsc_row_nouns(gsc: dict) -> tuple[str, str, str]:
+    """(one, many, counted) for the rows of a Search Console export.
+
+    ``one`` and ``many`` name what the first column shows. ``counted`` is what
+    ``row_count`` counts: with two dimensions a row is a combination, so it is
+    "rows" and not "queries". Exports that do not name their dimensions held
+    queries, except where Google returns none.
+    """
+    gsc = _as_dict(gsc)
+    dims = _gsc_dimensions(gsc)
+    if dims:
+        one, many = _GSC_ROW_NOUNS["query" if "query" in dims else dims[0]]
+    elif gsc.get("scope") == "generativeAi" or gsc.get("search_type") in ("discover", "googleNews"):
+        one, many = "row", "rows"
+    else:
+        one, many = _GSC_ROW_NOUNS["query"]
+    return one, many, "rows" if len(dims) > 1 else many
+
+
+def _gsc_ai_suffix(gsc: dict) -> str:
+    """Marks a total that counts generative AI features only."""
+    return " (Generative AI)" if _as_dict(gsc).get("scope") == "generativeAi" else ""
 
 
 def _mobile_pagespeed(data):
@@ -449,6 +498,15 @@ def _date_range_overlaps(start_date: str, end_date: str, overlap_start: str, ove
 
 
 def _gsc_anomaly_warning(gsc_data: dict) -> str:
+    """The data errors gsc_query.py found for this report and period, joined.
+
+    Older exports have no ``warnings``; for them the one error known then is
+    checked against the dates.
+    """
+    warnings = [w for w in _as_list(_as_dict(gsc_data).get("warnings"))
+                if isinstance(w, str) and "logging error" in w]
+    if warnings:
+        return " ".join(warnings)
     dr = _as_dict(_as_dict(gsc_data).get("date_range"))
     if _date_range_overlaps(
         dr.get("start"), dr.get("end"), GSC_ANOMALY_START, GSC_ANOMALY_END
@@ -2656,6 +2714,7 @@ def _build_cover_score_ring_svg(
     score_label=None,
     score_suffix="/100",
     accent_color="#1e3a5f",
+    partial=None,
 ) -> str:
     """Build an inline SVG radial score donut ring for the executive cover."""
     accent = _sanitize_hex_color(accent_color, default=BRAND["primary"])
@@ -2690,6 +2749,14 @@ def _build_cover_score_ring_svg(
         status_text = str(score_label or "Score")
         pill_bg, pill_fg = "#f1f5f9", "#4a5568"
 
+    partial_html = ""
+    if partial:
+        status_text, pill_bg, pill_fg = partial["label"].capitalize(), "#fdf8ef", "#9a5209"
+        partial_html = (
+            f'  <div style="font-size: 7.5pt; color: #4a5568; margin-top: 1.5mm;">Not measured: '
+            f'{escape(", ".join(partial["unmeasured"]))}</div>\n'
+        )
+
     font_sz = 36 if len(center_text) <= 4 else (28 if len(center_text) <= 6 else 22)
     text_y = 95 if is_hundred else 100
     arc_svg = ""
@@ -2721,7 +2788,10 @@ def _build_cover_score_ring_svg(
         )
         badge_html = ""
 
-    aria = escape(f"{score_label or 'Score'}: {center_text}{'/100' if is_hundred else ''}")
+    aria = escape(
+        f"{score_label or 'Score'}: {center_text}{'/100' if is_hundred else ''}"
+        + (f" ({partial['label']})" if partial else "")
+    )
     return (
         f'  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" '
         f'style="width: 42mm; height: 42mm; display: block; margin: 0 auto;" '
@@ -2734,6 +2804,7 @@ def _build_cover_score_ring_svg(
         f'  </svg>\n'
         f'{label_html}'
         f'{badge_html}'
+        f'{partial_html}'
     )
 
 
@@ -2886,7 +2957,7 @@ def _build_cover_fallback_panel(data, categories, meta_items, accent_color="#1e3
             if gsc_totals.get("ctr") is not None:
                 facts.append(("CTR", f"{gsc_totals.get('ctr')}%"))
             if gsc.get("row_count") is not None:
-                facts.append(("Queries Analyzed", str(gsc.get("row_count"))))
+                facts.append((f"{_gsc_row_nouns(gsc)[2].title()} Analyzed", str(gsc.get("row_count"))))
         insp = _as_dict(data.get("inspection")) or (data if "summary" in data and "pass" in _as_dict(data.get("summary")) else {})
         insp_sum = _as_dict(insp.get("summary"))
         if insp_sum and ("pass" in insp_sum or "fail" in insp_sum):
@@ -2970,7 +3041,7 @@ def _build_cover_kpi_strip(data, accent_color="#1e3a5f") -> str:
         t1_val = f"{int(round(pc_num)):,}" if pc_num is not None else str(pages_crawled)
         t1_lbl = "Pages Crawled"
     else:
-        t1_val = str(len(categories))
+        t1_val = str(sum(1 for c in categories if _to_number(c.get("score")) is not None))
         t1_lbl = "Categories Scored"
 
     if sev["critical"] or sev["high"]:
@@ -3132,6 +3203,7 @@ def _build_title_page(
             score_label=score_label or "Lighthouse Performance Score",
             score_suffix=score_suffix,
             accent_color=accent,
+            partial=_partial_score(data_dict) if summary.get("health_score") is not None else None,
         )
         hero_html = (
             '    <div class="cover-hero">\n'
@@ -3306,6 +3378,37 @@ def _category_weight_pct(category: dict, is_fraction_scale: Optional[bool] = Non
             return num * 100.0 if 0 < num <= 1.0 else num
     name_key = str(category.get("name", "")).strip().lower()
     return _DEFAULT_CATEGORY_WEIGHTS.get(name_key)
+
+
+def _partial_score(data) -> Optional[dict]:
+    """Coverage of the SEO Health Score when a category was not measured, else None.
+
+    Returns ``label`` ("partial, 90% of the weight measured") and ``unmeasured``
+    (category names). The categories decide, not a label stored in the data.
+    """
+    cats = [c for c in _as_list(_as_dict(data).get("categories")) if isinstance(c, dict)]
+    if not cats:
+        return None
+    use_fraction = _categories_use_fraction_weights(cats)
+    names = [str(c.get("name") or f"Category {i}") for i, c in enumerate(cats, 1)]
+    scores = [_to_number(c.get("score")) for c in cats]
+    if _audit_score is not None:
+        weighted = [
+            {"name": n, "score": sc, "weight": _category_weight_pct(c, is_fraction_scale=use_fraction)}
+            for n, sc, c in zip(names, scores, cats)
+        ]
+        try:
+            result = _audit_score.compute_score(weighted)
+        except _audit_score.ScoreError:
+            pass
+        else:
+            if not result["unmeasured_categories"]:
+                return None
+            return {"label": result["score_label"], "unmeasured": result["unmeasured_categories"]}
+    unmeasured = [n for n, sc in zip(names, scores) if sc is None]
+    if not unmeasured:
+        return None
+    return {"label": "partial, share of the weight measured is unknown", "unmeasured": unmeasured}
 
 
 def _build_category_score_svg(categories, accent_color="#1e3a5f") -> str:
@@ -3722,11 +3825,13 @@ def _build_effort_impact_quadrant_svg(data: dict, accent_color="#1e3a5f") -> str
 
 
 def _build_weighted_score_table(categories, summary=None) -> str:
-    """Build a weighted score breakdown table from audit categories."""
-    cats = [c for c in _as_list(categories) if isinstance(c, dict) and _to_number(c.get("score")) is not None]
+    """Build a weighted score breakdown table; unmeasured categories are listed without points."""
+    all_cats = [c for c in _as_list(categories) if isinstance(c, dict)]
+    cats = [c for c in all_cats if _to_number(c.get("score")) is not None]
     if not cats:
         return ""
-    use_fraction = _categories_use_fraction_weights(cats)
+    use_fraction = _categories_use_fraction_weights(all_cats)
+    partial = _partial_score({"categories": all_cats})
     lines = [
         '  <table class="compact-table">',
         '    <thead>',
@@ -3760,13 +3865,29 @@ def _build_weighted_score_table(categories, summary=None) -> str:
             f'<td class="num">{weight_str}</td><td class="num">{weighted_str}</td>'
             f'<td class="{cls}">{status_label}</td><td class="num">{finding_count}</td></tr>'
         )
+    unscored = {
+        str(c.get("name") or f"Category {i}"): c
+        for i, c in enumerate(all_cats, 1)
+        if _to_number(c.get("score")) is None
+    }
+    for name in partial["unmeasured"] if partial else ():
+        cat = unscored.get(name)
+        weight = _category_weight_pct(cat, is_fraction_scale=use_fraction) if cat else None
+        weight_str = f"{weight:g}%" if weight is not None else "n/a"
+        finding_count = len(_coerce_items(cat.get("findings"))) if cat else 0
+        lines.append(
+            f'      <tr><td>{escape(name)}</td><td class="num">Not measured</td>'
+            f'<td class="num">{weight_str}</td><td class="num">n/a</td>'
+            f'<td>Left out of the score</td><td class="num">{finding_count}</td></tr>'
+        )
+    overall_label = f"Weighted Overall ({partial['label']})" if partial else "Weighted Overall"
     if any_weight and total_weight > 0:
         overall = _to_number(_as_dict(summary).get("health_score"))
         if overall is None:
             overall = round((total_weighted / total_weight) * 100.0, 1)
         overall_cls = "status-pass" if overall >= 80 else ("status-warn" if overall >= 50 else "status-fail")
         lines.append(
-            f'      <tr><td><strong>Weighted Overall</strong></td>'
+            f'      <tr><td><strong>{escape(overall_label)}</strong></td>'
             f'<td class="num {overall_cls}"><strong>{overall:g}/100</strong></td>'
             f'<td class="num"><strong>{total_weight:g}%</strong></td>'
             f'<td class="num"><strong>{total_weighted:.1f}</strong></td>'
@@ -3881,6 +4002,8 @@ def _build_full_audit_categories(data, section_num=2, accent_color="#1e3a5f"):
                 lines.append(f'  <p><strong>Score:</strong> <span class="{cls}">{score_val:g}/100</span></p>')
             else:
                 lines.append(f'  <p><strong>Score:</strong> {escape(str(score))}</p>')
+        elif "score" in category:
+            lines.append('  <p><strong>Score:</strong> Not measured (left out of the SEO Health Score)</p>')
 
         what_works = _coerce_items(category.get("what_works"))
         if what_works:
@@ -4066,6 +4189,15 @@ def _build_executive_summary(
         lines.append('  </div>')
         lines.append('')
 
+    partial = _partial_score(data)
+    if partial:
+        lines.append(
+            f'  <div class="highlight" data-partial-score="true"><strong>SEO Health Score: '
+            f'{escape(partial["label"])}.</strong> Not measured: {escape(", ".join(partial["unmeasured"]))}. '
+            f'A category that was not measured is left out of the score. It is not a zero and not a pass.</div>'
+        )
+        lines.append('')
+
     # Metric cards row
     cards = []
 
@@ -4073,7 +4205,8 @@ def _build_executive_summary(
     if health_score is not None:
         health_num = _to_number(health_score)
         health_disp = f"{health_num:g}/100" if health_num is not None else str(health_score)
-        cards.append(("health", health_disp, "SEO Health Score", _audit_score_color(health_num)))
+        health_label = f"SEO Health Score ({partial['label']})" if partial else "SEO Health Score"
+        cards.append(("health", health_disp, health_label, _audit_score_color(health_num)))
 
     mobile = _mobile_pagespeed(data)
     mobile_scores = _as_dict(mobile.get("lighthouse_scores"))
@@ -4096,10 +4229,11 @@ def _build_executive_summary(
         partial_totals = _gsc_totals_incomplete(gsc)
         clicks = int(round(_to_number(gsc_totals.get("clicks"), 0.0)))
         clicks_label = "Clicks in Returned Rows" if partial_totals else "Total Clicks"
-        cards.append(("clicks", f"{clicks:,}", clicks_label, accent))
+        ai_suffix = _gsc_ai_suffix(gsc)
+        cards.append(("clicks", f"{clicks:,}", clicks_label + ai_suffix, accent))
         impr = int(round(_to_number(gsc_totals.get("impressions"), 0.0)))
         impr_label = "Impressions in Returned Rows" if partial_totals else "Impressions"
-        cards.append(("impr", f"{impr:,}", impr_label, BRAND["secondary"]))
+        cards.append(("impr", f"{impr:,}", impr_label + ai_suffix, BRAND["secondary"]))
 
     inspection = _as_dict(data.get("inspection"))
     insp_summary = _as_dict(inspection.get("summary"))
@@ -4398,11 +4532,12 @@ def _build_cwv_section(psi_data, crux_data, chart_paths, history_data=None, sect
     # CrUX History timeline
     history = _as_dict(history_data)
     if history and not history.get("error"):
-        lines.append(f'  <h3>{section_num}.4 Core Web Vitals Trends (25-week)</h3>')
+        weeks = len(_as_list(history.get("collection_periods")))
+        lines.append(f'  <h3>{section_num}.4 Core Web Vitals Trends{f" ({weeks} weeks)" if weeks else ""}</h3>')
         timeline_path = chart_paths.get("timeline_path", "")
         lines.append(_chart_html(
             timeline_path,
-            "CrUX p75 values over 25 weeks with Good/Poor threshold bands.",
+            "Weekly CrUX p75 values with Good/Poor threshold bands.",
             next_fig(),
             "CWV timeline trends",
         ))
@@ -4538,12 +4673,27 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
     totals = _as_dict(gsc_data.get("totals"))
     dr = _as_dict(gsc_data.get("date_range"))
     partial_totals = _gsc_totals_incomplete(gsc_data)
+    one, many, counted = _gsc_row_nouns(gsc_data)
+    dims = _gsc_dimensions(gsc_data)
+    # A quick win has only ``keys``. The rows show which of them is the query.
+    query_index = next((_as_list(row.get("keys")).index(row["query"])
+                        for row in _as_list(gsc_data.get("rows")) if isinstance(row, dict)
+                        and row.get("query") in _as_list(row.get("keys"))), 0)
+    ai_suffix = _gsc_ai_suffix(gsc_data)
 
     if totals:
         domain = escape(str(gsc_data.get("property", "?")))
+        # Older exports do not say which scope and search type they hold.
+        basis = ""
+        if gsc_data.get("scope"):
+            scope = {"generativeAi": "generative AI features only",
+                     "overall": "all results"}.get(str(gsc_data["scope"]), str(gsc_data["scope"]))
+            basis += f'| Scope: {escape(scope)} '
+        if gsc_data.get("search_type"):
+            basis += f'| Search type: {escape(str(gsc_data["search_type"]))} '
         lines.append(f'  <p>Period: {escape(str(dr.get("start", "?")))} '
                      f'to {escape(str(dr.get("end", "?")))} '
-                     f'| Property: {domain}</p>')
+                     f'{basis}| Property: {domain}</p>')
         if gsc_warning:
             lines.append(f'  <div class="highlight"><strong>GSC data warning:</strong> '
                          f'{escape(gsc_warning)}</div>')
@@ -4555,6 +4705,12 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
                          'and must not be treated as site-wide totals.</div>')
             lines.append(f'  <p>The <strong>{queries_count}</strong> returned rows contain '
                          f'<strong>{impr_total:,}</strong> impressions during this period.</p>')
+        elif counted != "queries":
+            combined = " and ".join(_GSC_ROW_NOUNS[d][0] for d in dims)
+            detail = f" ({combined} combinations)" if len(dims) > 1 else ""
+            lines.append(f'  <p>Search Console returned <strong>{queries_count}</strong> {counted}{detail} '
+                         f'for <strong>{domain}</strong>, with <strong>{impr_total:,}</strong> total '
+                         f'impressions during this period.</p>')
         else:
             lines.append(f'  <p><strong>{domain}</strong> appeared in <strong>{queries_count}</strong> unique search queries '
                          f'with <strong>{impr_total:,}</strong> total impressions during this period.</p>')
@@ -4571,30 +4727,31 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
 
         lines.append(f'  <h3>{section_num}.1 Key Metrics</h3>')
         lines.append('  <div class="four-col">')
-        lines.append(f'    <div class="col">{_metric_card(clicks_val, clicks_label, BRAND["primary"])}</div>')
-        lines.append(f'    <div class="col">{_metric_card(impr_val, impr_label, BRAND["secondary"])}</div>')
+        lines.append(f'    <div class="col">{_metric_card(clicks_val, clicks_label + ai_suffix, BRAND["primary"])}</div>')
+        lines.append(f'    <div class="col">{_metric_card(impr_val, impr_label + ai_suffix, BRAND["secondary"])}</div>')
         lines.append(f'    <div class="col">{_metric_card(ctr_val, ctr_label, BRAND["accent"])}</div>')
-        lines.append(f'    <div class="col">{_metric_card(rows_val, "Queries Found", BRAND["dark"])}</div>')
+        lines.append(f'    <div class="col">{_metric_card(rows_val, f"{counted.title()} Found", BRAND["dark"])}</div>')
         lines.append('  </div>')
         lines.append('  <hr class="divider">')
         lines.append('')
 
     queries_path = chart_paths.get("top_queries_path", "")
     if queries_path:
-        lines.append(f'  <h3>{section_num}.2 Top Queries by Impressions</h3>')
+        lines.append(f'  <h3>{section_num}.2 Top {many.title()} by Impressions</h3>')
         lines.append(_chart_html(
             queries_path,
-            "Top search queries ranked by impression volume from Google Search Console (28-day period).",
+            f"Top {'search queries' if many == 'queries' else many} ranked by impression volume "
+            "from Google Search Console.",
             next_fig(),
-            "Top queries bar chart",
+            f"Top {many} bar chart",
         ))
 
     rows = [r for r in _as_list(gsc_data.get("rows")) if isinstance(r, dict)]
     if rows:
-        lines.append(f'  <h3>{section_num}.3 Query Detail Table</h3>')
+        lines.append(f'  <h3>{section_num}.3 {one.title()} Detail Table</h3>')
         lines.append('  <table>')
         lines.append('    <thead>')
-        lines.append('      <tr><th class="num">#</th><th>Query</th><th class="num">Clicks</th>'
+        lines.append(f'      <tr><th class="num">#</th><th>{one.title()}</th><th class="num">Clicks</th>'
                      '<th class="num">Impressions</th><th class="num">CTR</th><th class="num">Position</th></tr>')
         lines.append('    </thead>')
         lines.append('    <tbody>')
@@ -4624,23 +4781,24 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
         lines.append('  </table>')
         lines.append('')
 
-    if rows:
+    # Discover, News and generative AI exports have no position; 0 would read as a rank.
+    if any(_to_number(r.get("position")) is not None for r in rows):
         positions = [_to_number(r.get("position")) for r in rows]
         valid_pos = [p for p in positions if p is not None]
         top3 = len([p for p in valid_pos if p <= 3])
         top10 = len([p for p in valid_pos if p <= 10])
         beyond = len([p for p in valid_pos if p > 10])
-        lines.append(f'  <h3>{section_num}.4 Query Position Analysis</h3>')
+        lines.append(f'  <h3>{section_num}.4 {one.title()} Position Analysis</h3>')
         lines.append('  <div class="two-col">')
         lines.append('    <div class="col">')
-        lines.append(_metric_card(str(top3), "Queries in Top 3", BRAND["success"]))
+        lines.append(_metric_card(str(top3), f"{counted.title()} in Top 3", BRAND["success"]))
         lines.append('    </div>')
         lines.append('    <div class="col">')
-        lines.append(_metric_card(str(top10), "Queries in Top 10", BRAND["warning"]))
+        lines.append(_metric_card(str(top10), f"{counted.title()} in Top 10", BRAND["warning"]))
         lines.append('    </div>')
         lines.append('  </div>')
         if beyond:
-            lines.append(f'  <p>{beyond} queries rank beyond position 10 '
+            lines.append(f'  <p>{beyond} {counted} rank beyond position 10 '
                          f'and may benefit from content optimization.</p>')
         lines.append('')
 
@@ -4657,7 +4815,7 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
         lines.append('    </thead>')
         lines.append('    <tbody>')
         for w in qw:
-            query = _gsc_row_query(w)
+            query = _gsc_row_query(w, query_index)
             pos_num = _to_number(w.get("position"), 0.0)
             imp_num = int(round(_to_number(w.get("impressions"), 0.0)))
             clk_raw = w.get("clicks")
@@ -6567,7 +6725,7 @@ def _build_audit_methodology_section(
         if _as_dict(data.get("psi")) or _as_dict(data.get("crux")):
             lines.append('      <tr><td>PageSpeed Insights / CrUX</td><td>Lighthouse lab diagnostics and 28-day field Core Web Vitals where available.</td></tr>')
         if _as_dict(data.get("gsc")):
-            lines.append('      <tr><td>Google Search Console</td><td>Search Analytics query performance data (2-3 day reporting lag).</td></tr>')
+            lines.append('      <tr><td>Google Search Console</td><td>Search Analytics performance data (2-3 day reporting lag).</td></tr>')
         if _as_dict(data.get("inspection")):
             lines.append('      <tr><td>URL Inspection API</td><td>Per-URL Google index coverage and crawl state.</td></tr>')
         lines.append('    </tbody>')
@@ -6641,7 +6799,7 @@ def _build_methodology_footer(
         f'          <td>28-day rolling field data from real Chrome users</td>\n'
         f'          <td>Daily ~04:00 UTC</td></tr>\n'
         f'      <tr><td>CrUX History API</td>\n'
-        f'          <td>25-week p75 trend data per metric</td>\n'
+        f'          <td>Weekly p75 trend data per metric</td>\n'
         f'          <td>Weekly</td></tr>\n'
         f'      <tr><td>Google Search Console</td>\n'
         f'          <td>Search Analytics (clicks, impressions, CTR, position)</td>\n'
@@ -7326,12 +7484,14 @@ def generate_report(
     elif report_type == "gsc-performance":
         gsc = _as_dict(data.get("gsc")) or data
         clicks = int(round(_to_number(_as_dict(gsc.get("totals")).get("clicks"), 0.0)))
+        gsc_one, gsc_many, _ = _gsc_row_nouns(gsc)
 
         sections.append(_build_title_page(
             domain, "Search Console Performance",
             "Google Search Analytics Report",
             score=f"{clicks:,}",
-            score_label="Clicks in Returned Rows" if _gsc_totals_incomplete(gsc) else "Total Clicks",
+            score_label=("Clicks in Returned Rows" if _gsc_totals_incomplete(gsc)
+                         else "Total Clicks") + _gsc_ai_suffix(gsc),
             meta_items=[cover_date, "Google Search Console API"],
             score_suffix="",
             audited_url=audited_url,
@@ -7349,8 +7509,8 @@ def generate_report(
             ]},
             {"num": 2, "title": "Search Console Performance", "subs": [
                 "Key Metrics",
-                "Top Queries by Impressions",
-                "Query Detail Table",
+                f"Top {gsc_many.title()} by Impressions",
+                f"{gsc_one.title()} Detail Table",
                 "Position Analysis & Quick Wins",
             ]},
             {"num": 3, "title": "Recommendations", "subs": [
@@ -7536,7 +7696,7 @@ def generate_report(
             toc_sections.append({
                 "num": current_sec,
                 "title": "Search Console Performance",
-                "subs": ["Key Metrics & Top Queries", "Position Analysis & Quick Wins"],
+                "subs": [f"Key Metrics & Top {_gsc_row_nouns(gsc_dict)[1].title()}", "Position Analysis & Quick Wins"],
             })
             body_sections.append(gsc_html)
             body_sections_standalone.append(gsc_html)
@@ -8217,6 +8377,10 @@ def generate_xlsx(
     if is_audit and summary:
         if summary.get("health_score") is not None:
             _xlsx_append_row(ws, ["SEO Health Score", summary.get("health_score")])
+        partial = _partial_score(data)
+        if partial:
+            _xlsx_append_row(ws, ["Score Coverage", partial["label"]])
+            _xlsx_append_row(ws, ["Not Measured", ", ".join(partial["unmeasured"])])
         if summary.get("business_type"):
             _xlsx_append_row(ws, ["Business Type", summary.get("business_type")])
     ws.append([])
@@ -8286,7 +8450,8 @@ def generate_xlsx(
             row_num = ws_scores.max_row + 1
             _xlsx_append_row(ws_scores, [
                 name,
-                sc_num if sc_num is not None else cat.get("score", ""),
+                sc_num if sc_num is not None
+                else ("Not measured" if cat.get("score") is None else cat.get("score")),
                 weight if weight is not None else "",
                 w_pts,
                 len(_coerce_items(cat.get("findings"))),
@@ -8296,6 +8461,10 @@ def generate_xlsx(
                 ws_scores.cell(row=row_num, column=2).fill = _severity_fill(
                     "pass" if sc_num >= 80 else ("warning" if sc_num >= 50 else "fail")
                 )
+        listed = {str(cat.get("name", f"Category {i}")) for i, cat in enumerate(categories, 1)}
+        for name in (_partial_score(data) or {}).get("unmeasured", ()):
+            if name not in listed:
+                _xlsx_append_row(ws_scores, [name, "Not measured", "", "", 0, 0])
         ws_scores.auto_filter.ref = f"A1:F{ws_scores.max_row}"
         ws_scores.freeze_panes = "A2"
         _auto_width(ws_scores)
@@ -8748,8 +8917,9 @@ def generate_xlsx(
 
     queries = gsc.get("queries", gsc.get("rows", []))
     if queries and isinstance(queries, list):
-        ws2 = wb.create_sheet("Queries")
-        ws2.append(["Query", "Clicks", "Impressions", "CTR", "Position"])
+        one, many = ("query", "queries") if gsc.get("queries") else _gsc_row_nouns(gsc)[:2]
+        ws2 = wb.create_sheet(many.capitalize())
+        ws2.append([one.capitalize(), "Clicks", "Impressions", "CTR", "Position"])
         _style_header(ws2)
         for row_data in queries[:500]:
             if isinstance(row_data, dict):
@@ -8837,7 +9007,7 @@ def main():
     )
     parser.add_argument("--data", "-d", help="Path to JSON data file (or pipe via stdin)")
     parser.add_argument("--domain", required=True, help="Domain name for the report header")
-    parser.add_argument("--output-dir", "-o", default=".", help="Output directory (default: current)")
+    parser.add_argument("--output-dir", "-o", default=".", help="Output directory in the working or temporary folder (default: current)")
     parser.add_argument(
         "--format", "-f",
         choices=["pdf", "html", "xlsx", "both", "all"],
@@ -8872,11 +9042,13 @@ def main():
     )
 
     args = parser.parse_args()
+    args.output_dir = output_file.folder_or_error(
+        parser, args.output_dir, "SEO-Audit-Report-*", "Google-SEO-Report-*", "charts", "charts/*")
 
     # Load data
     if args.data:
         try:
-            with open(args.data, "r", encoding="utf-8") as f:
+            with open(args.data, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
         except (json.JSONDecodeError, UnicodeDecodeError, RecursionError, OSError) as e:
             print(f"Error reading data file: {e}", file=sys.stderr)

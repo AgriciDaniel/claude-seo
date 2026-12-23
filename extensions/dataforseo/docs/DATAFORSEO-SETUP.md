@@ -16,7 +16,7 @@ New accounts include a free trial balance for testing.
 2. Go to **API Access** in the left sidebar
 3. Your credentials are:
    - **Username**: Your registered email address
-   - **Password**: Your API password (set during registration)
+   - **Password**: Your API password, shown on the [API Access page](https://app.dataforseo.com/api-access). DataForSEO creates it for you; it is not your account password, and the account password gives a 401 error ([DataForSEO docs](https://docs.dataforseo.com/v3/auth/), checked 2026-12-22)
 
 These are the values you'll enter when running the extension installer.
 
@@ -29,16 +29,7 @@ DataForSEO uses a credit-based system:
 - Credits are purchased in advance
 - Monitor usage at [app.dataforseo.com/dashboard](https://app.dataforseo.com/dashboard)
 
-**Typical costs per call, verified as of 2026-07-10:**
-
-| Endpoint Type | Approximate Cost |
-|--------------|-----------------|
-| Google Organic Live (10 results) | $0.002, then $0.004 from 2026-12-21 unless you send `"resolve_poisoned_results": false` |
-| Keyword volume (per keyword) | $0.0005-0.002 |
-| Backlink summary | $0.002-0.005 |
-| Backlink list | $0.005-0.01 |
-| On-page crawl (per page) | $0.01-0.05 |
-| AI optimization (per call) | $0.05 |
+Prices per endpoint and budget presets: [cost-tiers.md](../skills/seo-dataforseo/references/cost-tiers.md).
 
 ## 4. Manual MCP Configuration
 
@@ -53,15 +44,14 @@ If the installer's auto-configuration fails, add this to `~/.claude.json`:
       "env": {
         "DATAFORSEO_USERNAME": "<account-username>",
         "DATAFORSEO_PASSWORD": "your-api-password",
-        "ENABLED_MODULES": "SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION",
-        "FIELD_CONFIG_PATH": "/path/to/dataforseo-field-config.json"
+        "ENABLED_MODULES": "SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION"
       }
     }
   }
 }
 ```
 
-Replace the username, password, and FIELD_CONFIG_PATH with your actual values.
+Replace the username and password with your actual values.
 
 ## 5. Verify Installation
 

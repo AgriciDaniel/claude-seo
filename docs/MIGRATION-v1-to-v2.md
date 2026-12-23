@@ -44,9 +44,8 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 | New | What it does |
 |---|---|
 | `python3 scripts/content_quality.py` | QRG-aligned filler / AI-pattern / information-density scorer |
-| `python3 scripts/content_humanize.py` | 40+ deterministic AI-phrasing replacements |
+| `python3 scripts/content_humanize.py` | Deterministic AI-phrasing cleanup |
 | `python3 scripts/content_verify.py` | Claim extraction + citation-gap detection |
-| `python3 scripts/domain_history.py` | WHOIS-driven expired-domain abuse check |
 | `python3 scripts/seo_updates.py` | Primary-source Google updates changelog |
 | `data/google-updates.json` | 18 confirmed Google updates 2024-03 → 2025-12 |
 
@@ -55,7 +54,7 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 | New | What it does |
 |---|---|
 | `python3 scripts/preload_check.py` | Speculation Rules + bfcache + prerender + LCP preload audit |
-| `python3 scripts/indexnow_submit.py` | Submit up to 10k URLs to IndexNow (Bing/Yandex/Seznam/Naver) |
+| `python3 scripts/indexnow_submit.py` | Submit up to 10k URLs to IndexNow (engines: see the seo-bing skill) |
 | `python3 scripts/lcp_subparts.py` | LCP decomposition via CrUX (TTFB, load delay, load duration, render delay) |
 | `python3 scripts/unlighthouse_run.py` | Multi-page Lighthouse via the MIT Unlighthouse CLI |
 
@@ -71,7 +70,6 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 
 | New | What it does |
 |---|---|
-| `python3 scripts/parasite_risk.py` | Site-reputation-abuse risk scanner per Nov 2024 Google policy |
 | `extensions/bing-webmaster/` | Bing Webmaster + IndexNow unified |
 | `extensions/unlighthouse/` | MIT multi-page Lighthouse runner |
 | `skills/seo-geo/references/llmstxt-evidence.md` | Evidence-based reframe: llms.txt is not a citation lever |
@@ -80,7 +78,7 @@ releases are documented in [../CHANGELOG.md](../CHANGELOG.md).
 
 | New | What it does |
 |---|---|
-| `python3 scripts/gbp_deprecation_lint.py` | Detects retired GBP chat; treats `.business.site` as unresolved and Q&A as review-only |
+| `python3 scripts/gbp_deprecation_lint.py` | Detects retired GBP chat and dead `business.site` and `negocio.site` links |
 | `skills/seo-google/references/dma-consent-mode-v2.md` | EU CTR diagnostic + softened cookieless framing |
 | `skills/seo-hreflang/references/machine-translation-qa.md` | Untranslated-MT detection per Jan 2025 QRG §4.6.5 |
 
@@ -131,11 +129,13 @@ silently allow private-IP fetches.
 
 ### 2. `seo-schema` flags retired rich-result types as Critical
 
-If your generated JSON-LD includes `@type: ClaimReview`, `Vehicle`,
+If your generated JSON-LD includes `@type: VehicleListing`,
 `EstimatedSalary`, `LearningVideo` or `SpecialAnnouncement`, the new
 `scripts/schema_ecommerce_validate.py` will emit a `Critical` finding.
 Since v2.6.3 `Course` is not flagged: Google retired Course Info, which
-has no type of its own, and Course list is still live.
+has no type of its own, and Course list is still live. Since v4.0.0
+`Vehicle` is not flagged, because it is a valid type for a product, and
+`ClaimReview` is a Medium warning, because Google's Fact Check Explorer still reads it.
 
 **Action:** consult `skills/seo-schema/references/deprecated-types-2024-2026.md`
 for the recommended replacement per type. If you need to keep the
@@ -163,15 +163,12 @@ Clone the release tag, inspect `install.sh`, and run it locally:
 
 ```bash
 # Clone the pinned release tag, review install.sh, then run
-git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 
-# Verify the new requirements pin landed
-pip install -r claude-seo/requirements.txt
-
-# Confirm Playwright Chromium is installed (used by render_page)
-playwright install chromium
+# Install the Python packages and Chromium into the managed runtime
+~/.claude/skills/seo/scripts/claude-seo setup
 
 # Verify manifest consistency
 python3 -m pytest claude-seo/tests/test_manifest_consistency.py -v

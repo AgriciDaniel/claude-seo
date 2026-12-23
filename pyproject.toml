@@ -1,6 +1,6 @@
 [project]
 name = "claude-seo"
-version = "3.0.0"
+version = "4.0.0"
 description = "Comprehensive SEO analysis skill for Claude Code"
 requires-python = ">=3.11"
 license = "MIT"
@@ -44,3 +44,8 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Shared files, kept byte identical in every plugin that uses the approval gate.
+"scripts/approval_gate.py" = ["E731"]
+"tests/test_approval_gate.py" = ["E401", "E701", "E702", "E731", "I001"]

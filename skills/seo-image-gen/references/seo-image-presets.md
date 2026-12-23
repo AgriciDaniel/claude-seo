@@ -59,7 +59,7 @@ preset format (see `references/presets.md` for schema details).
     "typography": "None"
   },
   "prompt_suffix": "Studio product photography, clean white background, professional catalog shot, high resolution",
-  "post_processing": "magick output.png -fuzz 5% -transparent white output-transparent.png"
+  "post_processing": "magick output.png -quality 85 output.webp"
 }
 ```
 
@@ -107,7 +107,7 @@ preset format (see `references/presets.md` for schema details).
   "name": "favicon-mark",
   "description": "Minimal iconic mark for favicon or app icon",
   "aspect_ratio": "1:1",
-  "resolution": "512",
+  "resolution": "1K",
   "domain_mode": "Logo",
   "style": {
     "colors": ["2-3 brand colors max"],
@@ -115,18 +115,17 @@ preset format (see `references/presets.md` for schema details).
     "lighting": "Flat, no shadows",
     "typography": "Single letter or symbol only"
   },
-  "post_processing": "magick output.png -resize 32x32 favicon.ico && magick output.png -resize 180x180 apple-touch-icon.png"
+  "post_processing": "magick output.png -define icon:auto-resize=96,48,32,16 favicon.ico && magick output.png -resize 180x180 apple-touch-icon.png"
 }
 ```
 
 ## Creating Custom Presets
 
-Users can create their own presets with the installed Banana MCP preset tool.
-If the standalone Banana extension is not installed, configure it before using
-custom presets. The core claude-seo skill does not assume a local fallback
-script or a fixed personal configuration directory.
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana presets.py create my-brand --colors "#2563EB,#F8FAFC" --style "clean minimal illustration" --ratio 16:9 --resolution 2K
+```
 
-This creates `~/.banana/presets/my-brand.json` with the full schema.
+This writes `~/.banana/presets/my-brand.json` (fields: `presets.md`).
 Custom presets override SEO defaults when specified.
 
 ## Preset Selection Logic

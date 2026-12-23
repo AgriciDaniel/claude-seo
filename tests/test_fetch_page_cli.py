@@ -149,7 +149,7 @@ def test_json_fetch_error_preserves_existing_file(fetch_result, tmp_path, capsys
     fetch_result.update(error="Request timed out", content=None, status_code=None)
     output = tmp_path / "page.html"
     output.write_text("existing", encoding="utf-8")
-    sys.argv += ["--json", "--output", str(output)]
+    sys.argv += ["--json", "--output", str(output), "--overwrite"]
     mode = [a for a in sys.argv if a in ("never", "auto", "always")][-1]
     with pytest.raises(SystemExit) as exc:
         fetch_page.main()

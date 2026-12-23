@@ -2,17 +2,24 @@
 """
 QRG-aligned content quality detector.
 
-Scores a block of text against the three lowest-rating triggers from
-Google's September 11, 2025 Quality Rater Guidelines:
+Looks in a block of text for signs of three problems that Google's Search
+Quality Rater Guidelines describe (December 10, 2026 edition; what the
+sections mean for an audit is in skills/seo/references/eeat-framework.md):
 
-  - §4.6.5 Scaled content abuse
-        "Using automated tools (generative AI or otherwise) as a
-         low-effort way to produce many pages that add little-to-no
-         value."
-  - §4.6.6 Lowest rating triggered when
-        "all or almost all MC… copied, paraphrased, [or] AI-generated."
-  - §4.6 Filler content
-        Padding phrases, generic transitions, no original insight.
+  - 4.6.5 Scaled content abuse (Lowest)
+        "Using automated tools (generative AI or otherwise) as a low-effort
+        way to produce many pages that add little-to-no value for website
+        visitors as compared to other pages on the web on the same topic."
+  - 4.6.6 Main content that is copied, paraphrased or AI generated
+        Lowest only "with little to no effort, little to no originality, and
+        little to no added value for visitors to the website". The same
+        section says "the use of Generative AI tools alone does not determine
+        the level of effort or Page Quality rating".
+  - 5.2.2 Filler (Low, not Lowest)
+        "low-effort content that adds little value and doesn't directly
+        support the purpose of the page"
+
+The phrase lists and thresholds are this plugin's own, not Google's.
 
 The script is *advisory*: it surfaces signals so the caller can decide
 whether a page warrants rewriting. It does NOT make a "this is AI"
@@ -29,6 +36,9 @@ Output (JSON when ``--json`` is set)::
       "repetition_score":       0..100 (higher = more repetition)
       "overall_quality":        0..100 (composite, higher is better)
       "flags": ["filler", "ai-patterns", "low-density", ...],
+                                 "thin-content" means under 300 tokens: check
+                                 that the text answers its question. It is
+                                 not a fault and not a Google limit.
       "matches": {"filler": [...], "ai_patterns": [...]},
       "tokens":                 int,
       "unique_tokens":          int,
@@ -82,7 +92,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable
 
-# Padding / filler phrases that QRG §4.6 flags as "little-to-no value".
+# Padding phrases, our own list for the filler that rater guidelines section
+# 5.2.2 describes. Google publishes no phrase list.
 # Each phrase scores 1 hit; threshold tuned at ~3 hits per 1000 tokens.
 _FILLER_PHRASES: tuple[str, ...] = (
     "it's important to note that",
@@ -393,17 +404,18 @@ def analyse(text: str) -> dict:
         flags.append("low-density")
     if rep_score >= 30:
         flags.append("repetitive")
+    # A prompt to check that the text answers its question. Google has no
+    # minimum length, so the length never changes the score below.
     if n_tokens < 300:
         flags.append("thin-content")
 
-    # Composite: invert penalty signals, weight by impact.
+    # Composite: invert penalty signals, weight by impact (weights sum to 0.9).
     overall = (
         (100 - filler_score) * 0.25
         + (100 - ai_pattern_score) * 0.25
         + information_density * 100 * 0.25
         + (100 - rep_score) * 0.15
-        + min(100, n_tokens / 10.0) * 0.10  # length bonus capped at 1000 tokens
-    )
+    ) / 0.90
 
     result = {
         "filler_score": filler_score,

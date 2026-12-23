@@ -86,9 +86,10 @@ Reduce the findings to first principles:
 - What is the **page type** (informational, transactional, navigational,
   local, commercial-investigation) and does the current layout serve
   that intent?
-- What is the **eligibility floor** for AI features (indexed + can be
-  shown with a snippet)? If the page is not indexed, no AI work
-  matters yet.
+- What is the **eligibility floor** for Google's AI features? The page is
+  indexed, it can be shown with a snippet, and the site is included in
+  "Search generative AI features" in Search Console (the full rule is in the
+  guide linked below). If one of the three fails, no AI work matters yet.
 - What is the **highest-leverage constraint** binding the site right
   now? (Often: a single technical defect (non-indexable, slow LCP,
   missing canonical) that gates everything else.)
@@ -110,8 +111,10 @@ Examples that frequently produce the highest-value recommendations:
   → both close the same agent-era buying gap; bundle as one
   recommendation.
 - `seo-geo` low AI-citation rate × `seo-backlinks` brand-mention
-  underweight → mentions matter 3× more than backlinks for AI
-  citations; reframe link-building budget into PR / Reddit / YouTube.
+  underweight → brand mentions correlate with AI visibility more strongly
+  than backlinks do. That is a correlation, not a cause (see the seo-geo
+  skill), so check whether real mentions exist before you suggest PR work,
+  and never suggest seeking inauthentic mentions.
 - `seo-technical` SPA detection × `seo-content` missing main-content
   → JS-blocked content is the upstream cause of the content finding.
 

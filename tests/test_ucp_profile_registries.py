@@ -57,7 +57,8 @@ def test_services_are_still_required():
 def test_site_audit_reports_zero_structural_issues_for_minimal_profile(monkeypatch):
     payload = json.dumps(minimal_profile()).encode()
     response = SimpleNamespace(status_code=200, content=payload,
-                               headers={"Content-Type": "application/json"})
+                               headers={"Content-Type": "application/json",
+                                        "Cache-Control": "public, max-age=3600"})
     monkeypatch.setattr(ucp, "validate_url_strict", lambda url: None)
     monkeypatch.setattr(ucp, "safe_requests_get", lambda *args, **kwargs: response)
     report = ucp.audit_site("https://example.com/")

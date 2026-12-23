@@ -62,7 +62,10 @@ main() {
         while IFS= read -r key; do
             # Accept only the exact shapes install.sh writes, so a damaged or
             # edited manifest can never point rm outside these folders.
-            if [[ "${key}" =~ ^skills/seo(-[A-Za-z0-9_-]+)?$ ]]; then
+            if [ -n "${key}" ] && [ -L "${CLAUDE_DIR}/${key}" ]; then
+                # install.sh creates real folders and files, so a link is yours.
+                echo "  Left in place (not installed by Claude SEO): ${CLAUDE_DIR}/${key}"
+            elif [[ "${key}" =~ ^skills/seo(-[A-Za-z0-9_-]+)?$ ]]; then
                 path="${CLAUDE_DIR}/${key}"
                 if [ -d "${path}" ]; then
                     rm -rf "${path}"

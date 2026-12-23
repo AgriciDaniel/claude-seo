@@ -61,7 +61,7 @@ The Google Analytics Data API v1beta provides programmatic access to GA4 report 
 | `pageTitle` | Page title |
 | `sessionSource` | Traffic source (e.g., `google`) |
 | `sessionMedium` | Traffic medium (e.g., `organic`) |
-| `sessionDefaultChannelGroup` | Channel grouping (e.g., `Organic Search`) |
+| `sessionDefaultChannelGroup` | Channel grouping (exact names, e.g., `Organic Search`, `AI Assistant`) |
 | `country` | User country |
 | `deviceCategory` | `desktop`, `mobile`, `tablet` |
 | `hostName` | Domain name |
@@ -128,14 +128,16 @@ Up to 4 date ranges per request (for period-over-period comparison).
 
 ## Token-Based Quotas
 
-| Quota | Limit | Scope |
+| Quota (standard property) | Limit | Scope |
 |-------|-------|-------|
-| Daily tokens | 25,000 | Per property per project |
-| Hourly tokens | 5,000 | Per property per project |
-| Concurrent requests | 10 | Per property per project |
-| Hourly tokens (project-wide) | 1,250 | Per project per property per hour |
+| Core tokens per day | 200,000 | Per property |
+| Core tokens per hour | 40,000 | Per property |
+| Core tokens per hour | 14,000 | Per project per property |
+| Concurrent requests | 10 | Per property |
 
-Set `returnPropertyQuota: true` to monitor consumption. Simple reports cost ~1-10 tokens; complex ones up to ~100.
+Analytics 360 properties get ten times the tokens and 50 concurrent requests. Source: https://developers.google.com/analytics/devguides/reporting/data/v1/quotas (checked 2026-12-22).
+
+Set `returnPropertyQuota: true` to monitor consumption. Most requests cost 10 tokens or fewer; more rows, dimensions and longer periods cost more.
 
 ## Python Example
 

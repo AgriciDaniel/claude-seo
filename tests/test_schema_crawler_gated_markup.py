@@ -168,9 +168,9 @@ def _norm(text: str) -> str:
     return "\n".join(line for line in out_lines if line != "")
 
 
-def _section(text: str, heading: str, next_heading: str) -> str:
+def _section(text: str, heading: str, next_heading: str | None) -> str:
     start = text.index(heading)
-    end = text.index(next_heading, start + len(heading))
+    end = text.index(next_heading, start + len(heading)) if next_heading else len(text)
     return _norm(text[start:end])
 
 
@@ -231,7 +231,7 @@ def test_seo_schema_detection_guards_against_crawler_gated_false_positives() -> 
 
 def test_seo_schema_error_handling_mirrors_crawler_gated_caveat() -> None:
     raw = SEO_SCHEMA_SKILL.read_text(encoding="utf-8")
-    error_handling = _section(raw, "## Error Handling", "## Security")
+    error_handling = _section(raw, "## Error Handling", None)
     _assert_crawler_gating_guidance(error_handling)
 
 

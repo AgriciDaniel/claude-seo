@@ -53,6 +53,12 @@ CWV_THRESHOLDS = {
     "cumulative_layout_shift": {"good": 0.1, "poor": 0.25, "unit": "", "label": "CLS"},
     "first_contentful_paint": {"good": 1800, "poor": 3000, "unit": "ms", "label": "FCP"},
     "experimental_time_to_first_byte": {"good": 800, "poor": 1800, "unit": "ms", "label": "TTFB"},
+    # Experimental: hard and soft navigations together (single-page apps). Not
+    # the Core Web Vitals; see skills/seo/references/cwv-thresholds.md.
+    "experimental_largest_contentful_paint_with_softnavs": {"good": 2500, "poor": 4000, "unit": "ms", "label": "LCP with soft navigations (experimental)"},
+    "experimental_interaction_to_next_paint_with_softnavs": {"good": 200, "poor": 500, "unit": "ms", "label": "INP with soft navigations (experimental)"},
+    "experimental_cumulative_layout_shift_with_softnavs": {"good": 0.1, "poor": 0.25, "unit": "", "label": "CLS with soft navigations (experimental)"},
+    "experimental_first_contentful_paint_with_softnavs": {"good": 1800, "poor": 3000, "unit": "ms", "label": "FCP with soft navigations (experimental)"},
 }
 
 PSI_METRIC_MAP = {
@@ -62,6 +68,51 @@ PSI_METRIC_MAP = {
     "FIRST_CONTENTFUL_PAINT_MS": "first_contentful_paint",
     "EXPERIMENTAL_TIME_TO_FIRST_BYTE": "experimental_time_to_first_byte",
 }
+
+
+# Audit ids of the Lighthouse 13 performance category (insights, then
+# diagnostics). Lighthouse 13 replaced dom-size, render-blocking-resources,
+# uses-long-cache-ttl and others with the insights:
+# https://developer.chrome.com/blog/moving-lighthouse-to-insights
+DIAGNOSTIC_AUDIT_IDS = (
+    "render-blocking-insight", "lcp-breakdown-insight", "lcp-discovery-insight",
+    "image-delivery-insight", "document-latency-insight", "cache-insight",
+    "network-dependency-tree-insight", "third-parties-insight",
+    "legacy-javascript-insight", "duplicated-javascript-insight",
+    "font-display-insight", "modern-http-insight", "dom-size-insight",
+    "forced-reflow-insight", "inp-breakdown-insight", "cls-culprits-insight",
+    "viewport-insight",
+    "total-byte-weight", "mainthread-work-breakdown", "bootup-time",
+    "layout-shifts", "long-tasks", "unused-javascript", "unused-css-rules",
+)
+
+# In these audits metricSavings.TBT is the blocking time they describe (for two
+# of them all of the page's TBT), not what a fix would save.
+_WHOLE_TBT_AUDITS = {"mainthread-work-breakdown", "bootup-time", "long-tasks"}
+
+
+def _audit_savings(audit_id: str, audit: dict) -> Optional[tuple[float, Optional[str]]]:
+    """Estimated savings in ms and the metric they apply to, or None.
+
+    Lighthouse 13 puts the estimate in ``metricSavings`` per metric. The metrics
+    overlap in time, so the largest value is used and never their sum. CLS is a
+    unitless score and is left out. Older audits give one ``overallSavingsMs``.
+    """
+    details = audit.get("details") or {}
+    if details.get("type") == "opportunity" and (details.get("overallSavingsMs") or 0) > 0:
+        return details["overallSavingsMs"], None
+    score = audit.get("score")
+    if score is None or score >= 0.9 or audit_id in _WHOLE_TBT_AUDITS:
+        return None
+    savings = {
+        metric: value for metric, value in (audit.get("metricSavings") or {}).items()
+        if metric in ("FCP", "LCP", "TBT", "INP")
+        and isinstance(value, (int, float)) and value > 0
+    }
+    if not savings:
+        return None
+    metric = max(savings, key=savings.get)
+    return savings[metric], metric
 
 
 def rate_metric(metric_name: str, value: float) -> str:
@@ -223,27 +274,21 @@ def run_pagespeed(
 
     # Opportunities
     for audit_id, audit in audits.items():
-        if audit.get("details", {}).get("type") == "opportunity":
-            savings = audit.get("details", {}).get("overallSavingsMs")
-            if savings and savings > 0:
-                result["opportunities"].append({
-                    "id": audit_id,
-                    "title": audit.get("title", audit_id),
-                    "savings_ms": savings,
-                    "description": audit.get("description", ""),
-                })
+        savings = _audit_savings(audit_id, audit)
+        if savings:
+            result["opportunities"].append({
+                "id": audit_id,
+                "title": audit.get("title", audit_id),
+                "savings_ms": savings[0],
+                "savings_metric": savings[1],
+                "display": audit.get("displayValue", ""),
+                "description": audit.get("description", ""),
+            })
 
     result["opportunities"].sort(key=lambda x: x["savings_ms"], reverse=True)
 
     # Diagnostics (performance bottlenecks)
-    diagnostic_ids = [
-        "dom-size", "render-blocking-resources", "uses-long-cache-ttl",
-        "total-byte-weight", "mainthread-work-breakdown", "bootup-time",
-        "font-display", "third-party-summary", "largest-contentful-paint-element",
-        "layout-shifts", "long-tasks", "duplicated-javascript",
-        "legacy-javascript", "unused-javascript", "unused-css-rules",
-    ]
-    for diag_id in diagnostic_ids:
+    for diag_id in DIAGNOSTIC_AUDIT_IDS:
         audit = audits.get(diag_id, {})
         if audit:
             score = audit.get("score")
@@ -419,11 +464,11 @@ def query_crux(
             continue
 
         # CLS is string-encoded in CrUX -- parse carefully
-        if metric_name == "cumulative_layout_shift":
+        if "cumulative_layout_shift" in metric_name:
             try:
                 p75_val = float(str(p75))
             except (ValueError, TypeError):
-                p75_val = 0.0
+                continue
         else:
             try:
                 p75_val = int(p75)
@@ -444,6 +489,8 @@ def query_crux(
             "good_threshold": thresholds.get("good"),
             "poor_threshold": thresholds.get("poor"),
         }
+        if metric_name.startswith("experimental_"):
+            result["metrics"][metric_name]["experimental"] = True
 
         # Distributions
         histogram = metric_data.get("histogram", [])
@@ -627,7 +674,8 @@ def _print_psi_summary(psi: dict):
     if opps:
         print("\nTop Opportunities:")
         for opp in opps[:5]:
-            print(f"  - {opp['title']} (save ~{opp['savings_ms']}ms)")
+            metric = f" of {opp['savings_metric']}" if opp.get("savings_metric") else ""
+            print(f"  - {opp['title']} (save ~{opp['savings_ms']}ms{metric})")
 
     failed = psi.get("failed_audits", [])
     if failed:
@@ -692,7 +740,9 @@ def _print_crux_summary(crux: dict):
 
             rating_icon = {"good": "GOOD", "needs-improvement": "NEEDS IMPROVEMENT", "poor": "POOR"}.get(rating, "?")
 
-            if name == "cumulative_layout_shift":
+            if good is None:
+                print(f"  {label}: {p75}{unit}")
+            elif "cumulative_layout_shift" in name:
                 print(f"  {label}: {p75:.3f} [{rating_icon}] (threshold: <={good})")
             else:
                 print(f"  {label}: {p75}{unit} [{rating_icon}] (threshold: <={good}{unit})")

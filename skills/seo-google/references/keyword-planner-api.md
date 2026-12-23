@@ -4,10 +4,17 @@ Gold-standard source for keyword search volume. DataForSEO gets its volume data 
 
 ## Prerequisites (More Complex Than Other Google APIs)
 
-1. **Google Ads Manager Account** -- create at ads.google.com (free to create)
-2. **Developer Token** -- apply at Google Ads API Center (requires Basic access approval)
-3. **OAuth 2.0 credentials** -- reuse existing OAuth client from seo-google config
-4. **For exact volumes**: Run a minimal campaign (~$5-10/day). Without spend, volumes are bucketed ranges ("1K-10K")
+Google ended developer tokens on 2026-09-09. Access now belongs to the Google Cloud project that owns your OAuth client (checked 2026-12-22: https://developers.google.com/google-ads/api/docs/api-policy/developer-token).
+
+1. **Google Ads account**: note its customer ID. A manager account is not needed.
+2. **Enable the Google Ads API** in the Cloud project. This gives Test access, which works on test accounts only.
+3. **Get Basic access** on the [Google Ads API Overview page](https://console.cloud.google.com/google/ads-apis/overview): apply for Explorer, complete brand verification, then apply for Basic. Explorer is not enough: it blocks `KeywordPlanIdeaService` (https://developers.google.com/google-ads/api/docs/api-policy/access-levels).
+4. **Sign in with the Google Ads scope**, using an OAuth client of the same project:
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --auth --ads --creds /path/to/client_secret.json
+   ```
+   Google has no read-only version of this scope. The script only reads keyword data. A service account or gcloud sign-in is not used here.
+5. **For exact volumes**: run a minimal campaign (~$5-10/day). Without spend, volumes are bucketed ranges ("1K-10K").
 
 ## Key Methods
 
@@ -16,7 +23,7 @@ Generate keyword suggestions from seed terms.
 
 **Returns per keyword:**
 - `text`: Keyword string
-- `avg_monthly_searches`: Average monthly volume (exact if spending, bucketed if not)
+- `avg_monthly_searches`: Average monthly volume (exact if spending, bucketed if not). The script gives `null` when Google sent no metrics: write "no data", never 0
 - `competition`: LOW / MEDIUM / HIGH (for ads, not organic)
 - `competition_index`: 0-100 competition score
 - `low_top_of_page_bid_micros`: ~20th percentile CPC in micros
@@ -37,25 +44,21 @@ Add to `google-api.json` in the config directory (default `~/.config/claude-seo/
 
 ```json
 {
-  "ads_developer_token": "YOUR_DEV_TOKEN",
   "ads_customer_id": "123-456-7890",
   "ads_login_customer_id": "123-456-7890"
 }
 ```
 
+`ads_login_customer_id` is needed only when you reach the account through a manager account. An old `ads_developer_token` can stay; Google ignores it.
+
 ## Rate Limits
 
-- Keyword Planning requests are more strictly rate-limited than other Ads API services
-- Exact QPM/QPS not publicly documented
+- 1 request per second per customer ID for keyword ideas, historical metrics and forecasts, counted as 60 per 60 seconds (https://developers.google.com/google-ads/api/docs/best-practices/quotas, checked 2026-12-22)
 - Google recommends caching results
 
 ## Python Library
 
-```bash
-pip install google-ads
-```
-
-Uses `google-ads` library (separate from `google-api-python-client`).
+The plugin's setup installs it. Uses the `google-ads` library (separate from `google-api-python-client`).
 
 ## Important Notes
 

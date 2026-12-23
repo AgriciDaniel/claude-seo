@@ -10,7 +10,8 @@ review asked for:
 - every file the skill writes is staged, including the hero image;
 - the branch is cut from the fetched default branch, not from current HEAD;
 - a dirty working tree is refused;
-- push, ``gh pr create`` and CMS publishing wait for the user's yes;
+- push and Pull Request go only through ``publish_pr.py``, which needs an
+  approved plan, and a CMS tool gets drafts only;
 - writing and rewriting are left to Claude Blog, and no third-party connector
   is named or promoted;
 - ``/seo publish`` is routed like every other sub-skill;
@@ -27,9 +28,8 @@ review asked for:
   repository and every target must not exist yet, before any write (recheck
   finding: a tracked symlinked image folder let ``cp`` write outside the repo,
   and an ignored file was overwritten), and ``cp -n`` never clobbers;
-- the yes question names the GitHub repository and ``gh pr create`` gets the
-  same ``--repo`` (recheck finding: ``gh repo set-default`` could point the PR
-  at another repository).
+- the script gets the GitHub repository by name (recheck finding: ``gh repo
+  set-default`` could point the PR at another repository).
 """
 
 from __future__ import annotations
@@ -118,12 +118,10 @@ def test_no_article_placeholders_inside_shell_commands():
 def test_pr_body_uses_a_file_and_title_is_built_from_slug():
     text = _text()
     assert "--body-file" in text
-    gh_lines = [c for c in _fenced_commands() if "--title" in c]
-    assert gh_lines, "gh pr create example missing"
-    for line in gh_lines:
-        title = re.search(r"--title '([^']*)'", line)
-        assert title and "<slug>" in title.group(1)
-        assert "title>" not in title.group(1)
+    # The script builds the title; the skill passes the slug and no title.
+    assert not any("--title" in c for c in _fenced_commands())
+    script = (ROOT / "scripts" / "publish_pr.py").read_text(encoding="utf-8")
+    assert 'title = f"feat(blog): add post {args.slug}"' in script
 
 
 def test_every_written_file_is_staged_including_the_image():
@@ -150,13 +148,17 @@ def test_dirty_working_tree_is_refused():
 
 def test_remote_writes_wait_for_the_user():
     text = _text()
-    assert re.search(r"Ask Before Any Remote Write", text)
-    assert re.search(r"Wait for an explicit yes", text)
-    assert re.search(r"Only after the yes", text)
-    ask = text.index("Ask Before Any Remote Write")
-    push = text.index("push -u origin")
-    pr = text.index("gh pr create --")
-    assert ask < push < pr
+    # A yes in the chat is no longer enough: only the script with an approved plan writes.
+    assert "run publish_pr.py --repo '<repo-real>' --slug '<slug>'" in text
+    assert "A yes in the chat is not an approval" in text
+    assert "Never run the `approve` command yourself" in text
+    for command in _fenced_commands():
+        assert not re.search(r"\bgit\b.*\bpush\b.*'|\bgh pr create .*--", command), command
+    assert re.search(r"wait for an\s+explicit yes", text)  # the CMS section
+    assert "Drafts only. This skill never publishes, schedules or sets a post live" in text
+    assert "or live (default to draft)" not in text
+    assert "approval gate\ndoes not cover it" in text
+    assert "\ndisable-model-invocation: true\n" in text.split("---")[1]
     assert "--no-verify" not in re.sub(r"Do not pass `--no-verify`", "", text)
 
 
@@ -171,7 +173,7 @@ def test_scope_points_writing_to_claude_blog_and_names_no_vendor():
 def test_publish_is_routed_like_other_sub_skills():
     orchestrator = (ROOT / "skills" / "seo" / "SKILL.md").read_text(encoding="utf-8")
     commands = (ROOT / "docs" / "COMMANDS.md").read_text(encoding="utf-8")
-    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    claude = (ROOT / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     for text in (orchestrator, commands, claude, agents):
         assert "`/seo publish" in text
@@ -213,7 +215,7 @@ def test_old_fetch_template_without_double_dash_is_gone():
 
 
 _OPTION_VALUE = re.compile(
-    r"(?:-C|-F|-c|--repo|--base|--head|--title|--body-file) '[^']*'"
+    r"(?:-C|-F|-c|--repo|--slug|--base|--github|--body-file) '[^']*'"
 )
 
 
@@ -315,8 +317,8 @@ def test_fetch_template_does_not_run_an_injected_upload_pack(tmp_path):
     """Run the skill's own fetch command with the review's option-injection
     branch name. Even if the name check were skipped, ``--`` keeps Git from
     reading it as ``--upload-pack``; the name check refuses it first."""
-    marker = tmp_path / "PWN"
-    evil = f"--upload-pack=touch${{IFS}}{marker};git-upload-pack"
+    # A plain name: Git refuses a branch whose temp path has a part that starts with a dot.
+    evil = "--upload-pack=touch${IFS}PWN;git-upload-pack"
     env = {
         **os.environ,
         "GIT_CONFIG_GLOBAL": os.devnull,
@@ -345,12 +347,12 @@ def test_fetch_template_does_not_run_an_injected_upload_pack(tmp_path):
     assert not _default_branch_ok(default)
 
     command = _fetch_template().replace("<repo>", str(clone)).replace("<default>", default)
-    subprocess.run(["bash", "-c", command], env=env, capture_output=True, text=True)
-    assert not marker.exists(), command
+    subprocess.run(["bash", "-c", command], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert not list(tmp_path.rglob("PWN")), command
     # The pre-fix template ran the injected command in the review.
     old = command.replace(" fetch origin -- ", " fetch origin ")
-    subprocess.run(["bash", "-c", old], env=env, capture_output=True, text=True)
-    assert marker.exists(), "control: the template without -- should be injectable"
+    subprocess.run(["bash", "-c", old], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert list(tmp_path.rglob("PWN")), "control: the template without -- should be injectable"
 
 
 def _flat(text: str) -> str:
@@ -484,11 +486,10 @@ def test_pr_names_the_repository_and_gh_targets_it():
     for bad in ("-x/y", "a/b;id", "a/b c", "../x", "a/b/c", "a'/b", "a/b\n", "/b"):
         assert not pattern.fullmatch(bad), bad
     assert "with no `..`" in flat
-    # The yes question names the repository, and gh gets the same --repo.
-    assert "open a Pull Request on `<owner>/<name>` against `<default>`" in flat
-    gh = [c for c in _fenced_commands() if "gh pr create --" in c]
-    assert gh and all("--repo '<owner>/<name>'" in c for c in gh)
-    assert text.index("open a Pull Request on") < text.index("gh pr create --repo")
+    # The script gets the repository by name and hands the same name to gh.
+    assert "--github '<owner>/<name>'" in text
+    script = (ROOT / "scripts" / "publish_pr.py").read_text(encoding="utf-8")
+    assert '"--repo", f"github.com/{github}"' in script
 
 
 def test_inputs_and_reruns_are_spelled_out():

@@ -12,9 +12,9 @@ extensions/unlighthouse/install.sh:
 (b) ``ci-result.json`` was parsed assuming a dict; the default
     ``jsonSimple`` reporter (used whenever ``--reporter`` isn't passed)
     writes a flat JSON array of per-route results instead.
-(c) install.sh required ``~/.claude/skills/seo`` to exist, which is never
-    true for a marketplace/plugin install, so the installer always
-    aborted in that path.
+(c) install.sh stopped on a marketplace/plugin install without saying why.
+    A copied skill cannot run there, so it still stops, but explains it
+    (covered in test_extension_ownership.py).
 
 These tests exercise the pure argument-builder and JSON-normalization
 functions directly with fixture data: no network, no unlighthouse install,
@@ -110,13 +110,17 @@ def test_run_keeps_guard_active_during_unlighthouse_process(monkeypatch, tmp_pat
         proxy = urlsplit(proxy_flag.removeprefix("--proxy-server="))
         assert kwargs["env"]["CLAUDE_SEO_GUARD_PROXY"] == proxy.geturl()
         assert "unlighthouse_http_proxy.cjs" in kwargs["env"]["NODE_OPTIONS"]
+        # npx prefers a package found in the current folder, so it starts in an empty one.
+        assert Path(kwargs["cwd"]).is_dir() and not list(Path(kwargs["cwd"]).iterdir())
+        assert Path(cmd[cmd.index("--output-path") + 1]).is_absolute() and config_path.is_absolute()
         with socket.create_connection((proxy.hostname, proxy.port), timeout=3) as client:
             client.sendall(b"GET http://127.0.0.1:9999/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
             assert b" 403 " in client.recv(1024)
         return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(ul.subprocess, "run", fake_run)
-    result = ul.run("https://example.com", output_dir=str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    result = ul.run("https://example.com", output_dir="report")
     assert result["ok"] is True
 
 
@@ -287,16 +291,3 @@ def test_normalize_tolerates_garbage_input():
     assert ul.normalize_ci_result([1, 2, "not-a-dict"]) == {
         "routes": [], "route_count": 0, "aggregate_scores": {},
     }
-
-
-# --------------------------------------------------------------------------
-# (c) installer no longer hard-requires the manual skill directory
-# --------------------------------------------------------------------------
-
-
-def test_installer_detects_plugin_install_paths():
-    text = (ROOT / "extensions" / "unlighthouse" / "install.sh").read_text(encoding="utf-8")
-    assert "CLAUDE_PLUGIN_ROOT" in text
-    assert "plugins/cache" in text
-    # The old unconditional abort before any plugin-path check is gone.
-    assert '[ ! -d "${SKILL_DIR}/seo" ] && { echo "✗ claude-seo base not installed."; exit 1; }' not in text

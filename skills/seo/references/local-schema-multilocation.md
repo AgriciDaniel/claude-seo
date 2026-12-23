@@ -5,7 +5,7 @@
 ## Multi-Location Schema Pattern
 
 ```json
-// Homepage: Organization with branchOf references
+// Homepage: Organization that the locations point to
 {
   "@context": "https://schema.org",
   "@type": "Organization",
@@ -20,13 +20,15 @@
   "@type": "Dentist",
   "@id": "https://example.com/locations/downtown/#location",
   "name": "Brand Name - Downtown",
-  "branchOf": { "@id": "https://example.com/#org" },
+  "parentOrganization": { "@id": "https://example.com/#org" },
   "address": { ... },
   "geo": { "latitude": "40.71234", "longitude": "-74.00567" },
   "telephone": "+1-555-123-4567",
   "openingHoursSpecification": [ ... ]
 }
 ```
+
+Use `parentOrganization`, not `branchOf`: Schema.org marks `branchOf` as superseded (https://schema.org/branchOf, V30.1, 2026-09-16). Existing `branchOf` markup is not an error; replace it at the next edit.
 
 Use `@id` for unique identifiers per location. Subdirectory structure recommended: `domain.com/locations/city-name/` (subdirectory consolidates link equity better than subdomain, Bruce Clay study: 50%+ traffic lift).
 

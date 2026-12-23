@@ -102,7 +102,7 @@ address. The raw HTTP path and the browser guard share the one check
 Browser fetches
 ===============
 Playwright/Chromium-based fetches (``render_page.py``,
-``capture_screenshot.py``, ``analyze_visual.py``) resolve DNS inside
+``capture_screenshot.py``) resolve DNS inside
 Chromium and cannot be pinned by ``_pin_dns``. Those scripts must:
 
   1. Call ``validate_url_strict()`` as a pre-flight check,

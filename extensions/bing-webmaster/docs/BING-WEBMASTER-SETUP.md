@@ -2,10 +2,10 @@
 
 ## What this gives you
 
-1. **Bing Webmaster Tools API**: inbound links, crawl stats, search
-   keywords, and competitor link comparison via
+1. **Bing Webmaster Tools API**: inbound links, link counts, and a link
+   comparison of two sites registered to the same account, via
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run bing_webmaster.py` (already shipped with claude-seo).
-2. **IndexNow URL submission** for Amazon, Bing, Naver, Seznam.cz,
+2. **IndexNow URL submission** for Amazon, Bing, Internet Archive, Naver, Seznam.cz,
    Yandex, and Yep via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run indexnow_submit.py`.
 3. A unified `seo-bing` skill that routes the right command at the
    right script.

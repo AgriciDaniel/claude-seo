@@ -45,7 +45,8 @@ Signature: sig1=:...:
 ```
 
 Only `Signature-Agent` is constant. The signature covers `@authority`, so it is
-bound to exactly one host, and it expires after roughly 90 days.
+bound to exactly one host. It expires after the period you choose (15, 30, 60 or
+90 days) and cannot be renewed; create a new one then.
 
 ## 2. Write `.shopify-env`
 

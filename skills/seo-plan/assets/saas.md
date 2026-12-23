@@ -1,4 +1,4 @@
-<!-- Updated: 2026-02-07 -->
+<!-- Updated: 2026-12-22 -->
 # SaaS SEO Strategy Template
 
 ## Industry Characteristics
@@ -95,7 +95,7 @@
 
 ## Comparison & Alternative Pages
 
-Comparison pages are among the highest-converting content types for SaaS, with conversion rates of **4-7%** vs. 0.5-1.8% for standard blog content (35.8% of marketers report comparison content performs "better than ever" per Intergrowth November 2025 survey).
+Comparison pages reach buyers who are close to a decision. We know of no reliable public benchmark for their conversion rate, so measure it on the client's own site before you promise a number.
 
 **Recommended page types:**
 - `/{product}-vs-{competitor}`: Direct 1:1 comparison
@@ -127,7 +127,7 @@ Comparison pages are among the highest-converting content types for SaaS, with c
 ## Generative Engine Optimization (GEO) for SaaS
 
 - [ ] Include clear, structured feature comparisons that AI systems can parse and cite
-- [ ] Use SoftwareApplication schema with complete feature lists and pricing
+- [ ] Show features and pricing in visible text. SoftwareApplication schema serves a rich result (it needs a price and a rating or review); Google does not require it for generative AI search
 - [ ] Publish original benchmark data, case studies, and ROI metrics
 - [ ] Build content clusters around key product categories and use cases
 - [ ] Ensure integration pages have clear, quotable descriptions

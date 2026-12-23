@@ -25,6 +25,12 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Optional, Union
 
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import audit_score  # noqa: E402
+
 FIX_KIT_LIST_KEYS = ("files", "fix_blocks", "items", "fixes", "blocks", "rows")
 FIX_KIT_PATH_KEYS = ("filename", "path", "file", "file_path")
 
@@ -339,8 +345,48 @@ def _parse_weight_value(value: Any) -> tuple[Optional[float], bool]:
     return None, False
 
 
-def _check_weighted_scores(data: dict[str, Any], errors: list[str]) -> bool:
-    """Verify category weight sum, bounds, finite numbers, and weighted score arithmetic."""
+def _check_score_label(
+    summary: dict[str, Any], result: dict[str, Any], errors: list[str], warnings: list[str]
+) -> None:
+    """The coverage stated in ``summary`` must match the categories; a partial score needs one."""
+    status = summary.get("score_status")
+    if status is None:
+        if result["unmeasured_categories"]:
+            warnings.append(
+                f"The health score is {result['score_label']} "
+                f"(not measured: {', '.join(result['unmeasured_categories'])}), but summary has no "
+                "score_status. Run audit_score.py --write to label it."
+            )
+    elif status != result["score_status"]:
+        errors.append(
+            f"summary.score_status={status!r} does not match the categories, which are {result['score_status']!r}."
+        )
+    coverage = summary.get("score_coverage_pct")
+    if coverage is not None and not (
+        _is_number(coverage) and abs(coverage - result["score_coverage_pct"]) <= 1.0
+    ):
+        errors.append(
+            f"summary.score_coverage_pct={coverage!r} does not match the measured weight "
+            f"({result['score_coverage_pct']:g}%)."
+        )
+    listed = summary.get("unmeasured_categories")
+    if listed is not None and (
+        not isinstance(listed, list) or {str(n) for n in listed} != set(result["unmeasured_categories"])
+    ):
+        errors.append(
+            f"summary.unmeasured_categories={listed!r} does not match the categories without a score "
+            f"({result['unmeasured_categories']!r})."
+        )
+
+
+def _check_weighted_scores(
+    data: dict[str, Any], errors: list[str], warnings: Optional[list[str]] = None
+) -> bool:
+    """Verify category weight sum, bounds, finite numbers, and weighted score arithmetic.
+
+    A category with ``"score": null`` was not measured. It keeps its weight, and the
+    health score is checked against the measured weights only.
+    """
     summary = data.get("summary")
     if isinstance(summary, dict) and "health_score" in summary:
         hs = summary.get("health_score")
@@ -373,6 +419,8 @@ def _check_weighted_scores(data: dict[str, Any], errors: list[str]) -> bool:
     )
     if not has_any_scoring:
         return False
+
+    errors.extend(audit_score.find_unmeasured_numbers(data))
 
     malformed = False
     parsed_weights: list[float] = []
@@ -408,13 +456,14 @@ def _check_weighted_scores(data: dict[str, Any], errors: list[str]) -> bool:
                 if w_is_pct:
                     any_pct_weight = True
 
-        if has_any_weight or ("score" in item and s is not None):
+        if (has_any_weight and "score" not in item) or s is not None:
             if _is_nonfinite_number(s):
                 errors.append(f"Category '{cat_label}' score={s!r} must be a finite number.")
                 malformed = True
             elif not _is_number(s):
                 errors.append(
-                    f"Category '{cat_label}' has missing or non-numeric score={s!r}."
+                    f"Category '{cat_label}' has missing or non-numeric score={s!r}. "
+                    "Use null for a category that was not measured."
                 )
                 malformed = True
             elif not (0.0 <= float(s) <= 100.0):
@@ -437,18 +486,31 @@ def _check_weighted_scores(data: dict[str, Any], errors: list[str]) -> bool:
             f"Category weights sum to {raw_weight_sum:.4g} (normalized {norm_weight_sum:.4f}), "
             f"expected {expected_label} within +/-0.02 tolerance."
         )
+        return True
 
-    weighted_sum = sum(
-        (w_num / divisor) * float(item["score"])
-        for w_num, item in zip(parsed_weights, categories)
-    )
-    if isinstance(summary, dict) and _is_number(summary.get("health_score")):
+    try:
+        result = audit_score.compute_score(categories)
+    except audit_score.ScoreError:
+        return True  # already reported above
+    if not isinstance(summary, dict):
+        return True
+    _check_score_label(summary, result, errors, warnings if warnings is not None else [])
+    if _is_number(summary.get("health_score")):
         reported = float(summary["health_score"])
-        expected = round(weighted_sum)
-        if abs(expected - reported) > 2:
+        expected = result["health_score"]
+        if expected is None:
+            errors.append(
+                f"summary.health_score reports {reported:g}, but no category was measured. Use null."
+            )
+        elif abs(expected - reported) > 2:
+            scope = (
+                f" over the measured {result['score_coverage_pct']:g}% of the weight"
+                if result["unmeasured_categories"]
+                else ""
+            )
             errors.append(
                 f"Weighted health score mismatch: categories compute to {expected} "
-                f"(exact {weighted_sum:.2f}), but summary.health_score reports {reported:g}."
+                f"(exact {result['exact_score']:.2f}{scope}), but summary.health_score reports {reported:g}."
             )
     return True
 
@@ -1267,7 +1329,7 @@ def validate_audit_data(
 
     # Check 2: weighted score arithmetic
     checks_run += 1
-    _check_weighted_scores(data, errors)
+    _check_weighted_scores(data, errors, warnings)
 
     # Check 3: no fake precision on unmeasured keywords
     checks_run += 1
@@ -1329,7 +1391,7 @@ def main() -> int:
         if args.audit_file == "-":
             data = json.load(sys.stdin)
         else:
-            with open(os.path.realpath(args.audit_file), "r", encoding="utf-8") as fh:
+            with open(os.path.realpath(args.audit_file), "r", encoding="utf-8-sig") as fh:
                 data = json.load(fh)
     except (OSError, ValueError, RecursionError) as exc:
         err_result = {

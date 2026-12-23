@@ -36,7 +36,7 @@ claude
 4. Re-run the installer from a pinned release tag after inspecting `install.sh`:
 
 ```bash
-git clone --depth 1 --branch v3.0.0 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 ```
@@ -64,6 +64,30 @@ For a manual install, run:
 
 Do not install individual packages, use `pip --user`, or create a PATH shim.
 
+### Setup Fails With "No module named 'encodings'"
+
+**Symptom:** v3.0.0 or earlier stops at `pip bootstrap failed` or `virtual environment creation failed`, and the output has `ModuleNotFoundError: No module named 'encodings'`.
+
+**Cause:** the chosen Python is a link into another folder, such as the `~/.local/bin/python3.13` that `uv python install` creates. An environment built through that link looks for its standard library in the wrong place.
+
+**Solution:** update Claude SEO and run setup again; it now builds the environment from the real interpreter and checks that it starts. On an older version, name the real interpreter yourself:
+
+```bash
+export CLAUDE_SEO_PYTHON="$(realpath ~/.local/bin/python3.13)"
+```
+
+### "CLAUDE_PLUGIN_DATA names another plugin's folder"
+
+**Symptom:** `/seo setup`, `/seo doctor` or a blocked command prints this notice, or `/seo doctor` reports `setup required` after an update although setup worked before.
+
+**Cause:** another plugin exports its own data folder into every command of the session. The Codex plugin does this. Up to v3.0.0, Claude SEO then installed its runtime into that plugin's folder. It now ignores the variable and uses its own folder.
+
+**Solution:** run `/seo setup` once. If the notice also lists files that an earlier setup left behind, they take up space but do no harm. Claude SEO never deletes them. To remove them, follow the steps in the notice: delete only the listed items, never the whole folder, because the rest belongs to the other plugin.
+
+### "Another Claude SEO setup is already running"
+
+**Solution:** wait until the other setup finishes. If it was killed, its lock expires 30 minutes after it started. A refused setup changes nothing.
+
 ### requirements.txt Not Found
 
 **Symptom:** `No such file: requirements.txt` after install
@@ -82,7 +106,7 @@ ls ~/.claude/skills/seo/requirements.txt
 
 If missing, download it directly:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v3.0.0/requirements.txt \
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v4.0.0/requirements.txt \
   -o ~/.claude/skills/seo/requirements.txt
 ```
 
@@ -225,10 +249,8 @@ ls ~/.claude/agents/seo-*.md
 head -5 ~/.claude/agents/seo-technical.md
 ```
 
-3. Re-install agents:
-```bash
-cp /path/to/claude-seo/agents/*.md ~/.claude/agents/
-```
+3. If files are missing, run the installer again. Do not copy the agent files by
+hand: the installer also sets the path to the bundled tools in them.
 
 ---
 

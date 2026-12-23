@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -12,6 +13,9 @@ AGENTS = REPO_ROOT / "agents"
 
 def _read(rel: str) -> str:
     return (REPO_ROOT / rel).read_text(encoding="utf-8")
+
+
+CRAWLER_TABLE = "skills/seo-geo/references/ai-crawlers.md"
 
 
 def _norm(text: str) -> str:
@@ -57,8 +61,10 @@ def test_google_extended_is_never_a_google_search_readiness_signal() -> None:
 
 def test_technical_skill_checks_oai_searchbot_separately_from_gptbot() -> None:
     text = _read("skills/seo-technical/SKILL.md")
-    assert "| OAI-SearchBot | OpenAI | `OAI-SearchBot` | ChatGPT Search citability |" in text
     assert "governed by `OAI-SearchBot`" in text
+    # The row moved from this skill to the one table it links to.
+    assert CRAWLER_TABLE in text
+    assert "| OAI-SearchBot | OpenAI | ChatGPT Search citability |" in _read(CRAWLER_TABLE)
 
 
 def test_geo_output_reports_training_and_citability_separately() -> None:
@@ -150,24 +156,44 @@ def test_geo_skill_cites_the_four_vendor_crawler_docs() -> None:
 
 def test_claude_user_is_documented_as_honoring_robots_txt() -> None:
     """Anthropic: all three bots, including Claude-User, honor robots.txt."""
-    geo = (REPO_ROOT / "skills/seo-geo/SKILL.md").read_text(encoding="utf-8")
-    row = next(line for line in geo.splitlines() if line.startswith("| Claude-User |"))
-    assert "yes" in row.lower() and "no (user-triggered)" not in row
-    policy = (REPO_ROOT / "skills/seo-agentic/references/access-policy.md").read_text(encoding="utf-8")
-    assert "| Claude-User | Anthropic | user-initiated fetches | honoured |" in policy
+    assert "| Claude-User | Anthropic | user-initiated fetches | honoured |" in _read(CRAWLER_TABLE)
+    assert "`Claude-User` honours it" in _norm(_read("skills/seo-geo/SKILL.md"))
+    # The policy reference kept its own copy of the table before; it links now.
+    assert CRAWLER_TABLE in _read("skills/seo-agentic/references/access-policy.md")
 
 
 def test_perplexitybot_is_never_described_as_a_training_crawler() -> None:
     """Perplexity: PerplexityBot "is not used to crawl content for AI foundation models"."""
-    for rel in ("skills/seo-geo/SKILL.md", "skills/seo-technical/SKILL.md"):
-        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-        row = next(line for line in text.splitlines() if line.startswith("| PerplexityBot |"))
-        assert "+ training" not in row, rel
+    row = next(line for line in _read(CRAWLER_TABLE).splitlines()
+               if line.startswith("| PerplexityBot |"))
+    assert "+ training" not in row and "not used for training" in row
+
+
+def test_every_crawler_has_one_row_in_one_table() -> None:
+    """The table and AI_AGENTS in agentic_check.py name the same tokens."""
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    import agentic_check
+
+    table = _read(CRAWLER_TABLE)
+    for token, vendor, *_ in agentic_check.AI_AGENTS:
+        rows = [line for line in table.splitlines() if line.startswith(f"| {token} | {vendor} |")]
+        assert len(rows) == 1 or f"`{token}`" in table, token
+    for path in REPO_ROOT.glob("skills/*/**/*.md"):
+        if path != REPO_ROOT / CRAWLER_TABLE:
+            assert "| GPTBot | OpenAI |" not in path.read_text(encoding="utf-8"), path
+
+
+def test_a_star_group_is_not_the_shared_training_preference() -> None:
+    for rel in (CRAWLER_TABLE, "skills/seo-geo/SKILL.md",
+                "skills/seo-agentic/references/access-policy.md"):
+        text = _norm(_read(rel))
+        assert "__usage_ai-training" in text, rel
+        assert "`User-agent: *` group" in text or "`*` group" in text, rel
 
 
 def test_no_live_project_mariner_claims() -> None:
     """Mariner's status is secondary-only; describe Google-Agent by what it does."""
-    for rel in ("skills/seo-geo/SKILL.md", "skills/seo-technical/SKILL.md"):
+    for rel in ("skills/seo-geo/SKILL.md", "skills/seo-technical/SKILL.md", CRAWLER_TABLE):
         assert "Mariner" not in (REPO_ROOT / rel).read_text(encoding="utf-8"), rel
 
 

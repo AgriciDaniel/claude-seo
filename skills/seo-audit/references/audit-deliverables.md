@@ -20,12 +20,13 @@ not collected rather than inventing numbers.
     "unavailable": ["GSC", "GA4", "CrUX", "DataForSEO"]
   },
   "summary": {
-    "health_score": 0, "business_type": "detected type",
+    "health_score": null, "score_status": "complete|partial|not_scored", "score_coverage_pct": null,
+    "score_label": "", "unmeasured_categories": [], "business_type": "detected type",
     "top_findings": [], "quick_wins": []
   },
   "categories": [
     {
-      "name": "Technical SEO", "score": 0, "weight": 22,
+      "name": "Technical SEO", "score": null, "weight": 22,
       "what_works": ["HTTPS enforced on single hop"],
       "findings": [
         {
@@ -64,8 +65,7 @@ not collected rather than inventing numbers.
         "question": "How does X work?",
         "source_type": "live_serp_paa|autocomplete_or_forum|inferred_question",
         "intent": "Informational|Commercial", "funnel_stage": "TOFU|MOFU|BOFU",
-        "answered_on_site": false,
-        "target_url": "https://example.com/guide",
+        "answered_on_site": false, "target_url": "https://example.com/guide",
         "serp_format": "Direct answer block|Comparison table|How-to steps"
       }
     ]
@@ -74,12 +74,7 @@ not collected rather than inventing numbers.
     "selection_method": "Top organic SERP overlap on 3 core category queries",
     "competitors": ["comp1.com", "comp2.com", "comp3.com"],
     "dimensions": [
-      {
-        "dimension": "Commercial landing pages",
-        "your_site": "1 generic page",
-        "competitors": "3-6 dedicated use-case pages",
-        "winner": "Competitors"
-      }
+      {"dimension": "Commercial landing pages", "your_site": "1 generic page", "competitors": "3-6 dedicated use-case pages", "winner": "Competitors"}
     ]
   },
   "content_gaps": [
@@ -93,7 +88,7 @@ not collected rather than inventing numbers.
       "effort": "Low|Medium|High"
     }
   ],
-  "ai_readiness": {"summary": "", "score": 0, "citability_score": 0, "agentic_fraction": "", "llms_txt": "Present|Missing", "crawlers": {}},
+  "ai_readiness": {"summary": "", "score": null, "citability_score": null, "agentic_fraction": "", "llms_txt": "Present|Missing", "crawlers": {}},
   "assistant_visibility": {
     "tested_date": "2026-05-01",
     "recheck_date": "2026-05-31",
@@ -146,11 +141,22 @@ not collected rather than inventing numbers.
     "target_date": "2026-05-31",
     "checks": ["Re-run 5-6 assistant visibility queries", "Validate JSON-LD in Rich Results Test"]
   },
-  "action_plan": {"phases": []},
+  "action_plan": {"phases": [
+      {"name": "Phase 1: Critical Fixes", "timeframe": "Week 1", "items": []},
+      {"name": "Phase 2: High-Impact Improvements", "timeframe": "Weeks 2-3", "items": []},
+      {"name": "Phase 3: Content & Authority", "timeframe": "Month 2", "items": []},
+      {"name": "Phase 4: Monitoring & Iteration", "timeframe": "Ongoing", "items": []}
+  ]},
   "artifacts": {"findings_dir": "findings/", "screenshots_dir": "screenshots/", "fixes_dir": "fixes/"},
   "psi": {}, "crux": {}, "crux_history": {}, "gsc": {}, "inspection": {}
 }
 ```
+
+### Scores and Coverage
+- List all seven categories. A category that was not measured keeps its weight and has `"score": null`, never 0, with the reason in `limitations`.
+- `audit_score.py --write` fills `health_score`, `score_status`, `score_coverage_pct`, `score_label` and `unmeasured_categories`. Do not compute or edit them by hand.
+- `validate_audit_data.py` rejects a 0 for a category that the data calls unmeasured, a total that counts `null` as 0, and a label that does not match the categories.
+- Older files that dropped a category and spread its weight over the others stay valid. Reports show them as partial.
 
 ### Zero-Paid-Tool Fallbacks & Honest Labels
 - **Keyword Opportunities (strict null rule):** When DataForSEO and GSC are unavailable, use `keyword_discover.py` + WebSearch. Set unmeasured numeric fields to `null` (`search_volume: null`, `difficulty_score: null`, `current_position: null`), record any SERP spot-check in `current_ranking` as a qualified observation (such as `"Not in top 10 (WebSearch)"` or `"Observed #4 (WebSearch)"`, never a bare numeric rank like `"#4"`), infer qualitative `est_difficulty` and `opportunity` from top-10 SERP competition, and never fabricate numeric volumes, difficulty scores, or ranks.
@@ -174,9 +180,9 @@ Never invent unconfirmed prices, credentials, job titles, review ratings, custom
 ## 3. Upgraded Markdown Report Structures
 
 ### `FULL-AUDIT-REPORT.md`
-1. **Executive Verdict (Answer-First):** 3-sentence diagnosis, SEO Health Score (0-100), business type, single biggest lever, and top 3 blockers.
+1. **Executive Verdict (Answer-First):** 3-sentence diagnosis, SEO Health Score with its label (for example "70/100, partial, 90% of the weight measured"), business type, single biggest lever, and top 3 blockers.
 2. **Coverage & Data Limitations (Upfront Table):** Pages crawled, HTML pages, sitemap count, live tools used vs unavailable (`GSC`, `GA4`, `CrUX`, `DataForSEO`, `Playwright`).
-3. **Weighted Score Breakdown:** Table showing every scored category (normally all 7), weights, raw scores, weighted points, and top takeaway. A Schema category left unverified by crawler gating (see below) is a row reading "Unverified (weight re-spread)" here; the HTML/PDF from `google_report.py` lists only scored categories and shows that status under limitations.
+3. **Weighted Score Breakdown:** Table with every category, its weight, raw score, weighted points and top takeaway. A category without a score is a row reading "Not measured" with the reason, and the total states the share of the weight measured. The HTML, PDF and XLSX files do the same.
 4. **Keyword Opportunities & PAA / Questions:** 15-25 row keyword opportunity table + question table with answered-on-site status.
 5. **Competitor Snapshot & Content Gap Matrix:** 2-3 SERP competitors compared across dimensions + prioritized gap matrix.
 6. **AI/Agentic Readiness, Search & Entity Grounding Check (WebSearch Proxy) / Live Assistant Visibility Snapshot & Off-Site Entity Consistency:** Crawler matrix, agentic findings, verbatim 5-6 query test table, and cross-surface entity consistency matrix.
@@ -186,7 +192,7 @@ Never invent unconfirmed prices, credentials, job titles, review ratings, custom
 #### Schema & Structured Data findings
 Report current implementation, validation errors and missing opportunities.
 
-**Crawler-gated markup caveat:** Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), do not report `Product` / `Offer` (or other) markup as absent from non-crawler fetches alone; verify with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (or another search engine's equivalent; user-agent spoofing is not a substitute), and until verified report "not visible to non-crawler fetches; unverified for crawlers" rather than flagging a defect. Score visible non-gated schema normally without penalizing gated markup as missing; if crawler gating leaves the entire `Schema / Structured Data` category unverified, leave that category out of `categories` in `audit-data.json` (never score it `0`; `validate_audit_data.py` rejects a `null` or text category score) and renormalize its 10% weight across the verified categories: multiply each remaining weight by 100/90 (Technical SEO 24.4, Content Quality 25.6, On-Page SEO 22.2, Performance (CWV) 11.1, AI Search Readiness 11.1, Images 5.6, sum 100) and compute `summary.health_score` from those. Record the unverified status in `limitations`, and show Schema as "Unverified (weight re-spread)" in the Weighted Score Breakdown. Without gating evidence, report and score missing markup normally even on hosted stores.
+**Crawler-gated markup caveat:** Only when there is evidence of crawler gating (a vendor statement that markup is bot-only, or blocked or stripped responses such as HTTP 403/429 challenges or bot-filtered shells, not a normal 200 page without schema), do not report `Product` / `Offer` (or other) markup as absent from non-crawler fetches alone; verify with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json` as the automated check (when Search Console is configured) or the Rich Results Test as the manual check (or another search engine's equivalent; user-agent spoofing is not a substitute), and until verified report "not visible to non-crawler fetches; unverified for crawlers" rather than flagging a defect. Score visible non-gated schema normally without penalizing gated markup as missing; if crawler gating leaves the entire `Schema / Structured Data` category unverified, set its score to `null` (never score it `0`); `audit_score.py` then renormalizes its 10% weight across the verified categories. Record the unverified status in `limitations`, and show Schema as "Not measured (unverified)" in the Weighted Score Breakdown. Without gating evidence, report and score missing markup normally even on hosted stores.
 
 ### `ACTION-PLAN.md`
 - Split into **Quick Wins (Days 1-7)** vs **Strategic Investments (Weeks 2-8)**.

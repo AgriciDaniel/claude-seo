@@ -49,14 +49,16 @@ Each entity includes:
 
 ## Pricing
 
-| Feature | Free/month | Paid (per 1K chars) |
-|---------|-----------|-------------------|
-| Entity Analysis | 5,000 units | $0.001 |
-| Sentiment Analysis | 5,000 units | $0.001 |
-| Content Classification | 30,000 units | $0.002 |
-| Text Moderation | 50,000 units | $0.0005 |
+| Feature | Free/month | One unit |
+|---------|-----------|----------|
+| Entity Analysis | 5,000 units | 1,000 characters |
+| Sentiment Analysis | 5,000 units | 1,000 characters |
+| Content Classification | 30,000 units | 1,000 characters |
+| Text Moderation | 50,000 units | **100 characters** |
 
-One "unit" = 1,000 characters. Free tier resets monthly.
+Each request is rounded up to a full unit, per feature. Prices above the free tier: https://cloud.google.com/products/natural-language/pricing (checked 2026-12-22).
+
+**Text size:** the API accepts 1,000,000 bytes per request and ignores tokens above 100,000 (https://docs.cloud.google.com/natural-language/quotas, checked 2026-12-22). `nlp_analyze.py` sends only the first 100,000 characters to limit cost. That is the script's own cap, so say that a longer page was analyzed in part.
 
 ## Enable the API
 
@@ -65,4 +67,4 @@ One "unit" = 1,000 characters. Free tier resets monthly.
 3. Click Enable
 4. **Billing must be enabled** on the project (free tier still applies)
 
-Uses the same API key as PSI/CrUX.
+Uses the same API key as PSI/CrUX, if its API restrictions include the Cloud Natural Language API.

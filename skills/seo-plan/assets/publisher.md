@@ -1,4 +1,4 @@
-<!-- Updated: 2026-02-07 -->
+<!-- Updated: 2026-12-22 -->
 # Publisher/Media SEO Strategy Template
 
 ## Industry Characteristics
@@ -112,10 +112,10 @@ Publishers face highest E-E-A-T scrutiny.
 - Clear, quotable facts in articles
 - Tables for data-heavy content
 - Expert quotes with attribution
-- Update dates prominently displayed
+- Honest publication and update dates: change the date only when the content changed, and leave clearly dated archive pages alone
 - Structured headings (H2/H3)
 - First-party data and original research are highly cited by AI systems
-- Ensure author entities are clearly defined with Person schema + sameAs links
+- Real authors with a bio page; never invented names, AI-generated headshots or false credentials. Person schema + sameAs links can repeat what the page shows
 - Monitor AI citation frequency across Google AI Overviews, AI Mode, ChatGPT, Perplexity
 - Treat AI citation as a standalone KPI alongside organic traffic
 
@@ -123,6 +123,7 @@ Publishers face highest E-E-A-T scrutiny.
 
 - **Google News automatic inclusion:** Google News no longer accepts manual applications (since March 2025). Inclusion is fully automatic based on Google's content quality criteria. Focus on Google News sitemap markup and consistent, high-quality publishing cadence.
 - **KPI shift:** Traffic-based KPIs (sessions, pageviews) are declining in relevance as AI Overviews reduce click-through rates. Leading publishers are shifting to: subscriber conversions, time on page, scroll depth, newsletter signups, AI citation frequency, and revenue per visitor.
+- **Favorites (formerly Preferred Sources, renamed 2026-12-01):** readers can mark a domain or subdomain as a favorite, and Google is then more likely to show it to them in Top Stories, AI Mode and AI Overviews. Offer the "Add to favorites" button, and replace custom buttons or links that still say "Preferred Sources". Details: `${CLAUDE_PLUGIN_ROOT}/skills/seo-geo/references/google-and-bing-controls.md`.
 - **Site reputation abuse risk:** Publishers hosting third-party content (coupons, product reviews, affiliate content) under their domain are at high risk. Industry reports in late 2024 described manual actions on sections of several major publisher sites (Google did not name sites). Since 2026-08-30, enforcement differs for searchers inside the EEA, where the section may be treated as separate from the main domain instead. If hosting third-party content, ensure strong editorial oversight and clear first-party involvement.
 
 ## Technical Considerations

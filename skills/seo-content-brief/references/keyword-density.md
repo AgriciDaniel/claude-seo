@@ -1,4 +1,4 @@
-<!-- Updated: 2026-04-17 -->
+<!-- Updated: 2026-12-22 -->
 # Keyword Placement Rules
 
 Internal readability and stuffing heuristic. Google publishes no target density; its spam policies treat repeating words "so often that it sounds unnatural" as keyword stuffing (developers.google.com/search/docs/essentials/spam-policies).
@@ -14,7 +14,7 @@ Internal readability and stuffing heuristic. Google publishes no target density;
 | Noticeable repetition | Review required. May read unnaturally. |
 | Forced repetition | Keyword stuffing risk. Rewrite for clarity and usefulness. |
 
-**Practical example:** For a 1,000-word article, do not target a quota. Use the primary keyword where it helps users understand the page topic, including headings, body text, and image alt text when relevant.
+**Practical example:** For a 1,000-word article, do not target a quota. Use the primary keyword where it helps users understand the page topic, including headings and body text.
 
 **Diminishing returns:** Early mentions help establish topic context. After that, prioritise placement quality over quantity.
 
@@ -24,9 +24,14 @@ The primary keyword MUST appear in all of these:
 
 1. **Title tag** (near the front, not buried at the end)
 2. **H1 tag** (near the front)
-3. **URL slug** (lowercase, hyphenated)
-4. **Meta description** (naturally integrated)
-5. **First paragraph / first 100 words** (establishes topic immediately)
+3. **Meta description** (naturally integrated)
+4. **First paragraph / first 100 words** (establishes topic immediately)
+
+The URL slug is a readability choice: keep it short, lowercase, hyphenated and
+descriptive. Google says keywords in the domain or URL path "alone have hardly any
+effect beyond appearing in breadcrumbs"
+([SEO starter guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide),
+page dated 2026-12-01, checked 2026-12-22).
 
 Image alt text is not on this list. Write it to describe the image; the topic appears there only when the image actually shows it.
 

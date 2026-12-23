@@ -1,5 +1,5 @@
-<!-- Updated: 2026-09-23 -->
-# Schema.org Types: Status & Recommendations (September 2026)
+<!-- Updated: 2026-12-22 -->
+# Schema.org Types: Status & Recommendations (December 2026)
 
 **Schema.org Version:** 30.1 (2026-09-16)
 
@@ -37,7 +37,7 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 | Event | Events | name, startDate, endDate, location, organizer, offers; eligible only for events bookable by the general public and held at a physical location (since 2025-06-05) |
 | JobPosting | Job listings | title, description, datePosted, hiringOrganization, jobLocation |
 | Course | Educational content | name, description, provider, hasCourseInstance |
-| DiscussionForumPosting | Forum threads | headline, author, datePublished, text, url |
+| DiscussionForumPosting | Forum threads | author, datePublished and one of text, image or video are required; headline, url, author.url |
 | ProductGroup | Variant products | name, productGroupID, variesBy, hasVariant |
 | ProfilePage | Author/creator profiles | mainEntity (Person), name, url, description, sameAs |
 | QAPage | Genuine user Q&A pages (one question, community answers) | mainEntity (Question), acceptedAnswer, suggestedAnswer: **fully supported** (not deprecated); expanded comment-thread properties added 2026-03-24 |
@@ -63,6 +63,14 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 
 ---
 
+## Supported outside Google Search rich results
+
+| Type | Used by | Notes |
+|------|---------|-------|
+| Dataset | Google Dataset Search | **Not discontinued**; no rich result in Google Search (clarified 2025-11-05). Do not advise removal |
+
+---
+
 ## Deprecated: Never recommend
 
 | Type | Status | Since | Notes |
@@ -72,10 +80,9 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 | CourseInfo | Retired from rich results | June 2025 | Merged into Course |
 | EstimatedSalary | Retired from rich results | June 2025 | No longer displayed |
 | LearningVideo | Retired from rich results | June 2025 | Use VideoObject instead |
-| ClaimReview | Retired from rich results | June 2025 | No Search rich result; the doc is still live and the markup is still used by Fact Check Explorer |
+| ClaimReview | Retired from rich results | June 2025 | No Search rich result. Google's Fact Check Explorer still reads it, so fact-checking publishers may keep it |
 | VehicleListing | Retired from rich results | June 2025 | Vehicle listing structured data discontinued |
 | Practice Problem | Retired from rich results | Deprecation notice 2025-11-05 | Tooling support removed starting January 2026; documentation removed 2026-01-06 |
-| Dataset | No Google **Search** rich result | Clarified 2025-11-05 | **Not discontinued**: Dataset markup is used only by **Dataset Search** (which still exists and consumes it), not Google Search rich results. Don't tell users it was killed. |
 
 > **Tooling-removal timeline:** for CourseInfo, ClaimReview, EstimatedSalary, LearningVideo, SpecialAnnouncement, and VehicleListing, Search Console rich-result reporting, the Rich Results Test and Search appearance filters dropped them on **2025-09-09**; the Search Console API supported them through **December 2025**. Docs for all but ClaimReview were removed 2025-09-09. Practice Problem followed the January 2026 timeline. Audits should stop telling users to validate these in the Rich Results Test or Search Console. See `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2026.md`.
 
@@ -85,29 +92,28 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 
 | Type/Feature | Added | Notes |
 |-------------|-------|-------|
-| Product Certification markup | April 2025 | Energy ratings, safety certifications. Replaced EnergyConsumptionDetails. |
-| ProductGroup | 2025 | E-commerce product variants with variesBy, hasVariant properties |
+| Product Certification markup | April 2025 | EU energy labels (EPREL) and vehicle CO2 classes only. The older `hasEnergyConsumptionDetails` still works |
+| ProductGroup | February 2024 | E-commerce product variants with variesBy, hasVariant properties |
 | ProfilePage | 2023-11-27 | Author/creator profile pages with mainEntity Person for E-E-A-T |
 | DiscussionForumPosting | 2023-11-27 | For forum/community content |
 | Speakable | Beta (checked 2026-09-28) | For voice search optimization; Google still labels it beta and subject to change |
-| LoyaltyProgram | June 2025 | Member pricing, loyalty card structured data |
+| MemberProgram with MemberProgramTier | June 2025 | Loyalty programs, under Organization |
 | Organization-level MerchantShippingPolicy markup | 2025-11-12 | Merchant-level shipping policy structured data under Organization; return policies under Organization clarified 2025-07-11. Search Console shipping and returns settings (no Merchant Center needed) predate this |
 | ConferenceEvent | 2025-12-08 | Schema.org v29.4 addition (schema.org/docs/releases.html); no Google rich result |
 | PerformingArtsEvent | Long-standing schema.org type | Event subtype; no dedicated Google rich result |
-| hasAdultConsideration | 2026-05-20 | Product variant / Merchant listing; **required for adult-oriented products**; Google Search supports only `https://schema.org/SexualContentConsideration` |
-| Product.category | 2026-07-07 | Accepts `Text`, `CategoryCode`, or arrays mixing both; use Google's taxonomy URL and `codeValue` for Google Product Categories |
-| Offer sale duration | 2026-07-07 | Use `validFrom` plus `validThrough` or `priceValidUntil`, in ISO 8601 format |
+| hasAdultConsideration | 2026-05-20 | Required for adult-oriented products |
+| Product.category as CategoryCode, Offer sale duration | 2026-07-07 | See the product rules below |
 | QAPage / DiscussionForumPosting comment-thread props | 2026-03-24 | New supported properties for comment-thread structure |
 | Education Q&A (Quiz / eduQuestionType=Flashcard) | 2026 | Active rich result; carousel expanded to more languages |
 | Review snippet guideline: fake or undisclosed incentivized reviews | 2026-07-24 | New eligibility guideline in the review snippet docs |
 | Book actions (ReadAction / BorrowAction on Book) | Still supported | A phase-out banner added 2025-06-12 was removed 2025-11-05 because a Search feature still uses the markup |
 
-## E-commerce Requirements (Updated)
+## E-commerce Requirements
 
-| Requirement | Status | Since |
-|-------------|--------|-------|
-| `returnPolicyCountry` in MerchantReturnPolicy | **Required** | March 2025 |
-| Product variant structured data | Expanded | 2025, includes apparel, cosmetics, electronics |
+Product, Offer, price, return policy, shipping, certification and loyalty rules are in
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-ecommerce/references/product-rules.md`. A return policy
+requires `applicableCountry` and `returnPolicyCategory`; under Organization,
+`merchantReturnLink` alone is also enough. `returnPolicyCountry` is only recommended.
 
 > **Note:** Content API for Shopping was sunset on August 18, 2026; since September 1, 2026 its requests progressively fail. Use the Merchant API.
 
