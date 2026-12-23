@@ -65,8 +65,10 @@ jobs:
         # prior minimal install (pytest + beautifulsoup4) broke when Phase J/K
         # tests added imports through url_safety -> requests. Installing from
         # requirements.txt matches the documented user install path and keeps
-        # CI in sync with the runtime contract.
-        run: pip install -r requirements.txt pytest==9.2.0
+        # CI in sync with the runtime contract. pypdf is for the tests of the PDF
+        # page check only: google_report.py does without it, so it is not in
+        # requirements.txt. The portability job runs without it.
+        run: pip install -r requirements.txt pytest==9.2.0 pypdf==7.4.0
 
       - name: Run pytest
         run: pytest tests/ -v

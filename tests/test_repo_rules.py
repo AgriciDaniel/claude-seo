@@ -196,6 +196,93 @@ def test_pull_requests_into_main_and_a_release_branch_are_tested():
     assert {name: on["push"] for name, on in events.items() if "push" in on} == {"ci.yml": {"branches": ["main"]}}
 
 
+# Packages whose import name differs from their name on the index.
+PACKAGES = {"bs4": "beautifulsoup4", "PIL": "pillow", "yaml": "pyyaml", "googleapiclient": "google-api-python-client",
+            "google.ads": "google-ads", "google.analytics": "google-analytics-data", "google.oauth2": "google-auth"}
+
+
+def _optional_packages(source: str) -> set[str]:
+    """Return the packages without which a test skips itself or a part of its checks."""
+    modules = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "importorskip":
+            name = node.args[0]
+            modules.add(name.value if isinstance(name, ast.Constant) else ast.unparse(name))
+        elif isinstance(node, ast.Try) and any(
+                handler.type and re.search("ImportError|ModuleNotFoundError", ast.unparse(handler.type))
+                for handler in node.handlers):
+            for inner in (inner for line in node.body for inner in ast.walk(line)):
+                if isinstance(inner, ast.Import):
+                    modules |= {alias.name for alias in inner.names}
+                elif isinstance(inner, ast.ImportFrom):
+                    modules.add(inner.module or ".")
+    # Python itself is dropping nturl2path; no package brings it back.
+    modules = {name for name in modules if name.split(".")[0] not in {*sys.stdlib_module_names, "nturl2path"}}
+    return {next((package for name, package in PACKAGES.items() if f"{module}.".startswith(f"{name}.")),
+                 module.split(".")[0].lower()) for module in modules}
+
+
+def _test_jobs(flow: dict, requirements: str) -> list[tuple[set[str], list[str]]]:
+    """Return what each job of a workflow installs with pip and the test paths it gives to pytest."""
+    jobs = []
+    for job in flow["jobs"].values():
+        installed, ran = set(), []
+        for line in "\n".join(step.get("run", "") for step in job.get("steps", [])).splitlines():
+            words = line.split()
+            if words[:2] == ["pip", "install"]:
+                if "-r requirements.txt" in line:
+                    installed |= {name.lower() for name in re.findall(r"(?m)^([\w.-]+)", requirements)}
+                for word in words[2:]:
+                    if word not in ("-r", "requirements.txt"):
+                        assert re.fullmatch(r"[\w.-]+==\d[\w.]*", word), f"not an exact version: {word}"
+                        installed.add(word.split("==")[0].lower())
+            elif words[:1] == ["pytest"]:
+                ran += [word for word in words[1:] if word.startswith("tests/")]
+        jobs.append((installed, ran))
+    return jobs
+
+
+def _never_run(file: str, source: str, jobs: list[tuple[set[str], list[str]]]) -> set[str]:
+    """Return the packages a test file may skip on that no job which runs the file installs."""
+    there = set().union(*(installed for installed, ran in jobs if {"tests/", file} & set(ran)))
+    return _optional_packages(source) - there
+
+
+def test_no_test_skips_on_a_package_that_no_pull_request_check_installs():
+    """Two tests asked for pypdf, which no job had: they were skipped in every run."""
+    yaml = pytest.importorskip("yaml")
+    flows = [yaml.safe_load(path.read_text(encoding="utf-8")) for path in WORKFLOWS]
+    # PyYAML reads the bare key `on` as True. The other workflows are started by hand or by the calendar.
+    jobs = [job for flow in flows if "pull_request" in flow[True]
+            for job in _test_jobs(flow, _text("requirements.txt"))]
+    missing = {}
+    for path in sorted((ROOT / "tests").rglob("test_*.py")):
+        file = path.relative_to(ROOT).as_posix()
+        if found := _never_run(file, path.read_text(encoding="utf-8"), jobs):
+            missing[file] = sorted(found)
+    assert not missing, f"pin these in a test job of ci.yml: {missing}"
+
+
+@pytest.mark.parametrize(("source", "missing"), [
+    ("pytest.importorskip('absent')", {"absent"}),
+    ("def test():\n    x = pytest.importorskip('absent.part')", {"absent"}),
+    ("try:\n    from absent import x\nexcept ImportError:\n    pass", {"absent"}),
+    ("try:\n    import absent\nexcept (OSError, ModuleNotFoundError):\n    pass", {"absent"}),
+    ("pytest.importorskip(NAME)", {"name"}),
+    ("pytest.importorskip('yaml')", {"pyyaml"}),  # installed, but by a job that does not run this file
+    ("pytest.importorskip('bs4'); pytest.importorskip('google.ads.googleads'); pytest.importorskip('pinned')", set()),
+    ("import absent", set()),  # fails instead of skipping
+    ("try:\n    import tomllib\nexcept ImportError:\n    pass", set()),
+])
+def test_a_skip_on_a_missing_package_is_found(source, missing):
+    flow = {"jobs": {"all": {"steps": [{"run": "pip install -r requirements.txt pinned==1.0"}, {"run": "pytest tests/ -v"}]},
+                     "one": {"steps": [{"run": "pip install pyyaml==6.0.5\npytest tests/test_other.py -q"}]}}}
+    jobs = _test_jobs(flow, "# note\nbeautifulsoup4>=4,<5  # x\ngoogle-ads>=33\n")
+    assert _never_run("tests/test_a.py", source, jobs) == missing
+    with pytest.raises(AssertionError, match="not an exact version: pypdf"):
+        _test_jobs({"jobs": {"a": {"steps": [{"run": "pip install pypdf"}]}}}, "")
+
+
 def test_dependency_audit_ignores_one_advisory_that_does_not_reach_us():
     ci = _text(".github/workflows/ci.yml")
     command = next(line for line in ci.splitlines() if "run: pip-audit" in line)

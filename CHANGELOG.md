@@ -111,6 +111,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   the three open advisories. Python 3.11.0 to 3.11.4 stays on 2.10, which does not: every fixed release
   needs 3.11.5. No script here uses a CSS selector, so the advisories do not reach this plugin. You do not
   need to run `/seo setup` again.
+- **The tests of the PDF page check run in CI.** Two tests were skipped in every run, because no job
+  installed pypdf. One CI job now does, at 7.4.0. The plugin itself does not need it, and nothing changes
+  in your install. A new test fails when a test would skip on a package that CI does not have.
 
 ### Removed
 
