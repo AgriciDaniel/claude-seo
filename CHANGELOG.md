@@ -107,6 +107,10 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   `plugin.json` now states the version as `engines`: Claude Code 2.1.323 to 2.1.335 do not install, update
   or load this release, and 2.0.15 to 2.1.75 reject its manifest. Run `claude update` first. 2.1.76 to
   2.1.322 do not check the version.
+- **soupsieve 4.1.6 in the lockfile**, up from 4.1.3, for Python 3.11.5 and newer. Both have the fixes for
+  the three open advisories. Python 3.11.0 to 3.11.4 stays on 2.10, which does not: every fixed release
+  needs 3.11.5. No script here uses a CSS selector, so the advisories do not reach this plugin. You do not
+  need to run `/seo setup` again.
 
 ### Removed
 
