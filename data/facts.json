@@ -67,15 +67,17 @@
     },
     {
       "id": "php-releases",
-      "fact": "Newest PHP releases: 8.6.1, 8.5.14, 8.4.29, 8.3.38, 8.2.37",
+      "fact": "Newest PHP releases: 8.6.1, 8.5.14, 8.4.29, 8.3.38, 8.2.37; 8.2 support ends 2026-12-31",
       "files": [
         "skills/seo-technical/references/stack-cve-exposure.md"
       ],
       "sources": [
-        "https://www.php.net/archive/2026.php"
+        "https://www.php.net/archive/2026.php",
+        "https://github.com/php/php-src/security/advisories",
+        "https://www.php.net/supported-versions.php"
       ],
       "page_date": "2026-12-17",
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-01-15"
     },
     {
@@ -1414,6 +1416,36 @@
       ],
       "sources": [
         "https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "gmail-reservation-fields",
+      "fact": "Required fields of Gmail's reservation markup",
+      "files": [
+        "scripts/schema_generate.py"
+      ],
+      "sources": [
+        "https://developers.google.com/workspace/gmail/markup/reference/train-reservation",
+        "https://developers.google.com/workspace/gmail/markup/reference/rental-car",
+        "https://developers.google.com/workspace/gmail/markup/reference/flight-reservation",
+        "https://developers.google.com/workspace/gmail/markup/reference/event-reservation"
+      ],
+      "page_date": "2026-09-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "matomo-token-rights",
+      "fact": "Up to Matomo 5 a token inherits the rights of its user; Matomo 6 has access levels",
+      "files": [
+        "extensions/matomo/docs/MATOMO-SETUP.md"
+      ],
+      "sources": [
+        "https://matomo.org/faq/general/faq_114/",
+        "https://matomo.org/faq/how-to/faq_113/"
       ],
       "page_date": null,
       "checked": "2026-12-23",
