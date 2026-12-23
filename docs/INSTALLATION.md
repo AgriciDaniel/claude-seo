@@ -185,6 +185,16 @@ bash claude-seo/install.sh
 
 ## Troubleshooting
 
+First check which install you have. Type `/plugin` in Claude Code: if `claude-seo` is in the
+list of installed plugins, it is a plugin install. The paths under `~/.claude/skills/seo/`
+below exist only after a manual install.
+
+**Plugin install:** `/seo doctor` shows what is missing and changes nothing. `/seo setup` repairs
+the Python environment and the headless browser. If `/seo` is not found, install the plugin
+again with the commands in "Plugin Install" above and restart Claude Code.
+
+**Manual install:** use the sections below.
+
 ### "Skill not found" error
 
 Ensure the skill is installed in the correct location:

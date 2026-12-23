@@ -59,6 +59,10 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **No fixed update clocks and no safe word count.** Eight files told the user to review pages quarterly or
   yearly, or called glossary pages safe with 200 words. They now say what has to change before a page
   needs an update, as the rater guidelines and the rest of the plugin do.
+- **Docs promise what the skills do.** Corrected in `docs/COMMANDS.md`: rating markup on comparison
+  pages, the size of a keyword cluster, review sources, and what drift monitoring compares. Install
+  requirements stand beside the install commands, and troubleshooting covers plugin installs. A stopped
+  audit agent is resumed once before its result counts as partial.
 
 ### Changed
 

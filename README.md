@@ -206,7 +206,7 @@ Want the details? Read the [methodology](skills/seo/references/thinking-framewor
 
 <img src="assets/readme/v3/install.svg" width="1200" height="420" alt="Installing Claude SEO: add the marketplace, install the plugin, the skills and agents arrive, /seo setup readies the browser, then /seo audit starts the first level." />
 
-You need [Claude Code](https://claude.com/product/claude-code) 2.1.295 or newer. Run these three commands inside it:
+You need [Claude Code](https://claude.com/product/claude-code) 2.1.295 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. Run these three commands inside Claude Code:
 
 ```bash
 /plugin marketplace add AgriciDaniel/claude-seo

@@ -43,7 +43,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2
 - `https://schema.org` as @context (not http)
 - Absolute URLs (not relative)
 - ISO 8601 date format
-- Bundled `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_generate.py` for `profile`, `discussion`, `reservation`, and `order` JSON-LD blocks. `discussion` needs `--text`, `--image` or `--video`, because Google does
+- Bundled `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_generate.py` for `profile`, `discussion`, `reservation`, and `order` JSON-LD blocks. `discussion` needs `--text`, `--image` or `--video`, because Google requires the content of the post
 - For Product markup, check the result with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_ecommerce_validate.py <file> --json`; a rule that ends in `-not-checked` is not a pass. Field rules: `${CLAUDE_PLUGIN_ROOT}/skills/seo-ecommerce/references/product-rules.md`
 
 ### Verified-Facts / `TO CONFIRM` Honesty Gate
