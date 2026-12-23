@@ -177,6 +177,8 @@ def write_text(target: Path, text: str, overwrite: bool = False) -> None:
     def opener(name: str, flags: int) -> int:
         return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0), 0o666)
 
+    if target.is_symlink():  # Windows has no O_NOFOLLOW
+        raise SystemExit(f"Error: cannot write {target}: it is a link")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         with open(target, "w" if overwrite else "x", encoding="utf-8", opener=opener) as handle:

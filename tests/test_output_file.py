@@ -80,6 +80,16 @@ def test_links_are_never_followed(work):
     assert (work / "other" / "real.html").read_text() == "mine"
 
 
+def test_a_link_is_not_followed_where_the_system_has_no_flag_for_it(work, monkeypatch):
+    """Windows has no O_NOFOLLOW."""
+    monkeypatch.delattr(output_file.os, "O_NOFOLLOW", raising=False)
+    (work / "other" / "real.html").write_text("mine")
+    os.symlink(work / "other" / "real.html", "link.html")
+    with pytest.raises(SystemExit):
+        output_file.write_text(Path("link.html").absolute(), "page", overwrite=True)
+    assert (work / "other" / "real.html").read_text() == "mine"
+
+
 def test_an_existing_file_needs_overwrite(work):
     Path("page.html").write_text("mine")
     assert "--overwrite" in refused("page.html")
