@@ -29,7 +29,11 @@ metadata:
 ## Overview
 
 SERP-overlap-driven keyword clustering for content architecture. Groups keywords
-by how Google actually ranks them (shared top-10 results), not by text similarity.
+by shared top-10 results, not by text similarity.
+WebSearch is a proxy, not Google's results page: it returns titles and URLs
+([Claude Code docs](https://code.claude.com/docs/en/tools-reference), read 2026-12-23). Only
+DataForSEO shows Google's ranking, ads, People Also Ask, related searches and AI Overview.
+Without it write "not measured" for them, and name the source in the plan.
 Designs hub-and-spoke content clusters with internal link matrices and generates
 interactive cluster map visualizations.
 
@@ -66,8 +70,8 @@ Audit Mode pass instead of an O(N^2) pairwise SERP overlap matrix:
    `difficulty_score`, and `current_position` strictly to `null` (never
    `"unmeasured (WebSearch)"` or invented numbers) and infer qualitative
    `est_difficulty` and `opportunity` from top-10 SERP competition.
-4. **PAA & Question Queries:** Extract live People Also Ask questions when visible;
-   when WebSearch snippets hide Google PAA boxes, run a question-mining fallback
+4. **PAA & Question Queries:** Take People Also Ask questions from DataForSEO data;
+   WebSearch shows no PAA boxes, so without that data run a question-mining fallback
    ("how/what/why/vs/pricing" queries + forum titles + `keyword_discover.py`) and
    label the fallback explicitly. Tag each question with `source_type`
    (`"live_serp_paa" | "autocomplete_or_forum" | "inferred_question"`),
@@ -87,8 +91,8 @@ Audit Mode pass instead of an O(N^2) pairwise SERP overlap matrix:
 
 Expand the seed keyword into 30-50 variants using WebSearch:
 
-1. **Related searches**: Search the seed, extract "related searches" and "people also search for"
-2. **People Also Ask (PAA)**: Extract all PAA questions from SERP results
+1. **Related topics**: Search the seed and take the phrases that repeat in the result titles. Related searches come only from DataForSEO
+2. **People Also Ask (PAA)**: Take them from DataForSEO. Without it use step 4 and tag them `inferred_question`, never `live_serp_paa`
 3. **Long-tail modifiers**: Append common modifiers: "best", "how to", "vs", "for beginners", "tools", "examples", "guide", "template", "mistakes", "checklist"
 4. **Question mining**: Generate who/what/when/where/why/how variants
 5. **Intent modifiers**: Add commercial modifiers: "pricing", "review", "alternative", "comparison", "free", "top"

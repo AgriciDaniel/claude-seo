@@ -20,6 +20,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   the specialist checks. A signed Shopify crawl now has one place, `raw/shopify/`, and
   `keyword_discover.py` reads its `pages.jsonl`; a crawl file without a page list is an error now, not
   zero keywords. The audit saves 3 to 5 sample pages once for all agents.
+- **WebSearch is not Google's results page.** `/seo sxo` and `/seo cluster` asked it for ads, People Also
+  Ask, related searches and AI Overviews, which it does not return. Those are now "not measured" unless
+  DataForSEO or the user gives them, and a plan names its source.
 
 ## [4.0.0] - 2026-12-22
 
