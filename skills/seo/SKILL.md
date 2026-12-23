@@ -228,6 +228,7 @@ Do NOT show the footer after:
 Load these on-demand as needed (do NOT load all at startup):
 - `references/cwv-thresholds.md`: Current Core Web Vitals thresholds and measurement details
 - `references/schema-types.md`: All supported schema types with deprecation status
+- `references/google-update-analysis.md`: How to judge a Google update: which weeks to compare, what not to do
 - `references/eeat-framework.md`: E-E-A-T criteria, current rater guidelines edition and section numbers
 - `references/eeat-scoring-guide.md`: E-E-A-T score bands and improvement actions
 - `references/quality-gates.md`: Planning word counts, title and description lengths, uniqueness thresholds

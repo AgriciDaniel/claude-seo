@@ -222,6 +222,7 @@ Per Google's AI optimization guide, "optimizing for generative AI search is opti
 - Flag content older than 12 months without update for fast-changing topics
 - Flag a changed date without changed content: rater guidelines section 9.4 rates fake dates Low or Lowest
 - Do not flag an old page that is clearly dated and not meant to be updated (archive, event report)
+- On YMYL pages compare rates, prices, limits, laws and medical advice in the text with the current official source. A wrong old value is an accuracy finding, High or above; a page with correct old text is not
 
 ## Google Update Correlation (content and spam updates)
 
@@ -239,11 +240,12 @@ ledger may miss recent updates and check status.search.google.com before
 drawing conclusions. A date overlap is a hypothesis, never proof of cause.
 An entry with `end_date_unknown` may have ended before the window: say so.
 
+Follow `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/google-update-analysis.md`.
 Do not evaluate an update that is still rolling out. Google says to wait until it
 is marked complete on the Search Status Dashboard, "plus at least a week of
 post-rollout data"
 ([stay informed](https://developers.google.com/search/docs/ranking/stay-informed),
-page dated 2026-12-01, checked 2026-12-22). To report a problem to Google, use the
+page dated 2026-12-01, checked 2026-12-23), so a full week. To report a problem to Google, use the
 hashtag of that update as described in
 [submit feedback](https://developers.google.com/search/docs/ranking/submit-feedback).
 

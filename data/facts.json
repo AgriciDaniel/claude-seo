@@ -35,9 +35,9 @@
         "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history"
       ],
       "page_date": null,
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-01-05",
-      "note": "Set completed in the entry when the dashboard says the rollout is complete, and bump last_verified"
+      "note": "Set released when it starts and completed when the dashboard says the rollout is complete, and bump last_verified"
     },
     {
       "id": "brave-webmcp",
@@ -1000,13 +1000,15 @@
       "id": "wait-after-core-update",
       "fact": "Judge a core update only after it finished plus at least a week",
       "files": [
+        "skills/seo/references/google-update-analysis.md",
         "skills/seo-content/SKILL.md"
       ],
       "sources": [
-        "https://developers.google.com/search/docs/ranking/stay-informed"
+        "https://developers.google.com/search/docs/ranking/stay-informed",
+        "https://developers.google.com/search/docs/appearance/core-updates"
       ],
       "page_date": "2026-12-01",
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-06-01"
     },
     {
@@ -1132,6 +1134,34 @@
       "page_date": null,
       "checked": "2026-12-22",
       "recheck": "2027-06-01"
+    },
+    {
+      "id": "googsrc-ai-uk",
+      "fact": "UK visits from Google's AI features carry googsrc=ai-uk",
+      "files": [
+        "skills/seo-geo/SKILL.md",
+        "skills/seo-google/references/ga4-data-api.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/monitor-debug/identify-google-search-traffic"
+      ],
+      "page_date": "2026-12-01",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "google-sign-in-after-page-3",
+      "fact": "SEOs report a sign-in page for signed-out visitors past results page 3 since 2026-12-16",
+      "files": [
+        "skills/seo/references/google-update-analysis.md"
+      ],
+      "sources": [
+        "https://www.seroundtable.com/google-search-login-30-results-42783.html"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-01-17",
+      "note": "Not a Google statement. Remove the line when trackers read past page 3 again"
     }
   ]
 }

@@ -24,6 +24,15 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   Ask, related searches and AI Overviews, which it does not return. Those are now "not measured" unless
   DataForSEO or the user gives them, and a plan names its source.
 
+### Changed
+
+- **Google updates.** The ledger has the day a rollout really began (`released`), so the December 2026
+  core update shows December 2 and not only its notice of November 24, and its hashtag. `seo_updates.py`
+  names other updates in the same weeks (`shares_weeks_with`) and the first day with a full week of data
+  (`first_full_week_ends`). One new reference holds the procedure: wait a full week, compare with the
+  week before the start, no quick fixes, deletion last. Also new: the `googsrc=ai-uk` address parameter
+  and a check for outdated facts on YMYL pages.
+
 ## [4.0.0] - 2026-12-22
 
 Major release with breaking changes. Paid, public and deleting actions now stop until a person

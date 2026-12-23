@@ -67,6 +67,11 @@ The Google Analytics Data API v1beta provides programmatic access to GA4 report 
 | `hostName` | Domain name |
 | `pageReferrer` | Referrer URL |
 
+UK visits from Google's AI features: filter `fullPageUrl` with `CONTAINS` on
+`googsrc=ai-uk`. Google adds this parameter for UK users only and not to ads
+([Google](https://developers.google.com/search/docs/monitor-debug/identify-google-search-traffic),
+page dated 2026-12-01, read 2026-12-23).
+
 ## SEO-Relevant Metrics
 
 | Metric | Description |
