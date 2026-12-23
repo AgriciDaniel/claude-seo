@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -749,3 +750,54 @@ def test_a_plan_made_through_the_launcher_starts_again_from_the_gate(tmp_path, m
         assert json.loads((tmp_path / "banana" / "costs.json").read_text())["total_images"] == 0
     else:
         assert '"budget_approved": true' in done.stdout
+
+
+# --- The prompt route with the command as the gate prints it, on every system ---
+
+
+@pytest.fixture
+def printed(capsys, monkeypatch):
+    for name in (approval_gate.TICKET_ENV, "CLAUDE_CODE_SESSION_ATTENDED"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(sys, "argv", [str(ROOT / "scripts" / "indexnow_submit.py"), "--x"])
+    request = {"app": "demo", "action": "send", "target": "a.test", "items": 1, "max_cost_usd": "0.10", "details": ["one"]}
+    with pytest.raises(SystemExit) as stop:
+        approval_gate.gate_or_exit(None, **request)
+    assert stop.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    return request, out["plan_id"], out["next"]["in_claude_code_with_the_plugin"]
+
+
+def _asked(command, mode="default", tool="Bash"):
+    event = {"tool_name": tool, "tool_input": {"command": command}, "permission_mode": mode, "cwd": str(ROOT)}
+    return (approval_gate.hook_decision(event) or {}).get("hookSpecificOutput", {})
+
+
+def test_the_hook_asks_for_the_printed_command_and_its_ticket_works_once(printed, monkeypatch, capsys):
+    request, plan_id, command = printed
+    assert "\\" not in command  # the hook refuses backslashes
+    out = _asked(command)
+    assert out["permissionDecision"] == "ask" and "at most $0.10" in out["permissionDecisionReason"]
+    ticket_part, live = out["updatedInput"]["command"].split(" ", 1)
+    python, *rest = shlex.split(live)
+    assert os.path.samefile(python, sys.executable) and rest[-2:] == ["run", plan_id]
+    assert os.path.samefile(rest[-3], approval_gate.__file__)
+    ticket_value = ticket_part.partition("=")[2]
+    monkeypatch.setenv(approval_gate.TICKET_ENV, ticket_value)
+    approval_gate.gate_or_exit(plan_id, **request)
+    monkeypatch.setenv(approval_gate.TICKET_ENV, ticket_value)
+    with pytest.raises(SystemExit):
+        approval_gate.gate_or_exit(plan_id, **request)
+
+
+@pytest.mark.parametrize("mode,tool", [("bypassPermissions", "Bash"), ("dontAsk", "Bash"), ("unknownMode", "Bash"), ("default", "PowerShell")])
+def test_the_hook_refuses_the_printed_command_where_nobody_is_asked(printed, mode, tool):
+    _, _, command = printed
+    out = _asked(command, mode, tool)
+    assert out["permissionDecision"] == "deny" and "updatedInput" not in out
+
+
+def test_the_hook_refuses_approve_and_additions_to_the_printed_command(printed):
+    _, _, command = printed
+    for typed in (command.replace(" run ", " approve "), command + "; ls"):
+        assert _asked(typed)["permissionDecision"] == "deny"

@@ -12,6 +12,9 @@ the gate's home lookup, in Python children by a sitecustomize module that
 answers the same lookup with a temporary folder. The launchers of hooks and scripts start Python
 in isolated mode, which skips sitecustomize, so tests that go through it name
 CLAUDE_SEO_TEST_HOOK_PYTHON as the interpreter: it does the same redirect first.
+Windows has no account database and cannot start a shell script as an interpreter. There
+the redirect answers the gate's own question for "~", and the interpreter is a virtual
+environment, whose sitecustomize Python loads in isolated mode too.
 """
 
 import atexit
@@ -21,7 +24,9 @@ import os
 import shlex
 import shutil
 import sys
+import sysconfig
 import tempfile
+import venv
 from pathlib import Path
 
 import pytest
@@ -38,8 +43,8 @@ atexit.register(shutil.rmtree, _BOX, ignore_errors=True)
 GATE_HOME = _BOX / "home"
 GATE_HOME.mkdir()
 (_BOX / "site").mkdir()
-(_BOX / "site" / "sitecustomize.py").write_text(
-    "import os\n"
+_REDIRECT = (
+    "import os, sys\n"
     "try:\n"
     "    import pwd\n"
     "except ImportError:\n"
@@ -51,9 +56,15 @@ GATE_HOME.mkdir()
     "        entry = list(real(uid))\n"
     "        entry[5] = home\n"
     "        return pwd.struct_passwd(entry)\n"
-    "    pwd.getpwuid = getpwuid\n",
-    encoding="utf-8",
+    "    pwd.getpwuid = getpwuid\n"
+    "elif home:\n"
+    "    expand = os.path.expanduser\n"
+    "    def expanduser(path):\n"
+    "        asked_by = os.path.basename(sys._getframe(1).f_code.co_filename)\n"
+    "        return home if path == '~' and asked_by == 'approval_gate.py' else expand(path)\n"
+    "    os.path.expanduser = expanduser\n"
 )
+(_BOX / "site" / "sitecustomize.py").write_text(_REDIRECT, encoding="utf-8")
 os.environ["CLAUDE_SEO_TEST_GATE_HOME"] = str(GATE_HOME)
 os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"] = sys.executable
 if os.name == "posix":
@@ -78,6 +89,15 @@ if os.name == "posix":
     )
     _stand_in.chmod(0o755)
     os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"] = str(_stand_in)
+else:
+    venv.create(_BOX / "venv", with_pip=False)
+    _paths = {"base": str(_BOX / "venv"), "platbase": str(_BOX / "venv")}
+    _packages = Path(sysconfig.get_path("purelib", "venv", _paths))
+    (_packages / "sitecustomize.py").write_text(_REDIRECT, encoding="utf-8")
+    # The packages of the Python that runs the tests.
+    (_packages / "parent.pth").write_text("\n".join(p for p in sys.path if p.endswith("site-packages")), encoding="utf-8")
+    os.environ["CLAUDE_SEO_TEST_HOOK_PYTHON"] = str(
+        Path(sysconfig.get_path("scripts", "venv", _paths)) / ("python.exe" if os.name == "nt" else "python"))
 os.environ["PYTHONPATH"] = os.pathsep.join(
     p for p in (str(_BOX / "site"), os.environ.get("PYTHONPATH", "")) if p
 )
@@ -129,6 +149,37 @@ def _approved_requests(request, monkeypatch):
             approval_gate._core(**{"details": (), "params": None, "inputs": None, **values})
 
         monkeypatch.setattr(approval_gate, "gate_or_exit", approve)
+
+
+# Tests of the shared file that write a path as a Unix shell takes it. With the backslashes of
+# Windows the command names no file, so the hook has no opinion on it. The gate itself prints
+# forward slashes: test_gated_scripts.py feeds the hook that printed command on every system.
+UNIX_PATHS_ONLY = {
+    "test_a_cut_line_says_so_and_approve_prints_it_whole",
+    "test_a_fake_python3_or_gate_path_never_gets_the_ticket",
+    "test_a_plan_of_an_older_version_counts_as_not_isolated_and_still_runs",
+    "test_a_plan_with_an_impossible_lifetime_is_refused_even_with_a_right_seal",
+    "test_a_plan_with_too_many_lines_for_a_prompt_goes_to_the_terminal",
+    "test_a_wrapped_approve_is_refused_too",
+    "test_cost_items_and_runs_come_first_and_outside_text_stays_in_its_quotes",
+    "test_every_command_has_dash_i_if_and_only_if_the_plan_step_had_it",
+    "test_hook_asks_and_adds_a_ticket_that_works",
+    "test_hook_denies_where_nobody_is_asked",
+    "test_hook_has_no_opinion_on_other_commands_and_other_copies",
+    "test_hook_issues_no_ticket_in_an_unattended_run",
+    "test_only_known_modes_get_a_prompt",
+    "test_powershell_is_watched_and_sends_the_person_to_the_terminal",
+    "test_prompt_text_is_one_clean_line",
+    "test_the_prompt_shows_the_exact_command_that_runs",
+    "test_the_whole_prompt_for_a_plain_plan",
+}
+
+
+def pytest_collection_modifyitems(items):
+    if os.name == "nt":
+        for item in items:
+            if item.path.name == "test_approval_gate.py" and getattr(item, "originalname", "") in UNIX_PATHS_ONLY:
+                item.add_marker(pytest.mark.skip(reason="the shared test writes Unix paths; see UNIX_PATHS_ONLY in conftest.py"))
 
 
 @pytest.fixture(autouse=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib.util
 import json
 import os
@@ -161,7 +162,12 @@ def test_an_updated_3_0_0_install_stays_ready() -> None:
     """
     if runtime._plugin_version(ROOT) != "4.0.0":
         pytest.skip("only the update from 3.0.0 to 4.0.0 promises this")
-    assert runtime._requirements_hash(ROOT) == "e617628e4e1101d589c38a07c7413d355f8e67416bb96f2ec86de891997559f6"
+    content = (ROOT / "requirements.txt").read_bytes()
+    assert runtime._requirements_hash(ROOT) == hashlib.sha256(content).hexdigest()
+    # Git for Windows may write other line ends, for 3.0.0 and 4.0.0 alike, so an unchanged file still matches.
+    # Do not force the line ends in .gitattributes: that alone would make every such install run setup again.
+    plain = hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
+    assert plain == "e617628e4e1101d589c38a07c7413d355f8e67416bb96f2ec86de891997559f6"
 
 
 def test_version_only_change_does_not_stale_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

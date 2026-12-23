@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -64,7 +65,7 @@ def test_without_an_approved_budget_every_paid_call_asks_and_says_how_to_approve
     decision, reason = guard(CHEAP, {"keyword": "x"}, tmp_path)
     assert decision == "ask"
     assert "budget_not_approved" in reason
-    assert "their own terminal window" in reason and f"{COSTS} config --mode threshold" in reason
+    assert "their own terminal window" in reason and f"{shlex.quote(str(COSTS))} config --mode threshold" in reason
     # Free lookups never ask.
     assert guard("mcp__dataforseo__serp_locations", {}, tmp_path)[0] == "allow"
 
