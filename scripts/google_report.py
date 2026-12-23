@@ -5391,11 +5391,25 @@ def _build_paa_coverage_svg(items, accent_color="#1e3a5f") -> str:
 
 
 def _ranking_text(item, section):
-    """Measured Google ranking of a keyword row, else "Not measured". WebSearch measures none."""
-    rank = None
-    if callable(_measured_ranking):
-        rank = _measured_ranking(item, section.get("data_source") or section.get("source"))
-    return "Not measured" if rank is None else rank
+    """Measured Google ranking of a keyword row. Any other value comes with its source or the reason it is left out.
+
+    Must work without validate_audit_data.py, because --skip-validation does.
+    """
+    section_source = section.get("data_source") or section.get("source")
+    rank = _measured_ranking(item, section_source) if callable(_measured_ranking) else None
+    if rank is not None:
+        return rank
+    value = next((item[f] for f in ("current_ranking", "current_position", "position", "rank")
+                  if str(item.get(f, "")).strip().lower() not in ("", "none", "not measured")), None)
+    if value is None:
+        return "Not measured"
+    source = str(item.get("data_source") or item.get("source") or section_source or "none named").strip()
+    if re.search(r"(?i)web[\s_-]*search", f"{value} {source} {item.get('source_type')}"):
+        return "Not measured (value left out: a WebSearch position is not a Google ranking)"
+    for label in (source, str(item.get("source_type") or "")):
+        if re.search(r"(?i)estimat|unmeasured|autocomplete|inferred|onsite_ngram", label):
+            return f"Not measured (value left out: {label} does not measure rankings)"
+    return f"{value} (source not verified: {source})"
 
 
 def _build_keyword_opportunities_section(data, section_num, accent_color="#1e3a5f"):

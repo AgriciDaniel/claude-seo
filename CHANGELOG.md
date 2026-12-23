@@ -71,9 +71,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   lists three merchant tools that this server does not have. Requests and prices are unchanged.
 - **A WebSearch position is never shown as a ranking.** WebSearch does not return Google's results. The
   audit data check now rejects values such as "Observed #4 (WebSearch)", which it accepted and suggested
-  before, in ranking fields and in any text. The PDF, HTML and Excel reports print "Not measured" unless
-  Search Console, DataForSEO or another measuring tool gave the rank; a row without data used to say "Not
-  ranking". Older `audit-data.json` files with such a value need it set to `null` before a new report.
+  before, in ranking fields and in any text. The PDF, HTML and Excel reports print "Not measured" for it and
+  say why. With `--skip-validation` a rank from a source the check does not know, such as Ahrefs, is shown
+  with "source not verified" and its name. A row without data used to say "Not ranking". Older `audit-data.json` files with such a value need it set to `null` before a new report.
 - **Two Google quotes are complete again.** The scaled content policy and the announcement of broad core
   updates were quoted with words missing and no mark for it. The text also no longer calls that
   announcement Google's only description of core updates.

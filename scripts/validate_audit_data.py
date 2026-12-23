@@ -533,19 +533,22 @@ def _states_a_rank(value: Any) -> bool:
     return _is_numeric_value(value) or (isinstance(value, str) and any(c.isdigit() for c in value))
 
 
+def states_a_ranking(value: Any) -> bool:
+    return value is not None and str(value).strip().lower() not in ("", "not measured")
+
+
 def measured_ranking(item: dict[str, Any], parent_source: Any = None) -> Any:
-    """The Google ranking a report may print for one keyword row, or None when none was measured.
+    """The Google ranking that a measuring tool gave for one keyword row, else None.
 
     The row's own source counts before the section's. Both reports use this, because they can
-    also run without the validation gate.
+    also run without the validation gate; google_report.py gives the reason when it is None.
     """
     source = _get_source_label(item) or parent_source
     if not _is_measured_source(source) or _is_unmeasured_source(
         item.get("source_type"), allow_measured_override=False
     ):
         return None
-    value = next((item[f] for f in RANKING_FIELDS if item.get(f) not in (None, "")), None)
-    return None if _names_websearch(value) else value
+    return next((item[f] for f in RANKING_FIELDS if states_a_ranking(item.get(f)) and not _names_websearch(item[f])), None)
 
 
 def _check_websearch_positions(node: Any, errors: list[str], path: str = "") -> None:

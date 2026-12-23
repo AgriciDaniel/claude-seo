@@ -73,17 +73,56 @@ def test_a_labelled_position_is_rejected_in_any_text_of_the_audit() -> None:
     assert not any("not a Google ranking" in e for e in vad.validate_audit_data(data)["errors"])
 
 
-@pytest.mark.parametrize(("source", "row"), [
-    *[(WEB, {"current_ranking": rank}) for rank in PROXY_RANKS],
-    ("GSC", {"current_ranking": "Observed #4 (WebSearch)"}),
-    (WEB, {"current_ranking": None, "position": 4}), (WEB, {"rank": "#4"}), (WEB, {}),
-    ("GSC", {"current_ranking": 4, "source": "WebSearch"}),
-    ("SERP analysis", {"current_ranking": "Not ranking"}), (None, {}), ("GSC", {}),
+@pytest.fixture(params=["with the validator", "without it"])
+def validator(request, monkeypatch) -> bool:
+    """A broken install has no validate_audit_data.py. The reports run then with --skip-validation."""
+    if request.param == "without it":
+        monkeypatch.setattr(google_report, "_measured_ranking", None)
+    return request.param == "with the validator"
+
+
+@pytest.mark.parametrize(("source", "row", "reason"), [
+    *[(WEB, {"current_ranking": rank}, "WebSearch") for rank in PROXY_RANKS],
+    ("GSC", {"current_ranking": "Observed #4 (WebSearch)"}, "WebSearch"),
+    (WEB, {"current_ranking": None, "position": 4}, "WebSearch"), (WEB, {"rank": "#4"}, "WebSearch"),
+    ("GSC", {"current_ranking": 4, "source": "WebSearch"}, "WebSearch"),
+    ("GSC", {"current_ranking": 4, "source_type": "autocomplete"}, "autocomplete"),
+    ("LLM estimate", {"current_ranking": 4}, "LLM estimate"),
 ])
-def test_both_reports_say_not_measured(tmp_path, source, row) -> None:
+def test_a_withheld_rank_gives_its_reason(tmp_path, validator, source, row, reason) -> None:
     """The reports can run with --skip-validation, so they need the rule too."""
-    assert _html_rank(source, **row) == "Not measured"
-    assert _xlsx_rank(tmp_path, source, **row) == "Not measured"
+    for shown in (_html_rank(source, **row), _xlsx_rank(tmp_path, source, **row)):
+        assert shown.startswith("Not measured (value left out: ") and reason in shown
+        assert not re.search(r"\d", shown), "the value itself must not look like a rank"
+
+
+@pytest.mark.parametrize(("source", "row"), [
+    (WEB, {}), (None, {}), ("GSC", {}), (WEB, {"current_ranking": "Not measured"}), ("Ahrefs", {"position": " "}),
+])
+def test_a_row_without_a_rank_says_only_not_measured(tmp_path, validator, source, row) -> None:
+    assert _html_rank(source, **row) == _xlsx_rank(tmp_path, source, **row) == "Not measured"
+
+
+@pytest.mark.parametrize(("source", "said"), [
+    ("Ahrefs", "Ahrefs"), ("Semrush", "Semrush"), ("SE Ranking", "SE Ranking"), ("Manual check in Google", "Manual check in Google"),
+    ("Ahrefs (GSC not available)", "Ahrefs (GSC not available)"), (None, "none named"),
+])
+@pytest.mark.parametrize(("row", "rank"), [({"current_ranking": 4}, "4"), ({"rank": "#3"}, "#3")])
+def test_a_rank_from_a_source_we_do_not_know_is_shown_with_it(tmp_path, validator, source, said, row, rank) -> None:
+    shown = f"{rank} (source not verified: {said})"
+    assert _html_rank(source, **row) == _xlsx_rank(tmp_path, source, **row) == shown
+
+
+def test_without_the_validator_a_search_console_rank_is_still_shown(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(google_report, "_measured_ranking", None)
+    assert _html_rank("GSC", current_ranking=4) == "4 (source not verified: GSC)"
+    assert _xlsx_rank(tmp_path, "GSC", current_ranking=4) == "4 (source not verified: GSC)"
+
+
+@pytest.mark.parametrize("first", ["Not measured", "Observed #6 (WebSearch)"])
+def test_a_measured_rank_in_a_later_field_is_not_hidden(tmp_path, first: str) -> None:
+    assert _html_rank("GSC", current_ranking=first, position=7) == "7"
+    assert _xlsx_rank(tmp_path, "GSC", current_ranking=first, position=7) == 7
 
 
 @pytest.mark.parametrize(("row", "shown"), [
