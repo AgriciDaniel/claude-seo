@@ -499,13 +499,13 @@ def _date_range_overlaps(start_date: str, end_date: str, overlap_start: str, ove
 
 
 def _gsc_anomaly_warning(gsc_data: dict) -> str:
-    """The data errors gsc_query.py found for this report and period, joined.
+    """The data errors and unfinished days gsc_query.py found for this report, joined.
 
     Older exports have no ``warnings``; for them the one error known then is
     checked against the dates.
     """
     warnings = [w for w in _as_list(_as_dict(gsc_data).get("warnings"))
-                if isinstance(w, str) and "logging error" in w]
+                if isinstance(w, str) and ("logging error" in w or "still being collected" in w)]
     if warnings:
         return " ".join(warnings)
     dr = _as_dict(_as_dict(gsc_data).get("date_range"))

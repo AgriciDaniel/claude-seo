@@ -1771,6 +1771,33 @@
       "page_date": null,
       "checked": "2026-12-23",
       "recheck": "2027-12-23"
+    },
+    {
+      "id": "gsc-incomplete-data-fields",
+      "fact": "Search Console names the first unfinished day or hour; two spellings of the field",
+      "files": [
+        "scripts/gsc_query.py"
+      ],
+      "sources": [
+        "https://developers.google.com/webmaster-tools/v1/searchanalytics/query",
+        "https://searchconsole.googleapis.com/$discovery/rest?version=v1"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "ga4-missing-data-fields",
+      "fact": "GA4 reports name grouped, withheld and cut data in ResponseMetaData",
+      "files": [
+        "scripts/ga4_report.py"
+      ],
+      "sources": [
+        "https://analyticsdata.googleapis.com/$discovery/rest?version=v1beta"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
     }
   ]
 }

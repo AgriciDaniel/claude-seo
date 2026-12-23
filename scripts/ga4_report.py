@@ -73,6 +73,23 @@ def _no_rows_note(channel: str) -> str:
     )
 
 
+def _data_warnings(result: dict, response) -> None:
+    """Add what Google says about missing data in this answer, each note once."""
+    metadata = response.metadata
+    notes = [
+        (metadata.data_loss_from_other_row,
+         "GA4 put some rows together as (other), so single pages, countries or days can be missing."),
+        (metadata.subject_to_thresholding,
+         "GA4 applied a data threshold: rows with few users can be left out."),
+        # Not in the oldest client library that requirements.txt allows.
+        (getattr(metadata, "data_truncation_reasons", None),
+         "GA4 cut the data of this report, so it does not cover everything that was asked for."),
+    ]
+    for found, note in notes:
+        if found and note not in result["warnings"]:
+            result["warnings"].append(note)
+
+
 def _api_status(error: Exception) -> int | None:
     """HTTP status carried by a Google API exception, or None.
 
@@ -140,6 +157,7 @@ def organic_traffic_report(
         "daily_data": [],
         "top_pages": [],
         "quota_tokens_used": None,
+        "warnings": [],
         "error": None,
     }
 
@@ -177,6 +195,7 @@ def organic_traffic_report(
         )
 
         daily_response = client.run_report(daily_request)
+        _data_warnings(result, daily_response)
 
         for row in daily_response.rows:
             result["daily_data"].append({
@@ -243,6 +262,7 @@ def organic_traffic_report(
             limit=1,
         )
         totals_response = client.run_report(totals_request)
+        _data_warnings(result, totals_response)
         values = totals_response.rows[0].metric_values if totals_response.rows else None
         sessions, users, pageviews = (int(v.value) for v in values) if values else (0, 0, 0)
         result["totals"] = {
@@ -280,6 +300,7 @@ def organic_traffic_report(
         )
 
         pages_response = client.run_report(pages_request)
+        _data_warnings(result, pages_response)
 
         for row in pages_response.rows:
             result["top_pages"].append({
@@ -330,6 +351,7 @@ def top_pages_report(
         "total_sessions": total,
         **({"total_organic_sessions": total} if organic else {}),
         "quota_tokens_used": report.get("quota_tokens_used"),
+        "warnings": report.get("warnings", []),
         "error": report.get("error") or report.get("pages_error"),
     }
     if report.get("totals_error"):
@@ -355,7 +377,8 @@ def device_breakdown(
     Returns:
         Dictionary with device breakdown data.
     """
-    result = {"property": property_id, "report": "device_breakdown", "channel": channel, "devices": [], "error": None}
+    result = {"property": property_id, "report": "device_breakdown", "channel": channel, "devices": [],
+              "warnings": [], "error": None}
 
     client = _build_ga4_client()
     if not client:
@@ -382,6 +405,7 @@ def device_breakdown(
             order_bys=[OrderBy(metric=OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
         )
         response = client.run_report(request)
+        _data_warnings(result, response)
         for row in response.rows:
             result["devices"].append({
                 "category": row.dimension_values[0].value,
@@ -416,7 +440,8 @@ def country_breakdown(
     Returns:
         Dictionary with country breakdown data.
     """
-    result = {"property": property_id, "report": "country_breakdown", "channel": channel, "countries": [], "error": None}
+    result = {"property": property_id, "report": "country_breakdown", "channel": channel, "countries": [],
+              "warnings": [], "error": None}
 
     client = _build_ga4_client()
     if not client:
@@ -442,6 +467,7 @@ def country_breakdown(
             limit=limit,
         )
         response = client.run_report(request)
+        _data_warnings(result, response)
         for row in response.rows:
             result["countries"].append({
                 "country": row.dimension_values[0].value,
@@ -543,6 +569,8 @@ def main():
 
     if result.get("totals_error"):
         print(f"Warning: {result['totals_error']}", file=sys.stderr)
+    for warning in result.get("warnings", []):
+        print(f"Warning: {warning}", file=sys.stderr)
     if result.get("note"):
         print(f"Note: {result['note']}", file=sys.stderr)
     # Text output: "Organic" for the default channel, else the channel name.

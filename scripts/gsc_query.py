@@ -293,6 +293,20 @@ def _query_site_totals(
     return _totals_from_row(rows[0])
 
 
+def _unfinished_warning(response: dict) -> Optional[str]:
+    """Google's note on the first day or hour whose data can still change.
+
+    The reference spells the fields first_incomplete_date and first_incomplete_hour, the
+    discovery document firstIncompleteDate and firstIncompleteHour.
+    """
+    metadata = response.get("metadata") or {}
+    for name in ("first_incomplete_date", "firstIncompleteDate", "first_incomplete_hour", "firstIncompleteHour"):
+        if metadata.get(name):
+            return (f"Google says that data from {metadata[name]} on is still being collected and can change "
+                    "noticeably. Lower numbers there are not a fall in traffic.")
+    return None
+
+
 def query_search_analytics(
     site_url: str,
     start_date: Optional[str] = None,
@@ -405,6 +419,10 @@ def query_search_analytics(
             response = service.searchanalytics().query(
                 siteUrl=site_url, body=body
             ).execute()
+
+            unfinished = _unfinished_warning(response)
+            if unfinished and unfinished not in result["warnings"]:
+                result["warnings"].append(unfinished)
 
             rows = response.get("rows", [])
             all_rows.extend(rows[:remaining])
