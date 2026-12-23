@@ -298,6 +298,74 @@ def test_the_code_uses_the_limit_and_the_date_of_the_ledger():
     assert f"Since release {ucp_check.ONE_VERSION_PER_PROFILE_SINCE} " in said["ucp-entry-versions"]
 
 
+# --- Quotes of Google and ranking claims ------------------------------------
+
+def test_every_quote_of_google_and_every_ranking_sentence_is_in_the_list():
+    tool = _load("claim_sentences")
+    problems = tool.compare(tool.files(), json.loads(_text("data/claims.json"))["files"])
+    assert not problems, "Open the source first, then change data/claims.json:\n" + "\n".join(problems)
+
+
+def test_every_google_quote_names_its_source_row():
+    rows = {row["id"]: row for row in json.loads(_text("data/facts.json"))["facts"]}
+    unopened = []
+    for rel, claims in json.loads(_text("data/claims.json"))["files"].items():
+        for claim in claims:
+            assert set(claim) - {"fact", "note"} == {"text", "kind"}, claim
+            assert claim["kind"] in ("google", "ranking", "other"), claim
+            if "fact" in claim:
+                assert rel in rows[claim["fact"]]["files"], f"{claim['fact']} does not list {rel}"
+            elif claim["kind"] == "google":
+                assert claim["note"].strip(), claim
+                unopened.append(rel)
+    assert len(unopened) == 2, "two quotes of John Mueller stand on pages that could not be opened"
+
+
+CLAIMS = """---
+description: "Checks rankings."
+---
+# Google
+IndexNow helps discovery, never as
+a ranking gain. Google says a mobile page is "very strongly recommended".
+
+- It says "you do not need this. It is ignored in every case." Next.
+
+| Filename | **LOW** (Google: "very light clues") |
+
+`rank` is a field name.
+
+# Other
+A vendor says "this part names no search engine at all".
+"""
+
+
+def test_the_list_holds_whole_sentences_quotes_and_table_rows():
+    assert _load("claim_sentences").claims(CLAIMS) == [
+        'description: "Checks rankings."',
+        "IndexNow helps discovery, never as a ranking gain.",
+        'Google says a mobile page is "very strongly recommended".',
+        '- It says "you do not need this.', 'It is ignored in every case."',
+        '| Filename | **LOW** (Google: "very light clues") |',
+    ]
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    ("never as\na ranking gain", "and as\na ranking gain"),
+    ("never as\na ranking gain", "and as\na gain in search"),
+    ('"very strongly', '"not'),
+    ("**LOW**", "**HIGH**"),
+    ("ignored in every", "read in every"),
+    ("# Other\n", "# Other\nMarkdown pages rank higher.\n"),
+])
+def test_a_changed_or_new_claim_is_reported(old, new):
+    tool = _load("claim_sentences")
+    listed = {"a.md": [{"text": text} for text in tool.claims(CLAIMS)]}
+    assert tool.compare({"a.md": CLAIMS}, listed) == []
+    assert CLAIMS.count(old) == 1
+    assert tool.compare({"a.md": CLAIMS.replace(old, new)}, listed)
+    assert tool.compare({}, listed), "a removed file is reported too"
+
+
 def test_due_facts_reports_by_date(tmp_path, capsys):
     due = _load("due_facts")
     row = {"id": "a", "fact": "f", "files": ["x"], "sources": ["https://example.com"], "recheck": "2027-01-10"}

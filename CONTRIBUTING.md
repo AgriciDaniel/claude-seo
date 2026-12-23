@@ -52,6 +52,8 @@ Use [GitHub Discussions](https://github.com/AgriciDaniel/claude-seo/discussions)
 
 A fact from outside that can change (a price, limit, date, field name) also needs a row in `data/facts.json`: source, date on the page, the day you checked it and the day to look again. If a user would act on it, add the exact words to `states`; when the fact changes, change the file and the row together.
 
+Every sentence in `skills/`, `agents/` and `extensions/` that quotes Google or speaks of rankings stands word for word in `data/claims.json`. Run `python3 -I .github/scripts/claim_sentences.py` after you change one. It prints what differs. Open the source first, then change the list.
+
 ### Development Setup
 
 #### Option A: Local install

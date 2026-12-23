@@ -294,7 +294,10 @@
         "skills/seo-cluster/SKILL.md",
         "skills/seo-programmatic/SKILL.md",
         "skills/seo-content-brief/references/page-type-templates.md",
-        "skills/seo-content/SKILL.md"
+        "skills/seo-content/SKILL.md",
+        "skills/seo-geo/SKILL.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md",
+        "skills/seo-geo/references/llmstxt-evidence.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide"
@@ -430,7 +433,8 @@
       "fact": "Preferred sources are now called favorites",
       "files": [
         "data/google-updates.json",
-        "skills/seo-plan/assets/publisher.md"
+        "skills/seo-plan/assets/publisher.md",
+        "skills/seo-geo/references/google-and-bing-controls.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/appearance/favorites"
@@ -485,7 +489,8 @@
       "id": "google-ai-controls",
       "fact": "How a site controls its content in Google's generative AI features",
       "files": [
-        "skills/seo-geo/references/google-and-bing-controls.md"
+        "skills/seo-geo/references/google-and-bing-controls.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/gen-ai-controls",
@@ -527,7 +532,8 @@
       "fact": "Image pixel minimum and the Product and Offer rules for merchant listings",
       "files": [
         "skills/seo-ecommerce/references/product-rules.md",
-        "scripts/schema_ecommerce_validate.py"
+        "scripts/schema_ecommerce_validate.py",
+        "skills/seo-ecommerce/references/product-comparison-matrix.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/appearance/structured-data/merchant-listing"
@@ -571,7 +577,8 @@
       "files": [
         "skills/seo/references/eeat-framework.md",
         "skills/seo-hreflang/references/machine-translation-qa.md",
-        "data/google-updates.json"
+        "data/google-updates.json",
+        "skills/seo/references/quality-gates.md"
       ],
       "sources": [
         "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf"
@@ -841,7 +848,10 @@
       "id": "helpful-content-guidance",
       "fact": "Invented creator profiles are deception; the four content attributes",
       "files": [
-        "skills/seo/references/eeat-framework.md"
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo-content/SKILL.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md",
+        "agents/seo-content.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/creating-helpful-content"
@@ -910,7 +920,8 @@
       "fact": "No target word count; keywords in the URL have hardly any effect",
       "files": [
         "skills/seo/references/quality-gates.md",
-        "skills/seo-content-brief/references/keyword-density.md"
+        "skills/seo-content-brief/references/keyword-density.md",
+        "skills/seo-content-brief/SKILL.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
@@ -949,7 +960,9 @@
       "id": "review-markup-rules",
       "fact": "Review markup: one product, no ratings from other sites, not for a list",
       "files": [
-        "skills/seo-competitor-pages/SKILL.md"
+        "skills/seo-competitor-pages/SKILL.md",
+        "skills/seo-maps/SKILL.md",
+        "skills/seo-schema/SKILL.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/appearance/structured-data/product-snippet",
@@ -1033,7 +1046,8 @@
       "fact": "Whitespark local ranking factors survey, 2026 edition",
       "files": [
         "skills/seo/references/local-seo-signals.md",
-        "skills/seo-local/SKILL.md"
+        "skills/seo-local/SKILL.md",
+        "skills/seo-plan/assets/local-service.md"
       ],
       "sources": [
         "https://whitespark.ca/local-search-ranking-factors/",
@@ -1449,7 +1463,8 @@
       "fact": "Google reads the first 500 KiB of robots.txt",
       "files": [
         "scripts/agentic_check.py",
-        "skills/seo-geo/references/ai-crawlers.md"
+        "skills/seo-geo/references/ai-crawlers.md",
+        "skills/seo-agentic/references/access-policy.md"
       ],
       "sources": [
         "https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec"
@@ -1605,6 +1620,143 @@
           "about 32% as many businesses as normal packs (5,943 against 18,330 unique ones"
         ]
       }
+    },
+    {
+      "id": "google-spam-policies",
+      "fact": "Google's spam policies: links, doorways, keyword stuffing, scaled content",
+      "files": [
+        "skills/seo/references/backlink-quality.md",
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo/references/quality-gates.md",
+        "skills/seo-content-brief/references/keyword-density.md",
+        "skills/seo-hreflang/references/machine-translation-qa.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/essentials/spam-policies"
+      ],
+      "page_date": "2026-11-23",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-mobile-version",
+      "fact": "A mobile version is very strongly recommended, not required",
+      "files": [
+        "skills/seo/references/cwv-thresholds.md",
+        "skills/seo-technical/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-core-update-announcement",
+      "fact": "Google's words for a broad core update in its announcement",
+      "files": [
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo/references/local-seo-signals.md"
+      ],
+      "sources": [
+        "https://www.seroundtable.com/google-november-2026-core-update-42504.html"
+      ],
+      "page_date": "2026-11-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-third-party-seo",
+      "fact": "No tool guarantees rankings or sees Google's ranking data",
+      "files": [
+        "skills/seo-content/SKILL.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/fundamentals/third-party-seo"
+      ],
+      "page_date": "2026-06-05",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-ai-attribution-guide",
+      "fact": "Google has a page on attribution and factuality in its AI features",
+      "files": [
+        "skills/seo-geo/references/google-and-bing-controls.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/fundamentals/gen-ai-attribution-factuality"
+      ],
+      "page_date": "2026-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "mueller-llmstxt",
+      "fact": "John Mueller, 2025-06-17: no AI system currently uses llms.txt",
+      "files": [
+        "skills/seo-geo/references/llmstxt-evidence.md"
+      ],
+      "sources": [
+        "https://www.seroundtable.com/google-ai-llms-txt-39607.html"
+      ],
+      "page_date": "2025-06-18",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-march-2024-result",
+      "fact": "Google reported 45% less low-quality content after the March 2024 updates",
+      "files": [
+        "skills/seo-programmatic/SKILL.md"
+      ],
+      "sources": [
+        "https://blog.google/products/search/google-search-update-march-2024/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-javascript-structured-data",
+      "fact": "Dynamically generated Product markup makes Shopping crawls less frequent and less reliable",
+      "files": [
+        "skills/seo-schema/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/generate-structured-data-with-javascript"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-structured-data-policies",
+      "fact": "Structured data must be a true representation of the page content",
+      "files": [
+        "skills/seo-schema/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/sd-policies"
+      ],
+      "page_date": "2026-07-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-dynamic-rendering",
+      "fact": "Dynamic rendering is a workaround, not a recommended solution",
+      "files": [
+        "skills/seo-technical/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/crawling-indexing/javascript/dynamic-rendering"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
     }
   ]
 }
