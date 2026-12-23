@@ -8,6 +8,8 @@
 - **Consensus**: Practitioner agreement without controlled testing
 - **Caution**: Single-source or unverified claims
 
+A number without a link was not found at a primary source or not looked up in the check of 2026-12-23: use it as background and do not quote it to a client.
+
 ---
 
 ## Whitespark 2026 Local Search Ranking Factors
@@ -16,16 +18,23 @@ Published November 6, 2025, checked 2026-12-22: https://whitespark.ca/local-sear
 
 ### Local Pack/Maps Factor Groups
 
-| Factor Group | Weight | Trend |
-|---|---|---|
-| GBP Signals | **32%** | Stable (top group) |
-| Review Signals | **~20%** | Up from ~16% in 2023 |
-| On-Page Signals | ~15-19% | Slight decline |
-| Link Signals | Declining | Continued multi-year drop |
-| Behavioral/Engagement | Rising | Clicks, calls, direction requests |
-| Citation Signals | Lower for Pack | But 3 of top 5 AI visibility factors are citation-related |
-| Social Signals | New entry | First time measured |
-| AI Search Signals | New category | Added for the first time |
+Shares and trend from the survey's charts
+([2026](https://static.whitespark.ca/lsrf-2026/ranking-factor-groups.png),
+[over time](https://static.whitespark.ca/lsrf-2026/change-over-time.png), read 2026-12-23):
+
+| Factor Group | Local pack | 2023 | Local organic | AI search |
+|---|---|---|---|---|
+| GBP signals | **32%** | 31% | 7% | 12% |
+| Review signals | **20%** | 17% | 6% | 16% |
+| On-page signals | 15% | 18% | 33% | 24% |
+| Behavioural signals | 9% | 9% | 10% | 4% |
+| Link signals | 8% | 11% | 24% | 13% |
+| Citation signals | 6% | 7% | 7% | 13% |
+| Personalization | 6% | 7% | 8% | 9% |
+| Social signals | 4% | not asked | 5% | 9% |
+
+Social signals were left out of earlier surveys and came back in 2026. AI search visibility is a
+scoring column of its own, and 3 of its top 5 single factors are about citations.
 
 ### Top 15 Individual Local Pack Factors
 
@@ -73,10 +82,10 @@ XGBoost regression model, explains 92-93% of variance. (Study)
 
 ## Review Benchmarks
 
-### Sterling Sky Findings (2025, Study)
+### Sterling Sky Case Examples (Caution: single clients, not rules)
 
-- **Magic 10 threshold**: Significant ranking boost at 10 reviews. 9-to-10 = noticeable increase. 10-to-11 = no similar bump.
-- **18-Day Rule**: Rankings "fall off a cliff" if no new reviews for 3 weeks. Velocity > volume.
+- **Ten reviews**: in a small test reported on 2022-11-07, one listing gained rankings when it passed 10 reviews ([SER](https://www.seroundtable.com/google-local-reviews-number-34367.html), second hand, read 2026-12-23).
+- **Review pause**: one dental client with 60+ reviews a month stopped for 18 days and its rankings "fell off a cliff" ([Sterling Sky, 2025](https://www.sterlingsky.ca/what-gets-you-ranking-for-near-me-2025/), read 2026-12-23).
 
 ### BrightLocal LCRS 2026 (February 2026, Study)
 
@@ -100,7 +109,6 @@ XGBoost regression model, explains 92-93% of variance. (Study)
 ### Enforcement
 
 - Google blocked or removed **over 292 million policy-violating reviews** in 2025 (Confirmed, [Google, 2026-04-16](https://blog.google/products-and-platforms/products/maps/new-ways-were-protecting-businesses-on-maps/))
-- Review deletion rates up **600%+** Jan-Jul 2025; 38% of deleted were 5-star (Study, GMBapi.com)
 - FTC Consumer Review Rule effective Oct 21, 2024: penalties up to **$53,088/violation** (Confirmed, US law; unchanged for 2026 because the 2026 inflation adjustment was cancelled, Federal Register 2026-09-15)
 - **Review gating prohibited** by both Google (fake engagement policy) and FTC (Confirmed)
 
@@ -125,7 +133,7 @@ Put these next to every review strategy recommendation (Confirmed,
 |--------|---------------|
 | Google Business Profile | Primary local signal source |
 | Apple Business | Free, in 200+ countries and regions since 2026-04-14. Replaces Business Connect, Business Manager and Business Essentials; claimed locations move over. Ads on Apple Maps: U.S. and Canada only (Confirmed, [Apple, 2026-03-24](https://www.apple.com/newsroom/2026/03/introducing-apple-business-a-new-all-in-one-platform-for-businesses-of-all-sizes/)). 27% use Apple Maps for reviews (BrightLocal 2026) |
-| Bing Places | Overhauled Oct 2025. Powers ChatGPT, Copilot, Alexa. 900M queries/day |
+| Bing Places | Relaunched October 2025; Microsoft names Bing Maps and Copilot as its users ([Bing](https://blogs.bing.com/search/October-2025/Introducing-the-New-Bing-Places-for-Business-Built-for-Business-Owners,-Powered-by-Research), read 2026-12-23) |
 | Facebook | Social + citation signal |
 | Yelp | Still ranks on page 1 for many local queries |
 
@@ -166,7 +174,7 @@ The **Google Verified badge** is not a profile feature. It belongs to Local Serv
 ### Key GBP Insights
 
 - **Posts**: No direct ranking impact (WebFX empirical testing). Can trigger Post Justifications. (Study)
-- **Photos**: "Likely a ranking benefit adding some vs none, but not continued benefit adding more" (WebFX). Geotagging has NO impact. 45% more direction requests with photos. (Study/Confirmed mix)
+- **Photos**: "Likely a ranking benefit adding some vs none, but not continued benefit adding more" (WebFX). Geotagging has NO impact. (Study)
 - **Attributes**: Identity attributes have minor, targeted impact for attribute-specific searches only (WebFX/Sterling Sky). General attributes are filter/informational, NOT direct ranking factors. (Study)
 
 ---

@@ -61,7 +61,7 @@ neither costs nor earns points. Say how many of the 25 rows were scored.
 
 | # | Field | Points | Optimized Criteria |
 |---|-------|--------|-------------------|
-| 17 | **Google Posts** | 2 | Active posting (1+/week). Types: update, offer, event, product |
+| 17 | **Google Posts** | 2 | Active posting (1+/week). Types: update, offer, event ([Google](https://support.google.com/business/answer/7342169), read 2026-12-23). Products have their own field |
 | 18 | **Post recency** | 2 | Post within last 7 days |
 | 19 | **Booking link** | 2 | Appointment/reservation URL configured |
 | 20 | **Social profiles** | 2 | Linked via `sameAs` or GBP social links |

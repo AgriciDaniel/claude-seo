@@ -1029,14 +1029,18 @@
       "id": "whitespark-ranking-factors",
       "fact": "Whitespark local ranking factors survey, 2026 edition",
       "files": [
-        "skills/seo/references/local-seo-signals.md"
+        "skills/seo/references/local-seo-signals.md",
+        "skills/seo-local/SKILL.md"
       ],
       "sources": [
-        "https://whitespark.ca/local-search-ranking-factors/"
+        "https://whitespark.ca/local-search-ranking-factors/",
+        "https://static.whitespark.ca/lsrf-2026/ranking-factor-groups.png",
+        "https://static.whitespark.ca/lsrf-2026/change-over-time.png"
       ],
       "page_date": "2025-11-06",
-      "checked": "2026-12-22",
-      "recheck": "2027-11-01"
+      "checked": "2026-12-23",
+      "recheck": "2027-11-01",
+      "note": "The shares stand only in the two images"
     },
     {
       "id": "gemini-image-prices",
@@ -1220,6 +1224,47 @@
         "https://developers.google.com/search/docs/appearance/google-images"
       ],
       "page_date": "2026-03-02",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "brightlocal-review-survey",
+      "fact": "BrightLocal consumer review survey, 2026 edition",
+      "files": [
+        "skills/seo/references/local-seo-signals.md",
+        "skills/seo-local/SKILL.md"
+      ],
+      "sources": [
+        "https://www.brightlocal.com/research/local-consumer-review-survey/"
+      ],
+      "page_date": "2026-10-21",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-01",
+      "note": "A new edition usually comes out in February"
+    },
+    {
+      "id": "google-local-business-markup",
+      "fact": "LocalBusiness properties, and ratings only for sites that review other businesses",
+      "files": [
+        "skills/seo/references/local-schema-types.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/local-business"
+      ],
+      "page_date": "2026-09-08",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-post-types",
+      "fact": "Google Posts have three types: update, offer, event",
+      "files": [
+        "skills/seo/references/maps-gbp-checklist.md"
+      ],
+      "sources": [
+        "https://support.google.com/business/answer/7342169"
+      ],
+      "page_date": null,
       "checked": "2026-12-23",
       "recheck": "2027-06-23"
     }

@@ -205,8 +205,8 @@ Optimize for AI search engines (ChatGPT, Perplexity, Google AI Overviews):
 
 **Key optimization strategies for AI citation:**
 - **Structured answers:** Clear question-answer formats, definition patterns, and step-by-step instructions that AI systems can extract and cite
-- **First-party data:** Original research, statistics, case studies, and unique datasets are highly cited by AI systems
-- **Topical authority:** AI systems preferentially cite sources that demonstrate deep expertise. Build content clusters, not isolated pages
+- **First-party data:** Publish original research, statistics, case studies and datasets. They give an engine something that no other page has; how often they are cited is not measured here
+- **Topical authority:** Cover a topic in linked pages, each with its own user need. This is our advice, not a documented citation factor
 - **Entity clarity:** Ensure brand, authors, and key concepts are clearly named and described in the visible text
 - **Multi-platform tracking:** Monitor visibility across Google AI Overviews, AI Mode, ChatGPT, Perplexity, and Bing Copilot, not just traditional rankings. Treat AI citation as a standalone KPI alongside organic rankings and traffic.
 

@@ -1,6 +1,6 @@
 # Local Search Behavior: Voice, AI Search, Local Pack and Proximity
 
-> Split from `local-seo-signals.md` (see its Source Key for the Confirmed, Study and Consensus labels).
+> Split from `local-seo-signals.md` (see its Source Key for the Confirmed, Study and Consensus labels). A number without a link was not found at a primary source or not looked up in the check of 2026-12-23: use it as background and do not quote it to a client.
 
 ## Voice Search & Assistants
 
@@ -44,15 +44,13 @@
 
 - Standard: **3 results** (universal)
 - New: Curated Local Lists (Local Gems, Trending) around position 4 (SOCi, Nov 2025)
-- Sterling Sky observed mobile US local packs showing only 1-2 businesses and 32% fewer businesses; do not present "AI-powered local pack" as an official Google feature name
+- Sterling Sky observed mobile US local packs showing only 1-2 businesses, and in total about 32% as many businesses as normal packs (5,943 against 18,330 unique ones, [Sterling Sky](https://www.sterlingsky.ca/the-state-of-local-seo-in-2026/), read 2026-12-23); do not present "AI-powered local pack" as an official Google feature name
 - Local pack ads grew from ~1% to **22%** of tracked mobile keywords in 12 months (Sterling Sky/Places Scout)
-- Zero-click rate for local-intent searches: up to **78%** on mobile (Similarweb)
 
 ---
 
 ## Proximity & Search Behavior
 
-- 46% of all Google searches seek local information (Study)
 - 76% of people who run a local search on a smartphone visit a business within a day (Google, 2016; historical, original page retired)
 - 900%+ growth in mobile searches for "___ near me today/tonight", 2015 to 2017 (Think with Google, 2017; historical, narrower than all "near me" queries)
 - Proximity varies: urban 1-2 miles, rural 5-10+ miles, specialty/niche = wider (Consensus)

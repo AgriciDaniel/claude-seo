@@ -33,6 +33,11 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   using the host's ranking signals, not about low quality, and first-party staff does not clear it.
   Doorway abuse is a spam policy, not an algorithm. File names are a light clue for images. The generic
   plan no longer proposes `llms.txt`.
+- **Local SEO facts.** The Whitespark table has the real shares of all eight factor groups. Corrected:
+  links 24% of local organic, 80% of consumers for businesses that answer reviews, about 32% as many
+  businesses in the new local packs (not 32% fewer), three Google Post types, `Physician` for doctor
+  markup, owners of FindLaw and Redfin. Own ratings are no longer a recommended LocalBusiness property.
+  The "18-Day Rule" and "Magic 10" are single cases now. Numbers without a source are removed or marked.
 
 ### Changed
 

@@ -74,7 +74,7 @@ Schema is NOT a direct ranking factor (Confirmed: John Mueller, Gary Illyes). It
 
 ## Required vs Recommended Properties
 
-Per Google Developers documentation (updated December 10, 2025, Confirmed).
+Per [Google's local business page](https://developers.google.com/search/docs/appearance/structured-data/local-business) (dated 2026-09-08, read 2026-12-23, Confirmed).
 
 ### Required (Minimum)
 
@@ -87,14 +87,14 @@ Per Google Developers documentation (updated December 10, 2025, Confirmed).
 
 | Property | Type | Notes |
 |----------|------|-------|
-| `aggregateRating` | AggregateRating | Rating summary with reviewCount. Check the market's rules first, see Healthcare below |
+| `aggregateRating` | AggregateRating | Google: "only recommended for sites that capture reviews about other local businesses". Not for the business's own site. Check the market's rules too, see Healthcare below |
 | `geo` | GeoCoordinates | **Minimum 5 decimal places** (Confirmed, ~1.1m accuracy) |
 | `openingHoursSpecification` | OpeningHoursSpecification | Standard, late-night, 24h, seasonal |
 | `telephone` | Text | Must match GBP and page NAP |
 | `url` | URL | Canonical URL for this location |
 | `priceRange` | Text | Under 100 characters |
 | `image` | URL | Business photo |
-| `review` | Review | Individual reviews. Check the market's rules first, see Healthcare below |
+| `review` | Review | As above: only for sites that capture reviews about other local businesses |
 | `department` | LocalBusiness | For nested departments (auto dealers) |
 | `menu` | URL or Menu | Restaurants only |
 | `servesCuisine` | Text | Restaurants only |
@@ -122,7 +122,8 @@ Note: Google Food Ordering (GFO) direct checkout discontinued June 2024. "Order 
 ### Healthcare
 ```
 MedicalClinic (or Hospital, Dentist)
-  + Physician pages: Person + medicalSpecialty + hospitalAffiliation + hasCredential
+  + Physician pages: Physician + medicalSpecialty + hospitalAffiliation + hasCredential
+    (schema.org defines the first two on Physician, not on Person; Person + hasCredential is fine for a bio)
   + MedicalSpecialty (helps match "hip replacement surgery" to relevant pages)
   + sameAs: link to NPI Registry entry and medical board page
 ```
@@ -170,6 +171,8 @@ Google announced the end of its Vehicle Listing result, which read `Car` with `O
 
 ## Industry-Specific Citation Sources
 
+A number without a link was not found at a primary source or not looked up in the check of 2026-12-23: use it as background and do not quote it to a client.
+
 ### Restaurant
 Yelp, TripAdvisor (1B+ reviews), OpenTable (DA + bookings), DoorDash, UberEats, Grubhub, Foursquare (powers Apple Maps, Uber)
 
@@ -179,13 +182,13 @@ Healthgrades (50% of Americans who see a doctor visit), Zocdoc (booking + lead g
 ### Legal
 FindLaw (DA~91, dofollow), Martindale-Hubbell (DA~84, peer review since 1868), Avvo (1-10 ratings, auto-created from bar data), Justia (DA~70, free profiles), Super Lawyers (top 5%, selection-based), state bar directories (entity verification)
 
-Note: Internet Brands (KKR) owns Avvo + Martindale + Lawyers.com + Nolo. Thomson Reuters owns FindLaw + Super Lawyers + LawInfo.
+Note: Internet Brands (KKR) owns Avvo + Martindale + Lawyers.com + Nolo. Internet Brands also bought FindLaw from Thomson Reuters ([2024-12-02](https://www.thomsonreuters.com/en/press-releases/2024/december/thomson-reuters-sells-findlaw-business-to-internet-brands), read 2026-12-23), so these listings are not independent sources.
 
 ### Home Services
 Thumbtack ($400M revenue 2024, integrations with ChatGPT/Alexa/Zillow), BBB, Nextdoor, Yelp. **Declining**: Angi (revenue -30% from 2022 peak), Porch (pivoted to insurance), Houzz (pivoted to SaaS)
 
 ### Real Estate
-Zillow (44% of all RE search traffic, integrated into ChatGPT Oct 2025), Homes.com (#2, overtook Realtor.com, 100M monthly visitors), Realtor.com, Redfin (acquired by Rocket Companies Mar 2025), local MLS sites
+Zillow (44% of all RE search traffic, integrated into ChatGPT Oct 2025), Homes.com, Realtor.com, Redfin (part of Rocket Companies since [2025-07-01](https://ir.rocketcompanies.com/news-and-events/press-releases/press-release-details/2025/Rocket-Companies-Completes-Acquisition-of-Redfin/default.aspx)), local MLS sites
 
 ### Automotive
 Cars.com, AutoTrader, CarGurus, DealerRater (reviews syndicate to Cars.com + OEM sites, supports salesperson ratings), Edmunds, Kelley Blue Book (pricing authority), OEM manufacturer dealer locators (entity verification)
