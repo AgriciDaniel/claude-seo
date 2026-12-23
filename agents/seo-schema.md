@@ -86,7 +86,7 @@ Provide:
 
 ## Fetching pages (v2.0.0)
 
-Reuse `output_dir/raw/` (`homepage.json`, `homepage.html`, and sampled HTML) whenever provided by the audit orchestrator instead of re-fetching. When fetching an uncached page directly, use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
+Reuse `output_dir/raw/` (`homepage.json`, `homepage.html`, and the sample pages `page-<n>.html` and `page-<n>.json`) whenever provided by the audit orchestrator instead of re-fetching. When fetching an uncached page directly, use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
 
 Use the JSON response's `structured_data` summary for routine JSON-LD detection. It is extracted from the full HTML before the HTML fields are truncated, but emits only bounded validity, size, and type metadata. When full blocks are necessary for validation, pass `--json-ld-output <path>` and read the bounded UTF-8 JSON artifact. Never copy unbounded page markup into an agent prompt.
 

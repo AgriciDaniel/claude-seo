@@ -55,7 +55,7 @@ Audit Mode pass instead of an O(N^2) pairwise SERP overlap matrix:
 
 1. **Reuse local corpus & deterministic discovery:** Read `{domain}-audit/raw/crawl-summary.json`
    (plus homepage render and sitemap discovery) and `{domain}-audit/raw/keyword-discovery.json`
-   (or run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run keyword_discover.py --crawl {domain}-audit/raw/crawl-summary.json --json`)
+   (or run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run keyword_discover.py --crawl {domain}-audit/raw/crawl-summary.json --json`; after a signed Shopify crawl `--crawl {domain}-audit/raw/shopify/pages.jsonl`)
    to infer core offerings, brand terms, seed topics, and existing URLs.
 2. **Query cap:** Spend at most **8-12 WebSearch calls** total (unless paid
    DataForSEO data is explicitly provided by the orchestrator).

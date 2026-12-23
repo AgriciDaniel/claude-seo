@@ -121,8 +121,7 @@ the DataForSEO budget check, scoring, validation and the report files. In short:
 1. Fetch once, crawl, and detect the business type.
 2. Run the core specialists, plus the conditional ones listed under Subagents.
    `seo-maps` has no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails (list the approved calls, counts and limits in its brief, or it makes none) and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used.
-3. If Firecrawl MCP is available, use `firecrawl_map` to discover all site URLs first.
-4. Build the Fix Kit, synthesize (below), score, validate, and write the reports.
+3. Build the Fix Kit, synthesize (below), score, validate, and write the reports.
 
 For individual commands, load the relevant sub-skill directly.
 After any analysis command completes, offer a PDF, interactive HTML or XLSX report via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py`.

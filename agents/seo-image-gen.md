@@ -74,9 +74,9 @@ Priority levels: Critical > High > Medium > Low
 ### Recommendations
 
 - Prioritize pages by traffic volume (highest traffic = fix first)
-- Give the list price of the full plan, from the table in the `seo-image-gen` skill, `references/gemini-models.md`
+- Give the list price of the full plan, from the table in `${CLAUDE_PLUGIN_ROOT}/skills/seo-image-gen/references/gemini-models.md`
 - Suggest one batch for several images: the user then approves the whole price once
-- For generated images, plan the WebP conversion and then the AI label (checklist of the `seo-image-gen` skill)
+- For generated images, plan the WebP conversion and then the AI label (checklist in `${CLAUDE_PLUGIN_ROOT}/skills/seo-image-gen/SKILL.md`)
 
 ## Error Handling
 

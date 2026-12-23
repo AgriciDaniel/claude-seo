@@ -77,9 +77,10 @@ Match existing claude-seo patterns:
 - Note data source as "Google API (field data)" to distinguish from static analysis
 - Include data freshness notes (CrUX: 28-day rolling, GSC: 2-3 day lag, GA4: 1 day lag)
 
-## Report Generation (MANDATORY)
+## Report Generation (standalone runs)
 
-After completing data collection at any tier, offer to generate a PDF report.
+In an audit (`output_dir` given) make no report: the orchestrator builds it after all
+agents have finished. In a standalone run, offer a PDF report after the data collection.
 The report uses the enterprise template: white cover, navy accents, Times New Roman, charts at 85% width, and conditional Google logo branding on the title page (shown only when Google API data is included). No page-break-inside: avoid (causes white gaps).
 
 ```bash
@@ -98,7 +99,6 @@ file after the first analysis pass and overwrite it with the complete findings
 before finishing, so a turn-budget stop never loses completed work:
 - `output_dir/findings/google.md`: PSI, CrUX, GSC, URL Inspection, GA4, and credential-tier findings
 - `output_dir/findings/google.json`: compact structured JSON for `audit-data.json` under the Google SEO Data category
-- Generated PDF/HTML/XLSX reports under `output_dir/` with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py --type full --data "$output_dir/audit-data.json" --domain <domain> --output-dir "$output_dir"`
 
 ## Error Handling
 

@@ -14,6 +14,12 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **Keyword Planner months.** `keyword_planner.py ideas` gave every month of `monthly_volumes` one number too
   high, so December came out as 13. Months are now 1 to 12, and `null` when Google names none. Results saved
   earlier are off by one.
+- **Full audit.** The brief for the specialists let them write two files only, although three must also
+  save schema, a CSV or screenshots. It now allows the files each agent names, gives the finding shape
+  and says to fetch one request at a time. `/seo shopify` named step numbers of the audit that skipped
+  the specialist checks. A signed Shopify crawl now has one place, `raw/shopify/`, and
+  `keyword_discover.py` reads its `pages.jsonl`; a crawl file without a page list is an error now, not
+  zero keywords. The audit saves 3 to 5 sample pages once for all agents.
 
 ## [4.0.0] - 2026-12-22
 

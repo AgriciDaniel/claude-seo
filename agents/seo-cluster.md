@@ -28,7 +28,8 @@ When invoked during a full site audit (on any business type, with or without a
 blog), run a bounded Audit Mode pass instead of an O(N^2) pairwise SERP matrix:
 
 1. **Reuse local corpus & deterministic discovery:** Read `output_dir/raw/crawl-summary.json`
-   (plus `homepage.json` and sitemap discovery output)
+   (after a signed Shopify crawl `output_dir/raw/shopify/summary.json`, and `--crawl output_dir/raw/shopify/pages.jsonl` below;
+   plus `homepage.json` and sitemap discovery output)
    instead of re-fetching pages. If `output_dir/raw/keyword-discovery.json` was
    not already generated in Stage 0, run
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run keyword_discover.py --crawl output_dir/raw/crawl-summary.json --json`
