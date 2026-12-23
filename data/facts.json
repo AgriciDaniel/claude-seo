@@ -1915,21 +1915,6 @@
       "page_date": null,
       "checked": "2026-12-23",
       "recheck": "2027-06-23"
-    },
-    {
-      "id": "plugin-engines-field",
-      "fact": "engines in plugin.json states the Claude Code versions a plugin works on; checked since 2.1.323",
-      "files": [
-        ".claude-plugin/plugin.json",
-        "docs/INSTALLATION.md"
-      ],
-      "sources": [
-        "https://code.claude.com/docs/en/plugins/manifest-reference",
-        "https://code.claude.com/docs/en/plugins/marketplace-reference"
-      ],
-      "page_date": null,
-      "checked": "2026-12-23",
-      "recheck": "2027-06-23"
     }
   ]
 }

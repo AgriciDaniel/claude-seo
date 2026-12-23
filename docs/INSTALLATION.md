@@ -11,8 +11,6 @@
   - 2.1.321: a hook's question is no longer lost when another hook defers
   - 2.1.326: input changed by a hook is kept in more cases when several hooks answer
   - 2.1.336: the plugin's hooks are no longer dropped after `/reload-plugins`
-
-  `plugin.json` states this version too. Claude Code 2.1.323 to 2.1.335 then refuse to install, update or load the plugin, and 2.0.15 to 2.1.75 reject its manifest. Other older versions do not check it ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference), read 2026-12-23)
 - **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json` except the approval question (which starts `python3` itself), including the PreToolUse security and DataForSEO budget guard, is started through `node`; without it those hooks do not run, and under Claude Code tool calls go through unguarded (under GitHub Copilot CLI the guarded tool calls are denied instead). Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
 
 Optional:

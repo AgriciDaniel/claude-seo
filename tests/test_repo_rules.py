@@ -374,10 +374,6 @@ FLOOR_FILES = {"README.md", "SECURITY.md", "docs/INSTALLATION.md", "assets/readm
 
 
 def test_one_oldest_claude_code_version_everywhere():
-    """https://code.claude.com/docs/en/plugins/manifest-reference, engines, read 2026-12-23."""
-    assert json.loads(_text(".claude-plugin/plugin.json"))["engines"] == {"claude-code": f">={FLOOR}"}
-    # One entry with this field makes Claude Code 2.0.15 to 2.1.75 reject the whole marketplace.
-    assert '"engines"' not in _text(".claude-plugin/marketplace.json")
     named = {}
     for path in ROOT.rglob("*"):
         rel = path.relative_to(ROOT).as_posix()
