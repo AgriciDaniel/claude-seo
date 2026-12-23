@@ -645,16 +645,18 @@
       "id": "cloud-nlp-units",
       "fact": "Cloud Natural Language units, prices and the 1,000,000 byte limit",
       "files": [
-        "skills/seo-google/references/nlp-api.md"
+        "skills/seo-google/references/nlp-api.md",
+        "scripts/nlp_analyze.py"
       ],
       "sources": [
         "https://cloud.google.com/products/natural-language/pricing",
-        "https://docs.cloud.google.com/natural-language/quotas"
+        "https://docs.cloud.google.com/natural-language/quotas",
+        "https://web.archive.org/web/20260411060652/https://cloud.google.com/natural-language/pricing"
       ],
       "page_date": "2026-12-16",
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-06-01",
-      "note": "page date taken from the audit"
+      "note": "The page prints $1.00 under Price per 1,000-character unit; read as per 1,000 units"
     },
     {
       "id": "crux-history-periods",

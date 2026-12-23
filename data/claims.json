@@ -1259,6 +1259,11 @@
    {
     "text": "Do not present it as Google's E-E-A-T score, a ranking factor, or a proxy for numeric E-E-A-T weights.",
     "kind": "ranking"
+   },
+   {
+    "text": "The page prints $1.00 under \"Price per 1,000-character unit\".",
+    "kind": "google",
+    "fact": "cloud-nlp-units"
    }
   ],
   "skills/seo-google/references/supplementary-apis.md": [

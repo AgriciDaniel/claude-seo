@@ -83,6 +83,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **Reports say when Google's data is unfinished or cut.** `gsc_query.py` names the first day or hour
   that is still being collected, and the PDF report repeats it. `ga4_report.py` warns when Google
   Analytics put rows together as "(other)", withheld rows with few users, or cut the data.
+- **The Natural Language plan names a doubt about its price.** Google's page prints $1.00 under "Price
+  per 1,000-character unit". The plan you approve now says that this can be read as 1,000 times its
+  limit, and why the script does not.
 
 ### Changed
 
