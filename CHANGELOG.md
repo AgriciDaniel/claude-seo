@@ -215,7 +215,7 @@ source on 2026-12-22.
   Microsoft enforces from 2027-02-01.
 - An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
   back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
-- `data/facts.json`: 82 outside facts, each with its source and the day to look again, checked weekly.
+- `data/facts.json`: 132 outside facts, each with its source and the day to look again, checked weekly.
   Facts outside this list carry their own date.
 - `evals/`: eight cases for `claude plugin eval`.
 

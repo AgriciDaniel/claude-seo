@@ -278,6 +278,19 @@ def test_facts_file_format_and_files_exist():
     assert not missing, missing
 
 
+def test_the_changelog_states_the_number_of_facts_in_the_file():
+    """The newest number up to the current release has to match; older releases are history."""
+    changelog = _text("CHANGELOG.md")
+    pattern = r"`data/facts\.json`: (\d+) outside facts"
+    assert re.search(pattern, changelog), "the wording changed, so this test no longer checks a number"
+    version = json.loads(_text(".claude-plugin/plugin.json"))["version"]
+    newer, heading, rest = changelog.partition(f"\n## [{version}]")
+    assert heading, f"CHANGELOG.md has no section for {version}"
+    stated = re.findall(pattern, newer + rest.split("\n## [", 1)[0])
+    count = len(json.loads(_text("data/facts.json"))["facts"])
+    assert not stated or int(stated[0]) == count, f"CHANGELOG.md says {stated[0]} facts, the file has {count}"
+
+
 STATED = [(fact["id"], rel, words) for fact in json.loads(_text("data/facts.json"))["facts"]
           for rel, texts in fact.get("states", {}).items() for words in texts]
 
