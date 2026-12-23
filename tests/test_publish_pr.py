@@ -250,6 +250,12 @@ def test_a_merge_commit_is_refused(site):
     assert "merge" in refuse(repo)
 
 
+@pytest.mark.parametrize("slug", ["agents", "agent", "codex", "claude", "qwen"])
+def test_a_post_is_never_a_file_that_agents_follow(slug):
+    assert publish_pr.kind_of(f"docs/{slug}.md", slug) is None
+    assert publish_pr.kind_of(f"docs/{slug}/index.md", slug) == "post"
+
+
 def test_the_default_branch_is_never_the_target(site):
     repo, remote = site
     git(repo, "switch", "main")

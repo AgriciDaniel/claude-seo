@@ -46,9 +46,19 @@ def test_only_data_endings(work, path):
 
 
 @pytest.mark.parametrize("path", ["requirements.txt", "sub/requirements-dev.txt", "CMakeLists.txt", "CLAUDE.md", "docs/agents.md",
-                                  "package.json", "pom.xml", "requirements/dev.txt", "constraints/all.txt"])
+                                  "package.json", "pom.xml", "requirements/dev.txt", "constraints/all.txt",
+                                  "AGENTS.override.md", "AGENT.md", "docs/Claude.team.md", "CODEX.md", "gemini.local.md", "QWEN.md",
+                                  "requirements/ci/base.txt", "dev-requirements.txt", "mcp.json", "settings.local.json"])
 def test_names_that_tools_run_or_follow(work, path):
     assert "choose another name" in refused(path, output_file.PAGE + output_file.TEXT + output_file.DATA, overwrite=True)
+
+
+def test_a_link_does_not_hide_a_requirements_folder(work):
+    Path("requirements").mkdir()
+    os.symlink("requirements", "r")
+    assert "choose another name" in refused("r/base.txt")
+    for name in ("agents-guide.md", "my-agent.md", "claude.md.html", "notes.txt"):
+        assert output_file.check(name, output_file.TEXT)
 
 
 def test_other_folders_are_refused(work):

@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import os
+import re
 import stat
 import tempfile
 import unicodedata
@@ -37,9 +38,11 @@ TEXT = (".md", ".mdx", ".markdown", ".txt", ".html", ".htm")
 
 # Data by their ending, but tools run them or read them as instructions.
 REFUSED_NAMES = (
-    "claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md", "requirements*.txt", "constraints*.txt",
-    "cmakelists.txt", "package.json", "composer.json", "tsconfig.json", "deno.json", "pom.xml", "build.xml",
+    "requirements*.txt", "*requirements.txt", "constraints*.txt", "*constraints.txt",
+    "cmakelists.txt", "mcp.json", "settings.json", "settings.local.json", "package.json", "composer.json", "tsconfig.json", "deno.json", "pom.xml", "build.xml",
 )
+# AGENTS.md and its variants, such as AGENTS.override.md: coding agents follow them.
+INSTRUCTION_RE = re.compile(r"(?:claude|agents?|gemini|codex|qwen|crush|warp|skill)(?:\..*)?\.md")
 REFUSED_PARENTS = ("requirements", "constraints")  # requirements/dev.txt
 START_PAGES = ("index.html", "index.htm")  # the front of a site; new is fine, replacing is not
 
@@ -120,15 +123,15 @@ def check_folder(path: str, *written: str, roots: list[Path] | None = None) -> P
 def check(path: str, suffixes: tuple[str, ...], overwrite: bool = False) -> Path:
     """The resolved path of an allowed output file. Raises OutputRefused with the reason."""
     given = Path(os.path.abspath(os.path.expanduser(path)))
-    name = given.name.lower()
+    name = _normal(given.name)
     if given.suffix.lower() not in suffixes:
         raise OutputRefused(f"{path}: the file name must end in {', '.join(suffixes)}")
-    if any(fnmatch.fnmatchcase(name, pattern) for pattern in REFUSED_NAMES) or (
-        given.suffix.lower() == ".txt" and given.parent.name.lower() in REFUSED_PARENTS
-    ):
-        raise OutputRefused(f"{path}: other tools run or follow a file with this name; choose another name")
     # The folder is resolved, so a linked folder counts as the place it leads to.
     target = Path(os.path.realpath(given.parent)) / given.name
+    if INSTRUCTION_RE.fullmatch(name) or any(fnmatch.fnmatchcase(name, pattern) for pattern in REFUSED_NAMES) or (
+        given.suffix.lower() == ".txt" and any(_normal(part) in REFUSED_PARENTS for part in target.parent.parts)
+    ):
+        raise OutputRefused(f"{path}: other tools run or follow a file with this name; choose another name")
     _check_place(path, target, _roots())
     try:
         mode = target.lstat().st_mode

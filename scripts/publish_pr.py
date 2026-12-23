@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import approval_gate  # noqa: E402
+import output_file  # noqa: E402
 
 SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 BASE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
@@ -37,7 +38,6 @@ MAX_BODY_BYTES = 60_000  # GitHub takes 65,536 characters
 POST_SUFFIXES = (".md", ".mdx")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg")  # the list in skills/seo-publish
 FOLDER_PAGES = ("index.md", "index.mdx", "page.mdx")
-INSTRUCTION_FILES = ("claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md")  # tools follow these
 DATE_PREFIX_RE = re.compile(r"\d{4}-\d{2}-\d{2}-")
 
 
@@ -110,7 +110,7 @@ def kind_of(name: str, slug: str) -> str | None:
     work, so it is not part of a blog post.
     """
     *folders, file = name.split("/")
-    if any(part.startswith(".") for part in (*folders, file)) or file.lower() in INSTRUCTION_FILES:
+    if any(part.startswith(".") for part in (*folders, file)) or output_file.INSTRUCTION_RE.fullmatch(file.lower()):
         return None
     stem, suffix = os.path.splitext(file)
     if suffix.lower() in IMAGE_SUFFIXES:
