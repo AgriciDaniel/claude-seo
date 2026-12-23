@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Fixes from the second audit. Facts were read at their source on 2026-12-23.
+
+### Fixed
+
+- **Keyword Planner months.** `keyword_planner.py ideas` gave every month of `monthly_volumes` one number too
+  high, so December came out as 13. Months are now 1 to 12, and `null` when Google names none. Results saved
+  earlier are off by one.
+
 ## [4.0.0] - 2026-12-22
 
 Major release with breaking changes. Paid, public and deleting actions now stop until a person

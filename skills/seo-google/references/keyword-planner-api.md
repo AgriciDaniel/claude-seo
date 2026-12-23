@@ -28,7 +28,7 @@ Generate keyword suggestions from seed terms.
 - `competition_index`: 0-100 competition score
 - `low_top_of_page_bid_micros`: ~20th percentile CPC in micros
 - `high_top_of_page_bid_micros`: ~80th percentile CPC in micros
-- `monthly_search_volumes[]`: Per-month volume for last 12 months
+- `monthly_search_volumes[]`: Per-month volume for last 12 months. The script writes it as `monthly_volumes` with `month` 1 to 12
 
 ### GenerateKeywordHistoricalMetrics
 Get volume data for specific keywords.
