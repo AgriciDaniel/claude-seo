@@ -436,17 +436,28 @@ FLOOR_FILES = {"README.md", "SECURITY.md", "docs/INSTALLATION.md", "assets/readm
                ".claude-plugin/marketplace.json"}
 
 
-def test_one_oldest_claude_code_version_everywhere():
-    named = {}
-    for path in ROOT.rglob("*"):
-        rel = path.relative_to(ROOT).as_posix()
-        if path.suffix not in (".md", ".json", ".svg", ".py", ".sh", ".ps1") or rel.startswith((".git/", "tests/")):
+def _named_floors(root: Path) -> dict[str, set[str]]:
+    """"2.x.y or newer" in the files that Git tracks, so not in a .venv or another ignored folder."""
+    tracked = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], check=True, capture_output=True, timeout=60)
+    named: dict[str, set[str]] = {}
+    for rel in filter(None, tracked.stdout.decode("utf-8").split("\0")):
+        if (not rel.endswith((".md", ".json", ".svg", ".py", ".sh", ".ps1")) or rel.startswith("tests/")
+                or rel in ("CHANGELOG.md", "data/facts.json") or not (root / rel).is_file()):
             continue
-        if rel in ("CHANGELOG.md", "data/facts.json"):
-            continue
-        for version in re.findall(r"\b(2\.\d+\.\d+)(?:\+| (?:or|and) (?:newer|later))", path.read_text(encoding="utf-8")):
+        for version in re.findall(r"\b(2\.\d+\.\d+)(?:\+| (?:or|and) (?:newer|later))", (root / rel).read_text(encoding="utf-8")):
             named.setdefault(rel, set()).add(version)
-    assert named == {rel: {FLOOR} for rel in FLOOR_FILES}
+    return named
+
+
+def test_one_oldest_claude_code_version_everywhere():
+    assert _named_floors(ROOT) == {rel: {FLOOR} for rel in FLOOR_FILES}
+
+
+def test_a_local_environment_does_not_count_as_a_place_of_the_version(tmp_path):
+    _repo(tmp_path / "r", {"README.md": b"Claude Code 2.1.336 or newer", "docs/a.md": b"2.1.295 or newer"})
+    (tmp_path / "r" / ".venv").mkdir()
+    (tmp_path / "r" / ".venv" / "b.md").write_text("2.19.0 or later", encoding="utf-8")
+    assert _named_floors(tmp_path / "r") == {"README.md": {"2.1.336"}, "docs/a.md": {"2.1.295"}}
 
 
 def test_the_floor_is_the_newest_release_that_the_guards_need():
