@@ -2136,6 +2136,22 @@
       "recheck": "2027-06-23"
     },
     {
+      "id": "plugin-engines-field",
+      "fact": "engines.claude-code in plugin.json or a marketplace entry is a semver range; checked since Claude Code 2.1.323, rejected as an unrecognized key by 2.0.15 to 2.1.75",
+      "files": [
+        ".claude-plugin/plugin.json",
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://code.claude.com/docs/en/plugins/manifest-reference",
+        "https://code.claude.com/docs/en/plugins/marketplace-reference",
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
       "id": "mueller-markdown-pages",
       "fact": "John Mueller, 2025-11: LLMs need no separate Markdown page",
       "files": [

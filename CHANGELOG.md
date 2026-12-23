@@ -104,6 +104,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   and a check for outdated facts on YMYL pages.
 - **The plugin needs Claude Code 2.1.336 or newer** (4.0.0 asked for 2.1.295). Later releases repaired
   hooks that ask before an action, and the plugin relies on those. The install guide names each release.
+  `plugin.json` now states the version as `engines`: Claude Code 2.1.323 to 2.1.335 do not install, update
+  or load this release, and 2.0.15 to 2.1.75 reject its manifest. Run `claude update` first. 2.1.76 to
+  2.1.322 do not check the version.
 
 ## [4.0.0] - 2026-12-22
 

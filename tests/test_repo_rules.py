@@ -460,6 +460,38 @@ def test_a_local_environment_does_not_count_as_a_place_of_the_version(tmp_path):
     assert _named_floors(tmp_path / "r") == {"README.md": {"2.1.336"}, "docs/a.md": {"2.1.295"}}
 
 
+def _enforces(manifest: dict, floors: set[str]) -> bool:
+    """plugin.json lets in the one version that the text names and newer ones, nothing older."""
+    return len(floors) == 1 and manifest.get("engines") == {"claude-code": f">={min(floors)}"}
+
+
+def test_plugin_json_enforces_the_version_that_the_text_names():
+    """https://code.claude.com/docs/en/plugins/manifest-reference, engines, read 2026-12-23."""
+    in_text = set().union(*_named_floors(ROOT).values())
+    manifest = json.loads(_text(".claude-plugin/plugin.json"))
+    assert _enforces(manifest, in_text), (manifest.get("engines"), in_text)
+    # An entry with this field makes Claude Code 2.0.15 to 2.1.75 reject the whole marketplace.
+    assert not [p["name"] for p in json.loads(_text(".claude-plugin/marketplace.json"))["plugins"] if "engines" in p]
+
+
+@pytest.mark.parametrize("engines", [
+    None, {}, ">=2.1.336", {"claude": ">=2.1.336"},
+    {"claude-code": "*"}, {"claude-code": ""}, {"claude-code": ">=2.1.0"}, {"claude-code": ">=2.1.335"},
+    {"claude-code": ">=2.1.337"}, {"claude-code": "2.1.336"}, {"claude-code": "<=2.1.336"},
+    {"claude-code": ">=2.1.336 || *"},
+])
+def test_a_missing_weaker_or_other_range_is_refused(engines):
+    manifest = {"name": "x"} if engines is None else {"name": "x", "engines": engines}
+    assert not _enforces(manifest, {"2.1.336"})
+
+
+def test_the_range_must_follow_the_text():
+    manifest = {"engines": {"claude-code": ">=2.1.336"}}
+    assert _enforces(manifest, {"2.1.336"})
+    assert not _enforces(manifest, {"2.1.340"}) and not _enforces(manifest, {"2.1.336", "2.1.340"})
+    assert not _enforces(manifest, set())
+
+
 def test_the_floor_is_the_newest_release_that_the_guards_need():
     rows = {row["id"]: row for row in json.loads(_text("data/facts.json"))["facts"]}
     needed = {name: row for name, row in rows.items() if name.startswith("claude-code-2-1-")}
