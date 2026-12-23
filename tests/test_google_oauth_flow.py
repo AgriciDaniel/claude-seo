@@ -307,7 +307,7 @@ def test_refresh_passes_a_timeout(isolated, monkeypatch):
 def test_a_sign_in_names_the_permissions_it_removes(isolated, monkeypatch, capsys):
     """Claude Blog uses the same saved sign-in, so its permissions can be the ones that go."""
     ads, blog_only = google_auth.ADS_SCOPE, "https://www.googleapis.com/auth/webmasters"
-    saved = " ".join([*google_auth.oauth_scopes().split(), ads, blog_only])
+    saved = " ".join([*google_auth.oauth_scopes().split(), ads, blog_only, "not-a-known-scope"])
     google_auth._save_oauth_token({"access_token": "a", "refresh_token": "r", "scope": saved})
 
     def browser(url):
@@ -318,6 +318,7 @@ def test_a_sign_in_names_the_permissions_it_removes(isolated, monkeypatch, capsy
     err = capsys.readouterr().err
     assert "replaces the saved one" in err and "Claude Blog" in err
     assert ads in err and blog_only in err and "add --ads" in err
+    assert "access that another tool asked for" in err and "not-a-known-scope" not in err  # nothing of the file is printed
 
     google_auth._save_oauth_token({"access_token": "a", "refresh_token": "r", "scope": google_auth.oauth_scopes()})
     _run_flow_with_browser(isolated, monkeypatch, browser)

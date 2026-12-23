@@ -41,7 +41,7 @@ def test_open_update_warns_on_the_day_of_the_check():
     state = seo_updates.ledger_state(ledger, today=date(2026, 12, 22))
     assert state["age_days"] == 0 and state["stale"] is True
     assert state["open_updates"] == ["January update"]
-    assert "January update" in state["warning"] and "status.search.google.com" in state["warning"]
+    assert "January update" in state["warning"] and "Check https://status.search.google.com/ for the current state" in state["warning"]
 
 
 def test_a_settled_new_ledger_is_not_stale():

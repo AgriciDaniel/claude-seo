@@ -101,13 +101,13 @@ def test_agents_and_skills_know_the_shared_platform_rule() -> None:
     root = Path(__file__).resolve().parents[1]
     for rel in ("agents/seo-backlinks.md", "skills/seo-backlinks/SKILL.md", "skills/seo/references/free-backlink-sources.md"):
         text = (root / rel).read_text(encoding="utf-8")
-        assert "myshopify.com" in text and "do not run it again" in text, rel
+        assert "shared platform (myshopify.com," in text and "do not run it again" in text, rel
 
 
 def test_a_possible_subdomain_that_is_not_in_the_graph_is_no_finding(calls, tmp_path) -> None:
     result = ccg.get_domain_metrics("blog.example.io", release=RELEASE)
     assert result["status"] == "error" and result["data"] is None
-    assert "subdomain" in result["error"] and "example.io" in result["error"]
+    assert "subdomain" in result["error"] and "for example example.io. " in result["error"]
     assert list(tmp_path.iterdir()) == []
 
 

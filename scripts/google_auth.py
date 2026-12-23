@@ -48,6 +48,10 @@ SCOPES = {
     "ads": "https://www.googleapis.com/auth/adwords",
 }
 
+# Permissions that a saved sign-in may hold, also from Claude Blog. Messages print from this list,
+# so nothing of the saved file itself is shown.
+KNOWN_SCOPES = (*SCOPES.values(), "https://www.googleapis.com/auth/webmasters")
+
 # Which services need which auth type
 SERVICE_AUTH = {
     "psi": "api_key",
@@ -703,9 +707,12 @@ def _warn_about_lost_scopes(new_scopes: str) -> None:
     lost = [s for s in granted.split() if s not in new_scopes.split()] if isinstance(granted, str) else []
     if not lost:
         return
+    names = [scope for scope in KNOWN_SCOPES if scope in lost]
+    if set(lost) - set(KNOWN_SCOPES):
+        names.append("access that another tool asked for")
     print(
         "Note: this sign-in replaces the saved one, which Claude Blog uses too. "
-        f"The new one will not have: {', '.join(lost)}.",
+        f"The new one will not have: {', '.join(names)}.",
         file=sys.stderr,
     )
     flags = [f for f, s in (("--indexing", INDEXING_SCOPE), ("--ads", ADS_SCOPE)) if s in lost]

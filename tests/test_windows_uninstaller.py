@@ -109,6 +109,6 @@ def test_windows_helpers_are_the_same_in_both_scripts() -> None:
 def test_powershell_brackets_balance(script: Path) -> None:
     """A rough stand-in for a parser: strings and comments out, then count."""
     text = re.sub(r"@'\n.*?\n'@|@\"\n.*?\n\"@", "''", script.read_text(encoding="utf-8"), flags=re.S)
-    text = re.sub(r"'[^'\n]*'|\"(?:[^\"`\n]|`.|\$\([^\n]*?\))*\"|(?m:(?<!\S)#.*$)", "", text)
+    text = re.sub(r"'[^'\n]*'|\"(?:[^\"`$\n]|`.|\$\((?:[^()\n]|\([^()\n]*\))*\)|\$(?!\())*\"|(?m:(?<!\S)#.*$)", "", text)
     for opening, closing in ("{}", "()", "[]"):
         assert text.count(opening) == text.count(closing), (script.name, opening)
