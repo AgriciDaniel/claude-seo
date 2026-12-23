@@ -115,11 +115,11 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 ### Removed
 
 - **seo-cockpit is no longer offered here.** This repository now holds one plugin, because Claude Desktop
-  had trouble with two (#344). If you installed seo-cockpit, it stops loading after your next marketplace
-  update, with "not found in marketplace". `claude plugin uninstall seo-cockpit@agricidaniel-claude-seo`
-  clears that message. You lose `/seo-cockpit`, `/seo-spend`, `/seo-doctor`, the live audit line and economy
-  mode. Claude SEO works as before, with its own budget and approval steps for paid calls. For your
-  DataForSEO spend, ask for the summary of `dataforseo_costs.py`.
+  had trouble with two (#344). If you installed seo-cockpit, Claude Code switches it off after your next
+  marketplace update, without an error. To delete the leftover copy, run
+  `claude plugin uninstall seo-cockpit@agricidaniel-claude-seo`. You lose `/seo-cockpit`, `/seo-spend`,
+  `/seo-doctor`, the live audit line and economy mode. Claude SEO works as before, with its own budget and
+  approval steps for paid calls. For your DataForSEO spend, ask for the summary of `dataforseo_costs.py`.
 
 ## [4.0.0] - 2026-12-22
 
