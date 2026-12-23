@@ -79,6 +79,22 @@ def test_every_analytics_report_names_missing_data_once(monkeypatch, capsys, rep
     assert result["warnings"][0] in err
 
 
+@pytest.mark.parametrize("request_number", [0, 1, 2], ids=["daily", "totals", "top pages"])
+def test_each_answer_of_the_organic_report_is_read(monkeypatch, capsys, request_number) -> None:
+    """The report asks three times. Rows under (other) are likeliest in the answer on top pages."""
+    client = Mock()
+    answers = [RunReportResponse() for _ in range(3)]
+    answers[request_number] = RunReportResponse(metadata=ResponseMetaData(data_loss_from_other_row=True))
+    client.run_report.side_effect = answers
+    monkeypatch.setattr(ga4_report, "_build_ga4_client", lambda: client)
+    monkeypatch.setattr(sys, "argv", ["ga4_report.py", "--property", "1", "--report", "organic", "--json"])
+    ga4_report.main()
+    captured = capsys.readouterr()
+    asked = client.run_report.call_args_list[2].args[0]
+    assert client.run_report.call_count == 3 and "landingPage" in asked.dimensions[0].name
+    assert len(json.loads(captured.out)["warnings"]) == 1 and "(other)" in captured.err
+
+
 @pytest.mark.parametrize("report", REPORTS)
 def test_complete_analytics_data_has_no_warning(monkeypatch, capsys, report) -> None:
     assert _ga4(monkeypatch, capsys, report, ResponseMetaData())[0]["warnings"] == []
