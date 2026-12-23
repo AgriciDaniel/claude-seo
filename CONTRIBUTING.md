@@ -50,7 +50,7 @@ Use [GitHub Discussions](https://github.com/AgriciDaniel/claude-seo/discussions)
 
 4. Fill in the template, with the output as proof
 
-A fact from outside that can change (a price, limit, date, field name) also needs a row in `data/facts.json`: source, date on the page, the day you checked it and the day to look again.
+A fact from outside that can change (a price, limit, date, field name) also needs a row in `data/facts.json`: source, date on the page, the day you checked it and the day to look again. If a user would act on it, add the exact words to `states`; when the fact changes, change the file and the row together.
 
 ### Development Setup
 

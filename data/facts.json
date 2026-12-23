@@ -1,5 +1,5 @@
 {
-  "about": "Facts from outside that can change, one row per fact. The value itself lives only in the named files; this list says where it came from and when to look again. A weekly job runs .github/scripts/due_facts.py and fails when a row is overdue.",
+  "about": "Facts from outside that can change, one row per fact. The value itself lives in the named files; this list says where it came from and when to look again. For facts that a user acts on, states repeats the exact words, so changing one side alone fails a test. A weekly job runs .github/scripts/due_facts.py and fails when a row is overdue.",
   "fields": {
     "id": "Short name, unique.",
     "fact": "What we say, in one line.",
@@ -8,7 +8,8 @@
     "page_date": "Date shown on the page (YYYY, YYYY-MM or YYYY-MM-DD), null when it shows none.",
     "checked": "Day somebody opened the source and compared it with the files.",
     "recheck": "Day to open it again.",
-    "note": "Optional: what to do then."
+    "note": "Optional: what to do then.",
+    "states": "Optional: per file, the exact words that must stand in it. Change them only together with sources, page_date and checked."
   },
   "facts": [
     {
@@ -1042,7 +1043,20 @@
       "page_date": "2025-11-06",
       "checked": "2026-12-23",
       "recheck": "2027-11-01",
-      "note": "The shares stand only in the two images"
+      "note": "The shares stand only in the two images",
+      "states": {
+        "skills/seo/references/local-seo-signals.md": [
+          "| GBP signals | **32%** | 31% | 7% | 12% |",
+          "| Review signals | **20%** | 17% | 6% | 16% |",
+          "| On-page signals | 15% | 18% | 33% | 24% |",
+          "| Behavioural signals | 9% | 9% | 10% | 4% |",
+          "| Link signals | 8% | 11% | 24% | 13% |"
+        ],
+        "skills/seo-local/SKILL.md": [
+          "| GBP signals share of local pack weight | 32% |",
+          "**24% of local organic ranking**"
+        ]
+      }
     },
     {
       "id": "gemini-image-prices",
@@ -1185,7 +1199,12 @@
       ],
       "page_date": "2025-06",
       "checked": "2026-12-23",
-      "recheck": "2027-12-23"
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-schema/references/deprecated-types-2024-2026.md": [
+          "`Car`, `Offer`, `Occupation` and `VideoObject` are still valid, so report them only as Info"
+        ]
+      }
     },
     {
       "id": "google-site-reputation-policy",
@@ -1199,7 +1218,12 @@
       ],
       "page_date": null,
       "checked": "2026-12-23",
-      "recheck": "2027-03-23"
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-plan/assets/publisher.md": [
+          "Own staff working on it does not change that by itself"
+        ]
+      }
     },
     {
       "id": "https-and-ranking",
@@ -1214,7 +1238,13 @@
       ],
       "page_date": "2026-09-22",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo-technical/SKILL.md": [
+          "don't directly help your website rank higher in search results",
+          "do not sell it as a ranking gain today"
+        ]
+      }
     },
     {
       "id": "google-image-filename",
@@ -1227,7 +1257,12 @@
       ],
       "page_date": "2026-03-02",
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo-images/SKILL.md": [
+          "| Filename | **LOW** (Google: \"very light clues\""
+        ]
+      }
     },
     {
       "id": "brightlocal-review-survey",
@@ -1242,7 +1277,12 @@
       "page_date": "2026-10-21",
       "checked": "2026-12-23",
       "recheck": "2027-03-01",
-      "note": "A new edition usually comes out in February"
+      "note": "A new edition usually comes out in February",
+      "states": {
+        "skills/seo-local/SKILL.md": [
+          "80% are likely to use a business that responds to all reviews"
+        ]
+      }
     },
     {
       "id": "google-local-business-markup",
@@ -1336,7 +1376,13 @@
       ],
       "page_date": null,
       "checked": "2026-12-23",
-      "recheck": "2027-12-23"
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-google/references/indexing-api.md": [
+          "| 403 | Permission denied, URL ownership not verified |",
+          "| 429 | Quota or rate limit exceeded"
+        ]
+      }
     },
     {
       "id": "youtube-view-counts",
@@ -1363,7 +1409,12 @@
       ],
       "page_date": "2026-11",
       "checked": "2026-12-23",
-      "recheck": "2027-03-23"
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-agentic/references/discovery-and-markdown.md": [
+          "The special `## Optional` section is no longer part of the proposal"
+        ]
+      }
     },
     {
       "id": "ard-spec-version",
@@ -1405,7 +1456,15 @@
       ],
       "page_date": null,
       "checked": "2026-12-23",
-      "recheck": "2027-12-23"
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-geo/references/ai-crawlers.md": [
+          "Google reads only the first 500 KiB of a robots.txt file"
+        ],
+        "scripts/agentic_check.py": [
+          "Google ignores everything after the first 500 KiB"
+        ]
+      }
     },
     {
       "id": "duckassistbot",
@@ -1419,7 +1478,15 @@
       ],
       "page_date": null,
       "checked": "2026-12-23",
-      "recheck": "2027-06-23"
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo-geo/references/ai-crawlers.md": [
+          "not used for training, no effect on organic results | honoured, a change takes effect after 72 hours"
+        ],
+        "scripts/agentic_check.py": [
+          "honours; a change takes effect after 72 hours"
+        ]
+      }
     },
     {
       "id": "gmail-reservation-fields",
@@ -1463,7 +1530,15 @@
       ],
       "page_date": "2026-08-25",
       "checked": "2026-12-23",
-      "recheck": "2027-03-23"
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-ecommerce/references/ucp-universal-commerce-protocol.md": [
+          "Since release 2026-08-25 every `dev.ucp.*` entry has the same version as `ucp.version`"
+        ],
+        "scripts/ucp_check.py": [
+          "ONE_VERSION_PER_PROFILE_SINCE = \"2026-08-25\""
+        ]
+      }
     },
     {
       "id": "google-structured-data-gallery",
@@ -1494,6 +1569,42 @@
       "checked": "2026-12-23",
       "recheck": "2027-03-23",
       "note": "Read from code and docs; no paid call was made"
+    },
+    {
+      "id": "psi-default-strategy",
+      "fact": "PageSpeed Insights API v5 tests desktop when no strategy is sent",
+      "files": [
+        "skills/seo-google/references/pagespeed-crux-api.md"
+      ],
+      "sources": [
+        "https://pagespeedonline.googleapis.com/$discovery/rest?version=v5"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-google/references/pagespeed-crux-api.md": [
+          "`DESKTOP` (default) or `MOBILE`"
+        ]
+      }
+    },
+    {
+      "id": "local-pack-mobile-count",
+      "fact": "Sterling Sky: mobile US local packs with 1-2 businesses show 32% as many as normal packs",
+      "files": [
+        "skills/seo/references/local-search-behavior.md"
+      ],
+      "sources": [
+        "https://www.sterlingsky.ca/the-state-of-local-seo-in-2026/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo/references/local-search-behavior.md": [
+          "about 32% as many businesses as normal packs (5,943 against 18,330 unique ones"
+        ]
+      }
     }
   ]
 }

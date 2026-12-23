@@ -258,7 +258,7 @@ def test_facts_file_format_and_files_exist():
     missing = []
     for fact in facts:
         name = fact["id"]
-        assert set(fact) - {"note"} == {"id", "fact", "files", "sources", "page_date", "checked", "recheck"}, name
+        assert set(fact) - {"note", "states"} == {"id", "fact", "files", "sources", "page_date", "checked", "recheck"}, name
         assert re.fullmatch(r"[a-z0-9-]+", name) and fact["fact"].strip()
         assert fact["files"] and fact["sources"], name
         assert all(url.startswith("https://") for url in fact["sources"]), name
@@ -266,6 +266,36 @@ def test_facts_file_format_and_files_exist():
         assert _day(fact["checked"]) < _day(fact["recheck"]), name
         missing += [f"{name}: {rel}" for rel in fact["files"] if not (ROOT / rel).is_file()]
     assert not missing, missing
+
+
+STATED = [(fact["id"], rel, words) for fact in json.loads(_text("data/facts.json"))["facts"]
+          for rel, texts in fact.get("states", {}).items() for words in texts]
+
+
+@pytest.mark.parametrize(("fact", "rel", "words"), STATED)
+def test_a_file_says_what_the_ledger_says(fact, rel, words):
+    """A wrong number, date or rule in one of these sentences would be acted on."""
+    row = next(row for row in json.loads(_text("data/facts.json"))["facts"] if row["id"] == fact)
+    assert rel in row["files"], "states may name only files of the row"
+    assert len(words) > 12 and words in " ".join(_text(rel).split()), f"{rel} no longer says: {words}"
+
+
+def test_the_facts_that_users_act_on_have_their_words_in_the_ledger():
+    assert {fact for fact, _, _ in STATED} >= {
+        "whitespark-ranking-factors", "brightlocal-review-survey", "local-pack-mobile-count",
+        "google-robots-size-limit", "duckassistbot", "indexing-api-errors", "psi-default-strategy",
+        "ucp-entry-versions", "llmstxt-proposal-version", "retired-feature-markup",
+        "google-site-reputation-policy", "https-and-ranking", "google-image-filename"}
+
+
+def test_the_code_uses_the_limit_and_the_date_of_the_ledger():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import agentic_check
+    import ucp_check
+
+    said = {fact: words for fact, rel, words in STATED if rel.endswith(".md")}
+    assert f"first {agentic_check.GOOGLE_ROBOTS_LIMIT // 1024} KiB" in said["google-robots-size-limit"]
+    assert f"Since release {ucp_check.ONE_VERSION_PER_PROFILE_SINCE} " in said["ucp-entry-versions"]
 
 
 def test_due_facts_reports_by_date(tmp_path, capsys):

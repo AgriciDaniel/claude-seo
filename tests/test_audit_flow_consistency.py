@@ -48,6 +48,11 @@ def test_the_brief_gives_the_finding_shape_and_the_stop_rule() -> None:
     assert "403, 429 or 503" in BRIEF
 
 
+def test_the_brief_forbids_paid_calls_that_nobody_agreed_to() -> None:
+    assert "no paid call except those listed here;" in BRIEF
+    assert "what the user agreed to" in BRIEF
+
+
 @pytest.mark.parametrize("path", SHOPIFY, ids=["skill", "extension"])
 def test_the_shopify_skill_names_the_part_of_the_audit_it_replaces(path: Path) -> None:
     """It used step numbers of seo-audit. Those pointed past the specialist checks."""

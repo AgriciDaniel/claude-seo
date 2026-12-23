@@ -29,6 +29,19 @@ def test_it_says_what_websearch_is_and_what_stays_not_measured(path: str) -> Non
     assert "not measured" in rule
 
 
+@pytest.mark.parametrize(("path", "rule"), [
+    ("skills/seo-sxo/SKILL.md", "3. Record SERP features, only from DataForSEO or the user:"),
+    ("skills/seo-cluster/SKILL.md", "Without it use step 4 and tag them `inferred_question`, never `live_serp_paa`"),
+    ("agents/seo-cluster.md", "no PAA question or SERP feature was reported from WebSearch"),
+    ("agents/seo-sxo.md", "Use Google results from your prompt (DataForSEO or the user) when they are there."),
+    ("agents/seo-sxo.md", 'table covering, measured or marked "not measured": AI Overview, Featured Snippet'),
+    ("agents/seo-sxo.md", "featured snippet, packs and AI Overview, and never guess them."),
+])
+def test_the_step_itself_names_the_only_sources(path: str, rule: str) -> None:
+    """The validator rejects `live_serp_paa` from WebSearch, but only a full audit runs it."""
+    assert rule in _flat(path)
+
+
 def test_the_old_instructions_are_gone() -> None:
     sxo, cluster = _flat("skills/seo-sxo/SKILL.md"), _flat("skills/seo-cluster/SKILL.md")
     assert "Search Google for the target keyword (WebSearch)" not in sxo
