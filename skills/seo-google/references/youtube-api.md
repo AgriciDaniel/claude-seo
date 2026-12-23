@@ -22,6 +22,8 @@ Searches do not use the 10,000 units, and unused units do not buy searches. Quot
 
 ## Data Available
 
+Public view counts changed twice: since 2026-08-27 a view counts when the video begins to play, and since 2026-11-16 people who watch together on a TV count too ([revision history](https://developers.google.com/youtube/v3/revision_history), read 2026-12-23). Do not compare views from before and after these days as growth.
+
 ### Video Search
 - Title, channel, channel ID, published date
 - Description (first 300 chars), thumbnail URL

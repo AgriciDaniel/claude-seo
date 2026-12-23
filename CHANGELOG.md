@@ -38,6 +38,12 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   businesses in the new local packs (not 32% fewer), three Google Post types, `Physician` for doctor
   markup, owners of FindLaw and Redfin. Own ratings are no longer a recommended LocalBusiness property.
   The "18-Day Rule" and "Magic 10" are single cases now. Numbers without a source are removed or marked.
+- **Google API output and references.** `pagespeed_check.py` prints only LCP, INP and CLS under Core Web
+  Vitals; ad, connection and other metrics have their own heading. `gsc_query.py` warns when device is
+  asked for the Discover AI report, which has none. Corrected: PageSpeed's default strategy (desktop),
+  `countryId` for ISO codes, Indexing API error 403 against 429, entity sentiment, 1,091 content
+  categories, the end of ECT, and YouTube's quota error. New: CrUX ad metrics, the GA4 Generative AI
+  pages report, YouTube's two changes to view counts.
 
 ### Changed
 

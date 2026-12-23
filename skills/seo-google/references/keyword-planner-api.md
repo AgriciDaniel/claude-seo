@@ -14,7 +14,7 @@ Google ended developer tokens on 2026-09-09. Access now belongs to the Google Cl
    "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --auth --ads --creds /path/to/client_secret.json
    ```
    Google has no read-only version of this scope. The script only reads keyword data. A service account or gcloud sign-in is not used here.
-5. **For exact volumes**: run a minimal campaign (~$5-10/day). Without spend, volumes are bucketed ranges ("1K-10K").
+5. **Exact volumes**: accounts without spend may get ranges ("1K-10K"). Google names no amount that changes this, so never advise ads only to get numbers; use Search Console impressions or DataForSEO instead.
 
 ## Key Methods
 

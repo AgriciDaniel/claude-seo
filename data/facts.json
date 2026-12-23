@@ -1267,6 +1267,87 @@
       "page_date": null,
       "checked": "2026-12-23",
       "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-ads-month-enum",
+      "fact": "Google Ads months start at 2 for January",
+      "files": [
+        "scripts/keyword_planner.py"
+      ],
+      "sources": [
+        "https://github.com/googleapis/googleapis/blob/master/google/ads/googleads/v26/enums/month_of_year.proto"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-11-01",
+      "note": "Check when the google-ads library moves to a new API version"
+    },
+    {
+      "id": "crux-ad-metrics",
+      "fact": "Four experimental ad metrics in CrUX, not Core Web Vitals",
+      "files": [
+        "skills/seo-google/references/pagespeed-crux-api.md"
+      ],
+      "sources": [
+        "https://developer.chrome.com/blog/crux-ad-metrics"
+      ],
+      "page_date": "2026-09-15",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "gsc-ai-discover-dimensions",
+      "fact": "The generative AI report for Discover has no device dimension",
+      "files": [
+        "scripts/gsc_query.py",
+        "skills/seo-google/references/search-console-api.md",
+        "skills/seo-google/SKILL.md"
+      ],
+      "sources": [
+        "https://support.google.com/webmasters/answer/16983858"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "ga4-generative-ai-pages",
+      "fact": "GA4 has a Generative AI pages report since 2026-12-10",
+      "files": [
+        "skills/seo-google/SKILL.md"
+      ],
+      "sources": [
+        "https://support.google.com/analytics/answer/9164320"
+      ],
+      "page_date": "2026-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "indexing-api-errors",
+      "fact": "Indexing API: 403 is missing ownership, 429 is a spent quota",
+      "files": [
+        "skills/seo-google/references/indexing-api.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/apis/indexing-api/v3/core-errors"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "youtube-view-counts",
+      "fact": "YouTube changed how public views count on 2026-08-27 and 2026-11-16",
+      "files": [
+        "skills/seo-google/references/youtube-api.md"
+      ],
+      "sources": [
+        "https://developers.google.com/youtube/v3/revision_history"
+      ],
+      "page_date": "2026-11-16",
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
     }
   ]
 }

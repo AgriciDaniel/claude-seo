@@ -82,8 +82,10 @@
 `"scope": "generativeAi"` returns clicks, impressions and CTR from AI Overviews, AI Mode and generative AI features in Discover.
 
 - Works with type `web`, `webMultimodal` and `discover`. Data starts on 2026-05-18.
-- No queries and no position. Pages, countries, devices and dates work.
+- No queries and no position. Pages, countries, devices and dates work; no device for `discover` ([Google](https://support.google.com/webmasters/answer/16983858), read 2026-12-23).
 - The Search Console Insights report also shows an **impression share** per AI query group. Google is rolling it out to some properties first, and it is not in the API.
+
+Search Console also has property groups since December 2026 ([changelog](https://developers.google.com/search/updates), read 2026-12-23). The scripts query one property at a time.
 
 ### Data Errors
 

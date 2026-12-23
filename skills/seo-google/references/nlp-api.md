@@ -25,7 +25,7 @@ unsupported language returns an API error for that feature.
 |---------|-------------|---------|
 | `extractEntities` | Extract people, orgs, places, events with salience scores | Topic coverage depth, entity optimization |
 | `extractDocumentSentiment` | Document + sentence-level sentiment score/magnitude | Content tone assessment |
-| `classifyText` | Map content to 700+ Google categories | Topic relevance verification |
+| `classifyText` | Map content to 1,091 Google categories (v2 model, 11 languages; [release notes](https://docs.cloud.google.com/natural-language/docs/release-notes), read 2026-12-23) | Topic relevance verification |
 | `moderateText` | Content safety/moderation categories | Content quality flags |
 
 ## Entity Types
@@ -36,7 +36,7 @@ Each entity includes:
 - `name`: Entity text
 - `type`: Entity type
 - `salience`: Importance score (0-1, higher = more relevant)
-- `sentiment`: Per-entity sentiment (score + magnitude)
+- `sentiment`: only from `analyzeEntitySentiment`, which the script does not call, so it is `null`
 - `metadata`: Wikipedia URL, MID (Knowledge Graph ID)
 - `mentions`: Occurrences in the text
 

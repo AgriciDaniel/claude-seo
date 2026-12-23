@@ -131,6 +131,18 @@ WRONG = [
      "blogs.bing.com/search/October-2025"),
     (r"(?i)highly cited by AI systems|AI systems preferentially cite", "no source found", "none"),
     (r"Traffic-based KPIs[^\n]*declining in relevance", "no source found", "none"),
+    # Same audit: Google API reference files.
+    (r"`DESKTOP` or `MOBILE` \(default\)", "desktop is the default strategy",
+     "pagespeedonline.googleapis.com/$discovery/rest?version=v5"),
+    (r'"fieldName": "country", "stringFilter": \{ "matchType": "EXACT", "value": "US"', "ISO codes belong to countryId",
+     "developers.google.com/analytics/devguides/reporting/data/v1/api-schema"),
+    (r"(effectiveConnectionType|ECT)[^\n]*\(?Feb(ruary)? 2025", "the CrUX API lost ECT in the September 2024 release",
+     "developer.chrome.com/docs/crux/release-notes"),
+    (r"700\+ Google categories", "the v2 model that the script calls has 1,091",
+     "docs.cloud.google.com/natural-language/docs/release-notes"),
+    (r"403 \| Permission denied or quota exceeded", "a spent Indexing API quota is 429; 403 is missing ownership",
+     "developers.google.com/search/apis/indexing-api/v3/core-errors"),
+    (r"\$5-10/day", "Google names no such amount, and it costs the user money", "none"),
 ]
 
 

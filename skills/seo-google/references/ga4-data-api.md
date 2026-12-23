@@ -62,7 +62,8 @@ The Google Analytics Data API v1beta provides programmatic access to GA4 report 
 | `sessionSource` | Traffic source (e.g., `google`) |
 | `sessionMedium` | Traffic medium (e.g., `organic`) |
 | `sessionDefaultChannelGroup` | Channel grouping (exact names, e.g., `Organic Search`, `AI Assistant`) |
-| `country` | User country |
+| `country` | User country by name (e.g., `United States`) |
+| `countryId` | User country as ISO code (e.g., `US`) |
 | `deviceCategory` | `desktop`, `mobile`, `tablet` |
 | `hostName` | Domain name |
 | `pageReferrer` | Referrer URL |
@@ -111,7 +112,7 @@ Match types: `EXACT`, `BEGINS_WITH`, `ENDS_WITH`, `CONTAINS`, `FULL_REGEXP`, `PA
 {
   "andGroup": {
     "expressions": [
-      { "filter": { "fieldName": "country", "stringFilter": { "matchType": "EXACT", "value": "US" }}},
+      { "filter": { "fieldName": "countryId", "stringFilter": { "matchType": "EXACT", "value": "US" }}},
       { "filter": { "fieldName": "deviceCategory", "stringFilter": { "matchType": "EXACT", "value": "mobile" }}}
     ]
   }

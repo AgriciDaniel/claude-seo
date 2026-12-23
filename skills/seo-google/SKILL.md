@@ -95,7 +95,7 @@ Combined Lighthouse lab data + CrUX field data.
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run pagespeed_check.py <url> --json`
 **Reference:** `references/pagespeed-crux-api.md` (Core Web Vitals thresholds: `references/crux-history-api.md`)
 **Report the Lighthouse build** from the output's `lighthouse_version` field instead of assuming the latest release.
-**Default:** Both mobile + desktop strategies, all Lighthouse categories.
+**Default:** Both mobile + desktop strategies, the Lighthouse categories performance, accessibility, best practices and SEO. Agentic Browsing: `/seo agentic`.
 
 Output merges lab scores (point-in-time Lighthouse) with field data (28-day
 Chrome user metrics). CrUX tries URL-level first, falls back to origin-level.
@@ -144,7 +144,8 @@ dimension rows, not the size of every pagination request.
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --domain <audited-domain> --scope generativeAi --json`
 
 - Gives clicks, impressions and CTR per page, country, device or date since
-  2026-05-18. Add `--type discover` or `--type webMultimodal` for those surfaces.
+  2026-05-18. Add `--type discover` or `--type webMultimodal` for those
+  surfaces; no device for `discover`.
 - Google reports **no queries and no position** here. `position` is null: write
   "not reported", never 0.
 - The default scope `overall` already includes generative AI results. Show the two
@@ -226,6 +227,9 @@ Organic traffic report: daily sessions, users, pageviews, bounce rate, engagemen
 > recognizes, such as ChatGPT, Gemini, Claude, Deepseek, Copilot and Grok. It
 > excludes AI Overviews and AI Mode. Visits without a referrer fall into Direct
 > and unknown assistants into Referral, so it undercounts. No backfill.
+>
+> **Generative AI pages** is a GA4 report since 2026-12-10: impressions, clicks and CTR per page from
+> AI Overviews and AI Mode. It needs a linked Search Console property ([Google](https://support.google.com/analytics/answer/9164320), read 2026-12-23).
 
 ### `/seo google ga4-pages [property-id]`
 
@@ -376,7 +380,7 @@ Generate an enterprise A4 PDF, Interactive HTML Workbench, or multi-sheet XLSX w
 - CLS values from CrUX are string-encoded (e.g., "0.05"). Scripts handle parsing.
 - CrUX 404 = insufficient traffic, not an auth error.
 - Search Analytics data has 2-3 day lag.
-- `round_trip_time` replaced `effectiveConnectionType` in CrUX (Feb 2025).
+- `round_trip_time` replaced `effectiveConnectionType` in the CrUX API (September 2024).
 
 ## Error Handling
 
