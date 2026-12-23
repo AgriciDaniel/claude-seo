@@ -224,3 +224,59 @@ def test_no_output_option_is_forgotten():
     for key, rule in WRITES.items():
         used = {"check": ("output_file.target_or_error(", "output_file.check("), "check_folder": ("output_file.check_folder(", "output_file.folder_or_error(")}
         assert rule == "reads only" or any(call in found[key] for call in used[rule]), key
+
+
+@pytest.fixture
+def places(tmp_path, monkeypatch):
+    """A project below a home folder, with the real rule for the working and the temporary folder."""
+    project = tmp_path / "home" / "project"
+    project.mkdir(parents=True)
+    monkeypatch.chdir(project)
+    if os.name == "posix":  # pytest works below /tmp, which is always allowed; take that away here
+        real = output_file._roots
+        monkeypatch.setattr(output_file, "_roots", lambda: [r for r in real() if r != Path("/tmp").resolve()])
+
+    def go(cwd=None, temp=None):
+        for folder, use in ((cwd, monkeypatch.chdir), (temp, lambda f: monkeypatch.setattr(output_file.tempfile, "tempdir", str(f)))):
+            if folder:
+                full = tmp_path / "home" / folder
+                full.mkdir(parents=True, exist_ok=True)
+                use(full)
+    return go
+
+
+@pytest.mark.parametrize("folder", [
+    "project/.claude", "project/.git/hooks", "project/.agents/skills", ".config/goose", ".bashrc.d", ".codex", "project/.CLAUDE/rules",
+    "project/.husky", ".config/autostart", ".ssh", "project/.clinerules"])
+@pytest.mark.parametrize("way", ["temp", "cwd"])
+def test_control_folders_are_refused_however_they_became_a_root(places, folder, way):
+    places(**{way: folder})
+    name = "a.md" if way == "cwd" else str(Path(output_file.tempfile.gettempdir()) / "a.md")
+    with pytest.raises(output_file.OutputRefused):
+        output_file.check(name, output_file.TEXT)
+    with pytest.raises(output_file.OutputRefused):
+        output_file.check_folder(os.path.dirname(name) or ".")
+    with pytest.raises(output_file.OutputRefused):
+        output_file.check_folder(".", roots=[Path.home(), Path(os.getcwd()).resolve()]) if way == "cwd" else output_file.check(name, output_file.TEXT)
+
+
+def test_a_hidden_temporary_folder_gets_no_exception(places):
+    places(temp="project/.notes")
+    with pytest.raises(output_file.OutputRefused, match="hidden"):
+        output_file.check(".notes/a.md", output_file.TEXT)
+
+
+def test_normal_hidden_places_still_work(places):
+    places(temp=".cache/job/tmp")
+    assert output_file.check(str(Path(output_file.tempfile.gettempdir()) / "a.md"), output_file.TEXT)
+    places(cwd="project/.claude/worktrees/fix-1")  # a whole copy of the project
+    assert output_file.check("a.md", output_file.TEXT) and output_file.check_folder("out")
+    with pytest.raises(output_file.OutputRefused):
+        output_file.check(".claude/rules/a.md", output_file.TEXT)
+
+
+def test_unlighthouse_without_a_folder_checks_the_temporary_folder(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "unlighthouse_run.py"), "https://a.test/"], cwd=tmp_path,
+                          capture_output=True, text=True, timeout=60, env={**os.environ, "TMPDIR": str(tmp_path / ".claude")})
+    assert proc.returncode == 2 and not list((tmp_path / ".claude").iterdir())

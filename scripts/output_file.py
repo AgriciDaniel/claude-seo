@@ -27,6 +27,7 @@ import fnmatch
 import os
 import stat
 import tempfile
+import unicodedata
 from pathlib import Path
 
 PAGE = (".html", ".htm", ".txt", ".xml")
@@ -42,15 +43,50 @@ REFUSED_NAMES = (
 REFUSED_PARENTS = ("requirements", "constraints")  # requirements/dev.txt
 START_PAGES = ("index.html", "index.htm")  # the front of a site; new is fine, replacing is not
 
+# Folders that agents, editors, git, shells or the desktop load from. Refused wherever they stand in
+# the resolved path: the working folder and TMPDIR can both be moved into one.
+CONTROL_FOLDERS = frozenset((
+    ".agents", ".claude", ".codex", ".cursor", ".gemini", ".git", ".github", ".idea", ".vscode", ".windsurf",
+    ".amp", ".augment", ".cline", ".clinerules", ".continue", ".factory", ".goose", ".junie", ".kiro", ".opencode", ".qwen", ".roo", ".trae",
+    ".githooks", ".husky", ".ssh", ".gnupg",
+    ".bashrc.d", ".bash_profile.d", ".bash_aliases.d", ".profile.d", ".zshrc.d", ".zsh",
+))
+CONTROL_PAIRS = frozenset(
+    [(".config", name) for name in ("amp", "autostart", "environment.d", "fish", "git", "goose", "opencode", "systemd")]
+    + [(".local", "bin")]
+)
+WORKTREE_PARENTS = (".claude", ".codex", ".cursor")  # <folder>/worktrees/<name> is a copy of a project
+TEMP_PARENTS = (".cache", ".local", ".tmp", ".var")  # the only hidden folders a temporary folder may lie in
+
 
 class OutputRefused(ValueError):
     """The output path is not allowed; nothing was written."""
+
+
+def _normal(name: str) -> str:
+    """A file or folder name as a file system may read it: look-alike letters, case, dots at the end."""
+    folded = unicodedata.normalize("NFKC", name).replace("\u0131", "i").replace("\u0130", "i").casefold()
+    return folded.rstrip(" .") or folded
+
+
+def _control_folder(target: Path) -> str | None:
+    """The first folder of a resolved path that tools load from, if there is one."""
+    names = [_normal(part) for part in target.parts]
+    for i, name in enumerate(names):
+        if tuple(names[i:i + 2]) in CONTROL_PAIRS:
+            return "/".join(target.parts[i:i + 2])
+        in_worktree = name in WORKTREE_PARENTS and names[i + 1:i + 2] == ["worktrees"] and len(names) > i + 2
+        if name in CONTROL_FOLDERS and not in_worktree:
+            return target.parts[i]
+    return None
 
 
 def _roots() -> list[Path]:
     """The working folder and the temporary folders, resolved. A file system root is not a working folder."""
     folders = [os.getcwd(), tempfile.gettempdir()] + (["/tmp"] if os.name == "posix" else [])
     resolved = [Path(os.path.realpath(folder)) for folder in folders]
+    if any(part.startswith(".") and part not in TEMP_PARENTS for part in resolved[1].parts):
+        del resolved[1]  # TMPDIR names a hidden folder that is no place for temporary files
     return [folder for folder in resolved if folder != folder.parent]
 
 
@@ -58,6 +94,8 @@ def _check_place(path: str, target: Path, roots: list[Path], places: str = "the 
     inside = [target.relative_to(root).parts for root in roots if target.is_relative_to(root)]
     if not inside:
         raise OutputRefused(f"{path}: outside {places}; change to the folder you want first")
+    if control := _control_folder(target):
+        raise OutputRefused(f"{path}: lies in {control}, a hidden folder that tools load from; choose a normal folder")
     if all(any(part.startswith(".") for part in parts) for parts in inside):
         raise OutputRefused(f"{path}: hidden files and folders (.git, .claude, .config) are not output folders")
 

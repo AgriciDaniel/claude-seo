@@ -334,6 +334,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.output_dir:  # unlighthouse picks the names, so the folder may hold no link at all
         args.output_dir = str(output_file.folder_or_error(parser, args.output_dir, "*"))
+    else:
+        output_file.folder_or_error(parser, tempfile.gettempdir())
 
     result = run(
         args.target,
