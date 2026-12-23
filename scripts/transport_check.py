@@ -9,8 +9,11 @@ redirects. Output is one JSON object on stdout.
 What this means for SEO
 =======================
 Security headers are a security and trust matter. They are not a confirmed
-Google ranking signal, and this script does not claim otherwise. HTTPS itself
-is a lightweight ranking signal, per Google's page experience documentation.
+Google ranking signal, and this script does not claim otherwise. Google named
+HTTPS a very lightweight ranking signal in 2014
+(https://developers.google.com/search/blog/2014/08/https-as-ranking-signal). Its
+page experience page, read 2026-12-23, says that aspects beyond Core Web Vitals
+"don't directly help your website rank higher in search results".
 The findings that matter most for search are the ones that stop a browser or
 a crawler from reaching the page at all: an expired or mismatched certificate,
 http that never reaches https, and www / non-www hosts that both answer.

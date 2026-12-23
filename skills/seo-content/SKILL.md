@@ -27,7 +27,7 @@ own three-question heuristic from the helpful-content guide:
 
 | Question | What to look for |
 |---|---|
-| **Who** created it? | Visible byline, author bio page, professional credentials. Required where readers expect it; non-negotiable for YMYL. |
+| **Who** created it? | Visible byline, author bio page, professional credentials. Google "strongly encourage[s]" them "where readers might expect it". On YMYL pages always ask for them: that is our advice, not a Google rule. |
 | **How** was it created? | Process disclosure where readers would reasonably ask, especially for AI-assisted content. Original research / first-hand evidence / lived experience. |
 | **Why** does it exist? | "To help people" rather than "to attract search clicks." Watch for niche entry without expertise, content churn for freshness signals, content written to a word-count target. |
 

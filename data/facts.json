@@ -1180,6 +1180,48 @@
       "page_date": "2025-06",
       "checked": "2026-12-23",
       "recheck": "2027-12-23"
+    },
+    {
+      "id": "google-site-reputation-policy",
+      "fact": "The test of the site reputation policy is use of the host's ranking signals",
+      "files": [
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo-plan/assets/publisher.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/essentials/spam-policies"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "https-and-ranking",
+      "fact": "Google says page experience aspects beyond Core Web Vitals do not directly help ranking",
+      "files": [
+        "scripts/transport_check.py",
+        "skills/seo-technical/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/page-experience",
+        "https://developers.google.com/search/blog/2014/08/https-as-ranking-signal"
+      ],
+      "page_date": "2026-09-22",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-image-filename",
+      "fact": "File names give Google very light clues about an image",
+      "files": [
+        "skills/seo-images/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/google-images"
+      ],
+      "page_date": "2026-03-02",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
     }
   ]
 }

@@ -55,7 +55,7 @@ How to use it:
   - Local signals (Google Business Profile, local reviews)
 
 ### Why This Matters
-Google's doorway page algorithm penalizes programmatic location pages with thin/duplicate content. Signs of doorway pages:
+Google's spam policy on [doorway abuse](https://developers.google.com/search/docs/essentials/spam-policies) covers "substantially similar pages" and pages for regions or cities "that funnel users to one page" (read 2026-12-23). Signs of doorway pages:
 - Only city/state name changed between pages
 - No unique local information
 - No local business signals

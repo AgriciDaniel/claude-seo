@@ -346,12 +346,12 @@ For maximum image SEO, run this pipeline on each image:
 | Factor | Impact | Where to Set |
 |--------|--------|--------------|
 | Alt text | **CRITICAL** (ranking) | HTML `<img alt="">` |
-| Filename | **HIGH** (ranking) | File system (descriptive, hyphenated) |
+| Filename | **LOW** (Google: "very light clues", [page](https://developers.google.com/search/docs/appearance/google-images) read 2026-12-23) | File system (short, descriptive) |
 | Page context | **HIGH** (ranking) | Surrounding HTML content |
 | File size/speed | **MEDIUM** (indirect via CWV) | Compression + format conversion |
 | IPTC Creator/Copyright | **LOW** (display only) | Image file metadata |
 | EXIF camera data | NONE | Irrelevant for SEO |
-| IPTC Keywords | NONE | Google ignores these |
+| IPTC Keywords | NONE | Google's image page does not mention them |
 
 ---
 

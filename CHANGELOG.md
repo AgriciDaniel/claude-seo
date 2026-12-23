@@ -28,6 +28,11 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   the reference names the markup those features read, and `OccupationAggregationByEmployer` is found. Car
   dealers are no longer told that `Car` with `Offer` replaces it. Dates of certification, Education Q&A,
   PerformingArtsEvent and forum markup are corrected.
+- **Lines that said "Google says".** Author pages on YMYL pages are our advice, not a Google rule.
+  Google's page experience page does not call HTTPS a ranking signal. The site reputation policy is about
+  using the host's ranking signals, not about low quality, and first-party staff does not clear it.
+  Doorway abuse is a spam policy, not an algorithm. File names are a light clue for images. The generic
+  plan no longer proposes `llms.txt`.
 
 ### Changed
 
