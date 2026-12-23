@@ -261,7 +261,7 @@ def test_one_rewrite_rule_is_fine_and_the_push_uses_the_checked_address(site, mo
 
 def marker(path: Path, out: Path) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/bin/sh\necho ran >> '{out}'\n")
+    path.write_text(f"#!/bin/sh\necho \"$0 $(pwd)\" >> '{out}'\n")
     path.chmod(0o755)
     return str(path)
 
@@ -282,7 +282,7 @@ def test_no_hook_and_no_monitor_of_the_repository_runs(site, tmp_path):
 
 
 def test_the_programs_that_gh_starts_get_the_same_settings():
-    env = publish_pr._env()
+    env = publish_pr._env(ROOT)
     pairs = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
     assert pairs == {"core.hooksPath": os.devnull, "core.fsmonitor": "false"}
 
@@ -295,6 +295,71 @@ def test_the_plan_names_the_programs_that_the_repository_sets(site):
     first = run(repo)
     assert first.returncode == 3
     assert "this repository sets core.sshcommand = 'ssh -i ~/.ssh/site'" in first.stdout
+
+
+def test_a_hook_from_the_git_settings_does_not_run_either(site, tmp_path):
+    """Git 2.54 and newer also take hooks from hook.<name>.command, which core.hooksPath does not switch off."""
+    repo, remote = site
+    out = tmp_path / "ran.txt"
+    for scope in ("--local", "--global"):
+        git(repo, "config", scope, f"hook.my {scope}.command", marker(tmp_path / f"hook{scope}", out))
+        for event in ("pre-push", "reference-transaction", "post-index-change"):
+            git(repo, "config", scope, "--add", f"hook.my {scope}.event", event)
+    first = run(repo)
+    assert first.returncode == 3 and "your pre-push hook does not run" in first.stdout
+    plan = plan_of(first.stdout)
+    assert run(repo, "--plan", plan["plan_id"], approved=ticket(plan["plan_id"])).returncode == 0
+    # The receiving side is a local folder with the same home, so the person's hooks for it do run there.
+    ran = out.read_text().splitlines() if out.exists() else []
+    assert "seo/my-post" in remote_heads(remote) and [line for line in ran if not line.endswith(str(remote))] == []
+    assert not any("hook--local" in line for line in ran)
+
+
+@pytest.mark.parametrize("place", ["default", "relative", "global"])
+def test_the_plan_says_that_a_pre_push_hook_does_not_run(site, tmp_path, place):
+    repo, _ = site
+    line = "your pre-push hook does not run"
+    assert line not in run(repo).stdout
+    folder = {"default": repo / ".git" / "hooks", "relative": repo / ".git" / "own", "global": tmp_path / "home" / "hooks"}[place]
+    marker(folder / "pre-push", tmp_path / "ran.txt")
+    if place != "default":
+        assert line not in run(repo).stdout
+        git(repo, "config", *(["core.hooksPath", ".git/own"] if place == "relative" else ["--global", "core.hooksPath", "~/hooks"]))
+    first = run(repo)
+    assert first.returncode == 3 and line in first.stdout
+
+
+def test_a_git_lfs_pointer_is_refused(site):
+    """Git LFS uploads the file itself in its pre-push hook, which does not run here."""
+    repo, _ = site
+    (repo / "my-post-hero.png").write_text("version https://git-lfs.github.com/spec/v1\noid sha256:" + "0" * 64 + "\nsize 5\n")
+    git(repo, "add", "."), git(repo, "commit", "-m", "image")
+    message = refuse(repo)
+    assert "'my-post-hero.png'" in message and "Git LFS" in message and "git push origin seo/my-post" in message
+
+
+@pytest.mark.parametrize("pattern,refused", [("*.png", True), ("*.md", True), ("*.zip", False)])
+def test_a_path_that_belongs_to_git_lfs_is_refused(site, pattern, refused):
+    repo, _ = site
+    git(repo, "switch", "main")
+    (repo / ".gitattributes").write_text(f"{pattern} filter=lfs diff=lfs merge=lfs -text\n")
+    git(repo, "add", "."), git(repo, "commit", "-m", "attributes"), git(repo, "push", "origin", "main")
+    git(repo, "switch", "seo/my-post"), git(repo, "rebase", "main")
+    add(repo, "my-post-hero.png")
+    if refused:
+        assert "Git LFS" in refuse(repo)
+    else:
+        assert run(repo).returncode == 3
+
+
+def test_the_plan_never_shows_a_secret_of_a_setting(site):
+    repo, _ = site
+    git(repo, "config", "credential.helper", "!echo password=SECRET1")
+    git(repo, "config", "credential.https://me:SECRET2@a.test.helper", "store")
+    git(repo, "config", "core.sshCommand", "ssh -o ProxyCommand=https://me:SECRET3@a.test/x")
+    first = run(repo)
+    assert first.returncode == 3 and "SECRET" not in first.stdout + first.stderr
+    assert "this repository sets credential.helper" in first.stdout and "credential.https://a.test.helper" in first.stdout
 
 
 def test_a_server_that_names_no_default_branch_is_refused(site):

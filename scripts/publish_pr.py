@@ -50,8 +50,8 @@ class Refused(Exception):
     """A check failed, so nothing was sent."""
 
 
-def _env() -> dict[str, str]:
-    """The environment without variables that point git at another repository."""
+def _env(cwd: Path) -> dict[str, str]:
+    """The environment without variables that point git at another repository, and with every hook off."""
     drop = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GH_REPO", "GH_HOST")
     env = {k: v for k, v in os.environ.items() if k not in drop and not k.startswith("GIT_CONFIG")}
@@ -59,8 +59,14 @@ def _env() -> dict[str, str]:
     # Show the commits as they are sent: a local replacement or graft changes only what this machine sees.
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     env["GIT_GRAFT_FILE"] = os.devnull
-    env["GIT_CONFIG_COUNT"] = str(len(QUIET))  # for the git that gh starts; Git before 2.31 ignores it
-    for i, (key, value) in enumerate(QUIET):
+    # Newer Git also takes hooks from its settings (hook.<name>.command); core.hooksPath does not cover those.
+    found = subprocess.run(["git", "config", "-z", "--name-only", "--get-regexp", r"^hook\..*\.command$"],
+                           cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    names = {key.removesuffix(".command") for key in os.fsdecode(found.stdout).split("\0") if key}
+    settings = [*QUIET, *((f"{name}.enabled", "false") for name in sorted(names))]
+    # Variables reach the git that gh starts too. Git before 2.31 ignores them; it has no such hooks.
+    env["GIT_CONFIG_COUNT"] = str(len(settings))
+    for i, (key, value) in enumerate(settings):
         env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = key, value
     return env
 
@@ -69,7 +75,7 @@ def _run(command: list[str], cwd: Path, timeout: int, stdin: bytes | None = None
     settings = [part for key, value in QUIET for part in ("-c", f"{key}={value}")] if command[0] == "git" else []
     try:
         return subprocess.run(
-            [command[0], *settings, *command[1:]], cwd=cwd, env=_env(), input=stdin if stdin is not None else b"",
+            [command[0], *settings, *command[1:]], cwd=cwd, env=_env(cwd), input=stdin if stdin is not None else b"",
             capture_output=True, timeout=timeout,
         )
     except FileNotFoundError:
@@ -96,8 +102,34 @@ def own_programs(repo: Path) -> list[str]:
     if found.returncode not in (0, 1):
         raise Refused(f"git config failed (Git 2.26 or newer is needed): {_text(found.stderr) or 'no message'}")
     fields = found.stdout.decode("utf-8", "replace").split("\0")
-    return [" = ".join((key, repr(value))) for scope, item in zip(fields[::2], fields[1::2])
-            if scope in ("local", "worktree") for key, _, value in [item.partition("\n")]]
+    own = [item.partition("\n") for scope, item in zip(fields[::2], fields[1::2]) if scope in ("local", "worktree")]
+    # A credential helper can hold a password, so only its name is shown.
+    return [_text((key if key.startswith("credential.") else f"{key} = {value!r}").encode()) for key, _, value in own]
+
+
+def has_pre_push_hook(repo: Path) -> bool:
+    """Whether a plain git push of this person would run a pre-push hook here."""
+    found = _run(["git", "config", "-z", "--show-scope", "--get-regexp", r"^(core\.hookspath|hook\..*\.event)$"], repo, 60)
+    fields = os.fsdecode(found.stdout).split("\0")
+    folder = os.path.join(_git(repo, "rev-parse", "--git-common-dir").rstrip("\n"), "hooks")
+    for scope, item in zip(fields[::2], fields[1::2]):
+        key, _, value = item.partition("\n")
+        if key != "core.hookspath" and value == "pre-push":
+            return True
+        if key == "core.hookspath" and scope != "command":  # "command" is our own setting
+            folder = os.path.expanduser(value)
+    hook = repo / folder / "pre-push"
+    return hook.is_file() and os.access(hook, os.X_OK)
+
+
+def refuse_lfs(repo: Path, branch: str, blobs: dict[str, str]) -> None:
+    """Git LFS uploads files in its pre-push hook. Without it only a pointer would arrive, and the site would break."""
+    marks = _git(repo, "check-attr", "-z", "filter", "--", *blobs).split("\0")
+    in_lfs = {name for name, value in zip(marks[::3], marks[2::3]) if value == "lfs"}
+    for name, blob in blobs.items():
+        if name in in_lfs or _git(repo, "cat-file", "blob", blob).startswith("version https://git-lfs.github.com/spec/v1"):
+            raise Refused(f"{name!r} is kept in Git LFS, and this script runs no hooks, so Git LFS would not upload it. "
+                          f"Push this branch by hand: git push origin {branch}")
 
 
 def check_address(repo: Path, address: str) -> None:
@@ -227,7 +259,7 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
 
     fork = _git(repo, "merge-base", base_commit, commit).strip()
     raw = _git(repo, "diff-tree", "-r", "--raw", "-z", "--no-renames", "--no-abbrev", fork, commit).split("\0")
-    files = []
+    files, blobs = [], {}
     for info, name in zip(raw[::2], raw[1::2]):
         mode, status = info.split()[1], info.split()[4]
         if status != "A" or mode != "100644":
@@ -239,11 +271,13 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
                 f"the branch may only add the post {slug!r} (.md or .mdx) and images named {slug}-hero or {slug}-2, but it adds {name!r}"
             )
         files.append((kind, name))
+        blobs[name] = info.split()[3]
     posts = [name for kind, name in files if kind == "post"]
     if not posts:
         raise Refused(f"the branch does not add the post {slug!r} (.md or .mdx)")
     if len(posts) > 1:
         raise Refused(f"the branch adds {len(posts)} files that are the post {slug!r}, and only one is allowed: {', '.join(map(repr, posts))}")
+    refuse_lfs(repo, branch, blobs)
     # Every commit goes out, so a file that a later commit removed again is public too.
     names = {name for _, name in files}
     for line in commits:
@@ -253,7 +287,7 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
     return {
         "repo": repo, "branch": branch, "base": base, "commit": commit, "commits": len(commits), "files": files,
         "where": f"{host}/{path}" if host else path, "on_remote": bool(on_remote), "push_url": push_urls[0],
-        "programs": own_programs(repo),
+        "programs": own_programs(repo), "pre_push": has_pre_push_hook(repo),
     }
 
 
@@ -345,6 +379,7 @@ def main() -> int:
             f"commit {state['commit']} ({state['commits']} new)" + (", already on origin" if state["on_remote"] else ""),
             *(f"adds {kind} {name!r}" for kind, name in state["files"]),
             *(f"this repository sets {setting}" for setting in state["programs"]),
+            *(["your pre-push hook does not run"] if state["pre_push"] else []),
         ],
         params={"repo": str(state["repo"]), "branch": state["branch"], "base": state["base"],
                 "github": args.github, "title": title},

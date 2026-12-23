@@ -34,8 +34,12 @@ source on 2026-12-22.
 - `/seo publish` starts only when you ask to publish, by name or through the `seo` skill, and pushes
   only through the new `publish_pr.py`, which takes one post and its images and refuses every other
   file, such as a CI workflow. It lists the files from the commit that the server names as its default
-  branch, so it stops without a connection or when your local copy is behind. The push runs no hooks of the
-  repository; see `SECURITY.md` for the Git settings it trusts. In a CMS it creates drafts only; you
+  branch, so it stops without a connection or when your local copy is behind. It also stops when
+  your Git settings would replace the address of `origin` once more (`url.*.insteadOf`,
+  `pushInsteadOf`), and when the server names no default branch. The push runs none of your Git hooks,
+  and the plan says so if you have a `pre-push` hook. A post or image that is kept in Git LFS is
+  refused, because LFS uploads through that hook: push that branch by hand. `SECURITY.md` names the Git
+  settings that the script trusts. In a CMS it creates drafts only; you
   publish them there.
 - **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
   shut down on 2026-06-25. Run the banana installer once: it moves your key to
@@ -64,10 +68,15 @@ source on 2026-12-22.
   - a folder outside the current and the temporary folder, for example `-o ~/reports/x.html`: change to
     that folder first;
   - a name without a data ending (`.html`, `.json`, `.md` and so on, depending on the script), or one
-    that other tools run or follow, such as `requirements.txt`, `package.json`, `CLAUDE.md` or
-    `AGENTS.override.md`;
+    that other tools run or follow, such as `package.json`, `mcp.json`, `settings.json`,
+    `requirements.txt` (also `dev-requirements.txt` and `.txt` files below a `requirements` folder), or
+    `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CODEX.md`, `QWEN.md`, `CRUSH.md`, `WARP.md` and
+    `SKILL.md` with their variants, such as `AGENTS.override.md`;
   - a folder that tools load from, such as `.git`, `.claude`, `.github` or `~/.bashrc.d`, also when it is
-    the current folder or `TMPDIR`; any other hidden folder below the current one; a link; or an `index.html` that exists already.
+    the current folder or `TMPDIR`; any other hidden folder below the current one; a link; or an
+    `index.html` that exists already;
+  - a file in the temporary folder when `TMPDIR` names a hidden folder outside `.cache`, `.local`, `.tmp`
+    and `.var`.
 
   The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
   the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home

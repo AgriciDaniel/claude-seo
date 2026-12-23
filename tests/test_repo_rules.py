@@ -118,6 +118,7 @@ NOT_CONTACTED = {
     "web.archive.org", "www.google.com", "www.indexnow.org", "www.rfc-editor.org", "www.w3.org",
     "www.youtube.com", "www.bing.com", "cloud.google.com", "docs.cloud.google.com",
     "docs.dataforseo.com", "docs.github.com", "code.claude.com", "app.dataforseo.com",
+    "git-lfs.github.com",  # first line of a Git LFS pointer file
 }
 
 
