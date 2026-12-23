@@ -241,6 +241,10 @@ def test_flight_and_event_lists_follow_gmails_tables():
         "reservationFor.departureAirport.name", "reservationFor.departureAirport.iataCode",
         "reservationFor.arrivalAirport.name", "reservationFor.arrivalAirport.iataCode",
     ]
+    bare = schema_generate.reservation("Air", START, kind="FlightReservation")
+    assert schema_generate.gmail_missing_fields(bare)[-3:] == [
+        "reservationFor.arrivalTime", "reservationNumber", "underName.name",
+    ]
     event = schema_generate.reservation("Hall", START, kind="EventReservation")
     assert schema_generate.gmail_missing_fields(event) == [
         "reservationFor.location.name", "reservationFor.location.address",

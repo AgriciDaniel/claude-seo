@@ -104,8 +104,20 @@ def test_applebot_follows_googlebot_when_it_has_no_group() -> None:
     assert _robots(blocked + "\nUser-agent: Applebot\nAllow: /\n")[1]["Applebot"]["root_allowed"] is True
 
 
-def test_a_plain_googlebot_group_is_no_ai_policy() -> None:
-    checks, _ = _robots("User-agent: Googlebot\nDisallow: /cart\n\nUser-agent: *\nAllow: /\n")
+@pytest.mark.parametrize("bot", ["Bingbot", "Applebot", "DuckAssistBot", "OAI-SearchBot"])
+def test_every_blocked_search_bot_is_reported(bot: str) -> None:
+    checks, _ = _robots(f"User-agent: {bot}\nDisallow: /\n\nUser-agent: *\nAllow: /\n")
+    assert checks["robots-ai-groups"]["evidence"]["search_crawlers_blocked_at_root"] == [bot]
+    assert checks["robots-ai-groups"]["status"] == "warn"
+
+
+def test_applebot_shows_the_star_group_when_googlebot_has_none() -> None:
+    assert _robots("User-agent: *\nAllow: /\n")[1]["Applebot"]["group"] == "star"
+
+
+@pytest.mark.parametrize("bot", ["Googlebot", "Bingbot", "Applebot"])
+def test_a_plain_search_crawler_group_is_no_ai_policy(bot: str) -> None:
+    checks, _ = _robots(f"User-agent: {bot}\nDisallow: /cart\n\nUser-agent: *\nAllow: /\n")
     assert checks["robots-ai-groups"]["status"] == "info"
     assert checks["robots-ai-groups"]["evidence"]["named_groups"] == []
 
@@ -119,8 +131,9 @@ def test_the_script_and_the_table_name_the_same_bots() -> None:
 def test_a_robots_file_over_googles_limit_is_reported() -> None:
     """"Content which is after the maximum file size is ignored" (500 KiB)."""
     rule = "User-agent: *\nDisallow: /a\n"
-    assert "robots-size" not in _robots(rule)[0]
-    check = _robots(rule + "# " + "x" * (500 * 1024) + "\n")[0]["robots-size"]
+    full = rule + "#" * (500 * 1024 - len(rule))
+    assert "robots-size" not in _robots(full)[0], "exactly 512,000 bytes is still read"
+    check = _robots(full + "#")[0]["robots-size"]
     assert check["status"] == "warn" and "500 KiB" in check["fix"]
 
 
@@ -139,6 +152,12 @@ def test_a_drafted_training_preference_names_microsofts_side_effect(tmp_path, ca
     monkeypatch.setattr(sys, "argv", base)
     af.main()
     assert "warning" not in json.loads(capsys.readouterr().out)
+
+
+def test_a_drafted_llms_txt_has_no_optional_section() -> None:
+    """v2.1: "The Optional section convention has been dropped"."""
+    draft = af.draft_llms_txt("https://example.com/", "<title>Shop</title><nav><a href='/a'>A</a></nav>")
+    assert "## Optional" not in draft and draft.count("\n## ") == 2
 
 
 # --- IndexNow keys

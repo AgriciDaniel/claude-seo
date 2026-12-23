@@ -63,6 +63,7 @@ def test_the_week_before_and_the_week_after_count_too(monkeypatch, capsys):
         _entry("2026-05-01", "Alone", completed="2026-05-10"),
         _entry("2026-05-18", "Eight days after the end", completed="2026-05-20")])
     assert found["First"]["shares_weeks_with"] == ["Seven days after the end"]
+    assert found["Seven days after the end"]["shares_weeks_with"] == ["First"]
     assert "shares_weeks_with" not in found["Alone"]
     assert "shares_weeks_with" not in found["Eight days after the end"]
 
@@ -76,6 +77,21 @@ def test_the_notice_is_not_the_start(monkeypatch, capsys):
     assert "shares_weeks_with" not in found["November"]
     assert "shares_weeks_with" not in found["December"]
     assert "shares_weeks_with" not in found["January"]
+
+
+def test_an_old_update_without_a_recorded_end_touches_no_other_weeks(monkeypatch, capsys):
+    """Before December 2025 the ledger did not record ends. Such an update is over, not still running."""
+    found = _by_name(monkeypatch, capsys, [
+        _entry("2024-03-05", "Old, end unknown"), _entry("2025-08-26", "Old spam, end unknown", "spam"),
+        _entry("2026-12-02", "December", completed="2026-12-18")])
+    assert "shares_weeks_with" not in found["December"]
+    assert "shares_weeks_with" not in found["Old, end unknown"]
+
+
+def test_the_real_ledger_names_only_the_neighbours_of_the_december_update():
+    ledger = json.loads((ROOT / "data/google-updates.json").read_text(encoding="utf-8"))["updates"]
+    december = next(u for u in ledger if u["name"] == "December 2026 core update")
+    assert seo_updates.with_weeks(december, ledger)["shares_weeks_with"] == ["December 2026 spam update"]
 
 
 def test_a_running_update_shares_the_weeks_until_it_ends(monkeypatch, capsys):
