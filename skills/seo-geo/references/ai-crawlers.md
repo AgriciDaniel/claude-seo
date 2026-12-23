@@ -92,8 +92,11 @@ Disallow: /
 
 Checked 2026-12-22. For **Training**, "Block" and "Block on pages with ads" now
 also stop Applebot, Bingbot and Googlebot, search included, because those bots
-serve both uses. "Disallow AI Training" writes robots.txt rules and keeps
-search. Ask which setting is on before you blame robots.txt for a lost index.
+serve both uses. "Disallow AI Training" keeps search. It writes robots.txt rules
+only when Bot Preference Sync is on too
+([Cloudflare](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/),
+read 2026-12-23). Ask which settings are on before you blame robots.txt for a
+lost index.
 
 ## Sources
 

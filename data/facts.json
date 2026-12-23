@@ -118,9 +118,19 @@
         "https://support.google.com/webmasters/answer/6211453"
       ],
       "page_date": null,
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-01-22",
-      "note": "Check every month"
+      "note": "Check every month",
+      "states": {
+        "skills/seo-google/references/search-console-api.md": [
+          "| 2025-05-13 to 2026-04-27 | Performance |",
+          "| 2026-02-28, 03-01 | Bulk data export, some properties | Both days are missing and will not come back |",
+          "| 2026-04-16 to 04-27 | Performance, \"Job listing\" and \"Job details\" | No clicks and impressions reported |",
+          "| 2026-05-07 to 05-08, 05-21, 06-24, 08-13 | Discover |",
+          "| 2026-11-09 to 11-11 | Generative AI in Search |",
+          "FAQ impressions fall from 2026-05-07: Google no longer shows FAQ rich results"
+        ]
+      }
     },
     {
       "id": "lighthouse-version",
@@ -1800,6 +1810,46 @@
       "page_date": null,
       "checked": "2026-12-23",
       "recheck": "2027-12-23"
+    },
+    {
+      "id": "oauth-testing-seven-days",
+      "fact": "In publishing status Testing an OAuth refresh token ends after 7 days",
+      "files": [
+        "skills/seo-google/references/auth-setup.md"
+      ],
+      "sources": [
+        "https://developers.google.com/identity/protocols/oauth2"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-google/references/auth-setup.md": [
+          "publishing status \"Testing\", the sign-in ends after 7 days"
+        ]
+      }
+    },
+    {
+      "id": "cloudflare-preference-sync",
+      "fact": "Cloudflare writes managed robots.txt rules only with Bot Preference Sync on",
+      "files": [
+        "skills/seo-geo/references/ai-crawlers.md",
+        "skills/seo-agentic/references/access-policy.md"
+      ],
+      "sources": [
+        "https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-geo/references/ai-crawlers.md": [
+          "only when Bot Preference Sync is on too"
+        ],
+        "skills/seo-agentic/references/access-policy.md": [
+          "only when Bot Preference Sync is on too"
+        ]
+      }
     }
   ]
 }

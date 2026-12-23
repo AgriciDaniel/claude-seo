@@ -86,6 +86,10 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **The Natural Language plan names a doubt about its price.** Google's page prints $1.00 under "Price
   per 1,000-character unit". The plan you approve now says that this can be read as 1,000 times its
   limit, and why the script does not.
+- **Three reference pages are complete.** The setup guide says that a Google sign-in in status "Testing"
+  ends after 7 days. The list of Search Console data errors has the missing job listing, bulk export and
+  FAQ entries. The Cloudflare notes say that "Disallow AI Training" writes robots.txt rules only with Bot
+  Preference Sync on.
 
 ### Changed
 
