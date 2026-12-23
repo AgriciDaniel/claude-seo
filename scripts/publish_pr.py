@@ -81,6 +81,21 @@ def _git(repo: Path, *args: str, timeout: int = 60) -> str:
     return proc.stdout.decode("utf-8", "surrogateescape")
 
 
+def check_address(repo: Path, address: str) -> None:
+    """Refuse an address that git would replace by another one, for reading or for pushing."""
+    same = _text(_run(["git", "ls-remote", "--get-url", address], repo, 60).stdout) == _text(address.encode())
+    # --get-url does not know the rules that count for a push only, so read those too.
+    rules = _run(["git", "config", "-z", "--get-regexp", r"^(url\..*\.(push)?insteadof|remote\..*)$"], repo, 60)
+    if rules.returncode not in (0, 1):
+        raise Refused(f"git config failed: {_text(rules.stderr) or 'no message'}")
+    for rule in filter(None, rules.stdout.decode("utf-8", "surrogateescape").split("\0")):
+        key, _, value = rule.partition("\n")
+        same = same and not (address.startswith(value) if key.startswith("url.") else key.startswith(f"remote.{address}."))
+    if not same:
+        raise Refused("the Git settings lead the address of origin on to another address (url.*.insteadOf, "
+                      "pushInsteadOf or a remote with that name). Remove that setting")
+
+
 def parse_remote(url: str) -> tuple[str, str]:
     """(host, path) of a remote, without credentials. Raises Refused for other transports."""
     if url.startswith(("https://", "ssh://", "file://")):
@@ -156,6 +171,8 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
     host, path = remote
     if github and (host != "github.com" or path.lower() != github.lower()):
         raise Refused(f"origin is {host}/{path}, not github.com/{github}")
+
+    check_address(repo, push_urls[0])
 
     # The server says where the default branch is. The local origin/<base> can be old or point
     # elsewhere, and then the list below would miss files that go out with the push.
@@ -238,11 +255,13 @@ def publish(state: dict, github: str | None, title: str, body: bytes | None) -> 
     # The commit id, not the branch name: a commit made after the approval is not sent.
     _git(
         repo, "-c", "push.followTags=false", "push", "--no-follow-tags", "--recurse-submodules=no",
-        "origin", f"{commit}:refs/heads/{branch}", timeout=300,
+        state["push_url"], f"{commit}:refs/heads/{branch}", timeout=300,
     )
     if _git(repo, "ls-remote", state["push_url"], f"refs/heads/{branch}").split()[:1] != [commit]:
         raise Refused(f"the push ended, but {branch} on origin does not show the commit. Check the repository page")
-    _run(["git", "branch", f"--set-upstream-to=origin/{branch}", branch], repo, 30)  # only a convenience
+    # The push went to an address, so git did not note it for origin. Both lines are only a convenience.
+    _run(["git", "update-ref", f"refs/remotes/origin/{branch}", commit], repo, 30)
+    _run(["git", "branch", f"--set-upstream-to=origin/{branch}", branch], repo, 30)
     if not github:
         return result
 

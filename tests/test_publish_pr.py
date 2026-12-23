@@ -227,6 +227,38 @@ def test_the_server_that_gets_the_push_is_the_one_that_is_asked(site, monkeypatc
     assert [a[2] for a in asked if a[0] == "ls-remote"] == [remote.as_uri()]
 
 
+@pytest.mark.parametrize("setting", ["insteadOf", "pushInsteadOf"])
+def test_an_address_that_git_would_rewrite_again_is_refused(site, tmp_path, setting):
+    """git get-url already shows a rewritten address; a second rule would lead to another server."""
+    repo, remote = site
+    other = tmp_path / "other.git"
+    git(tmp_path, "init", "--bare", str(other))
+    git(repo, "config", f"url.{other}.{setting}", str(remote))
+    git(repo, "remote", "set-url", "origin", "alias:site")
+    git(repo, "config", f"url.{remote}.insteadOf", "alias:site")
+    assert "another address" in refuse(repo)
+
+
+def test_a_remote_named_like_the_address_is_refused(site, tmp_path):
+    repo, remote = site
+    git(repo, "config", f"remote.{remote}.pushurl", str(tmp_path / "other.git"))
+    assert "another address" in refuse(repo)
+
+
+def test_one_rewrite_rule_is_fine_and_the_push_uses_the_checked_address(site, monkeypatch):
+    repo, remote = site
+    git(repo, "remote", "set-url", "origin", "alias:site")
+    git(repo, "config", f"url.{remote}.insteadOf", "alias:site")
+    sent, real = [], publish_pr._git
+    monkeypatch.setattr(publish_pr, "_git", lambda r, *a, **k: (sent.append(a), real(r, *a, **k))[1])
+    state = publish_pr.check_repository(str(repo), "my-post", "main", None)
+    assert publish_pr.publish(state, None, "t", None)["status"] == "pushed"
+    pushes = [a for a in sent if "push" in a]
+    assert len(pushes) == 1 and str(remote) in pushes[0] and "origin" not in pushes[0]
+    assert "seo/my-post" in str(remote_heads(remote))
+    assert git(repo, "rev-parse", "--abbrev-ref", "seo/my-post@{upstream}").strip() == "origin/seo/my-post"
+
+
 def test_a_local_replacement_does_not_change_what_the_plan_shows(site):
     repo, _ = site
     clean = git(repo, "rev-parse", "HEAD").strip()
@@ -315,7 +347,7 @@ def github(site, tmp_path, monkeypatch):
     # remote get-url shows the GitHub address; network commands are sent to the local folder.
     (bin_dir / "git").write_text(
         f"#!{sys.executable}\nimport os, sys\nargs = sys.argv[1:]\n"
-        "if any(a in ('push', 'ls-remote') for a in args):\n"
+        "if any(a in ('push', 'ls-remote') for a in args) and '--get-url' not in args:\n"
         f"    args = [{str(remote)!r} if a == 'origin' or 'github.com/owner' in a else a for a in args]\n"
         f"os.execv({real_git!r}, ['git', *args])\n")
     for name in ("gh", "git"):
