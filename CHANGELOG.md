@@ -44,6 +44,14 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   `countryId` for ISO codes, Indexing API error 403 against 429, entity sentiment, 1,091 content
   categories, the end of ECT, and YouTube's quota error. New: CrUX ad metrics, the GA4 Generative AI
   pages report, YouTube's two changes to view counts.
+- **AI search and agent checks.** `agentic_check.py` now tests Googlebot, Bingbot, Applebot,
+  DuckAssistBot and three more bots, so a blocked Googlebot is reported; it also reports a robots.txt
+  over Google's 500 KiB limit. Its llms.txt notes follow v2.1 of the proposal: subheadings in the top
+  section are fine, a `Base URL:` line is used, the notes `heading-in-details` and
+  `optional-heading-variant` are gone. `agentic_fix.py --training-preference` warns that Microsoft then
+  disregards `noarchive` and `nocache`. `indexnow_submit.py` refuses keys with characters that IndexNow
+  does not allow. Corrected study figures, the Favorites button, Google-Extended's scope and the ARD
+  version.
 
 ### Changed
 

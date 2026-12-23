@@ -9,11 +9,14 @@ Community spec (llmstxt.org). Lighthouse counts it in the Agentic Browsing
 fraction; Google Search ignores it (see `seo-geo`,
 `references/llmstxt-evidence.md`, for the citation evidence).
 
-Structure, in order: optional BOM; an **H1 with the site or project name**
-(the only required part); an optional `>` blockquote summary; optional prose;
-H2 sections that each hold a list of `[name](url)` links with optional
-`: notes`. An `## Optional` section marks links an agent may skip. The file
-may live at `/llms.txt` or on a subpath.
+Structure in v2.1 (November 2026, llmstxt.org/changes.html, read 2026-12-23), in
+order: optional BOM; an **H1 with the site or project name** (the only required
+part); an optional `>` blockquote summary; an optional `Base URL: https://.../`
+line that relative links resolve against; optional prose, which may have H3 and
+deeper subheadings; H2 sections, each with an optional short summary and a list
+of `[name](url)` links with optional `: notes`. The special `## Optional` section
+is no longer part of the proposal. The file may live at `/llms.txt` or on a
+subpath.
 
 Lighthouse `llms-txt` rules (13.9.1): 4xx other than 429 is N/A; 429, 5xx or
 fetch error fails; an HTML page fails (a soft 404 or a bot challenge: a body
@@ -23,7 +26,7 @@ matched within one line. `agentic_check.py` mirrors these rules. Draft one with
 `agentic_fix.py llms <url>`, then edit the TODOs.
 
 The `llms-txt` evidence also carries `format_notes`: line-level checks against
-the llmstxt.org proposal (read 2026-11-10), each with `id`, `level`, `line`
+the llmstxt.org proposal (v2.1, read 2026-12-23), each with `id`, `level`, `line`
 and `message`; `format_note_counts` has the totals (five notes listed per id).
 `error` is only a missing H1, `warn` is a line a parser may misread, `info`
 is optional or guidance. Present them under the Lighthouse verdict as format
@@ -89,7 +92,8 @@ curl -sI https://example.com/pricing | grep -i vary
 
 ARD (agenticresourcediscovery.org/spec; ards-project/ard-spec) lists a
 site's agent-facing resources: MCP server cards, A2A agent cards, agent skills,
-nested catalogs. Lighthouse 13.9.1 validates it against ARD 0.91 (`ard-schema`).
+nested catalogs. The spec is v1.0 since 2026-12-17. Lighthouse 13.9.1 still validates
+against ARD 0.91 (`ard-schema`).
 
 - **New publishers:** serve `/.well-known/ai-catalog.json` and link it with
   `rel="ai-catalog"` (a `<link>` or an HTTP `Link` header). robots.txt

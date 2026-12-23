@@ -105,14 +105,20 @@ AI_AGENTS = [
     ("Claude-Agent", "Anthropic", "user", "not documented"),
     ("PerplexityBot", "Perplexity", "search", "honours"),
     ("Perplexity-User", "Perplexity", "user", "generally ignores"),
+    ("Googlebot", "Google", "search", "honours"),
     ("Google-Extended", "Google", "control", "honours"),
     ("Google-Agent", "Google", "user", "generally ignores"),
+    ("Google-GeminiNotebook", "Google", "user", "generally ignores"),
     ("GoogleOther", "Google", "other", "honours"),
+    ("Google-CloudVertexBot", "Google", "other", "honours"),
+    ("Bingbot", "Microsoft", "search", "honours"),
+    ("Applebot", "Apple", "search", "honours; without its own group it follows Googlebot's"),
     ("Applebot-Extended", "Apple", "control", "honours"),
     ("CCBot", "Common Crawl", "training", "honours"),
     ("meta-webindexer", "Meta", "search", "honours"),
     ("meta-externalagent", "Meta", "training", "honours"),
     ("meta-externalfetcher", "Meta", "user", "may bypass"),
+    ("meta-externalads", "Meta", "ads", "see vendor documentation"),
     ("Amazonbot", "Amazon", "training", "honours"),
     ("Amzn-SearchBot", "Amazon", "search",
      "honours; without its own group it follows the rules given to other search bots"),
@@ -120,8 +126,14 @@ AI_AGENTS = [
     ("MistralAI-Training", "Mistral", "training", "honours"),
     ("MistralAI-Index", "Mistral", "search", "honours"),
     ("MistralAI-User", "Mistral", "user", "honours"),
+    ("DuckAssistBot", "DuckDuckGo", "search", "honours; a change takes effect after 72 hours"),
     ("Bytespider", "ByteDance", "training", "no vendor documentation found"),
 ]
+# Ordinary search crawlers. A group for one of them is no sign of an AI policy.
+GENERAL_SEARCH_CRAWLERS = {"Googlebot", "Bingbot", "Applebot"}
+# "Content which is after the maximum file size is ignored":
+# https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec (read 2026-12-23)
+GOOGLE_ROBOTS_LIMIT = 500 * 1024
 # The shared training preference: a robots.txt group that states a usage
 # preference and is not a crawler. draft-kelley-aipref-training-preference-signal-00,
 # section 4.2: "wildcard groups (i.e., User-Agent: *) MUST NOT be interpreted as
@@ -133,7 +145,7 @@ ROLE_MEANING = {
     "search": "AI search indexing and citation",
     "user": "fetches and actions a person asked for",
     "control": "a robots.txt control token (no separate crawler)",
-    "ads": "ad landing-page checks",
+    "ads": "advertising uses",
     "other": "crawling for uses other than Search",
 }
 # Representative user-agent strings containing each documented product token.
@@ -539,9 +551,22 @@ def audit_robots(root: str) -> tuple[list, dict]:
     checks.append(_check("robots-reachable", "robots.txt reachable", "P0", "pass",
                          "RFC 9309", {"status": rec["status"], "groups": len(parsed["groups"])}))
 
+    size = len(rec["text"].encode("utf-8", errors="replace"))
+    if size > GOOGLE_ROBOTS_LIMIT:
+        checks.append(_check(
+            "robots-size", "robots.txt is within Google's size limit", "P0", "warn",
+            "Google robots.txt specification", {"bytes": size, "limit": GOOGLE_ROBOTS_LIMIT},
+            "Google ignores everything after the first 500 KiB, so rules there do not count for it. "
+            "Combine rules until the file is smaller."))
+
     per_agent = []
     for token, vendor, role, behaviour in AI_AGENTS:
         sel = select_group(parsed, token)
+        if token == "Applebot" and sel["matched"] != "named":
+            # https://support.apple.com/en-us/119829 (read 2026-12-23)
+            googlebot = select_group(parsed, "Googlebot")
+            if googlebot["matched"] == "named":
+                sel = {**googlebot, "matched": "googlebot"}
         per_agent.append({
             "token": token, "vendor": vendor, "role": role,
             "governs": ROLE_MEANING[role], "robots_behaviour": behaviour,
@@ -557,7 +582,8 @@ def audit_robots(root: str) -> tuple[list, dict]:
         if agent != "*" and not _PRODUCT_TOKEN.fullmatch(agent)))[:20]
     data["nonstandard_user_agent_lines"] = nonstandard
 
-    explicit = [a["token"] for a in per_agent if a["group"] == "named"]
+    explicit = [a["token"] for a in per_agent
+                if a["group"] == "named" and a["token"] not in GENERAL_SEARCH_CRAWLERS]
     blocked_search = [a["token"] for a in per_agent if a["role"] == "search" and not a["root_allowed"]]
     checks.append(_check(
         "robots-ai-groups", "Deliberate robots.txt groups for AI user agents", "P0",
@@ -616,8 +642,8 @@ def audit_robots(root: str) -> tuple[list, dict]:
 
 
 # Line-level format notes, adapted from the WebObs llms.txt validator (same
-# author, MIT). Source for every rule: https://llmstxt.org/ ("The /llms.txt
-# file, v2", modified 2026-08-10, read 2026-11-10) and its reference parser
+# author, MIT). Source for every rule: https://llmstxt.org/ (v2.1 of November
+# 2026, https://llmstxt.org/changes.html, read 2026-12-23) and its reference parser
 # (AnswerDotAI/llms-txt, llms_txt/core.py), which reads a file list item as
 # ``-\s*\[title\]\(url\)`` plus an optional ``:\s*notes``.
 #
@@ -629,7 +655,7 @@ def audit_robots(root: str) -> tuple[list, dict]:
 #   warn   the line departs from the proposed format, so a parser may misread it
 #   info   an optional part, the proposal's writing guidance, or a claude-seo
 #          heuristic
-LLMS_FORMAT_BASIS = ("llmstxt.org community proposal (v2), not a ratified standard. "
+LLMS_FORMAT_BASIS = ("llmstxt.org community proposal (v2.1), not a ratified standard. "
                      "Format hygiene only: no note is a ranking or citation factor.")
 LLMS_REVIEW_BYTES = 100 * 1024  # claude-seo review threshold, not a limit in the proposal
 LLMS_NOTES_PER_ID = 5
@@ -640,8 +666,6 @@ LLMS_FORMAT_RULES = {
                     "one is outside the format."),
     "summary-not-after-title": ("warn", "A blockquote appears later in the file, not directly "
                                 "after the H1, so parsers do not read it as the summary."),
-    "heading-in-details": ("warn", "A heading before the first H2 section. The proposal allows "
-                           "any Markdown there except headings."),
     "malformed-link": ("warn", "This item looks meant as a link but is not written as "
                        "`[name](url)`, so a parser cannot read the address."),
     "bullet-not-dash": ("warn", "The item uses `*`, `+` or a number. The proposal's examples "
@@ -659,10 +683,9 @@ LLMS_FORMAT_RULES = {
     "empty-section": ("info", "An H2 section without links. In the proposal, H2 sections hold "
                       "file lists; general text belongs before the first H2."),
     "duplicate-link": ("info", "The same address is listed more than once."),
-    "relative-url": ("info", "A relative link. It resolves only against the file's own "
-                     "address; the proposal's examples use full URLs."),
-    "optional-heading-variant": ("info", "This looks meant as the Optional section, but the "
-                                 "proposal names it exactly `## Optional`."),
+    "relative-url": ("info", "A relative link in a file without a `Base URL:` line. It works from "
+                     "the file's own address, but not from a copy of the file. Add "
+                     "`Base URL: https://...` above the first H2, or use full URLs."),
     "no-link-list": ("info", "No file lists. The proposal allows this (zero or more H2 "
                      "sections), but links are how agents reach the detail."),
     "links-without-notes": ("info", "Most links have no notes. The proposal's guidance: 'When "
@@ -675,6 +698,7 @@ LLMS_FORMAT_RULES = {
 _LLMS_ITEM = re.compile(r"^-\s*\[(?P<title>[^\]]+)\]\((?P<url><[^>\n]+>|(?:[^()\s<]|\([^()\s]*\))+)"
                         r"(?:\s+\"[^\"]*\")?\)(?P<rest>.*)$")
 _LLMS_BULLET = re.compile(r"^([-*+]|\d{1,3}[.)])\s+")
+_LLMS_BASE_URL = re.compile(r"^Base URL:\s*(\S+)$")
 _LLMS_FENCE = re.compile(r"^(```|~~~)")
 _LLMS_ATX = re.compile(r"(#{1,6})(?=\s|$)")
 
@@ -722,6 +746,7 @@ def llms_format_notes(text: Optional[str], base_url: Optional[str] = None,
     seen: dict = {}
     without_notes = 0
     fence = None  # the marker that opened the current code block
+    declared_base = False
     stage = "start"  # start -> title -> details -> sections
     title_seen = summary_seen = False
     first_after_title = None
@@ -750,6 +775,17 @@ def llms_format_notes(text: Optional[str], base_url: Optional[str] = None,
             stage = "sections"
             sections.append({"name": heading[1], "line": number, "links": 0})
             continue
+        base_line = _LLMS_BASE_URL.match(stripped) if stage != "sections" and not declared_base else None
+        if base_line:
+            try:
+                parts = urlparse(base_line.group(1))
+                declared_base = parts.scheme in ("http", "https") and bool(parts.netloc)
+            except ValueError:  # for example an unclosed IPv6 bracket
+                declared_base = False
+            if declared_base:
+                base_url = base_line.group(1).rstrip("/") + "/"
+            else:
+                add("invalid-url", number, stripped)
         if stage == "title":
             if first_after_title is None:
                 first_after_title = number
@@ -758,9 +794,7 @@ def llms_format_notes(text: Optional[str], base_url: Optional[str] = None,
                 continue
             stage = "details"
         if stage == "details":
-            if heading:
-                add("heading-in-details", number, stripped)
-            elif stripped.startswith(">") and not summary_seen:
+            if stripped.startswith(">") and not summary_seen:
                 add("summary-not-after-title", number, stripped)
                 summary_seen = True
             continue
@@ -799,7 +833,7 @@ def llms_format_notes(text: Optional[str], base_url: Optional[str] = None,
         if scheme and scheme not in ("http", "https"):
             add("invalid-url", number, href)
             continue
-        if not scheme:
+        if not scheme and not declared_base:
             add("relative-url", number, href)
         section["links"] += 1
         without_notes += not rest.lstrip(":").strip()
@@ -817,8 +851,6 @@ def llms_format_notes(text: Optional[str], base_url: Optional[str] = None,
     for section in sections:
         if not section["links"]:
             add("empty-section", section["line"], "## " + section["name"])
-        if section["name"] != "Optional" and re.match(r"optional\b", section["name"], re.I):
-            add("optional-heading-variant", section["line"], "## " + section["name"])
     total_links = sum(section["links"] for section in sections)
     if not total_links:
         add("no-link-list")

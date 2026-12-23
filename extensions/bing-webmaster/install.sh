@@ -62,7 +62,7 @@ main() {
 
     read -rsp "Bing Webmaster Tools API key (https://www.bing.com/webmasters/api): " BING_KEY
     echo
-    read -rp  "IndexNow host key (32+ chars, you'll publish this at /<key>.txt): " INDEXNOW_KEY
+    read -rp  "IndexNow host key (8 to 128 letters, digits or dashes; you'll publish this at /<key>.txt): " INDEXNOW_KEY
     read -rp  "IndexNow keyLocation URL (https://example.com/<key>.txt): " INDEXNOW_LOC
 
     [ -z "${BING_KEY}" ] && [ -z "${INDEXNOW_KEY}" ] && {

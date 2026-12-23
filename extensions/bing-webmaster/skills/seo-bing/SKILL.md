@@ -38,7 +38,7 @@ Registry: https://www.indexnow.org/searchengines.json
   `~/.config/claude-seo/bing-webmaster.json` (respecting `CLAUDE_SEO_PROFILE_DIR`,
   with environment variables taking precedence).
 - A Bing Webmaster Tools API key.
-- Optional: an IndexNow host key (32+ chars) published at the URL
+- Optional: an IndexNow host key (8 to 128 letters, digits or dashes) published at the URL
   declared as `INDEXNOW_KEY_LOCATION`.
 
 ## Routing

@@ -15,7 +15,7 @@ it as a Google ranking or citation lever in any claude-seo report.
 | **John Mueller** (Google) | 2026 | Called the llms.txt discovery/differentiation use case "a dead end." |
 | **John Mueller** (Google), Reddit + Bluesky | 2025 | "No AI system currently uses llms.txt." Compared the file to deprecated meta keywords. |
 | **Gary Illyes** (Google), Search Central Live | July 2025 | Google has no plans to support llms.txt. |
-| **SE Ranking**, 300k-domain study | November 2025 | Among the 50 most AI-cited domains, **only one** had an `/llms.txt`. |
+| **SE Ranking**, 300k-domain study | page read 2026-12-23 | **10.13%** of the domains had the file, and there was "no correlation between AI citations and LLMs.txt" ([study](https://seranking.com/blog/llms-txt/)). |
 | **OtterlyAI**, server-log audit | 2025 | **0.1%** of AI-bot traffic targets `/llms.txt` (84 of 62,100 requests). |
 | **Anthropic, Stripe, Cloudflare, NVIDIA**, published files | 2024 to 2025 | All publish `llms.txt`. **None** have stated their crawlers consume third-party `llms.txt` files. |
 

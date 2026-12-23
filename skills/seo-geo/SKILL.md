@@ -114,7 +114,7 @@ Each claim may only be supported by its own bot's robots.txt status.
 | Content is citable in Claude's search features | `Claude-SearchBot` | `ClaudeBot` |
 | Content is available for Anthropic model training | `ClaudeBot` | `Claude-SearchBot` |
 | Content is eligible for Google Search, AI Overviews and AI Mode | `Googlebot` | `Google-Extended` |
-| Content can be used for Gemini and Vertex AI training and grounding | `Google-Extended` | `Googlebot` |
+| Content can be used to train the models behind Google's generative AI products, and for grounding there outside Search | `Google-Extended` | `Googlebot` |
 | Content can be used for Apple foundation model training | `Applebot-Extended` | `Applebot` |
 | Content is discoverable in Siri, Spotlight or Safari search | `Applebot` | `Applebot-Extended` |
 

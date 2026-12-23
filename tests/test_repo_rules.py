@@ -114,7 +114,7 @@ NOT_CONTACTED = {
     "chromium.googlesource.com", "competitor.com", "console.cloud.google.com", "cv.iptc.org",
     "dataforseo.com", "developer.chrome.com", "developers.google.com", "llmstxt.org",
     "nodejs.org", "nuxt.com", "openai.com", "perplexity.ai", "schema.org", "shopify.com",
-    "status.search.google.com", "support.google.com", "twitter.com", "ucp.dev", "unlighthouse.dev",
+    "status.search.google.com", "support.apple.com", "support.google.com", "twitter.com", "ucp.dev", "unlighthouse.dev",
     "web.archive.org", "www.google.com", "www.indexnow.org", "www.rfc-editor.org", "www.w3.org",
     "www.youtube.com", "www.bing.com", "cloud.google.com", "docs.cloud.google.com",
     "docs.dataforseo.com", "docs.github.com", "code.claude.com", "app.dataforseo.com",

@@ -452,7 +452,7 @@
     },
     {
       "id": "firecrawl-pin",
-      "fact": "firecrawl-mcp stays at 3.11.0; the newest, 3.46.0, needs Node 22.18",
+      "fact": "firecrawl-mcp stays at 3.11.0; the newest, 3.47.0, needs Node 22.18",
       "files": [
         "extensions/firecrawl/install.sh"
       ],
@@ -1348,6 +1348,76 @@
       "page_date": "2026-11-16",
       "checked": "2026-12-23",
       "recheck": "2027-12-23"
+    },
+    {
+      "id": "llmstxt-proposal-version",
+      "fact": "llms.txt proposal v2.1: H3 allowed in the top section, Base URL line, no Optional section",
+      "files": [
+        "scripts/agentic_check.py",
+        "skills/seo-agentic/references/discovery-and-markdown.md"
+      ],
+      "sources": [
+        "https://llmstxt.org/changes.html"
+      ],
+      "page_date": "2026-11",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "ard-spec-version",
+      "fact": "Agentic Resource Discovery spec v1.0; Lighthouse 13.9.1 checks 0.91",
+      "files": [
+        "skills/seo-agentic/references/vendor-matrix.md",
+        "skills/seo-agentic/references/discovery-and-markdown.md"
+      ],
+      "sources": [
+        "https://agenticresourcediscovery.org/spec/"
+      ],
+      "page_date": "2026-12-17",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "indexnow-key-format",
+      "fact": "IndexNow key: 8 to 128 letters, digits or dashes",
+      "files": [
+        "scripts/indexnow_submit.py",
+        "skills/seo-bing/SKILL.md"
+      ],
+      "sources": [
+        "https://www.indexnow.org/documentation"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "google-robots-size-limit",
+      "fact": "Google reads the first 500 KiB of robots.txt",
+      "files": [
+        "scripts/agentic_check.py",
+        "skills/seo-geo/references/ai-crawlers.md"
+      ],
+      "sources": [
+        "https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "duckassistbot",
+      "fact": "DuckAssistBot: not for training, robots.txt change after 72 hours",
+      "files": [
+        "skills/seo-geo/references/ai-crawlers.md",
+        "scripts/agentic_check.py"
+      ],
+      "sources": [
+        "https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
     }
   ]
 }

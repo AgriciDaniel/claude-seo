@@ -10,7 +10,7 @@ checked 2026-12-22.
 
 | Item | Status |
 |---|---|
-| Spec | W3C Web Machine Learning Community Group draft of 2026-12-18 ("not a W3C Standard nor on the Standards Track"). Editors from Microsoft and Google. |
+| Spec | W3C Web Machine Learning Community Group draft of 2026-12-22 ("not a W3C Standard nor on the Standards Track"). Editors from Microsoft and Google. |
 | Chrome, Edge | Origin trials. Milestones and the shipping plan: `vendor-matrix.md`. |
 | WebKit | Position `oppose` (standards-positions #670). |
 | Mozilla | Position `positive` since 2026-12-16 (#1412). Not shipped in Firefox. |
