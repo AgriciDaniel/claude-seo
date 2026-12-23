@@ -66,6 +66,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **UCP entry versions and missing schema types.** `ucp_check.py` reports a `dev.ucp.*` entry whose
   version differs from its profile (UCP 2026-08-25 and later). The schema lists now have Recipe, Movie,
   VacationRental, EmployerAggregateRating, MathSolver and paywalled content, with Google's conditions.
+- **DataForSEO's real limits are stated.** With the pinned server 2.8.10 a SERP call with depth 100
+  returns about 10 results, because the tool also sends `max_crawl_pages` 1. The cost table no longer
+  lists three merchant tools that this server does not have. Requests and prices are unchanged.
 
 ### Changed
 

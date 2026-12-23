@@ -40,9 +40,9 @@ path the cost script does not know, `check` asks for approval.
 | **AI/GEO** | `/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced` | `ai_optimization_chat_gpt_scraper` | $0.004 per result page | |
 | **AI/GEO** | `/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live` | `ai_optimization_keyword_data_search_volume` | $0.01 per task + $0.0001 per keyword | $0.02 per task + $0.0002 per keyword from 2027-01-13 UTC |
 | **AI/GEO** | `/v3/ai_optimization/{llm}/llm_responses/live` | `ai_optimization_llm_response` | $0.0006 + the LLM's own charge | The LLM's charge is not published; the script's $0.05 per task is an unverified estimate, so these calls always need approval |
-| **Merchant** | `/v3/merchant/google/products/task_post` | `merchant_google_products_search` | $0.001 per 40 products | Standard queue |
-| **Merchant** | `/v3/merchant/google/sellers/task_post` | `merchant_google_sellers_search` | $0.001 per 10 sellers | Standard queue |
-| **Merchant** | `/v3/merchant/amazon/products/task_post` | `merchant_amazon_products_search` | $0.0015 per 100 results | Standard queue |
+| **Merchant** | `/v3/merchant/google/products/task_post` | (no tool on 2.8.10; cost key `merchant_google_products_search`, used by `dataforseo_merchant.py`) | $0.001 per 40 products | Standard queue |
+| **Merchant** | `/v3/merchant/google/sellers/task_post` | (no tool on 2.8.10; cost key `merchant_google_sellers_search`, used by `dataforseo_merchant.py`) | $0.001 per 10 sellers | Standard queue |
+| **Merchant** | `/v3/merchant/amazon/products/task_post` | (no tool on 2.8.10; cost key `merchant_amazon_products_search`, used by `dataforseo_merchant.py`) | $0.0015 per 100 results | Standard queue |
 | **Domain** | `/v3/domain_analytics/whois/overview/live` | `domain_analytics_whois_overview` | $0.12 + $0.0012 per item | |
 | **Domain** | `/v3/domain_analytics/technologies/domain_technologies/live` | `domain_analytics_technologies_domain_technologies` | $0.012 per task | |
 
@@ -62,7 +62,8 @@ Not modelled by the cost script, so the hook always asks for them: search operat
 Overview (+1 base) and `people_also_ask_click_depth` (extra per click) on SERP,
 `include_clickstream_data` (2x) on Labs. The billed
 amount is the `cost` field of the real response; the `.ai` response format that
-dataforseo-mcp-server 3.x uses by default omits it, `noAiMode: true` returns it.
+dataforseo-mcp-server 2.8.10 and 3.x use by default omits it, so the ledger then holds the
+estimate. On 3.x `noAiMode: true` returns the field.
 
 ## Budget Presets
 

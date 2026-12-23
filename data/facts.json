@@ -1478,6 +1478,22 @@
       "page_date": "2026-10-16",
       "checked": "2026-12-23",
       "recheck": "2027-03-23"
+    },
+    {
+      "id": "dataforseo-max-crawl-pages",
+      "fact": "Server 2.8.10 sends max_crawl_pages 1 by default (maximum 7), so depth 100 returns about 10 results",
+      "files": [
+        "skills/seo-dataforseo/SKILL.md",
+        "skills/seo-images/SKILL.md"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/dataforseo-mcp-server",
+        "https://dataforseo.com/help-center/what-is-max-crawl-pages-and-how-does-it-work"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23",
+      "note": "Read from code and docs; no paid call was made"
     }
   ]
 }
