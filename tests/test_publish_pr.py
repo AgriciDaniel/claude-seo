@@ -281,6 +281,15 @@ def test_no_hook_and_no_monitor_of_the_repository_runs(site, tmp_path):
     assert not out.exists()
 
 
+def test_git_reads_the_same_settings_files_as_the_git_of_the_person(monkeypatch):
+    """GIT_CONFIG_NOSYSTEM only leaves a file out. Without it a system-wide Git LFS filter made the tree look changed."""
+    assert "GIT_CONFIG_NOSYSTEM" not in publish_pr._env(ROOT)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/elsewhere")
+    env = publish_pr._env(ROOT)
+    assert env["GIT_CONFIG_NOSYSTEM"] == "1" and "GIT_CONFIG_GLOBAL" not in env
+
+
 def test_the_programs_that_gh_starts_get_the_same_settings():
     env = publish_pr._env(ROOT)
     pairs = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}

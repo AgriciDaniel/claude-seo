@@ -54,7 +54,7 @@ def _env(cwd: Path) -> dict[str, str]:
     """The environment without variables that point git at another repository, and with every hook off."""
     drop = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GH_REPO", "GH_HOST")
-    env = {k: v for k, v in os.environ.items() if k not in drop and not k.startswith("GIT_CONFIG")}
+    env = {k: v for k, v in os.environ.items() if k not in drop and (not k.startswith("GIT_CONFIG") or k == "GIT_CONFIG_NOSYSTEM")}
     env["GIT_TERMINAL_PROMPT"] = "0"
     # Show the commits as they are sent: a local replacement or graft changes only what this machine sees.
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
