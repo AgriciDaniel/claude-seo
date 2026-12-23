@@ -322,7 +322,8 @@ says that the local `origin/<default>` is not that commit, repeat the fetch of
 Step 0.7 and run it again. It takes one post, named `<slug>.md` or `<slug>.mdx`
 (a date in front is fine), or `index.md`, `index.mdx` or `page.mdx` in a folder
 named `<slug>`, and images named as in Step 3.3. Any other file, a dot folder
-or an executable file is refused. Then it prints a plan and exits with code 3: nothing was sent. Show the
+or an executable file is refused. If it refuses because of a Git setting, show
+the message and let the user change the setting. Then it prints a plan and exits with code 3: nothing was sent. Show the
 user the plan: remote, commit and files. Run the command from its `next` field;
 Claude Code then asks the user to approve it. Where no prompt can appear, give
 the user the commands from the plan for their own terminal window.

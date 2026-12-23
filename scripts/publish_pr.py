@@ -38,6 +38,11 @@ MAX_BODY_BYTES = 60_000  # GitHub takes 65,536 characters
 POST_SUFFIXES = (".md", ".mdx")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg")  # the list in skills/seo-publish
 FOLDER_PAGES = ("index.md", "index.mdx", "page.mdx")
+# Switched off for every git call: programs that the repository could start without a word in the plan.
+QUIET = (("core.hooksPath", os.devnull), ("core.fsmonitor", "false"))
+# Programs that a repository may set for good reasons, such as an SSH key per site. The plan names them.
+PROGRAM_KEYS = (r"^(core\.(sshcommand|gitproxy|askpass|alternaterefscommand)|credential\.(.*\.)?helper|gpg\.(.*\.)?program"
+                r"|remote\..*\.(vcs|uploadpack|receivepack)|filter\..*\.(clean|process))$")
 DATE_PREFIX_RE = re.compile(r"\d{4}-\d{2}-\d{2}-")
 
 
@@ -54,13 +59,17 @@ def _env() -> dict[str, str]:
     # Show the commits as they are sent: a local replacement or graft changes only what this machine sees.
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     env["GIT_GRAFT_FILE"] = os.devnull
+    env["GIT_CONFIG_COUNT"] = str(len(QUIET))  # for the git that gh starts; Git before 2.31 ignores it
+    for i, (key, value) in enumerate(QUIET):
+        env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = key, value
     return env
 
 
 def _run(command: list[str], cwd: Path, timeout: int, stdin: bytes | None = None) -> subprocess.CompletedProcess:
+    settings = [part for key, value in QUIET for part in ("-c", f"{key}={value}")] if command[0] == "git" else []
     try:
         return subprocess.run(
-            command, cwd=cwd, env=_env(), input=stdin if stdin is not None else b"",
+            [command[0], *settings, *command[1:]], cwd=cwd, env=_env(), input=stdin if stdin is not None else b"",
             capture_output=True, timeout=timeout,
         )
     except FileNotFoundError:
@@ -79,6 +88,16 @@ def _git(repo: Path, *args: str, timeout: int = 60) -> str:
     if proc.returncode:
         raise Refused(f"git {args[0]} failed: {_text(proc.stderr) or 'no message'}")
     return proc.stdout.decode("utf-8", "surrogateescape")
+
+
+def own_programs(repo: Path) -> list[str]:
+    """Programs that the settings of this repository, not of the person, start during git calls."""
+    found = _run(["git", "config", "-z", "--show-scope", "--get-regexp", PROGRAM_KEYS], repo, 60)
+    if found.returncode not in (0, 1):
+        raise Refused(f"git config failed (Git 2.26 or newer is needed): {_text(found.stderr) or 'no message'}")
+    fields = found.stdout.decode("utf-8", "replace").split("\0")
+    return [" = ".join((key, repr(value))) for scope, item in zip(fields[::2], fields[1::2])
+            if scope in ("local", "worktree") for key, _, value in [item.partition("\n")]]
 
 
 def check_address(repo: Path, address: str) -> None:
@@ -159,7 +178,7 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
     head = _git(repo, "symbolic-ref", "--quiet", "HEAD").strip()
     if head != f"refs/heads/{branch}":
         raise Refused(f"the current branch is not {branch}")
-    if _git(repo, "status", "--porcelain").strip():
+    if _git(repo, "status", "--porcelain", "--ignore-submodules=dirty").strip():
         raise Refused("the working tree has changes that are not committed")
 
     push_urls = _git(repo, "remote", "get-url", "--push", "--all", "origin").splitlines()
@@ -182,7 +201,9 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
     except Refused as exc:
         raise Refused(f"origin did not answer, and the plan needs the server's own state. Try again when you are online. ({exc})") from None
     match = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", answer, re.MULTILINE)
-    if match and match.group(1) != base:
+    if not match:
+        raise Refused("origin names no default branch. Set one on the server")
+    if match.group(1) != base:
         raise Refused(f"the default branch of origin is {match.group(1)!r}, not {base!r}")
     for line in answer.splitlines():
         value, _, name = line.partition("\t")
@@ -232,6 +253,7 @@ def check_repository(repo_arg: str, slug: str, base: str, github: str | None) ->
     return {
         "repo": repo, "branch": branch, "base": base, "commit": commit, "commits": len(commits), "files": files,
         "where": f"{host}/{path}" if host else path, "on_remote": bool(on_remote), "push_url": push_urls[0],
+        "programs": own_programs(repo),
     }
 
 
@@ -322,6 +344,7 @@ def main() -> int:
             f"into: {state['base']}" if args.github else "opens no Pull Request",
             f"commit {state['commit']} ({state['commits']} new)" + (", already on origin" if state["on_remote"] else ""),
             *(f"adds {kind} {name!r}" for kind, name in state["files"]),
+            *(f"this repository sets {setting}" for setting in state["programs"]),
         ],
         params={"repo": str(state["repo"]), "branch": state["branch"], "base": state["base"],
                 "github": args.github, "title": title},

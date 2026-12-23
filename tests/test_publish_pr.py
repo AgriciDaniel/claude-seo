@@ -259,6 +259,50 @@ def test_one_rewrite_rule_is_fine_and_the_push_uses_the_checked_address(site, mo
     assert git(repo, "rev-parse", "--abbrev-ref", "seo/my-post@{upstream}").strip() == "origin/seo/my-post"
 
 
+def marker(path: Path, out: Path) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\necho ran >> '{out}'\n")
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_no_hook_and_no_monitor_of_the_repository_runs(site, tmp_path):
+    repo, remote = site
+    out = tmp_path / "ran.txt"
+    for hook in ("pre-push", "reference-transaction", "post-index-change"):
+        marker(repo / ".git" / "hooks" / hook, out)
+    git(repo, "config", "core.fsmonitor", marker(tmp_path / "monitor", out))
+    out.unlink(missing_ok=True)  # git itself may have started them while the test was set up
+    first = run(repo)
+    assert first.returncode == 3
+    plan = plan_of(first.stdout)
+    done = run(repo, "--plan", plan["plan_id"], approved=ticket(plan["plan_id"]))
+    assert done.returncode == 0 and "seo/my-post" in remote_heads(remote)
+    assert not out.exists()
+
+
+def test_the_programs_that_gh_starts_get_the_same_settings():
+    env = publish_pr._env()
+    pairs = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
+    assert pairs == {"core.hooksPath": os.devnull, "core.fsmonitor": "false"}
+
+
+def test_the_plan_names_the_programs_that_the_repository_sets(site):
+    repo, _ = site
+    git(repo, "config", "--global", "core.sshCommand", "ssh -i ~/.ssh/mine")
+    assert "ssh -i" not in run(repo).stdout  # the person's own setting for every repository
+    git(repo, "config", "core.sshCommand", "ssh -i ~/.ssh/site")
+    first = run(repo)
+    assert first.returncode == 3
+    assert "this repository sets core.sshcommand = 'ssh -i ~/.ssh/site'" in first.stdout
+
+
+def test_a_server_that_names_no_default_branch_is_refused(site):
+    repo, remote = site
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/nothing")
+    assert "names no default branch" in refuse(repo)
+
+
 def test_a_local_replacement_does_not_change_what_the_plan_shows(site):
     repo, _ = site
     clean = git(repo, "rev-parse", "HEAD").strip()

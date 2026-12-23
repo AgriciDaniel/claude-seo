@@ -333,10 +333,10 @@ def gitignore_warning(path) -> str:
     path = Path(path)
     try:
         inside = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
+            ["git", "-c", "core.fsmonitor=false", "rev-parse", "--is-inside-work-tree"],
             cwd=str(path.parent), capture_output=True, timeout=10)
         ignored = subprocess.run(
-            ["git", "check-ignore", "-q", path.name],
+            ["git", "-c", "core.fsmonitor=false", "check-ignore", "-q", path.name],
             cwd=str(path.parent), capture_output=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return ""
