@@ -52,7 +52,8 @@ unchanged.
 `keyword_discover.py`, `drift_report.py`, `product_matrix.py`, `content_humanize.py` and `agentic_fix.py` writes only a
 data file, such as `.html` or `.json`, in the current folder or the temporary folder. Links, hidden
 folders and names that other tools run or follow (`requirements.txt`, `package.json`, `CLAUDE.md`)
-are refused. An existing file stays as it is unless you add `--overwrite`; an existing `index.html` is never replaced. The output
+are refused. Folders that tools load from, such as `.claude`, `.git` and `.github`, are refused even when
+you work inside them or when `TMPDIR` names them; a project copy below `.claude/worktrees` is fine. An existing file stays as it is unless you add `--overwrite`; an existing `index.html` is never replaced. The output
 folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` follows the same places, and
 `capture_screenshot.py` also takes a folder in your home directory. New files in such a folder replace files of an
 earlier run that have the same name. To save somewhere else,

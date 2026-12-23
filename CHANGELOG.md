@@ -64,8 +64,10 @@ source on 2026-12-22.
   - a folder outside the current and the temporary folder, for example `-o ~/reports/x.html`: change to
     that folder first;
   - a name without a data ending (`.html`, `.json`, `.md` and so on, depending on the script), or one
-    that other tools run or follow, such as `requirements.txt`, `package.json` or `CLAUDE.md`;
-  - a link, a hidden folder such as `.git` or `.claude`, or an `index.html` that exists already.
+    that other tools run or follow, such as `requirements.txt`, `package.json`, `CLAUDE.md` or
+    `AGENTS.override.md`;
+  - a folder that tools load from, such as `.git`, `.claude`, `.github` or `~/.bashrc.d`, also when it is
+    the current folder or `TMPDIR`; any other hidden folder below the current one; a link; or an `index.html` that exists already.
 
   The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
   the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home
