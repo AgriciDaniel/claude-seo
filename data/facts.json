@@ -1757,6 +1757,20 @@
       "page_date": "2025-12-10",
       "checked": "2026-12-23",
       "recheck": "2027-06-23"
+    },
+    {
+      "id": "youtube-hidden-counts",
+      "fact": "YouTube leaves out a hidden subscriber count, except for the channel owner",
+      "files": [
+        "scripts/youtube_search.py",
+        "skills/seo-google/references/youtube-api.md"
+      ],
+      "sources": [
+        "https://youtube.googleapis.com/$discovery/rest?version=v3"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
     }
   ]
 }

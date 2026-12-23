@@ -36,6 +36,8 @@ Public view counts changed twice: since 2026-08-27 a view counts when the video 
 - Views, likes, comments, favorites
 - Top 10 relevant comments with likes
 
+A count that YouTube does not send, such as a hidden subscriber number, is `null` and printed as "not given". Never report it as 0.
+
 ### Channel Info
 - Title, description, custom URL
 - Subscriber count, video count, total views

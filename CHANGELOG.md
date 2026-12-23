@@ -77,6 +77,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **Two Google quotes are complete again.** The scaled content policy and the announcement of broad core
   updates were quoted with words missing and no mark for it. The text also no longer calls that
   announcement Google's only description of core updates.
+- **Hidden YouTube numbers are no longer shown as 0.** A like, comment or subscriber count that YouTube
+  does not send is now `null` in the JSON and "not given" in the text output. A script that adds these
+  numbers must expect `null`.
 
 ### Changed
 
