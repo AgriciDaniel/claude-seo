@@ -23,6 +23,11 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **WebSearch is not Google's results page.** `/seo sxo` and `/seo cluster` asked it for ads, People Also
   Ask, related searches and AI Overviews, which it does not return. Those are now "not measured" unless
   DataForSEO or the user gives them, and a plan names its source.
+- **Retired markup.** `VehicleListing`, `EstimatedSalary`, `LearningVideo` and `CourseInfo` are names of
+  Google features, not schema.org types, so the check never found real pages. The messages say so now,
+  the reference names the markup those features read, and `OccupationAggregationByEmployer` is found. Car
+  dealers are no longer told that `Car` with `Offer` replaces it. Dates of certification, Education Q&A,
+  PerformingArtsEvent and forum markup are corrected.
 
 ### Changed
 

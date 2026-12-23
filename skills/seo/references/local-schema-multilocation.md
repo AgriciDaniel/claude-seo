@@ -39,6 +39,6 @@ Use `@id` for unique identifiers per location. Subdirectory structure recommende
 | Type | Status | Date | Use Instead |
 |------|--------|------|-------------|
 | `Attorney` | Deprecated by Schema.org | -- | `LegalService` + `Person` |
-| `VehicleListing` | Rich results removed | June 12, 2025 | `Car` + `Offer` |
+| `Car` + `Offer` (Google's Vehicle Listing result) | Valid markup, rich result removed | June 12, 2025 | None in Search |
 | `HowTo` | Rich results removed | September 2023 | None |
 | `SpecialAnnouncement` | Deprecated | July 31, 2025 | None |

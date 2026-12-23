@@ -164,7 +164,7 @@ AutoDealer (sales)
   + Offer: price, priceCurrency, availability
   + Separate GBP: AutoRepair (service), AutoPartsStore (parts)
 ```
-**VehicleListing deprecated June 12, 2025** (Confirmed). Use Car + Offer instead. Feed-based Vehicle Listings via Google Merchant Center still functional.
+Google announced the end of its Vehicle Listing result, which read `Car` with `Offer`, on 2025-06-12 ([Google](https://developers.google.com/search/blog/2025/06/simplifying-search-results), read 2026-12-23). The markup is still valid but gives no rich result in Search.
 
 ---
 

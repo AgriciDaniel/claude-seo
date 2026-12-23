@@ -4,8 +4,8 @@ JSON-LD generators for the four high-leverage v2 Schema.org types:
 
   - Reservation       (FoodEstablishmentReservation, etc.)
   - OrderAction       (an "Order this" potentialAction)
-  - DiscussionForumPosting  (community/forum content, promoted to
-                              first-class rich result in 2024)
+  - DiscussionForumPosting  (community/forum content, a Google rich
+                              result since 2023-11-27)
   - ProfilePage       (author/entity pages with sameAs + knowsAbout
                        for AI citation entity graphs)
 

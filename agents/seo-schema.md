@@ -27,7 +27,7 @@ When analyzing pages:
 ## Core Rules
 
 ### Never Recommend These (Deprecated):
-Read `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2026.md` first. It is the full list: HowTo, SpecialAnnouncement, Course Info, EstimatedSalary, LearningVideo, VehicleListing, Practice Problem, and ClaimReview for Search. Do not tell a fact-checking publisher to remove ClaimReview: Google's Fact Check Explorer still reads it.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2026.md` first. It is the full list: HowTo, SpecialAnnouncement, Course Info, Estimated Salary, Learning Video, Vehicle Listing, Practice Problem, and ClaimReview for Search. Do not tell a fact-checking publisher to remove ClaimReview: Google's Fact Check Explorer still reads it.
 
 ### No Rich Results (FAQPage):
 - **FAQPage**: Google retired FAQ rich results for ALL sites on May 7, 2026 (supersedes the Aug 2023 gov/health restriction). No SERP feature anymore.

@@ -306,10 +306,12 @@ def _validate_schema_object(
     deprecated = {
         "HowTo": "deprecated September 2023",
         "SpecialAnnouncement": "deprecated July 31, 2025",
-        "CourseInfo": "retired June 2025",
-        "EstimatedSalary": "retired June 2025",
-        "LearningVideo": "retired June 2025",
-        "VehicleListing": "retired June 2025; vehicle listing structured data discontinued",
+        # The next four are names of Google features, not types. Pages used other markup.
+        "CourseInfo": "not a schema.org type; Google's Course Info result was retired June 2025",
+        "EstimatedSalary": "not a schema.org type; Google's Estimated Salary result was retired June 2025",
+        "LearningVideo": "not a schema.org type; Google's Learning Video result was retired June 2025",
+        "VehicleListing": "not a schema.org type; Google's Vehicle Listing result was retired June 2025",
+        "OccupationAggregationByEmployer": "the markup of Google's Estimated Salary result, retired June 2025",
     }
     for schema_type in schema_types:
         if schema_type in deprecated:

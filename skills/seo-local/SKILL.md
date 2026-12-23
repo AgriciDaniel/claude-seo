@@ -201,7 +201,7 @@ Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich
 - **Correct subtype for industry** -- load `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`:
   - Restaurant using `Restaurant` not generic `LocalBusiness`
   - Legal using `LegalService` not deprecated `Attorney`
-  - Auto dealer using `AutoDealer` not deprecated `VehicleListing`
+  - Auto dealer using `AutoDealer`; `Car` with `Offer` is valid, but Google's Vehicle Listing result ended in June 2025
   - Healthcare using `MedicalClinic`/`Hospital`/`Dentist` not generic `MedicalBusiness`
 - SAB-specific: `areaServed` with named cities (recommended, not in Google's official list but Schema.org supported)
 - Multi-location: each location page has own LocalBusiness with unique `@id`, linked via `parentOrganization` to Organization on homepage (`branchOf` is superseded)
