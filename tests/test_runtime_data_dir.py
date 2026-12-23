@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -260,7 +261,12 @@ def test_lock_is_held_until_rollback_and_cleanup_are_done(
     assert sorted(p.name for p in data_dir.iterdir()) == [".venv"]
 
 
-def test_a_setup_that_lost_a_stale_lock_does_not_remove_the_new_one(tmp_path: Path) -> None:
+def test_a_setup_that_lost_a_stale_lock_does_not_remove_the_new_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The clock of Windows can stand still for 16 ms, so the time does not tell two locks apart.
+    now = time.time_ns()
+    monkeypatch.setattr(runtime.time, "time_ns", lambda: now)
     path = tmp_path / ".setup.lock"
     slow = runtime.SetupLock(path).__enter__()
     os.utime(path, (1, 1))

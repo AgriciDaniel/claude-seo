@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -382,7 +383,7 @@ def _run_checked(
 class SetupLock:
     def __init__(self, path: Path):
         self.path = path
-        self.token = f"{os.getpid()}\n{time.time_ns()}\n"
+        self.token = f"{os.getpid()}\n{secrets.token_hex(16)}\n"
 
     def _create(self) -> None:
         with self.path.open("x", encoding="utf-8") as handle:
