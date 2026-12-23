@@ -108,6 +108,15 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   or load this release, and 2.0.15 to 2.1.75 reject its manifest. Run `claude update` first. 2.1.76 to
   2.1.322 do not check the version.
 
+### Removed
+
+- **seo-cockpit is no longer offered here.** This repository now holds one plugin, because Claude Desktop
+  had trouble with two (#344). If you installed seo-cockpit, it stops loading after your next marketplace
+  update, with "not found in marketplace". `claude plugin uninstall seo-cockpit@agricidaniel-claude-seo`
+  clears that message. You lose `/seo-cockpit`, `/seo-spend`, `/seo-doctor`, the live audit line and economy
+  mode. Claude SEO works as before, with its own budget and approval steps for paid calls. For your
+  DataForSEO spend, ask for the summary of `dataforseo_costs.py`.
+
 ## [4.0.0] - 2026-12-22
 
 Major release with breaking changes. Paid, public and deleting actions now stop until a person
@@ -231,7 +240,6 @@ source on 2026-12-22.
 - DataForSEO estimates follow two announced price changes by date (UTC): one extra results page for
   Google Organic from 2026-12-21, and AI Keyword Search Volume from 2027-01-13. The documented rate
   limit is 10,000 calls per minute.
-- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin.
 
 ### Fixed
 

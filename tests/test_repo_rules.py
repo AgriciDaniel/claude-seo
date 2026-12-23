@@ -442,8 +442,7 @@ def test_a_changed_or_new_claim_is_reported(old, new):
 # --- Oldest Claude Code version ---------------------------------------------
 
 FLOOR = "2.1.336"
-FLOOR_FILES = {"README.md", "SECURITY.md", "docs/INSTALLATION.md", "assets/readme/v3/install.svg",
-               ".claude-plugin/marketplace.json"}
+FLOOR_FILES = {"README.md", "SECURITY.md", "docs/INSTALLATION.md", "assets/readme/v3/install.svg"}
 
 
 def _named_floors(root: Path) -> dict[str, set[str]]:

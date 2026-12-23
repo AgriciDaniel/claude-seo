@@ -504,21 +504,53 @@ def test_no_nested_plugin_manifest_inside_the_plugin_root():
     assert not nested, f"nested plugin manifests break Claude Desktop installs: {nested}"
 
 
-def test_seo_cockpit_installs_from_a_pinned_branch():
-    """seo-cockpit is served from the seo-cockpit branch, pinned to a commit."""
-    mp = json.loads(MARKETPLACE_JSON.read_text(encoding="utf-8"))
-    entries = {e["name"]: e for e in mp["plugins"]}
-    assert mp["plugins"][0]["name"] == "claude-seo"
-    assert mp["plugins"][0]["source"] == "./"
-    source = entries["seo-cockpit"]["source"]
-    assert isinstance(source, dict), "seo-cockpit must not be a relative path inside the plugin root"
-    assert source["source"] == "git-subdir"
-    # The full HTTPS URL: Claude Code clones the owner/repo shorthand over SSH,
-    # which fails for anyone without a GitHub SSH key (issue #529).
-    assert source["url"] == "https://github.com/AgriciDaniel/claude-seo.git"
-    assert source["path"] == "plugins/seo-cockpit"
-    assert source["ref"] == "seo-cockpit"
-    assert re.fullmatch(r"[0-9a-f]{40}", source["sha"]), source.get("sha")
+def test_marketplaces_offer_only_claude_seo():
+    """One repository, one plugin. A second plugin broke Claude Desktop (#344).
+
+    Several skills in one plugin are fine. A second entry is not, wherever its
+    source points: another branch or repository counts too.
+    """
+    for path in (MARKETPLACE_JSON, AGENTS_MARKETPLACE_JSON):
+        names = [e["name"] for e in json.loads(path.read_text(encoding="utf-8"))["plugins"]]
+        assert names == ["claude-seo"], f"{path.relative_to(REPO_ROOT)} offers {names}"
+    entry = json.loads(MARKETPLACE_JSON.read_text(encoding="utf-8"))["plugins"][0]
+    assert entry["source"] == "./"
+
+
+def test_only_one_plugin_manifest_per_product():
+    """One plugin.json for Claude Code and one for Codex, in any folder."""
+    found = sorted(
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in REPO_ROOT.rglob("plugin.json")
+        if not {".git", ".venv", "node_modules"} & set(p.relative_to(REPO_ROOT).parts)
+    )
+    assert found == [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"], found
+
+
+def test_no_text_offers_a_second_plugin():
+    """No shipped text installs or names another plugin of this marketplace.
+
+    The changelog and the contributor list may name the retired seo-cockpit:
+    they are history.
+    """
+    import subprocess
+    tracked = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files", "-z"],
+        capture_output=True, text=True, check=True,
+    ).stdout.split("\0")
+    history = {"CHANGELOG.md", "CONTRIBUTORS.md"}
+    wrong = []
+    for name in filter(None, tracked):
+        path = REPO_ROOT / name
+        if name in history or name.startswith("tests/") or not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if re.search(r"seo[-_ ]cockpit", text, re.I):
+            wrong.append(f"{name}: names seo-cockpit")
+        for plugin in re.findall(r"plugin install\s+([\w.-]+)@agricidaniel-claude-seo", text):
+            if plugin != "claude-seo":
+                wrong.append(f"{name}: installs {plugin}")
+    assert not wrong, wrong
 
 
 def test_codex_manifest_identity_matches_plugin_json():
