@@ -1,11 +1,13 @@
 """Rules of the repository itself: CI, facts, evals, agent list, pull request help.
 
 All offline. The scripts under test live in .github/scripts and do not ship as
-runtime scripts.
+runtime scripts. The CI job of this file installs only pytest and PyYAML, so
+read a file of scripts/ as text and never import it here.
 """
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import re
@@ -311,14 +313,76 @@ def test_the_facts_that_users_act_on_have_their_words_in_the_ledger():
         "google-site-reputation-policy", "https-and-ranking", "google-image-filename"}
 
 
-def test_the_code_uses_the_limit_and_the_date_of_the_ledger():
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import agentic_check
-    import ucp_check
+def _constant(source: str, name: str) -> int | str:
+    """Return a constant of a script without importing it: a literal, or two whole numbers multiplied."""
+    values = [node.value for node in ast.parse(source).body
+              if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign))
+              for target in getattr(node, "targets", None) or [node.target]
+              if isinstance(target, ast.Name) and target.id == name]
+    assert len(values) == 1, f"{name} is set {len(values)} times at the top level, expected once"
+    value = values[0]
+    if isinstance(value, ast.Constant) and type(value.value) in (int, str):
+        return value.value
+    parts = [value.left, value.right] if isinstance(value, ast.BinOp) and isinstance(value.op, ast.Mult) else []
+    numbers = [part.value for part in parts if isinstance(part, ast.Constant) and type(part.value) is int]
+    assert len(numbers) == 2, f"{name} is no longer a plain literal: {ast.unparse(value) if value else 'no value'}"
+    return numbers[0] * numbers[1]
 
+
+def test_the_code_uses_the_limit_and_the_date_of_the_ledger():
+    limit = _constant(_text("scripts/agentic_check.py"), "GOOGLE_ROBOTS_LIMIT")
+    since = _constant(_text("scripts/ucp_check.py"), "ONE_VERSION_PER_PROFILE_SINCE")
     said = {fact: words for fact, rel, words in STATED if rel.endswith(".md")}
-    assert f"first {agentic_check.GOOGLE_ROBOTS_LIMIT // 1024} KiB" in said["google-robots-size-limit"]
-    assert f"Since release {ucp_check.ONE_VERSION_PER_PROFILE_SINCE} " in said["ucp-entry-versions"]
+    assert f"first {limit // 1024} KiB" in said["google-robots-size-limit"]
+    assert f"Since release {since} " in said["ucp-entry-versions"]
+
+
+@pytest.mark.parametrize(("source", "problem"), [
+    ("OTHER = 1", "set 0 times"),
+    ("if True:\n    LIMIT = 1", "set 0 times"),
+    ("LIMIT = 1\nLIMIT = 2", "set 2 times"),
+    ("LIMIT = 1\nLIMIT += 2", "set 2 times"),
+    ("LIMIT: int", "no longer a plain literal"),
+    ("LIMIT = int('500')", "no longer a plain literal"),
+    ("LIMIT = 500 * KIB", "no longer a plain literal"),
+    ("LIMIT = 500 + 1024", "no longer a plain literal"),
+])
+def test_a_constant_that_cannot_be_read_is_an_error(source, problem):
+    assert _constant("LIMIT = 500 * 1024", "LIMIT") == 512000
+    assert _constant("LIMIT: str = '2026-08-25'", "LIMIT") == "2026-08-25"
+    with pytest.raises(AssertionError, match=problem):
+        _constant(source, "LIMIT")
+
+
+def _foreign_imports(source: str, *allow: str) -> set[str]:
+    """Return the modules a file imports, at any depth, beyond the standard library and `allow`."""
+    names = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            names.add("." * node.level + (node.module or ""))
+        elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
+            called = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            if called in ("importorskip", "import_module", "__import__"):
+                names.add(str(node.args[0].value))
+    return {name for name in names if name.split(".")[0] not in {*sys.stdlib_module_names, *allow}}
+
+
+def test_this_file_and_its_tools_need_only_pytest_and_yaml():
+    """The CI job of this file installs nothing else; a file of scripts/ may need more."""
+    assert _foreign_imports(Path(__file__).read_text(encoding="utf-8"), "pytest", "yaml") == set()
+    tools = sorted(TOOLS.glob("*.py"))
+    assert len(tools) > 3
+    assert {path.name: found for path in tools if (found := _foreign_imports(path.read_text(encoding="utf-8")))} == {}
+
+
+@pytest.mark.parametrize("source", [
+    "import url_safety", "def test():\n    import url_safety", "from url_safety import check",
+    "pytest.importorskip('url_safety')", "importlib.import_module('url_safety')",
+])
+def test_an_import_of_a_runtime_script_is_found(source):
+    assert _foreign_imports("import json, os.path\nimport pytest\n" + source, "pytest") == {"url_safety"}
 
 
 # --- Quotes of Google and ranking claims ------------------------------------
