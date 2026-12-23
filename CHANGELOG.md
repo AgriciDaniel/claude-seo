@@ -74,6 +74,9 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   before, in ranking fields and in any text. The PDF, HTML and Excel reports print "Not measured" unless
   Search Console, DataForSEO or another measuring tool gave the rank; a row without data used to say "Not
   ranking". Older `audit-data.json` files with such a value need it set to `null` before a new report.
+- **Two Google quotes are complete again.** The scaled content policy and the announcement of broad core
+  updates were quoted with words missing and no mark for it. The text also no longer calls that
+  announcement Google's only description of core updates.
 
 ### Changed
 

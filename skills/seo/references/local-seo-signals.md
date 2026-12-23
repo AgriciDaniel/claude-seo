@@ -189,7 +189,7 @@ If `freshness.stale` is true, check https://status.search.google.com/ before you
 
 Third-party readings, not Google statements: reports on the August 2025 spam update named keyword stuffing, fake reviews and PBNs, with the Local Pack often stable. Sterling Sky's 2025 study of a "Diversity Update" found it harder to rank in the map pack and in organic results at the same time.
 
-> **Note:** rollout dates are confirmed by Google (Search Status Dashboard). For broad core updates Google gives only a general statement ("better surface relevant, satisfying content from all types of sites"). Never present a third-party reading as a Google fact.
+> **Note:** rollout dates are confirmed by Google (Search Status Dashboard). For broad core updates Google gives only a general statement ("designed to better surface relevant, satisfying content for searchers from all types of sites"). Never present a third-party reading as a Google fact.
 
 ---
 

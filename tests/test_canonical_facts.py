@@ -162,3 +162,18 @@ def test_notebooklm_is_only_named_as_the_former_token() -> None:
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
             if "Google-NotebookLM" in line and not re.search(r"formerly|replaced|former", line)]
     assert not hits, f"use Google-GeminiNotebook (renamed 2026-07-16): {hits}"
+
+
+@pytest.mark.parametrize(("path", "quote", "source"), [
+    ("skills/seo/references/eeat-framework.md",
+     "using generative AI tools or other similar tools to generate many pages without adding value for users",
+     "https://developers.google.com/search/docs/essentials/spam-policies, page dated 2026-11-23, read 2026-12-23"),
+    *[(f"skills/seo/references/{name}.md",
+       "designed to better surface relevant, satisfying content for searchers from all types of sites",
+       "https://www.seroundtable.com/google-november-2026-core-update-42504.html quotes Google's post, read 2026-12-23")
+      for name in ("eeat-framework", "local-seo-signals")],
+])
+def test_google_is_quoted_word_for_word(path: str, quote: str, source: str) -> None:
+    """Both quotes had words missing without a mark."""
+    text = " ".join((ROOT / path).read_text(encoding="utf-8").replace("\n>", "\n").split())
+    assert quote in text, source

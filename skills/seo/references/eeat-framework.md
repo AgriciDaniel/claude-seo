@@ -18,9 +18,10 @@ score; it informs the core ranking and helpful-content systems.
 > any 2026) core update as "extending E-E-A-T to ALL competitive queries," and
 > never published per-industry traffic-drop percentages. Those figures and the
 > "watershed" narrative are third-party SEO-blog interpretation; do not assert
-> them as Google fact. Google's only on-record description of broad core updates
-> is generic ("a regular update designed to better surface relevant, satisfying
-> content … from all types of sites").
+> them as Google fact. Google's announcements describe a broad core update in
+> general words only: "a regular update designed to better surface relevant,
+> satisfying content for searchers from all types of sites" (quoted by
+> [SER](https://www.seroundtable.com/google-november-2026-core-update-42504.html), read 2026-12-23).
 
 > **Continuous core updates.** Google now documents (changelog 2025-12-09) that
 > it continually makes **smaller, unannounced core updates** between the major
@@ -178,7 +179,7 @@ page dated 2026-12-01, checked 2026-12-22).
 ### Spam Policies (updated 2026-08-30)
 - **Expired domain abuse**: Buying expired domains for their backlinks
 - **Site reputation policy** ("parasite SEO"): third-party content published on a host site "mainly because of that host's already-established ranking signals" ([Google](https://developers.google.com/search/docs/essentials/spam-policies), read 2026-12-23). Low quality is not the test, third-party content alone is no violation, and first-party involvement alone does not clear it (2024-11-19). Enforcement differs by searcher region since 2026-08-30 (announced 2026-08-28): outside the EEA the pages may receive a manual action; for users within the EEA they may be categorized as separate from the main domain instead. Treat it as a policy risk everywhere, and do not promise a demotion-free outcome for EEA audiences either.
-- **Scaled content abuse**: Mass-producing content without value, Google's policy now **explicitly** names "using generative AI tools to generate many pages without adding value" (also covers automated transformations like synonymizing/translating).
+- **Scaled content abuse**: Mass-producing content without value, Google's policy now **explicitly** names "using generative AI tools or other similar tools to generate many pages without adding value for users" (also covers automated transformations like synonymizing/translating).
 - **Back-button hijacking** (NEW, malicious practices): manipulating browser history (`history.pushState`/`replaceState`, including via third-party ad/library scripts) so users can't use the Back button. Announced 2026-04-13; **enforcement live since 2026-06-15** (manual actions + automated demotions).
 
 ### RSL 1.0 (Really Simple Licensing)
