@@ -873,19 +873,6 @@
       "recheck": "2027-06-01"
     },
     {
-      "id": "hook-onfailure-version",
-      "fact": "The hook field onFailure needs Claude Code 2.1.295",
-      "files": [
-        "docs/INSTALLATION.md"
-      ],
-      "sources": [
-        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
-      ],
-      "page_date": null,
-      "checked": "2026-12-22",
-      "recheck": "2027-06-01"
-    },
-    {
       "id": "knowledge-graph-migration",
       "fact": "Knowledge Graph Search API migration notice",
       "files": [
@@ -1850,6 +1837,99 @@
           "only when Bot Preference Sync is on too"
         ]
       }
+    },
+    {
+      "id": "claude-code-2-1-211",
+      "fact": "Claude Code 2.1.211: 'Fixed auto mode overriding a PreToolUse hook's `ask` decision for unsandboxed Bash'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-295",
+      "fact": "Claude Code 2.1.295: 'Added `onFailure: \"block\"` for command and HTTP hooks: a hook that can't start, times out, or exits with an unexpected code blocks the action instead of letting it through'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-314",
+      "fact": "Claude Code 2.1.314: 'Fixed hooks matching Bash not running on shell commands started by the Monitor tool; such hooks can block or ask, but not approve or rewrite those commands'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-321",
+      "fact": "Claude Code 2.1.321: 'Fixed a PreToolUse hook's `ask` being lost when another hook's `defer` finished first and could not be honored'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-326",
+      "fact": "Claude Code 2.1.326: 'Improved how a PreToolUse hook's `updatedInput` is kept when more than one hook answers a tool call; the rewrite now runs in more cases'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-336",
+      "fact": "Claude Code 2.1.336: 'Fixed a plugin's hooks sometimes being dropped after `/reload-plugins`'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "plugin-engines-field",
+      "fact": "engines in plugin.json states the Claude Code versions a plugin works on; checked since 2.1.323",
+      "files": [
+        ".claude-plugin/plugin.json",
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://code.claude.com/docs/en/plugins/manifest-reference",
+        "https://code.claude.com/docs/en/plugins/marketplace-reference"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
     }
   ]
 }

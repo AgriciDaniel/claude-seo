@@ -6,6 +6,9 @@
     "name": "AgriciDaniel",
     "url": "https://github.com/AgriciDaniel"
   },
+  "engines": {
+    "claude-code": ">=2.1.336"
+  },
   "license": "MIT",
   "homepage": "https://claude-seo.md",
   "repository": "https://github.com/AgriciDaniel/claude-seo",

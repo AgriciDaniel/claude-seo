@@ -99,6 +99,10 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   (`first_full_week_ends`). One new reference holds the procedure: wait a full week, compare with the
   week before the start, no quick fixes, deletion last. Also new: the `googsrc=ai-uk` address parameter
   and a check for outdated facts on YMYL pages.
+- **The plugin needs Claude Code 2.1.336 or newer** (4.0.0 asked for 2.1.295). Later releases repaired
+  hooks that ask before an action, and the plugin relies on those. The install guide names each release.
+  `plugin.json` states the version as `engines`, so Claude Code 2.1.323 to 2.1.335 do not install, update
+  or load the plugin until you update Claude Code.
 
 ## [4.0.0] - 2026-12-22
 

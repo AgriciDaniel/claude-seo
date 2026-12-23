@@ -206,7 +206,7 @@ Want the details? Read the [methodology](skills/seo/references/thinking-framewor
 
 <img src="assets/readme/v3/install.svg" width="1200" height="420" alt="Installing Claude SEO: add the marketplace, install the plugin, the skills and agents arrive, /seo setup readies the browser, then /seo audit starts the first level." />
 
-You need [Claude Code](https://claude.com/product/claude-code) 2.1.295 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. Run these three commands inside Claude Code:
+You need [Claude Code](https://claude.com/product/claude-code) 2.1.336 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. Run these three commands inside Claude Code:
 
 ```bash
 /plugin marketplace add AgriciDaniel/claude-seo
@@ -427,7 +427,7 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 <summary><b>Good to know: requirements, limits and uninstall</b></summary>
 <br />
 
-**Requirements.** Claude Code 2.1.295 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's guards, including the security and DataForSEO budget guard, are started through `node` and do not run without it. The approval question starts `python3` itself. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
+**Requirements.** Claude Code 2.1.336 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's guards, including the security and DataForSEO budget guard, are started through `node` and do not run without it. The approval question starts `python3` itself. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
 
 **Cost of a full audit.** All specialist agents default to Sonnet for faster, more affordable parallel audits; a full `/seo audit` still uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
 

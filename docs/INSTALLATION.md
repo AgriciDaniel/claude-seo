@@ -4,7 +4,15 @@
 
 - **Python 3.11 to 3.14** with pip. Python 3.10 reached end of life in October 2026, and 3.15 waits on the Google Ads client library
 - **Git** for cloning the repository
-- **Claude Code 2.1.295 or newer** for the plugin install. Older versions do not know the hook setting `onFailure`, so a safety hook that cannot start would let the action through ([Claude Code changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), checked 2026-12-22)
+- **Claude Code 2.1.336 or newer** for the plugin install. The plugin's questions and guards are hooks, and these releases repaired something they need ([changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), read 2026-12-23):
+  - 2.1.211: auto mode no longer overrides a hook that asks before a command runs
+  - 2.1.295: a guard that cannot start, fails or runs out of time blocks the call (`onFailure`)
+  - 2.1.314: hooks for Bash also run for commands that the Monitor tool starts
+  - 2.1.321: a hook's question is no longer lost when another hook defers
+  - 2.1.326: input changed by a hook is kept in more cases when several hooks answer
+  - 2.1.336: the plugin's hooks are no longer dropped after `/reload-plugins`
+
+  `plugin.json` states this version too. Claude Code 2.1.323 to 2.1.335 then refuse to install, update or load the plugin, and 2.0.15 to 2.1.75 reject its manifest. Other older versions do not check it ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference), read 2026-12-23)
 - **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json` except the approval question (which starts `python3` itself), including the PreToolUse security and DataForSEO budget guard, is started through `node`; without it those hooks do not run, and under Claude Code tool calls go through unguarded (under GitHub Copilot CLI the guarded tool calls are denied instead). Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
 
 Optional:
@@ -12,7 +20,7 @@ Optional:
 
 ## Quick Install
 
-### Plugin Install (Claude Code 2.1.295 or newer)
+### Plugin Install (Claude Code 2.1.336 or newer)
 
 The recommended path. Inside Claude Code:
 

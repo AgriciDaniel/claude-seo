@@ -366,6 +366,41 @@ def test_a_changed_or_new_claim_is_reported(old, new):
     assert tool.compare({}, listed), "a removed file is reported too"
 
 
+# --- Oldest Claude Code version ---------------------------------------------
+
+FLOOR = "2.1.336"
+FLOOR_FILES = {"README.md", "SECURITY.md", "docs/INSTALLATION.md", "assets/readme/v3/install.svg",
+               ".claude-plugin/marketplace.json"}
+
+
+def test_one_oldest_claude_code_version_everywhere():
+    """https://code.claude.com/docs/en/plugins/manifest-reference, engines, read 2026-12-23."""
+    assert json.loads(_text(".claude-plugin/plugin.json"))["engines"] == {"claude-code": f">={FLOOR}"}
+    # One entry with this field makes Claude Code 2.0.15 to 2.1.75 reject the whole marketplace.
+    assert '"engines"' not in _text(".claude-plugin/marketplace.json")
+    named = {}
+    for path in ROOT.rglob("*"):
+        rel = path.relative_to(ROOT).as_posix()
+        if path.suffix not in (".md", ".json", ".svg", ".py", ".sh", ".ps1") or rel.startswith((".git/", "tests/")):
+            continue
+        if rel in ("CHANGELOG.md", "data/facts.json"):
+            continue
+        for version in re.findall(r"\b(2\.\d+\.\d+)(?:\+| (?:or|and) (?:newer|later))", path.read_text(encoding="utf-8")):
+            named.setdefault(rel, set()).add(version)
+    assert named == {rel: {FLOOR} for rel in FLOOR_FILES}
+
+
+def test_the_floor_is_the_newest_release_that_the_guards_need():
+    rows = {row["id"]: row for row in json.loads(_text("data/facts.json"))["facts"]}
+    needed = {name: row for name, row in rows.items() if name.startswith("claude-code-2-1-")}
+    versions = sorted(int(name.rsplit("-", 1)[1]) for name in needed)
+    assert versions == [211, 295, 314, 321, 326, 336] and FLOOR == f"2.1.{versions[-1]}"
+    guide = _text("docs/INSTALLATION.md")
+    for name, row in needed.items():
+        version = name.removeprefix("claude-code-").replace("-", ".")
+        assert row["fact"].startswith(f"Claude Code {version}: '") and f"- {version}: " in guide, name
+
+
 def test_due_facts_reports_by_date(tmp_path, capsys):
     due = _load("due_facts")
     row = {"id": "a", "fact": "f", "files": ["x"], "sources": ["https://example.com"], "recheck": "2027-01-10"}
