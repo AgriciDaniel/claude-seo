@@ -216,7 +216,7 @@ You need [Claude Code](https://claude.com/product/claude-code) 2.1.336 or newer,
 
 `/seo setup` prepares everything Claude SEO needs, its own Python environment and a headless browser, in its own folder. It downloads about 500 MB and uses about 1.5 GB of disk space. That takes a minute or two on a fast connection and longer on a slow one. It uses your default Python when that is 3.11 to 3.14, otherwise the newest supported one it finds, and stops with a message when there is none. Run `/seo doctor` any time to check it.
 
-**Updating.** Claude Code does not update plugins from this marketplace by itself. Run these two commands in your terminal, in this order, then restart Claude Code. The first one fetches the new version; without it the second says you already have the latest.
+**Updating.** Claude Code does not update plugins from this marketplace by itself. Run these two commands in your terminal, in this order, then restart Claude Code. The first one fetches the current version list, the second installs the new version.
 
 ```bash
 claude plugin marketplace update agricidaniel-claude-seo

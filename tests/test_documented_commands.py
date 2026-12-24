@@ -45,7 +45,7 @@ def test_a_fixed_output_name_has_overwrite_or_a_reason():
 
 
 def test_update_instructions_refresh_the_marketplace_first():
-    """`claude plugin update` alone answers "already at the latest version" until the marketplace is refreshed."""
+    """The refresh stands first. Current Claude Code also finds a new version with `claude plugin update` alone."""
     update = "claude plugin update claude-seo@agricidaniel-claude-seo"
     for name in ("README.md", "docs/INSTALLATION.md"):
         lines = (ROOT / name).read_text("utf-8").splitlines()
