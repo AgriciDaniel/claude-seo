@@ -22,6 +22,12 @@ seo-cockpit 0.3.5. No command or setup step changes.
 - seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
   claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
 
+### Fixed
+
+- **`validate_backlink_report.py` matches social domains by host, not by substring.** `x.com` matched
+  netflix.com, fedex.com and wix.com, so a correct `link_removed` on those sites failed the whole
+  report. Only the listed domains and their subdomains match now.
+
 ## [3.0.0] - 2026-12-15
 
 Major release with breaking changes. It removes the Ahrefs, SE Ranking and Profound extensions
