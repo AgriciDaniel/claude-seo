@@ -628,12 +628,36 @@ def _size_param(tool_input: dict[str, Any], key: str, ceiling: int) -> int | Non
     return ceiling if value is None else min(value, _SIZE_CAP)
 
 
-def _estimate_dataforseo_count(endpoint: str, tool_input: dict[str, Any]) -> int:
-    """Estimate the number of billed tasks without over-charging bulk keyword POSTs."""
-    tasks = tool_input.get("tasks")
-    if isinstance(tasks, list) and len(tasks) > 0:
-        return len(tasks)
-    return 1
+def _dataforseo_tasks(data: Any, object_field: str | None = None) -> tuple[int, list[dict[str, Any]]]:
+    """Return (billed tasks, objects to read for sizes and price-raising fields).
+
+    The API takes a list of tasks or an object keyed by task id: the Python examples
+    of the vendor send `{"0": {...}, "1": {...}}`, for instance on
+    https://docs.dataforseo.com/v3/business_data/google/reviews/task_post/ (read
+    2026-12-24). Both may be JSON text or stand under `tasks`. An object counts as
+    one task when it holds no other object, or only the one that its endpoint has as
+    a field (`object_field`). Otherwise each object in it is a task. The objects
+    around the tasks are read too, so a size is never missed there.
+    Raises ValueError or RecursionError for text that is not JSON.
+    """
+    around: list[dict[str, Any]] = []
+    if isinstance(data, str):
+        data = json.loads(data)
+    if isinstance(data, dict) and data.get("tasks") and isinstance(data["tasks"], (list, dict, str)):
+        around, data = [data], data["tasks"]
+        if isinstance(data, str):
+            data = json.loads(data)
+    count, read = 0, []
+    for task in data if isinstance(data, list) else [data]:
+        task = task if isinstance(task, dict) else {}
+        inner = {key: value for key, value in task.items() if isinstance(value, dict)}
+        read.append(task)
+        if not inner or (set(inner) == {object_field} and len(task) > 1):
+            count += 1
+        else:
+            count += len(inner)
+            read += inner.values()
+    return max(1, count), around + (read or [{}])
 
 
 def _estimate_dataforseo_items(
@@ -679,7 +703,8 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
     """Return (endpoint, billed tasks, items per task, has a price-raising field).
 
     dataforseo-mcp-server 3.x has one paid tool, `api_request`; its path names
-    the endpoint and its data holds the tasks.
+    the endpoint and its data holds the tasks. A 2.x tool is one task itself, or
+    holds them in `tasks`.
     """
     def raises_price(path: str, tasks: list[dict[str, Any]]) -> bool:
         searches = path.startswith(("/v3/serp/", "/v3/business_data/"))
@@ -691,21 +716,17 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
         )
 
     if endpoint != "api_request":
-        path = mod.canonical_endpoint(endpoint)
-        tasks = [tool_input]
-        count = _estimate_dataforseo_count(endpoint, tool_input)
+        path, data = mod.canonical_endpoint(endpoint), tool_input
+        unreadable = endpoint, [tool_input]  # server 2.8.10 has no `tasks` field and drops it
     else:
         path = endpoint = mod.api_request_endpoint(tool_input.get("path"), tool_input.get("url"))
         data = tool_input.get("data")
-        if isinstance(data, str):
-            try:
-                data = json.loads(data)
-            except (ValueError, RecursionError):
-                data = None
-                path = endpoint = "api_request"  # cannot be read, so it cannot be priced
-        tasks = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
-        tasks = [t if isinstance(t, dict) else {} for t in tasks]
-        count = max(1, len(tasks))
+        unreadable = "api_request", [{}]  # cannot be read, so it cannot be priced
+    try:
+        count, tasks = _dataforseo_tasks(data, mod.TASK_OBJECT_FIELDS.get(path))
+    except (ValueError, RecursionError):
+        count, (endpoint, tasks) = 1, unreadable
+        path = mod.canonical_endpoint(endpoint)
     # Endpoints billed per block take `depth`; the others bill per row.
     block = mod.COST_TABLE.get(path, {}).get("block")
     if block:
@@ -713,10 +734,9 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
         sizes = [_estimate_dataforseo_items(kind, task, block=block) for task in tasks]
         items = max((n for n in sizes if n is not None), default=None)
     else:
-        default_items = mod.DEFAULT_ITEMS
-        if tool_input.get("noAiMode") is not None and tool_input["noAiMode"] is not False:
-            default_items = mod.FULL_RESPONSE_DEFAULT_ITEMS.get(path, default_items)
-        sizes = [_estimate_dataforseo_items("rows_", task, default_items) for task in tasks or [{}]]
+        full = tool_input.get("noAiMode") is not None and tool_input["noAiMode"] is not False
+        default_items = mod.default_items(path, full) or mod.DEFAULT_ITEMS
+        sizes = [_estimate_dataforseo_items("rows_", task, default_items) for task in tasks]
         # A task without a size returns the default, also beside a task with a small `limit`.
         items = max(default_items if n is None else n for n in sizes)
     return endpoint, count, items, raises_price(path, tasks)

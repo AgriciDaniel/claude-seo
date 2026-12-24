@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+from gate_helpers import approve_budget
 from test_paid_call_guard import guard as run_guard
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,16 +58,21 @@ def price_in(reason: str) -> float:
 
 
 @pytest.fixture
-def shown(tmp_path, monkeypatch):
-    """The price in the guard's question (or in its refusal, above the daily limit)."""
+def answer(tmp_path, monkeypatch):
+    """The guard's decision and the price in its question (or in its refusal, above the daily limit)."""
     monkeypatch.setenv("CLAUDE_SEO_CONFIG_DIR", str(tmp_path))
 
-    def price(form: str, path: str, *tasks: dict, **options) -> float:
-        decision, reason = guard.check_dataforseo(*request(form, path, *tasks, **options))
+    def ask(tool: str, tool_input: dict) -> tuple[str, float]:
+        decision, reason = guard.check_dataforseo(tool, tool_input)
         assert decision in ("ask", "block"), reason
-        return price_in(reason)
+        return decision, price_in(reason)
 
-    return price
+    return ask
+
+
+@pytest.fixture
+def shown(answer):
+    return lambda form, path, *tasks, **options: answer(*request(form, path, *tasks, **options))[1]
 
 
 # ---------------------------------------------------------------- block_depth
@@ -184,8 +190,133 @@ def test_the_price_is_never_below_the_rows_the_request_can_return(shown, path):
 @pytest.mark.parametrize("path,field", [
     (YOUTUBE, "block_depth"), (GOOGLE, "max_crawl_pages"), (GOOGLE, "depth"), (IDEAS, "limit"),
 ])
-def test_an_absurd_size_is_refused_and_not_an_error(shown, form, path, field):
-    assert shown(form, path, {"keyword": "x", field: 10**400}) > 10
+def test_an_absurd_size_is_refused_and_not_an_error(answer, form, path, field):
+    decision, price = answer(*request(form, path, {"keyword": "x", field: 10**400}))
+    assert decision == "block" and price > 10
+
+
+# ---------------------------------------------------------------- several tasks, in every way to write them
+
+WAYS = ["2.x list", "2.x object", "2.x text", "2.x object text", "3.x list", "3.x object", "3.x text",
+        "3.x object text", "3.x tasks"]
+
+
+def several(way: str, path: str, *tasks: dict) -> tuple[str, dict]:
+    """One call with these tasks: a list, or an object keyed by task id as in the vendor's Python examples."""
+    form, _, shape = way.partition(" ")
+    data = {str(i): task for i, task in enumerate(tasks)} if "object" in shape else list(tasks)
+    data = json.dumps(data) if "text" in shape else {"tasks": data} if shape == "tasks" else data
+    if form == "2.x":
+        return "mcp__dataforseo__" + TOOL[path], {"tasks": data}
+    return "mcp__dataforseo__api_request", {"method": "POST", "path": path, "data": data}
+
+
+@pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize("path,tasks,expected", [
+    (YOUTUBE, [{"keyword": "x", "block_depth": 200}] * 2, 0.04),
+    (YOUTUBE, [{"keyword": "x"}, {"keyword": "y", "block_depth": 200}], 0.04),  # each at the largest size
+    (YOUTUBE, [{"keyword": "x", "block_depth": 200}], 0.02),
+    (YOUTUBE, [{"keyword": "x"}] * 3, 0.006),
+    (GOOGLE, [{"keyword": "x", "max_crawl_pages": 7}], 0.016),
+    (GOOGLE, [{"keyword": "x", "depth": 100}] * 2, 0.044),
+    (IDEAS, [{"keywords": ["a"], "limit": 1000}] * 2, 0.264),
+    (IDEAS, [{"keywords": ["a"]}] * 2, 0.048),
+])
+def test_every_task_counts_with_its_size(answer, way, path, tasks, expected):
+    decision, price = answer(*several(way, path, *tasks))
+    assert decision == "ask" and price == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize("extra", [
+    {"priority": 2}, {"keyword": "site:example.com x"}, {"people_also_ask_click_depth": 2}, {"expand_ai_overview": True},
+], ids=repr)
+def test_a_field_that_raises_the_price_asks_in_every_task(tmp_path, answer, way, extra):
+    approve_budget(tmp_path)
+    plain = {"keyword": "x"}
+    assert guard.check_dataforseo(*several(way, GOOGLE, plain, plain)) == ("allow", "")
+    decision, reason = guard.check_dataforseo(*several(way, GOOGLE, plain, {**plain, **extra}))
+    assert decision == "ask" and "unpriced_option" in reason
+
+
+def test_an_object_is_never_priced_below_the_same_tasks_as_a_list(answer):
+    task = {"keyword": "x", "block_depth": 200}
+    for data, expected in [
+        ({"a": task, "b": task}, 0.04), ({"0": task, "1": task, "tag": "x"}, 0.04), ({"0": task, "tag": "x"}, 0.02),
+        ({"targets": task, "pages": task, "tag": "x"}, 0.04), ([{"0": task, "1": task}], 0.04), ([task, {"0": task}], 0.04),
+    ]:
+        call = {"method": "POST", "path": YOUTUBE, "data": data}
+        assert answer("mcp__dataforseo__api_request", call)[1] == pytest.approx(expected), data
+    # The size may stand beside the tasks as well.
+    call = {"tasks": [{"keyword": "x"}] * 2, "block_depth": 200}
+    assert answer("mcp__dataforseo__" + TOOL[YOUTUBE], call)[1] == pytest.approx(0.04)
+
+
+@pytest.mark.parametrize("path,field", [(p, f) for p, f in getattr(costs, "TASK_OBJECT_FIELDS", {"missing": ""}).items()])
+def test_one_task_with_an_object_as_a_field_stays_one_task(answer, path, field):
+    price = costs.COST_TABLE[path]
+    task = {field: {"1": "example.com", "2": "example.org"}}
+    rows = price["task"] + price.get("item", 0) * 10
+    for data in ({**task, "limit": 10}, [{**task, "limit": 10}]):
+        assert answer("mcp__dataforseo__api_request", {"path": path, "data": data})[1] == pytest.approx(rows, abs=0.00006)
+    rows = price["task"] + price.get("item", 0) * 100
+    assert answer("mcp__dataforseo__api_request", {"path": path, "data": task})[1] == pytest.approx(rows, abs=0.00006)
+
+
+def test_unreadable_task_text_does_not_stop_the_guard(answer):
+    assert answer("mcp__dataforseo__" + TOOL[YOUTUBE], {"tasks": "[", "block_depth": 200})[1] == pytest.approx(0.02)
+    decision, reason = guard.check_dataforseo("mcp__dataforseo__api_request", {"path": YOUTUBE, "data": "["})
+    assert decision == "ask" and "unknown_endpoint" in reason
+
+
+# ---------------------------------------------------------------- no size given: the vendor's default
+
+# The default `depth` (`block_depth` on YouTube organic) of every path billed per block, read
+# 2026-12-24 at https://docs.dataforseo.com/v3 + path.
+DEFAULT_DEPTH = {
+    "/v3/serp/google/organic/live/advanced": 10, "/v3/serp/google/organic/live/regular": 10,
+    "/v3/serp/google/images/live/advanced": 100, "/v3/serp/google/maps/live/advanced": 100,
+    "/v3/serp/youtube/organic/live/advanced": 20, "/v3/serp/youtube/video_comments/live/advanced": 20,
+    "/v3/business_data/google/my_business_updates/task_post": 10, "/v3/business_data/google/reviews/task_post": 10,
+    "/v3/business_data/google/extended_reviews/task_post": 20, "/v3/business_data/google/questions_and_answers/live": 20,
+    "/v3/business_data/tripadvisor/reviews/task_post": 10, "/v3/business_data/trustpilot/reviews/task_post": 20,
+    "/v3/merchant/google/products/task_post": 40, "/v3/merchant/google/sellers/task_post": 10,
+    "/v3/merchant/amazon/products/task_post": 100,
+}
+
+
+def test_a_request_without_a_size_is_priced_at_the_documented_default(answer):
+    assert set(DEFAULT_DEPTH) == set(BLOCK_PATHS), "read the default depth of the new path"
+    for path, depth in DEFAULT_DEPTH.items():
+        bare, stated = (answer("mcp__dataforseo__api_request", {"path": path, "data": [{"keyword": "x", **size}]})[1]
+                        for size in ({}, {"depth": depth}))
+        assert bare == stated >= costs.COST_TABLE[path]["task"] * depth / costs.COST_TABLE[path]["block"] - 0.00005, path
+
+
+# ---------------------------------------------------------------- the command for people without the hook
+
+
+@pytest.mark.parametrize("command", ["check", "estimate"])
+@pytest.mark.parametrize("path", [*ROW_PATHS, YOUTUBE, GOOGLE])
+def test_the_command_shows_the_price_of_the_guard(answer, tmp_path, capsys, monkeypatch, command, path):
+    for flags, options in (([], {}), (["--no-ai-mode"], {"noAiMode": True}),
+                           (["--no-ai-mode", "--items", "10"], {"noAiMode": True, "data": [{"limit": 10}]})):
+        monkeypatch.setattr("sys.argv", ["dataforseo_costs.py", command, path, *flags])
+        module = _load("dataforseo_costs_command", ROOT / "scripts" / "dataforseo_costs.py")
+        module.main()
+        found = json.loads(capsys.readouterr().out)["total_cost_usd"]
+        guarded = answer("mcp__dataforseo__api_request", {"path": path, "data": [{}], **options})[1]
+        assert found == pytest.approx(guarded), flags
+
+
+def test_the_command_help_names_every_size_field(capsys, monkeypatch):
+    for command in ("check", "estimate"):
+        monkeypatch.setattr("sys.argv", ["dataforseo_costs.py", command, "--help"])
+        with pytest.raises(SystemExit):
+            costs.main()
+        text = capsys.readouterr().out
+        for word in ("limit", " depth", "block_depth", "max_crawl_pages", "keywords", "noAiMode"):
+            assert word in text, (command, word)
 
 
 # ---------------------------------------------------------------- the hook as it runs

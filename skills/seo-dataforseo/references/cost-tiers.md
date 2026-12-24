@@ -70,7 +70,12 @@ Three request fields make a call bigger, and the hook's price includes them (ven
   ([keyword_ideas](https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/),
   [top_searches](https://docs.dataforseo.com/v3/dataforseo_labs/google/top_searches/live/)).
 
-A size the hook cannot read, such as text or 0, is priced at the highest value.
+A size the hook cannot read, such as text or 0, is priced at the highest value. Every task of a request
+counts, each at the largest size among them. Without a size, the price of an endpoint billed per page or block
+counts one block, which is the vendor's default `depth` on all of them (read 2026-12-24).
+
+With `DATAFORSEO_FULL_RESPONSE=true` in the environment of server 2.8.10, which the hook cannot see, the price
+shown for `keyword_ideas` and `top_searches` without `limit` can be too low.
 
 Not modelled by the cost script, so the hook always asks for them: search operators (5x), pixel rankings or AI
 Overview (+1 base) and `people_also_ask_click_depth` (extra per click) on SERP,
@@ -102,9 +107,10 @@ Configure with: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs
 ## Approval Flow
 
 Before any DataForSEO MCP call:
-1. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]`
+1. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N] [--no-ai-mode]`
    (`<endpoint>` is the v3 path or the 2.8.10 tool name; `--items` is the request's `limit`, `depth` or `block_depth`,
-   on Google Organic also 10 times `max_crawl_pages`, or on bulk tools the number of keywords or targets submitted, whichever is larger)
+   on Google Organic also 10 times `max_crawl_pages`, or on bulk tools the number of keywords or targets submitted, whichever is larger;
+   add `--no-ai-mode` when a 3.x request sets `noAiMode`)
 2. If `status: "approved"` → proceed
 3. If `status: "needs_approval"`: show the cost. The user approves it in Claude Code's own prompt, or approves a daily budget first (`message` has the command). A yes in the chat is not an approval. Without the plugin's hooks, make no paid call before a budget is approved
 4. If `status: "blocked"` → inform user daily limit would be exceeded

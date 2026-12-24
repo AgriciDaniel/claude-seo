@@ -109,6 +109,12 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   are in the price now, for server 2.8.10 and 3.x where the field exists, and in the spend log. A size the
   guard cannot read counts as the highest value. In a request with several tasks, a task without `limit` is
   no longer counted at the smaller `limit` of another task. No paid call was made to test this.
+- **The DataForSEO price counts every task of a request.** Tasks written as an object with ids, as in the
+  vendor's Python examples, counted as one task without a size: two YouTube tasks with 200 results each
+  showed $0.002, now $0.04. Tasks in a `tasks` list of a 2.x tool counted without their sizes. Options that
+  raise the price are found in each task too. Prices of single tasks and of lists sent to server 3.x are
+  the same. `dataforseo_costs.py check` and `estimate` have `--no-ai-mode` for requests with `noAiMode`, and
+  their help names every size field.
 
 ### Changed
 
@@ -136,7 +142,7 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
   that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
   Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 135 outside facts, up from 82. Each row has its
+- **More facts with a re-check date.** `data/facts.json`: 136 outside facts, up from 82. Each row has its
   source, the day it was last checked there and the day to look again.
 
 ### Removed

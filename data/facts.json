@@ -1749,7 +1749,7 @@
     },
     {
       "id": "dataforseo-size-fields",
-      "fact": "DataForSEO bills YouTube organic per 20 results of block_depth and Google Organic per crawled page of max_crawl_pages; without limit, keyword_ideas returns up to 700 rows and top_searches up to 1,000",
+      "fact": "DataForSEO bills YouTube organic per 20 results of block_depth and Google Organic per crawled page of max_crawl_pages; without limit, keyword_ideas returns up to 700 rows and top_searches up to 1,000; a request is a list of tasks or an object keyed by task id",
       "files": [
         "hooks/pretool-guard.py",
         "scripts/dataforseo_costs.py",
@@ -1774,6 +1774,40 @@
         "skills/seo-dataforseo/references/cost-tiers.md": [
           "Google Organic charges each page crawled, at most 100",
           "billed per started 20 results, default 20"
+        ]
+      }
+    },
+    {
+      "id": "dataforseo-default-depth",
+      "fact": "On every DataForSEO endpoint billed per page or block, the default depth is one block: 10, 20, 40 or 100 results",
+      "files": [
+        "scripts/dataforseo_costs.py",
+        "skills/seo-dataforseo/references/cost-tiers.md"
+      ],
+      "sources": [
+        "https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/google/organic/live/regular/",
+        "https://docs.dataforseo.com/v3/serp/google/images/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/google/maps/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/youtube/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/youtube/video_comments/live/advanced/",
+        "https://docs.dataforseo.com/v3/business_data/google/my_business_updates/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/google/reviews/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/google/extended_reviews/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/google/questions_and_answers/live/",
+        "https://docs.dataforseo.com/v3/business_data/tripadvisor/reviews/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/trustpilot/reviews/task_post/",
+        "https://docs.dataforseo.com/v3/merchant/google/products/task_post/",
+        "https://docs.dataforseo.com/v3/merchant/google/sellers/task_post/",
+        "https://docs.dataforseo.com/v3/merchant/amazon/products/task_post/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-03-24",
+      "note": "tests/test_dataforseo_size_prices.py holds the number for each path (DEFAULT_DEPTH). When a default grows, the price without a size must grow too.",
+      "states": {
+        "skills/seo-dataforseo/references/cost-tiers.md": [
+          "counts one block, which is the vendor's default `depth` on all of them (read 2026-12-24)"
         ]
       }
     },
