@@ -5,7 +5,7 @@ user-invocable: true
 argument-hint: "[command] [url]"
 license: MIT
 metadata:
-  version: "3.0.0"
+  version: "3.0.1"
 compatibility: "Requires BING_WEBMASTER_API_KEY and (optionally) INDEXNOW_KEY in ~/.config/claude-seo/bing-webmaster.json (or $CLAUDE_SEO_PROFILE_DIR/bing-webmaster.json; env vars override). The skill ships with the claude-seo plugin; run extensions/bing-webmaster/install.sh once to store the keys."
 ---
 

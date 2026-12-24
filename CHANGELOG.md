@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-24
+
+Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
+numbers shown before a paid call match what DataForSEO charges from 21 December 2026, and pins
+seo-cockpit 0.3.5. No command or setup step changes.
+
 ### Changed
 
 - DataForSEO cost estimates follow two announced price changes by date (UTC). From 2026-12-21
