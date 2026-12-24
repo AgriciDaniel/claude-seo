@@ -41,7 +41,15 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 | ProductGroup | Variant products | name, productGroupID, variesBy, hasVariant |
 | ProfilePage | Author/creator profiles | mainEntity (Person), name, url, description, sameAs |
 | QAPage | Genuine user Q&A pages (one question, community answers) | mainEntity (Question), acceptedAnswer, suggestedAnswer: **fully supported** (not deprecated); expanded comment-thread properties added 2026-03-24 |
-| Education Q&A (Quiz) | Educational quiz / flashcard rich result | Quiz with Question, `eduQuestionType=Flashcard`; carousel expanded to PT/ES/VI in 2026 |
+| Recipe | Food recipes | name and image are required; recipeIngredient, recipeInstructions, totalTime, author |
+| Movie | Lists of movies on one site, shown as a carousel on mobile only | name and image are required, inside an ItemList |
+| VacationRental | Holiday homes. Only for sites with Hotel Center access and a Google account manager | name, image, identifier, latitude, longitude, containsPlace.occupancy |
+| EmployerAggregateRating | Ratings of employers, compiled from many users | itemReviewed (Organization), ratingValue, ratingCount or reviewCount |
+| MathSolver | Tools that solve math problems (type `MathSolver` with `LearningResource`) | url, usageInfo, potentialAction (SolveMathAction), learningResourceType |
+| Paywalled content | A property, not a type: tells a paywall from cloaking | isAccessibleForFree on the page's type, hasPart with cssSelector |
+| Education Q&A (Quiz) | Educational quiz / flashcard rich result | Quiz with Question, `eduQuestionType=Flashcard`; carousel expanded to Spanish and Vietnamese on 2025-03-17 and to Portuguese on 2025-04-01 |
+
+The six rows from Recipe to paywalled content come from [Google's gallery](https://developers.google.com/search/docs/appearance/structured-data/search-gallery) and its feature pages, read 2026-12-23.
 
 ---
 
@@ -77,14 +85,14 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 |------|--------|-------|-------|
 | HowTo | Rich results fully removed | September 2023 | Google stopped showing how-to rich results |
 | SpecialAnnouncement | Deprecated | July 31, 2025 | COVID-era schema, no longer processed |
-| CourseInfo | Retired from rich results | June 2025 | Merged into Course |
-| EstimatedSalary | Retired from rich results | June 2025 | No longer displayed |
-| LearningVideo | Retired from rich results | June 2025 | Use VideoObject instead |
+| Course Info (a feature, not a type) | Retired from rich results | June 2025 | Course list, with its own markup, is still live |
+| Estimated Salary (`Occupation`, `OccupationAggregationByEmployer`) | Retired from rich results | June 2025 | No longer displayed |
+| Learning Video (`VideoObject` with `LearningResource`) | Retired from rich results | June 2025 | The normal video result still reads VideoObject |
 | ClaimReview | Retired from rich results | June 2025 | No Search rich result. Google's Fact Check Explorer still reads it, so fact-checking publishers may keep it |
-| VehicleListing | Retired from rich results | June 2025 | Vehicle listing structured data discontinued |
+| Vehicle Listing (`Car` with `Offer`) | Retired from rich results | June 2025 | The types stay valid |
 | Practice Problem | Retired from rich results | Deprecation notice 2025-11-05 | Tooling support removed starting January 2026; documentation removed 2026-01-06 |
 
-> **Tooling-removal timeline:** for CourseInfo, ClaimReview, EstimatedSalary, LearningVideo, SpecialAnnouncement, and VehicleListing, Search Console rich-result reporting, the Rich Results Test and Search appearance filters dropped them on **2025-09-09**; the Search Console API supported them through **December 2025**. Docs for all but ClaimReview were removed 2025-09-09. Practice Problem followed the January 2026 timeline. Audits should stop telling users to validate these in the Rich Results Test or Search Console. See `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2026.md`.
+> **Tooling-removal timeline:** for Course Info, ClaimReview, Estimated Salary, Learning Video, SpecialAnnouncement and Vehicle Listing, Search Console rich-result reporting, the Rich Results Test and Search appearance filters dropped them on **2025-09-09**; the Search Console API supported them through **December 2025**. Docs for all but ClaimReview were removed 2025-09-09. Practice Problem followed the January 2026 timeline. Audits should stop telling users to validate these in the Rich Results Test or Search Console. See `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2026.md`.
 
 ---
 
@@ -92,7 +100,7 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 
 | Type/Feature | Added | Notes |
 |-------------|-------|-------|
-| Product Certification markup | April 2025 | EU energy labels (EPREL) and vehicle CO2 classes only. The older `hasEnergyConsumptionDetails` still works |
+| Product Certification markup | 2024-10-03 | It replaced EnergyConsumptionDetails in Google's docs in April 2025. EU energy labels (EPREL) and vehicle CO2 classes only. The older `hasEnergyConsumptionDetails` still works |
 | ProductGroup | February 2024 | E-commerce product variants with variesBy, hasVariant properties |
 | ProfilePage | 2023-11-27 | Author/creator profile pages with mainEntity Person for E-E-A-T |
 | DiscussionForumPosting | 2023-11-27 | For forum/community content |
@@ -100,11 +108,11 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 | MemberProgram with MemberProgramTier | June 2025 | Loyalty programs, under Organization |
 | Organization-level MerchantShippingPolicy markup | 2025-11-12 | Merchant-level shipping policy structured data under Organization; return policies under Organization clarified 2025-07-11. Search Console shipping and returns settings (no Merchant Center needed) predate this |
 | ConferenceEvent | 2025-12-08 | Schema.org v29.4 addition (schema.org/docs/releases.html); no Google rich result |
-| PerformingArtsEvent | Long-standing schema.org type | Event subtype; no dedicated Google rich result |
+| PerformingArtsEvent | 2025-12-08 | Schema.org v29.4 addition ([releases](https://schema.org/docs/releases.html), read 2026-12-23). Event subtype; no dedicated Google rich result |
 | hasAdultConsideration | 2026-05-20 | Required for adult-oriented products |
 | Product.category as CategoryCode, Offer sale duration | 2026-07-07 | See the product rules below |
 | QAPage / DiscussionForumPosting comment-thread props | 2026-03-24 | New supported properties for comment-thread structure |
-| Education Q&A (Quiz / eduQuestionType=Flashcard) | 2026 | Active rich result; carousel expanded to more languages |
+| Education Q&A (Quiz / eduQuestionType=Flashcard), more languages | 2025-03-17 and 2025-04-01 | Active rich result ([changelog](https://developers.google.com/search/updates), read 2026-12-23) |
 | Review snippet guideline: fake or undisclosed incentivized reviews | 2026-07-24 | New eligibility guideline in the review snippet docs |
 | Book actions (ReadAction / BorrowAction on Book) | Still supported | A phase-out banner added 2025-06-12 was removed 2025-11-05 because a Search feature still uses the markup |
 

@@ -96,8 +96,8 @@ View your quota in the [Google API Console](https://console.cloud.google.com/api
 | Code | Meaning | Action |
 |------|---------|--------|
 | 400 | Malformed URL or request body | Check URL format |
-| 403 | Permission denied or quota exceeded | Add service account as Owner in GSC, or check quota |
-| 429 | Rate limit exceeded | Back off and retry with exponential delay |
+| 403 | Permission denied, URL ownership not verified | Add service account as Owner in GSC |
+| 429 | Quota or rate limit exceeded ([Google](https://developers.google.com/search/apis/indexing-api/v3/core-errors), read 2026-12-23) | Back off; when the daily quota is spent, continue the next day |
 | 500/503 | Server error | Retry with exponential backoff |
 
 ## Best Practices

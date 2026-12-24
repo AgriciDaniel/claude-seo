@@ -191,3 +191,22 @@ def test_cli_rejects_a_value_that_is_not_a_language_code(value, capsys) -> None:
 @pytest.mark.parametrize("value", ["en", "pt-BR", "zh-Hant", "zh-Hant-TW", "fil", "es-419"])
 def test_language_code_accepts_bcp47_looking_tags(value) -> None:
     assert nlp_analyze.language_code(f" {value} ") == value
+
+
+def test_the_plan_names_the_doubt_about_the_price(monkeypatch) -> None:
+    """The page heads $1.00 with "Price per 1,000-character unit"; the script reads it as per 1,000 units.
+
+    https://cloud.google.com/products/natural-language/pricing, read 2026-12-23.
+    """
+    seen = {}
+
+    def stop(*_args, **kwargs):
+        seen.update(kwargs)
+        raise SystemExit(3)
+
+    monkeypatch.setattr(nlp_analyze.approval_gate, "gate_or_exit", stop)
+    with pytest.raises(SystemExit):
+        nlp_analyze.analyze_text("Some text", features=["entities"], api_key="DUMMY")
+    assert seen["max_cost_usd"] == "0.01"
+    assert any("list price $0.001" in line for line in seen["details"])
+    assert any("price not certain" in line and "1,000 times as much" in line for line in seen["details"])

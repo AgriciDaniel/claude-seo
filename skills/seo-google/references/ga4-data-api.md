@@ -62,10 +62,16 @@ The Google Analytics Data API v1beta provides programmatic access to GA4 report 
 | `sessionSource` | Traffic source (e.g., `google`) |
 | `sessionMedium` | Traffic medium (e.g., `organic`) |
 | `sessionDefaultChannelGroup` | Channel grouping (exact names, e.g., `Organic Search`, `AI Assistant`) |
-| `country` | User country |
+| `country` | User country by name (e.g., `United States`) |
+| `countryId` | User country as ISO code (e.g., `US`) |
 | `deviceCategory` | `desktop`, `mobile`, `tablet` |
 | `hostName` | Domain name |
 | `pageReferrer` | Referrer URL |
+
+UK visits from Google's AI features: filter `fullPageUrl` with `CONTAINS` on
+`googsrc=ai-uk`. Google adds this parameter for UK users only and not to ads
+([Google](https://developers.google.com/search/docs/monitor-debug/identify-google-search-traffic),
+page dated 2026-12-01, read 2026-12-23).
 
 ## SEO-Relevant Metrics
 
@@ -106,7 +112,7 @@ Match types: `EXACT`, `BEGINS_WITH`, `ENDS_WITH`, `CONTAINS`, `FULL_REGEXP`, `PA
 {
   "andGroup": {
     "expressions": [
-      { "filter": { "fieldName": "country", "stringFilter": { "matchType": "EXACT", "value": "US" }}},
+      { "filter": { "fieldName": "countryId", "stringFilter": { "matchType": "EXACT", "value": "US" }}},
       { "filter": { "fieldName": "deviceCategory", "stringFilter": { "matchType": "EXACT", "value": "mobile" }}}
     ]
   }

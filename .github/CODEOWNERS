@@ -34,6 +34,7 @@ CITATION.cff                        @AgriciDaniel
 .github/                            @AgriciDaniel
 evals/                              @AgriciDaniel
 data/facts.json                     @AgriciDaniel
+data/claims.json                    @AgriciDaniel
 .gitleaksignore                     @AgriciDaniel
 tests/test_manifest_consistency.py  @AgriciDaniel
 tests/test_repo_rules.py            @AgriciDaniel

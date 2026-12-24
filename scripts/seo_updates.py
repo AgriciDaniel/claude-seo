@@ -34,6 +34,12 @@ such an update can change any day. Text output prints the warning to stderr.
 rolling out on that date. A core, spam or Discover update from before December
 2025 may have no recorded end date. It is then kept too, for a date before
 December 2025, and marked ``end_date_unknown``: it may have ended earlier.
+
+``date`` is the day of the announcement. When the rollout began on another day,
+``released`` has it. ``shares_weeks_with`` names every other rollout that ran
+during an update or in the 7 days before or after it, because those weeks are the
+ones Google says to compare. ``first_full_week_ends`` is the first day on which a
+full week of data after the end exists.
 """
 
 from __future__ import annotations
@@ -41,7 +47,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Iterable
 
@@ -91,6 +97,36 @@ def _end_unknown(update: dict) -> bool:
     """True for a finished rollout whose end date the ledger does not have."""
     return (update.get("kind") in ROLLOUT_KINDS and not update.get("completed")
             and not _is_open(update))
+
+
+def _window(update: dict) -> tuple[date, date] | None:
+    """First and last day of a rollout, or None when either is not known.
+
+    ``released`` null means announced only. A running update has no last day yet.
+    """
+    if update.get("kind") not in ROLLOUT_KINDS or _end_unknown(update):
+        return None
+    start = update.get("released", update["date"])
+    if start is None:
+        return None
+    end = update.get("completed")
+    return date.fromisoformat(start), date.fromisoformat(end) if end else date.max
+
+
+def with_weeks(update: dict, ledger: list[dict]) -> dict:
+    """Add the rollouts that touch the weeks needed to judge this one, and the first clean date."""
+    window = _window(update)
+    if window is None:
+        return update
+    week = timedelta(days=7)
+    first = window[0] - week
+    last = window[1] if window[1] == date.max else window[1] + week
+    shared = [other["name"] for other in ledger
+              if other is not update and (span := _window(other)) and span[0] <= last and span[1] >= first]
+    extra: dict = {"shares_weeks_with": shared} if shared else {}
+    if window[1] != date.max:
+        extra["first_full_week_ends"] = last.isoformat()
+    return {**update, **extra}
 
 
 def ledger_state(data: dict, today: date | None = None) -> dict:
@@ -231,7 +267,8 @@ def main() -> int:
     # Keep the full match count: a silently cut list reads as "no such update".
     filtered = matching[: args.limit] if args.limit else matching
     truncated = len(filtered) < len(matching)
-    filtered = [{**u, "end_date_unknown": True} if _end_unknown(u) else u for u in filtered]
+    filtered = [{**u, "end_date_unknown": True} if _end_unknown(u) else with_weeks(u, data["updates"])
+                for u in filtered]
 
     if args.json:
         json.dump(
@@ -262,10 +299,14 @@ def main() -> int:
     print()
     for u in filtered:
         print(f"  {u['date']}  [{u['kind']:<10}]  {u['name']}")
+        if u.get("released"):
+            print(f"      released: {u['released']}")
         if u.get("completed"):
             print(f"      completed: {u['completed']}")
         elif u.get("end_date_unknown"):
             print("      completed: end date unknown, not recorded in this ledger")
+        if u.get("shares_weeks_with"):
+            print(f"      shares weeks with: {', '.join(u['shares_weeks_with'])}")
         print(f"      source: {u['source']}")
         print(f"      notes:  {u['notes']}")
         print()

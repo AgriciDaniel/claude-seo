@@ -47,7 +47,7 @@ DataForSEO charges per API call. Be efficient:
 
 **Before every DataForSEO MCP call**, run cost estimation:
 ```
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N]
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]
 ```
 
 - If `"status": "approved"` → proceed with the API call
@@ -121,6 +121,8 @@ Fetch live Google organic search results.
 
 **Parameters:** `keyword`, `location_name`, `language_code`, `device` ("desktop"), `depth` (use 100; the tool's default is 10, and DataForSEO allows 200), `search_engine` ("google"; "bing" and "yahoo" also work)
 
+Server 2.8.10 also sends `max_crawl_pages` (default 1, maximum 7), so depth 100 returns about 10 results, not 100 ([DataForSEO](https://dataforseo.com/help-center/what-is-max-crawl-pages-and-how-does-it-work), read 2026-12-23; no paid test). Say how many came back; never write "not in the top 100".
+
 Search operators such as `site:` in the keyword multiply the price by 5 per operator. Tell the user first.
 
 **Output:** Rank, URL, title, description, domain, featured snippets, AI overview references, People Also Ask.
@@ -131,7 +133,7 @@ Fetch YouTube search results.
 
 **MCP tools:** `serp_youtube_organic_live_advanced`
 
-**Parameters:** `keyword`, `location_name`, `language_code`, `block_depth` (20)
+**Parameters:** `keyword`, `location_name`, `language_code`, `block_depth` (20; each further 20 results cost another $0.002)
 
 **Output:** Video title, channel, views, upload date, description, URL.
 

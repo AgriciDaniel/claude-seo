@@ -1,5 +1,5 @@
 {
-  "about": "Facts from outside that can change, one row per fact. The value itself lives only in the named files; this list says where it came from and when to look again. A weekly job runs .github/scripts/due_facts.py and fails when a row is overdue.",
+  "about": "Facts from outside that can change, one row per fact. The value itself lives in the named files; this list says where it came from and when to look again. For facts that a user acts on, states repeats the exact words, so changing one side alone fails a test. A weekly job runs .github/scripts/due_facts.py and fails when a row is overdue.",
   "fields": {
     "id": "Short name, unique.",
     "fact": "What we say, in one line.",
@@ -8,7 +8,9 @@
     "page_date": "Date shown on the page (YYYY, YYYY-MM or YYYY-MM-DD), null when it shows none.",
     "checked": "Day somebody opened the source and compared it with the files.",
     "recheck": "Day to open it again.",
-    "note": "Optional: what to do then."
+    "note": "Optional: what to do then.",
+    "states": "Optional: per file, the exact words that must stand in it. Change them only together with sources, page_date and checked.",
+    "quotes": "Optional: per source page, the words we quote from it. checked is the day they were read there. data/claims.json needs them for every quote of Google; .github/scripts/claim_sentences.py --online looks for them on the page."
   },
   "facts": [
     {
@@ -35,9 +37,9 @@
         "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history"
       ],
       "page_date": null,
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-01-05",
-      "note": "Set completed in the entry when the dashboard says the rollout is complete, and bump last_verified"
+      "note": "Set released when it starts and completed when the dashboard says the rollout is complete, and bump last_verified"
     },
     {
       "id": "brave-webmcp",
@@ -67,15 +69,17 @@
     },
     {
       "id": "php-releases",
-      "fact": "Newest PHP releases: 8.6.1, 8.5.14, 8.4.29, 8.3.38, 8.2.37",
+      "fact": "Newest PHP releases: 8.6.1, 8.5.14, 8.4.29, 8.3.38, 8.2.37; 8.2 support ends 2026-12-31",
       "files": [
         "skills/seo-technical/references/stack-cve-exposure.md"
       ],
       "sources": [
-        "https://www.php.net/archive/2026.php"
+        "https://www.php.net/archive/2026.php",
+        "https://github.com/php/php-src/security/advisories",
+        "https://www.php.net/supported-versions.php"
       ],
       "page_date": "2026-12-17",
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-01-15"
     },
     {
@@ -115,9 +119,19 @@
         "https://support.google.com/webmasters/answer/6211453"
       ],
       "page_date": null,
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-01-22",
-      "note": "Check every month"
+      "note": "Check every month",
+      "states": {
+        "skills/seo-google/references/search-console-api.md": [
+          "| 2025-05-13 to 2026-04-27 | Performance |",
+          "| 2026-02-28, 03-01 | Bulk data export, some properties | Both days are missing and will not come back |",
+          "| 2026-04-16 to 04-27 | Performance, \"Job listing\" and \"Job details\" | No clicks and impressions reported |",
+          "| 2026-05-07 to 05-08, 05-21, 06-24, 08-13 | Discover |",
+          "| 2026-11-09 to 11-11 | Generative AI in Search |",
+          "FAQ impressions fall from 2026-05-07: Google no longer shows FAQ rich results"
+        ]
+      }
     },
     {
       "id": "lighthouse-version",
@@ -186,7 +200,12 @@
       ],
       "page_date": "2026-04-14",
       "checked": "2026-12-22",
-      "recheck": "2027-02-01"
+      "recheck": "2027-02-01",
+      "quotes": {
+        "https://support.google.com/merchants/answer/16989427": [
+          "Needs attention"
+        ]
+      }
     },
     {
       "id": "training-preference-draft",
@@ -282,7 +301,12 @@
       ],
       "page_date": "2026-12-02",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide": [
+          "Search generative AI features"
+        ]
+      }
     },
     {
       "id": "ai-guide-content-rules",
@@ -291,14 +315,31 @@
         "skills/seo-cluster/SKILL.md",
         "skills/seo-programmatic/SKILL.md",
         "skills/seo-content-brief/references/page-type-templates.md",
-        "skills/seo-content/SKILL.md"
+        "skills/seo-content/SKILL.md",
+        "skills/seo-geo/SKILL.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md",
+        "skills/seo-geo/references/llmstxt-evidence.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide"
       ],
       "page_date": "2026-12-02",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide": [
+          "primarily to manipulate rankings or generative AI responses",
+          "optimizing for generative AI features",
+          "Structured data isn't required for generative AI search, and there's no special schema.org markup you need to add.",
+          "optimizing for generative AI search is optimizing for the search experience, and thus still SEO",
+          "From Google Search's perspective, optimizing for generative AI search is optimizing for the search experience, and thus still SEO.",
+          "Generative AI fundamentals",
+          "7 Tips for First-Time Homebuyers",
+          "Why We Waived the Inspection & Saved Money: A Look Inside the Sewer Line",
+          "You don't need to create new machine readable files, AI text files, markup, or Markdown to appear in Google Search (including its generative AI capabilities), as Google Search itself doesn't use them.",
+          "will neither harm nor help your site's visibility or rankings in Google Search, as Google Search ignores them."
+        ]
+      }
     },
     {
       "id": "ai-overviews-local-queries",
@@ -427,14 +468,21 @@
       "fact": "Preferred sources are now called favorites",
       "files": [
         "data/google-updates.json",
-        "skills/seo-plan/assets/publisher.md"
+        "skills/seo-plan/assets/publisher.md",
+        "skills/seo-geo/references/google-and-bing-controls.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/appearance/favorites"
       ],
       "page_date": "2026-12-04",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/favorites": [
+          "Add to favorites",
+          "Preferred Sources"
+        ]
+      }
     },
     {
       "id": "firecrawl-credits",
@@ -452,7 +500,7 @@
     },
     {
       "id": "firecrawl-pin",
-      "fact": "firecrawl-mcp stays at 3.11.0; the newest, 3.46.0, needs Node 22.18",
+      "fact": "firecrawl-mcp stays at 3.11.0; the newest, 3.47.0, needs Node 22.18",
       "files": [
         "extensions/firecrawl/install.sh"
       ],
@@ -482,7 +530,8 @@
       "id": "google-ai-controls",
       "fact": "How a site controls its content in Google's generative AI features",
       "files": [
-        "skills/seo-geo/references/google-and-bing-controls.md"
+        "skills/seo-geo/references/google-and-bing-controls.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/gen-ai-controls",
@@ -490,7 +539,12 @@
       ],
       "page_date": "2026-12-02",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/gen-ai-controls": [
+          "Search generative AI"
+        ]
+      }
     },
     {
       "id": "gsc-api-generative-ai",
@@ -524,14 +578,23 @@
       "fact": "Image pixel minimum and the Product and Offer rules for merchant listings",
       "files": [
         "skills/seo-ecommerce/references/product-rules.md",
-        "scripts/schema_ecommerce_validate.py"
+        "scripts/schema_ecommerce_validate.py",
+        "skills/seo-ecommerce/references/product-comparison-matrix.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/appearance/structured-data/merchant-listing"
       ],
       "page_date": "2026-09-08",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/merchant-listing": [
+          "only support pages that focus on a single product (or multiple variants of the same product)",
+          "adding markup to product pages instead of pages that list products or a category of products",
+          "isn't supported automatically as a subtype of Product",
+          "for best results"
+        ]
+      }
     },
     {
       "id": "merchant-policy-markup",
@@ -568,14 +631,26 @@
       "files": [
         "skills/seo/references/eeat-framework.md",
         "skills/seo-hreflang/references/machine-translation-qa.md",
-        "data/google-updates.json"
+        "data/google-updates.json",
+        "skills/seo/references/quality-gates.md"
       ],
       "sources": [
         "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf"
       ],
       "page_date": "2026-12-10",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://static.googleusercontent.com/media/guidelines.raterhub.com/en//searchqualityevaluatorguidelines.pdf": [
+          "no matter how they are created",
+          "No single rating can directly impact how a particular webpage, website, or result appears in Google Search",
+          "Pages with fake dates that trick readers into thinking old content is new",
+          "the use of Generative AI tools alone does not determine the level of effort or Page Quality rating",
+          "Updating a page often does not make a page High Quality.",
+          "Using automated tools (generative AI or otherwise) as a low-effort way to produce many pages that add little-to-no value for website visitors as compared to other pages on the web on the same topic.",
+          "many pages"
+        ]
+      }
     },
     {
       "id": "indexnow-engines",
@@ -609,13 +684,14 @@
       "fact": "AI Overview visibility correlates 0.664 with branded web mentions and 0.218 with backlinks",
       "files": [
         "skills/seo-geo/references/ai-search-studies.md",
+        "skills/seo-local/SKILL.md",
         "skills/seo/references/thinking-framework.md"
       ],
       "sources": [
         "https://ahrefs.com/blog/ai-overview-brand-correlation/"
       ],
       "page_date": "2026-04-27",
-      "checked": "2026-12-22",
+      "checked": "2026-12-24",
       "recheck": "2027-06-01"
     },
     {
@@ -635,16 +711,23 @@
       "id": "cloud-nlp-units",
       "fact": "Cloud Natural Language units, prices and the 1,000,000 byte limit",
       "files": [
-        "skills/seo-google/references/nlp-api.md"
+        "skills/seo-google/references/nlp-api.md",
+        "scripts/nlp_analyze.py"
       ],
       "sources": [
         "https://cloud.google.com/products/natural-language/pricing",
-        "https://docs.cloud.google.com/natural-language/quotas"
+        "https://docs.cloud.google.com/natural-language/quotas",
+        "https://web.archive.org/web/20260411060652/https://cloud.google.com/natural-language/pricing"
       ],
       "page_date": "2026-12-16",
-      "checked": "2026-12-22",
+      "checked": "2026-12-23",
       "recheck": "2027-06-01",
-      "note": "page date taken from the audit"
+      "note": "The page prints $1.00 under Price per 1,000-character unit; read as per 1,000 units",
+      "quotes": {
+        "https://cloud.google.com/products/natural-language/pricing": [
+          "Price per 1,000-character unit"
+        ]
+      }
     },
     {
       "id": "crux-history-periods",
@@ -805,7 +888,12 @@
       ],
       "page_date": "2026-12-01",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content": [
+          "also applies to metadata like `<title>` elements, meta description elements, structured data, and alternate texts for images"
+        ]
+      }
     },
     {
       "id": "google-ads-quota",
@@ -838,27 +926,26 @@
       "id": "helpful-content-guidance",
       "fact": "Invented creator profiles are deception; the four content attributes",
       "files": [
-        "skills/seo/references/eeat-framework.md"
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo-content/SKILL.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md",
+        "agents/seo-content.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/creating-helpful-content"
       ],
       "page_date": "2026-10-05",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
-    },
-    {
-      "id": "hook-onfailure-version",
-      "fact": "The hook field onFailure needs Claude Code 2.1.295",
-      "files": [
-        "docs/INSTALLATION.md"
-      ],
-      "sources": [
-        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
-      ],
-      "page_date": null,
-      "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/creating-helpful-content": [
+          "a form of deception",
+          "strongly encourage[s]",
+          "where readers might expect it",
+          "trust is most important",
+          "Your Money or Your Life"
+        ]
+      }
     },
     {
       "id": "knowledge-graph-migration",
@@ -907,14 +994,22 @@
       "fact": "No target word count; keywords in the URL have hardly any effect",
       "files": [
         "skills/seo/references/quality-gates.md",
-        "skills/seo-content-brief/references/keyword-density.md"
+        "skills/seo-content-brief/references/keyword-density.md",
+        "skills/seo-content-brief/SKILL.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
       ],
       "page_date": "2026-12-01",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/seo-starter-guide": [
+          "there's no magical word count target, minimum or maximum",
+          "have hardly any effect beyond appearing in breadcrumbs",
+          "alone have hardly any effect beyond appearing in breadcrumbs"
+        ]
+      }
     },
     {
       "id": "nominatim-policy",
@@ -946,7 +1041,9 @@
       "id": "review-markup-rules",
       "fact": "Review markup: one product, no ratings from other sites, not for a list",
       "files": [
-        "skills/seo-competitor-pages/SKILL.md"
+        "skills/seo-competitor-pages/SKILL.md",
+        "skills/seo-maps/SKILL.md",
+        "skills/seo-schema/SKILL.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/appearance/structured-data/product-snippet",
@@ -954,7 +1051,20 @@
       ],
       "page_date": "2026-09-08",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/product-snippet": [
+          "Product rich results only support pages that focus on a single product"
+        ],
+        "https://developers.google.com/search/docs/appearance/structured-data/review-snippet": [
+          "Don't aggregate reviews or ratings from other websites.",
+          "not about a category or a list of items",
+          "through an embedded third-party widget",
+          "ineligible for star review feature",
+          "If the entity that's being reviewed controls the reviews about itself, their pages that use LocalBusiness or any other type of Organization structured data are ineligible for star review feature",
+          "Ratings must be sourced directly from users."
+        ]
+      }
     },
     {
       "id": "shopify-signature-periods",
@@ -994,20 +1104,36 @@
       ],
       "page_date": "2026-04-20",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/title-link": [
+          "no limit on how long a `<title>` element can be"
+        ]
+      }
     },
     {
       "id": "wait-after-core-update",
       "fact": "Judge a core update only after it finished plus at least a week",
       "files": [
+        "skills/seo/references/google-update-analysis.md",
         "skills/seo-content/SKILL.md"
       ],
       "sources": [
-        "https://developers.google.com/search/docs/ranking/stay-informed"
+        "https://developers.google.com/search/docs/ranking/stay-informed",
+        "https://developers.google.com/search/docs/appearance/core-updates"
       ],
       "page_date": "2026-12-01",
-      "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "checked": "2026-12-23",
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/core-updates": [
+          "quick fix",
+          "Deleting content is a last resort"
+        ],
+        "https://developers.google.com/search/docs/ranking/stay-informed": [
+          "plus at least a week of post-rollout data"
+        ]
+      }
     },
     {
       "id": "youtube-quota",
@@ -1027,14 +1153,32 @@
       "id": "whitespark-ranking-factors",
       "fact": "Whitespark local ranking factors survey, 2026 edition",
       "files": [
-        "skills/seo/references/local-seo-signals.md"
+        "skills/seo/references/local-seo-signals.md",
+        "skills/seo-local/SKILL.md",
+        "skills/seo-plan/assets/local-service.md"
       ],
       "sources": [
-        "https://whitespark.ca/local-search-ranking-factors/"
+        "https://whitespark.ca/local-search-ranking-factors/",
+        "https://static.whitespark.ca/lsrf-2026/ranking-factor-groups.png",
+        "https://static.whitespark.ca/lsrf-2026/change-over-time.png"
       ],
       "page_date": "2025-11-06",
-      "checked": "2026-12-22",
-      "recheck": "2027-11-01"
+      "checked": "2026-12-23",
+      "recheck": "2027-11-01",
+      "note": "The shares stand only in the two images",
+      "states": {
+        "skills/seo/references/local-seo-signals.md": [
+          "| GBP signals | **32%** | 31% | 7% | 12% |",
+          "| Review signals | **20%** | 17% | 6% | 16% |",
+          "| On-page signals | 15% | 18% | 33% | 24% |",
+          "| Behavioural signals | 9% | 9% | 10% | 4% |",
+          "| Link signals | 8% | 11% | 24% | 13% |"
+        ],
+        "skills/seo-local/SKILL.md": [
+          "| GBP signals share of local pack weight | 32% |",
+          "**24% of local organic ranking**"
+        ]
+      }
     },
     {
       "id": "gemini-image-prices",
@@ -1064,7 +1208,13 @@
       ],
       "page_date": null,
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://ai.google.dev/gemini-api/docs/image-generation": [
+          "Use Nano Banana 3 for new projects",
+          "Not supported"
+        ]
+      }
     },
     {
       "id": "gemini-25-image-shutdown",
@@ -1103,7 +1253,12 @@
       ],
       "page_date": "2026-10-06",
       "checked": "2026-12-22",
-      "recheck": "2027-03-01"
+      "recheck": "2027-03-01",
+      "quotes": {
+        "https://developer.chrome.com/blog/jpeg-xl-in-chrome": [
+          "Chrome is shipping decoding support for the JPEG XL (.jxl) image format starting from Chrome 155"
+        ]
+      }
     },
     {
       "id": "google-images-discover-rules",
@@ -1117,7 +1272,17 @@
       ],
       "page_date": "2026-12-01",
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/google-images": [
+          "BMP, GIF, JPEG, PNG, WebP, SVG, and AVIF",
+          "You can influence which image gets selected by providing your preferred image through one of the following metadata sources"
+        ],
+        "https://developers.google.com/search/docs/appearance/google-discover": [
+          "At least 1200 px wide",
+          "Enabled by the max-image-preview:large setting"
+        ]
+      }
     },
     {
       "id": "merchant-ai-image-label",
@@ -1131,7 +1296,1009 @@
       ],
       "page_date": null,
       "checked": "2026-12-22",
-      "recheck": "2027-06-01"
+      "recheck": "2027-06-01",
+      "quotes": {
+        "https://support.google.com/merchants/answer/14743464": [
+          "All images created using generative AI must contain meta data indicating that the image was AI-generated",
+          "Don't remove embedded metadata tags"
+        ]
+      }
+    },
+    {
+      "id": "googsrc-ai-uk",
+      "fact": "UK visits from Google's AI features carry googsrc=ai-uk",
+      "files": [
+        "skills/seo-geo/SKILL.md",
+        "skills/seo-google/references/ga4-data-api.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/monitor-debug/identify-google-search-traffic"
+      ],
+      "page_date": "2026-12-01",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "google-sign-in-after-page-3",
+      "fact": "SEOs report a sign-in page for signed-out visitors past results page 3 since 2026-12-16",
+      "files": [
+        "skills/seo/references/google-update-analysis.md"
+      ],
+      "sources": [
+        "https://www.seroundtable.com/google-search-login-30-results-42783.html"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-01-17",
+      "note": "Not a Google statement. Remove the line when trackers read past page 3 again"
+    },
+    {
+      "id": "retired-feature-markup",
+      "fact": "Which markup Google's retired Vehicle Listing, Estimated Salary and Learning Video results used",
+      "files": [
+        "skills/seo-schema/references/deprecated-types-2024-2026.md",
+        "scripts/schema_ecommerce_validate.py",
+        "hooks/validate-schema.py"
+      ],
+      "sources": [
+        "https://developers.google.com/search/blog/2025/06/simplifying-search-results",
+        "https://web.archive.org/web/20250620/https://developers.google.com/search/docs/appearance/structured-data/vehicle-listing",
+        "https://web.archive.org/web/20250620/https://developers.google.com/search/docs/appearance/structured-data/estimated-salary",
+        "https://web.archive.org/web/20250620/https://developers.google.com/search/docs/appearance/structured-data/learning-video"
+      ],
+      "page_date": "2025-06",
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-schema/references/deprecated-types-2024-2026.md": [
+          "`Car`, `Offer`, `Occupation` and `VideoObject` are still valid, so report them only as Info"
+        ]
+      }
+    },
+    {
+      "id": "google-site-reputation-policy",
+      "fact": "The test of the site reputation policy is use of the host's ranking signals",
+      "files": [
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo-plan/assets/publisher.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/essentials/spam-policies"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-plan/assets/publisher.md": [
+          "Own staff working on it does not change that by itself"
+        ]
+      },
+      "quotes": {
+        "https://developers.google.com/search/docs/essentials/spam-policies": [
+          "mainly because of that host's already-established ranking signals"
+        ]
+      }
+    },
+    {
+      "id": "https-and-ranking",
+      "fact": "Google says page experience aspects beyond Core Web Vitals do not directly help ranking",
+      "files": [
+        "scripts/transport_check.py",
+        "skills/seo-technical/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/page-experience",
+        "https://developers.google.com/search/blog/2014/08/https-as-ranking-signal"
+      ],
+      "page_date": "2026-09-22",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo-technical/SKILL.md": [
+          "don't directly help your website rank higher in search results",
+          "do not sell it as a ranking gain today"
+        ]
+      },
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/page-experience": [
+          "don't directly help your website rank higher in search results"
+        ],
+        "https://developers.google.com/search/blog/2014/08/https-as-ranking-signal": [
+          "very lightweight signal"
+        ]
+      }
+    },
+    {
+      "id": "google-image-filename",
+      "fact": "File names give Google very light clues about an image",
+      "files": [
+        "skills/seo-images/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/google-images"
+      ],
+      "page_date": "2026-03-02",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo-images/SKILL.md": [
+          "| Filename | **LOW** (Google: \"very light clues\""
+        ]
+      },
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/google-images": [
+          "very light clues"
+        ]
+      }
+    },
+    {
+      "id": "brightlocal-review-survey",
+      "fact": "BrightLocal consumer review survey, 2026 edition",
+      "files": [
+        "skills/seo/references/local-seo-signals.md",
+        "skills/seo-local/SKILL.md"
+      ],
+      "sources": [
+        "https://www.brightlocal.com/research/local-consumer-review-survey/"
+      ],
+      "page_date": "2026-10-21",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-01",
+      "note": "A new edition usually comes out in February",
+      "states": {
+        "skills/seo-local/SKILL.md": [
+          "80% are likely to use a business that responds to all reviews"
+        ]
+      }
+    },
+    {
+      "id": "google-local-business-markup",
+      "fact": "LocalBusiness properties, and ratings only for sites that review other businesses",
+      "files": [
+        "skills/seo/references/local-schema-types.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/local-business"
+      ],
+      "page_date": "2026-09-08",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/local-business": [
+          "only recommended for sites that capture reviews about other local businesses"
+        ]
+      }
+    },
+    {
+      "id": "google-post-types",
+      "fact": "Google Posts have three types: update, offer, event",
+      "files": [
+        "skills/seo/references/maps-gbp-checklist.md"
+      ],
+      "sources": [
+        "https://support.google.com/business/answer/7342169"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "google-ads-month-enum",
+      "fact": "Google Ads months start at 2 for January",
+      "files": [
+        "scripts/keyword_planner.py"
+      ],
+      "sources": [
+        "https://github.com/googleapis/googleapis/blob/master/google/ads/googleads/v26/enums/month_of_year.proto"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-11-01",
+      "note": "Check when the google-ads library moves to a new API version"
+    },
+    {
+      "id": "crux-ad-metrics",
+      "fact": "Four experimental ad metrics in CrUX, not Core Web Vitals",
+      "files": [
+        "skills/seo-google/references/pagespeed-crux-api.md"
+      ],
+      "sources": [
+        "https://developer.chrome.com/blog/crux-ad-metrics"
+      ],
+      "page_date": "2026-09-15",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "gsc-ai-discover-dimensions",
+      "fact": "The generative AI report for Discover has no device dimension",
+      "files": [
+        "scripts/gsc_query.py",
+        "skills/seo-google/references/search-console-api.md",
+        "skills/seo-google/SKILL.md"
+      ],
+      "sources": [
+        "https://support.google.com/webmasters/answer/16983858"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "ga4-generative-ai-pages",
+      "fact": "GA4 has a Generative AI pages report since 2026-12-10",
+      "files": [
+        "skills/seo-google/SKILL.md"
+      ],
+      "sources": [
+        "https://support.google.com/analytics/answer/9164320"
+      ],
+      "page_date": "2026-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "indexing-api-errors",
+      "fact": "Indexing API: 403 is missing ownership, 429 is a spent quota",
+      "files": [
+        "skills/seo-google/references/indexing-api.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/apis/indexing-api/v3/core-errors"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-google/references/indexing-api.md": [
+          "| 403 | Permission denied, URL ownership not verified |",
+          "| 429 | Quota or rate limit exceeded"
+        ]
+      }
+    },
+    {
+      "id": "youtube-view-counts",
+      "fact": "YouTube changed how public views count on 2026-08-27 and 2026-11-16",
+      "files": [
+        "skills/seo-google/references/youtube-api.md"
+      ],
+      "sources": [
+        "https://developers.google.com/youtube/v3/revision_history"
+      ],
+      "page_date": "2026-11-16",
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "llmstxt-proposal-version",
+      "fact": "llms.txt proposal v2.1: H3 allowed in the top section, Base URL line, no Optional section",
+      "files": [
+        "scripts/agentic_check.py",
+        "skills/seo-agentic/references/discovery-and-markdown.md"
+      ],
+      "sources": [
+        "https://llmstxt.org/changes.html"
+      ],
+      "page_date": "2026-11",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-agentic/references/discovery-and-markdown.md": [
+          "The special `## Optional` section is no longer part of the proposal"
+        ]
+      }
+    },
+    {
+      "id": "ard-spec-version",
+      "fact": "Agentic Resource Discovery spec v1.0; Lighthouse 13.9.1 checks 0.91",
+      "files": [
+        "skills/seo-agentic/references/vendor-matrix.md",
+        "skills/seo-agentic/references/discovery-and-markdown.md"
+      ],
+      "sources": [
+        "https://agenticresourcediscovery.org/spec/"
+      ],
+      "page_date": "2026-12-17",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "indexnow-key-format",
+      "fact": "IndexNow key: 8 to 128 letters, digits or dashes",
+      "files": [
+        "scripts/indexnow_submit.py",
+        "skills/seo-bing/SKILL.md"
+      ],
+      "sources": [
+        "https://www.indexnow.org/documentation"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "google-robots-size-limit",
+      "fact": "Google reads the first 500 KiB of robots.txt",
+      "files": [
+        "scripts/agentic_check.py",
+        "skills/seo-geo/references/ai-crawlers.md",
+        "skills/seo-agentic/references/access-policy.md"
+      ],
+      "sources": [
+        "https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-geo/references/ai-crawlers.md": [
+          "Google reads only the first 500 KiB of a robots.txt file"
+        ],
+        "scripts/agentic_check.py": [
+          "Google ignores everything after the first 500 KiB"
+        ]
+      },
+      "quotes": {
+        "https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec": [
+          "no restrictions"
+        ]
+      }
+    },
+    {
+      "id": "duckassistbot",
+      "fact": "DuckAssistBot: not for training, robots.txt change after 72 hours",
+      "files": [
+        "skills/seo-geo/references/ai-crawlers.md",
+        "scripts/agentic_check.py"
+      ],
+      "sources": [
+        "https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo-geo/references/ai-crawlers.md": [
+          "not used for training, no effect on organic results | honoured, a change takes effect after 72 hours"
+        ],
+        "scripts/agentic_check.py": [
+          "honours; a change takes effect after 72 hours"
+        ]
+      }
+    },
+    {
+      "id": "gmail-reservation-fields",
+      "fact": "Required fields of Gmail's reservation markup",
+      "files": [
+        "scripts/schema_generate.py"
+      ],
+      "sources": [
+        "https://developers.google.com/workspace/gmail/markup/reference/train-reservation",
+        "https://developers.google.com/workspace/gmail/markup/reference/rental-car",
+        "https://developers.google.com/workspace/gmail/markup/reference/flight-reservation",
+        "https://developers.google.com/workspace/gmail/markup/reference/event-reservation"
+      ],
+      "page_date": "2026-09-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "matomo-token-rights",
+      "fact": "Up to Matomo 5 a token inherits the rights of its user; Matomo 6 has access levels",
+      "files": [
+        "extensions/matomo/docs/MATOMO-SETUP.md"
+      ],
+      "sources": [
+        "https://matomo.org/faq/general/faq_114/",
+        "https://matomo.org/faq/how-to/faq_113/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "ucp-entry-versions",
+      "fact": "Since UCP 2026-08-25 a dev.ucp entry has the version of its profile",
+      "files": [
+        "scripts/ucp_check.py",
+        "skills/seo-ecommerce/references/ucp-universal-commerce-protocol.md"
+      ],
+      "sources": [
+        "https://ucp.dev/2026-08-25/specification/overview/"
+      ],
+      "page_date": "2026-08-25",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-ecommerce/references/ucp-universal-commerce-protocol.md": [
+          "Since release 2026-08-25 every `dev.ucp.*` entry has the same version as `ucp.version`"
+        ],
+        "scripts/ucp_check.py": [
+          "ONE_VERSION_PER_PROFILE_SINCE = \"2026-08-25\""
+        ]
+      }
+    },
+    {
+      "id": "google-structured-data-gallery",
+      "fact": "Structured data features that Google Search supports",
+      "files": [
+        "skills/seo/references/schema-types.md",
+        "skills/seo-schema/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/search-gallery"
+      ],
+      "page_date": "2026-10-16",
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23"
+    },
+    {
+      "id": "dataforseo-max-crawl-pages",
+      "fact": "Server 2.8.10 sends max_crawl_pages 1 by default (maximum 7), so depth 100 returns about 10 results",
+      "files": [
+        "skills/seo-dataforseo/SKILL.md",
+        "skills/seo-images/SKILL.md"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/dataforseo-mcp-server",
+        "https://dataforseo.com/help-center/what-is-max-crawl-pages-and-how-does-it-work"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23",
+      "note": "Read from code and docs; no paid call was made"
+    },
+    {
+      "id": "dataforseo-size-fields",
+      "fact": "DataForSEO bills YouTube organic per 20 results of block_depth and Google Organic per crawled page of max_crawl_pages; without limit, keyword_ideas returns up to 700 rows and top_searches up to 1,000; a request is a list of tasks or an object keyed by task id",
+      "files": [
+        "hooks/pretool-guard.py",
+        "scripts/dataforseo_costs.py",
+        "skills/seo-dataforseo/references/cost-tiers.md"
+      ],
+      "sources": [
+        "https://docs.dataforseo.com/v3/serp/youtube/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/",
+        "https://docs.dataforseo.com/v3/dataforseo_labs/google/top_searches/live/",
+        "https://docs.dataforseo.com/v3/appendix/ai_optimized_response/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-03-24",
+      "note": "Read from the docs; no paid call was made. Maximums then: block_depth 200 (server 2.8.10 allows 700), max_crawl_pages 100, limit 1,000. The .ai answer defaults to 10 rows.",
+      "states": {
+        "scripts/dataforseo_costs.py": [
+          "\"/v3/dataforseo_labs/google/keyword_ideas/live\": 700",
+          "\"/v3/dataforseo_labs/google/top_searches/live\": 1000"
+        ],
+        "skills/seo-dataforseo/references/cost-tiers.md": [
+          "Google Organic charges each page crawled, at most 100",
+          "billed per started 20 results, default 20"
+        ]
+      }
+    },
+    {
+      "id": "dataforseo-default-depth",
+      "fact": "On every DataForSEO endpoint billed per page or block, the default depth is one block: 10, 20, 40 or 100 results",
+      "files": [
+        "scripts/dataforseo_costs.py",
+        "skills/seo-dataforseo/references/cost-tiers.md"
+      ],
+      "sources": [
+        "https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/google/organic/live/regular/",
+        "https://docs.dataforseo.com/v3/serp/google/images/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/google/maps/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/youtube/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/youtube/video_comments/live/advanced/",
+        "https://docs.dataforseo.com/v3/business_data/google/my_business_updates/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/google/reviews/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/google/extended_reviews/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/google/questions_and_answers/live/",
+        "https://docs.dataforseo.com/v3/business_data/tripadvisor/reviews/task_post/",
+        "https://docs.dataforseo.com/v3/business_data/trustpilot/reviews/task_post/",
+        "https://docs.dataforseo.com/v3/merchant/google/products/task_post/",
+        "https://docs.dataforseo.com/v3/merchant/google/sellers/task_post/",
+        "https://docs.dataforseo.com/v3/merchant/amazon/products/task_post/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-03-24",
+      "note": "tests/test_dataforseo_size_prices.py holds the number for each path (DEFAULT_DEPTH). When a default grows, the price without a size must grow too.",
+      "states": {
+        "skills/seo-dataforseo/references/cost-tiers.md": [
+          "counts one block, which is the vendor's default `depth` on all of them (read 2026-12-24)"
+        ]
+      }
+    },
+    {
+      "id": "dataforseo-server-version",
+      "fact": "DataForSEO marks its 2.x MCP servers as deprecated; the current server is 3.x (3.1.6) with four general tools, and paid calls go through api_request",
+      "files": [
+        "docs/MCP-INTEGRATION.md",
+        "extensions/dataforseo/README.md"
+      ],
+      "sources": [
+        "https://github.com/dataforseo/mcp-server-typescript",
+        "https://github.com/dataforseo/mcp-server-typescript-deprecated"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-03-24",
+      "note": "When the skills move to 3.x, rewrite both paragraphs. npm sets no deprecated flag on 2.x.",
+      "states": {
+        "docs/MCP-INTEGRATION.md": [
+          "DataForSEO marks its 2.x servers as deprecated and offers [server 3.x](https://github.com/dataforseo/mcp-server-typescript) (3.1.6 when read on 2026-12-24) with four general tools"
+        ],
+        "extensions/dataforseo/README.md": [
+          "DataForSEO marks its 2.x servers as deprecated and offers [server 3.x](https://github.com/dataforseo/mcp-server-typescript) (3.1.6 when read on 2026-12-24) with four general tools"
+        ]
+      }
+    },
+    {
+      "id": "psi-default-strategy",
+      "fact": "PageSpeed Insights API v5 tests desktop when no strategy is sent",
+      "files": [
+        "skills/seo-google/references/pagespeed-crux-api.md"
+      ],
+      "sources": [
+        "https://pagespeedonline.googleapis.com/$discovery/rest?version=v5"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-google/references/pagespeed-crux-api.md": [
+          "`DESKTOP` (default) or `MOBILE`"
+        ]
+      }
+    },
+    {
+      "id": "local-pack-mobile-count",
+      "fact": "Sterling Sky: mobile US local packs with 1-2 businesses show 32% as many as normal packs",
+      "files": [
+        "skills/seo/references/local-search-behavior.md"
+      ],
+      "sources": [
+        "https://www.sterlingsky.ca/the-state-of-local-seo-in-2026/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "states": {
+        "skills/seo/references/local-search-behavior.md": [
+          "about 32% as many businesses as normal packs (5,943 against 18,330 unique ones"
+        ]
+      }
+    },
+    {
+      "id": "google-spam-policies",
+      "fact": "Google's spam policies: links, doorways, keyword stuffing, scaled content",
+      "files": [
+        "skills/seo/references/backlink-quality.md",
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo/references/quality-gates.md",
+        "skills/seo-content-brief/references/keyword-density.md",
+        "skills/seo-hreflang/references/machine-translation-qa.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/essentials/spam-policies"
+      ],
+      "page_date": "2026-11-23",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/essentials/spam-policies": [
+          "links with optimized anchor text in articles, guest posts, or press releases distributed on other sites",
+          "using generative AI tools or other similar tools to generate many pages without adding value for users",
+          "substantially similar pages",
+          "that funnel users to one page",
+          "so often that it sounds unnatural",
+          "automated transformations like synonymizing, translating, or other obfuscation techniques"
+        ]
+      }
+    },
+    {
+      "id": "google-mobile-version",
+      "fact": "A mobile version is very strongly recommended, not required",
+      "files": [
+        "skills/seo/references/cwv-thresholds.md",
+        "skills/seo-technical/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing": [
+          "very strongly recommended"
+        ]
+      }
+    },
+    {
+      "id": "google-core-update-announcement",
+      "fact": "Google's words for a broad core update in its announcement",
+      "files": [
+        "skills/seo/references/eeat-framework.md",
+        "skills/seo/references/local-seo-signals.md"
+      ],
+      "sources": [
+        "https://www.seroundtable.com/google-november-2026-core-update-42504.html"
+      ],
+      "page_date": "2026-11-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.seroundtable.com/google-november-2026-core-update-42504.html": [
+          "a regular update designed to better surface relevant, satisfying content for searchers from all types of sites",
+          "designed to better surface relevant, satisfying content for searchers from all types of sites"
+        ]
+      }
+    },
+    {
+      "id": "google-third-party-seo",
+      "fact": "No tool guarantees rankings or sees Google's ranking data",
+      "files": [
+        "skills/seo-content/SKILL.md",
+        "skills/seo-geo/references/google-ai-optimization-guide.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/fundamentals/third-party-seo"
+      ],
+      "page_date": "2026-06-05",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/third-party-seo": [
+          "Using third-party SEO tools, services, and advice,"
+        ]
+      }
+    },
+    {
+      "id": "google-ai-attribution-guide",
+      "fact": "Google has a page on attribution and factuality in its AI features",
+      "files": [
+        "skills/seo-geo/references/google-and-bing-controls.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/fundamentals/gen-ai-attribution-factuality"
+      ],
+      "page_date": "2026-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/fundamentals/gen-ai-attribution-factuality": [
+          "Attribution and factuality in Search generative AI features"
+        ]
+      }
+    },
+    {
+      "id": "mueller-llmstxt",
+      "fact": "John Mueller, 2025-06-17: no AI system currently uses llms.txt",
+      "files": [
+        "skills/seo-geo/references/llmstxt-evidence.md"
+      ],
+      "sources": [
+        "https://www.seroundtable.com/google-ai-llms-txt-39607.html"
+      ],
+      "page_date": "2025-06-18",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.seroundtable.com/google-ai-llms-txt-39607.html": [
+          "No AI system currently uses llms.txt."
+        ]
+      }
+    },
+    {
+      "id": "google-march-2024-result",
+      "fact": "Google reported 45% less low-quality content after the March 2024 updates",
+      "files": [
+        "skills/seo-programmatic/SKILL.md"
+      ],
+      "sources": [
+        "https://blog.google/products/search/google-search-update-march-2024/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://blog.google/products/search/google-search-update-march-2024/": [
+          "45% less low-quality, unoriginal content in search results"
+        ]
+      }
+    },
+    {
+      "id": "google-javascript-structured-data",
+      "fact": "Dynamically generated Product markup makes Shopping crawls less frequent and less reliable",
+      "files": [
+        "skills/seo-schema/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/generate-structured-data-with-javascript"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/generate-structured-data-with-javascript": [
+          "Generate structured data with JavaScript"
+        ]
+      }
+    },
+    {
+      "id": "google-structured-data-policies",
+      "fact": "Structured data must be a true representation of the page content",
+      "files": [
+        "skills/seo-schema/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/appearance/structured-data/sd-policies"
+      ],
+      "page_date": "2026-07-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/appearance/structured-data/sd-policies": [
+          "must be a true representation of the page content"
+        ]
+      }
+    },
+    {
+      "id": "google-dynamic-rendering",
+      "fact": "Dynamic rendering is a workaround, not a recommended solution",
+      "files": [
+        "skills/seo-technical/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/crawling-indexing/javascript/dynamic-rendering"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://developers.google.com/search/docs/crawling-indexing/javascript/dynamic-rendering": [
+          "a workaround and not a recommended solution"
+        ]
+      }
+    },
+    {
+      "id": "youtube-hidden-counts",
+      "fact": "YouTube leaves out a hidden subscriber count, except for the channel owner",
+      "files": [
+        "scripts/youtube_search.py",
+        "skills/seo-google/references/youtube-api.md"
+      ],
+      "sources": [
+        "https://youtube.googleapis.com/$discovery/rest?version=v3"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "gsc-incomplete-data-fields",
+      "fact": "Search Console names the first unfinished day or hour; two spellings of the field",
+      "files": [
+        "scripts/gsc_query.py"
+      ],
+      "sources": [
+        "https://developers.google.com/webmaster-tools/v1/searchanalytics/query",
+        "https://searchconsole.googleapis.com/$discovery/rest?version=v1"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "ga4-missing-data-fields",
+      "fact": "GA4 reports name grouped, withheld and cut data in ResponseMetaData",
+      "files": [
+        "scripts/ga4_report.py"
+      ],
+      "sources": [
+        "https://analyticsdata.googleapis.com/$discovery/rest?version=v1beta"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23"
+    },
+    {
+      "id": "oauth-testing-seven-days",
+      "fact": "In publishing status Testing an OAuth refresh token ends after 7 days",
+      "files": [
+        "skills/seo-google/references/auth-setup.md"
+      ],
+      "sources": [
+        "https://developers.google.com/identity/protocols/oauth2"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-12-23",
+      "states": {
+        "skills/seo-google/references/auth-setup.md": [
+          "publishing status \"Testing\", the sign-in ends after 7 days"
+        ]
+      }
+    },
+    {
+      "id": "cloudflare-preference-sync",
+      "fact": "Cloudflare writes managed robots.txt rules only with Bot Preference Sync on",
+      "files": [
+        "skills/seo-geo/references/ai-crawlers.md",
+        "skills/seo-agentic/references/access-policy.md"
+      ],
+      "sources": [
+        "https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-03-23",
+      "states": {
+        "skills/seo-geo/references/ai-crawlers.md": [
+          "only when Bot Preference Sync is on too"
+        ],
+        "skills/seo-agentic/references/access-policy.md": [
+          "only when Bot Preference Sync is on too"
+        ]
+      }
+    },
+    {
+      "id": "claude-code-2-1-211",
+      "fact": "Claude Code 2.1.211: 'Fixed auto mode overriding a PreToolUse hook's `ask` decision for unsandboxed Bash'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-295",
+      "fact": "Claude Code 2.1.295: 'Added `onFailure: \"block\"` for command and HTTP hooks: a hook that can't start, times out, or exits with an unexpected code blocks the action instead of letting it through'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-314",
+      "fact": "Claude Code 2.1.314: 'Fixed hooks matching Bash not running on shell commands started by the Monitor tool; such hooks can block or ask, but not approve or rewrite those commands'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-321",
+      "fact": "Claude Code 2.1.321: 'Fixed a PreToolUse hook's `ask` being lost when another hook's `defer` finished first and could not be honored'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-326",
+      "fact": "Claude Code 2.1.326: 'Improved how a PreToolUse hook's `updatedInput` is kept when more than one hook answers a tool call; the rewrite now runs in more cases'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-2-1-336",
+      "fact": "Claude Code 2.1.336: 'Fixed a plugin's hooks sometimes being dropped after `/reload-plugins`'",
+      "files": [
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "plugin-engines-field",
+      "fact": "engines.claude-code in plugin.json or a marketplace entry is a semver range; checked since Claude Code 2.1.323, rejected as an unrecognized key by 2.0.15 to 2.1.75",
+      "files": [
+        ".claude-plugin/plugin.json",
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://code.claude.com/docs/en/plugins/manifest-reference",
+        "https://code.claude.com/docs/en/plugins/marketplace-reference",
+        "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+      ],
+      "page_date": null,
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23"
+    },
+    {
+      "id": "claude-code-uninstall-leftovers",
+      "fact": "After an uninstall Claude Code deletes its copy of the plugin after 14 days, but only while another plugin is installed, and deletes the plugin's data folder unless the user keeps it",
+      "files": [
+        "README.md",
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://code.claude.com/docs/en/plugins/loading",
+        "https://code.claude.com/docs/en/plugins/cli-reference"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-06-24",
+      "states": {
+        "README.md": [
+          "Claude Code deletes it after 14 days only while you have another plugin installed",
+          "Claude Code deletes that folder with the plugin unless you keep its data"
+        ],
+        "docs/INSTALLATION.md": [
+          "Claude Code [deletes it after 14 days](https://code.claude.com/docs/en/plugins/loading) (read 2026-12-24), but only while another plugin is installed"
+        ]
+      }
+    },
+    {
+      "id": "mueller-markdown-pages",
+      "fact": "John Mueller, 2025-11: LLMs need no separate Markdown page",
+      "files": [
+        "skills/seo-agentic/references/discovery-and-markdown.md"
+      ],
+      "sources": [
+        "https://www.searchenginejournal.com/googles-mueller-questions-need-for-llm-only-markdown-pages/561830/"
+      ],
+      "page_date": "2025-11-24",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.searchenginejournal.com/googles-mueller-questions-need-for-llm-only-markdown-pages/561830/": [
+          "to see a page that no user sees"
+        ]
+      }
+    },
+    {
+      "id": "mueller-llmstxt-discovery",
+      "fact": "John Mueller, 2026-06: llms.txt cannot tell sites apart",
+      "files": [
+        "skills/seo-geo/references/llmstxt-evidence.md"
+      ],
+      "sources": [
+        "https://www.searchenginejournal.com/googles-mueller-says-llms-txt-cant-help-llms-differentiate-sites/579304/"
+      ],
+      "page_date": "2026-06-15",
+      "checked": "2026-12-23",
+      "recheck": "2027-06-23",
+      "quotes": {
+        "https://www.searchenginejournal.com/googles-mueller-says-llms-txt-cant-help-llms-differentiate-sites/579304/": [
+          "can't trust what is here as a way of differentiating between different websites"
+        ]
+      }
     }
   ]
 }

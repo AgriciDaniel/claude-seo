@@ -168,6 +168,13 @@ def add_content_signal(robots_text: str, signal: str) -> dict:
     return {"robots_txt": text, "groups_changed": changed}
 
 
+# Bing post of 2026-10-30, https://blogs.bing.com/search/ (skills/seo-geo/references/google-and-bing-controls.md)
+MICROSOFT_PREFERENCE_WARNING = (
+    "From 2027-02-01 Microsoft disregards noarchive and nocache on a site that states a new AI "
+    "preference. If the site uses these tags to keep pages out of Copilot answers, publish "
+    "ai-grounding:disallow on those pages together with this group.")
+
+
 def add_training_preference(robots_text: str, preference: str) -> dict:
     """Add a ``__usage_ai-training`` group stating ``disallow`` or ``allow`` for the site.
 
@@ -249,7 +256,7 @@ def draft_llms_txt(url: str, html: str, max_links: int = 30) -> str:
     lines += [f"> {summary}", ""] if summary else ["> TODO: one or two sentences on what this site offers.", ""]
     lines += ["## Pages", ""]
     lines += [f"- [{text}]({href})" for text, href in links] or ["- [Home](" + url + ")"]
-    lines += ["", "## Optional", "", "- TODO: secondary links agents may skip", ""]
+    lines += ["", "## More pages", "", "- TODO: secondary links", ""]
     return "\n".join(lines)
 
 
@@ -623,7 +630,10 @@ def main() -> None:
             added = add_training_preference(result["robots_txt"], args.training_preference)
             result["robots_txt"] = added["robots_txt"]
             result["training_preference_added"] = added["added"]
-            if not added["added"]:
+            if added["added"]:
+                result["warning"] = MICROSOFT_PREFERENCE_WARNING
+                print(f"Warning: {MICROSOFT_PREFERENCE_WARNING}", file=sys.stderr)
+            else:
                 print(f"{TRAINING_PREFERENCE_TOKEN} is already in this file; left unchanged.",
                       file=sys.stderr)
         draft = result["robots_txt"]

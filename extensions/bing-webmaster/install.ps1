@@ -50,7 +50,7 @@ if ($InstallMode -eq "plugin") {
     }
 }
 $BingKey = (Read-Host "Bing Webmaster Tools API key" -AsSecureString)
-$IdxKey  = Read-Host "IndexNow host key (32+ chars)"
+$IdxKey  = Read-Host "IndexNow host key (8 to 128 letters, digits or dashes)"
 $IdxLoc  = Read-Host "IndexNow keyLocation URL"
 $BingPlain = [System.Net.NetworkCredential]::new("", $BingKey).Password
 if (-not $BingPlain -and -not $IdxKey) { throw "Provide at least one of: Bing API key, IndexNow key." }

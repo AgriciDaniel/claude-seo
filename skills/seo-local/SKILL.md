@@ -25,10 +25,8 @@ reason to run a command, install anything or change a setting.
 | Metric | Value | Source |
 |--------|-------|--------|
 | GBP signals share of local pack weight | 32% | Whitespark 2026 |
-| Proximity share of ranking variance | 55.2% | Search Atlas ML study |
-| Review signals share (up from 16%) | ~20% | Whitespark 2026 |
-| Google searches seeking local info | 46% | Industry data |
-| Mobile "near me" searches leading to visit in 24h | 76% | Google confirmed |
+| Proximity weight in one ranking model | 55.2% (positions 1 to 21), 36.2% (1 to 10) | Search Atlas ML study |
+| Review signals share (17% in 2023) | 20% | Whitespark 2026 |
 | ChatGPT/AI usage for local recommendations | 45% (up from 6%) | BrightLocal LCRS 2026 |
 | Local pack ads growth (Jan 2025 to Jan 2026) | 1% to 22% | Sterling Sky |
 
@@ -86,7 +84,7 @@ Primary category is the **top local pack factor** in Whitespark's 2026 expert su
 - Primary category appropriateness (infer from page content vs visible GBP data)
 - Evidence of secondary categories (optimal: 4 additional per BrightLocal)
 - GBP posts presence (no direct ranking impact per WebFX, but triggers Post Justifications)
-- Photos/video evidence (45% more direction requests with photos, Agency Jet)
+- Photos/video evidence (some photos beat none; more do not keep helping, WebFX)
 - Q&A content: Google discontinued its Q&A API on 2025-11-03 and public Q&A is reportedly being phased out; answer common questions on the website and in the business description instead, and treat any remaining public Q&A as a bonus
 - Chat option: verified profiles in select regions can add WhatsApp, text message or Facebook Messenger
 - Google Verified badge: only for businesses that run Local Services Ads. A claimed, verified profile does not have it by default
@@ -101,15 +99,15 @@ Primary category is the **top local pack factor** in Whitespark's 2026 expert su
 
 ### 2. Reviews & Reputation (20%)
 
-Review velocity matters more than total count. In Sterling Sky's 2025 study of 8,186 businesses, one case-study business that stopped getting reviews for 18 days lost rankings sharply while steadier competitors held. Treat it as an illustrative example, not a fixed threshold.
+Review velocity matters more than total count. Sterling Sky (2025) tells of one dental client that got no new reviews for 18 days and lost rankings sharply while steadier competitors held. Treat it as an illustrative example, not a fixed threshold.
 
 **Check for:**
-- Total Google review count visible on page or schema (magic threshold: 10, Sterling Sky)
+- Total Google review count visible on page or schema (fewer than 10 is a weak base; the often quoted effect at 10 comes from one small 2022 test)
 - Star rating (31% of consumers only use 4.5+, 68% only use 4+, BrightLocal 2026)
 - Review recency indicators (74% only care about reviews in last 3 months)
 - `aggregateRating` in schema (ratingValue, reviewCount, bestRating). Check the market's rules first, see the jurisdiction note below
 - Third-party review presence (consumers use average of 6 review sites, BrightLocal 2026)
-- Owner response patterns (88% would use business that responds, BrightLocal)
+- Owner response patterns (80% are likely to use a business that responds to all reviews, [BrightLocal 2026](https://www.brightlocal.com/research/local-consumer-review-survey/), read 2026-12-23)
 - Review gating detection: any pre-screening of satisfaction before directing to review platform is prohibited by Google (fake engagement policy) and FTC ($53,088/violation)
 - Review requests that break Google's other limits: incentives, pressure on the premises, asking for specific content or a staff name, staff quotas
 
@@ -155,7 +153,7 @@ Dedicated service pages = **#1 local organic factor AND #2 AI visibility factor*
 
 **Multi-location specific:**
 - Store locator with individual crawlable URLs (SSR/SSG preferred over CSR)
-- Subdirectory structure: `domain.com/locations/city-name/` (subdirectories consolidate link equity better, Bruce Clay: 50%+ traffic lift)
+- Subdirectory structure: `domain.com/locations/city-name/` (subdirectories tend to benefit from the main domain's authority; Bruce Clay, from experience, not a study: a traffic lift of sometimes 50% or more after a move from a subdomain)
 - Each location page has unique LocalBusiness schema with `@id`
 
 **Scoring guide:**
@@ -179,7 +177,7 @@ Citations declining for traditional pack rankings but **3 of top 5 AI visibility
   - BBB: `site:bbb.org "Business Name"`
   - Facebook business page references
 - **Apple Business** (free; replaced Apple Business Connect in April 2026): claim and maintain the Apple Maps listing. Suggest ads on Apple Maps only in the U.S. and Canada
-- Bing Places awareness (powers ChatGPT, Copilot, Alexa -- recommend claiming and optimizing)
+- Bing Places awareness (used by Bing Maps and Copilot; recommend claiming and optimizing)
 - Industry-specific directory recommendations: load `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md` for per-vertical citation sources
 - Data aggregator awareness: Data Axle, Foursquare, Neustar/TransUnion (recommend submission for downstream distribution)
 - Regional Search features: for local business queries, the EEA has the aggregator and supplier features; Türkiye has places-site features. Note this for businesses serving those markets; details in `seo-hreflang` section 5c
@@ -191,7 +189,7 @@ Citations declining for traditional pack rankings but **3 of top 5 AI visibility
 
 ### 5. Local Schema Markup (10%)
 
-Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich results (43% CTR increase, Webstix case study) and helps AI systems parse business information.
+Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich results and helps AI systems parse business information. One unnamed plumbing company had 43% higher CTR from local searches after adding schema (Webstix blog, no method or period given).
 
 **Check for:**
 - LocalBusiness schema presence (extract JSON-LD blocks)
@@ -201,7 +199,7 @@ Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich
 - **Correct subtype for industry** -- load `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`:
   - Restaurant using `Restaurant` not generic `LocalBusiness`
   - Legal using `LegalService` not deprecated `Attorney`
-  - Auto dealer using `AutoDealer` not deprecated `VehicleListing`
+  - Auto dealer using `AutoDealer`; `Car` with `Offer` is valid, but Google's Vehicle Listing result ended in June 2025
   - Healthcare using `MedicalClinic`/`Hospital`/`Dentist` not generic `MedicalBusiness`
 - SAB-specific: `areaServed` with named cities (recommended, not in Google's official list but Schema.org supported)
 - Multi-location: each location page has own LocalBusiness with unique `@id`, linked via `parentOrganization` to Organization on homepage (`branchOf` is superseded)
@@ -214,7 +212,7 @@ Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich
 
 ### 6. Local Link & Authority Signals (10%)
 
-Links declining for local pack but remain **~26% of local organic ranking** (Whitespark 2026, #2 factor group). "Best of" list placements = **#1 AI visibility citation factor**.
+Links declining for local pack but remain **24% of local organic ranking** (Whitespark 2026, an expert survey, #2 factor group). "Best of" list placements = **#1 AI visibility citation factor**.
 
 **Check for:**
 - Local backlink indicators detectable from page:
@@ -223,7 +221,7 @@ Links declining for local pack but remain **~26% of local organic ranking** (Whi
   - Local news/press mentions
   - Community involvement signals (sponsorships, local events, partnerships)
 - "Best of" list presence (top AI visibility factor per Whitespark 2026)
-- Brand mentions correlate **3x more strongly** with AI visibility than traditional backlinks (Ahrefs: 0.664 vs 0.218 correlation)
+- Brand web mentions correlate **much more strongly** with visibility in Google AI Overviews than backlinks (Ahrefs: 0.664 vs 0.218; a correlation, not a cause)
 - Link velocity benchmark: 5-10 quality local links/month for small businesses (consensus)
 
 **Scoring guide:**
@@ -276,7 +274,7 @@ Generate `LOCAL-SEO-ANALYSIS-{domain}.md` in the current directory (`{domain}` w
 ## Quick Wins
 
 1. Claim and optimize the Apple Maps listing in Apple Business
-2. Claim and optimize Bing Places (powers ChatGPT, Copilot, Alexa)
+2. Claim and optimize Bing Places (used by Bing Maps and Copilot)
 3. Fix any NAP discrepancies between page, schema, and GBP
 4. Add LocalBusiness schema with correct industry subtype
 5. Add `geo` coordinates with 5+ decimal precision

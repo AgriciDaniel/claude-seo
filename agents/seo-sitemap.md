@@ -50,7 +50,7 @@ When working with sitemaps:
 - 🛑 **HARD STOP** at 50+ location pages: require explicit user justification
 
 ### Why This Matters
-Google's doorway page algorithm penalizes programmatic location pages with thin/duplicate content.
+Google's spam policy on doorway abuse covers substantially similar location pages.
 
 ## Validation Checks
 
@@ -68,7 +68,7 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 
 ### Safe at Scale ✅
 - Integration pages (with real setup docs)
-- Glossary pages (200+ word definitions)
+- Glossary pages (own examples, data or a tool beside each definition)
 - Product pages (unique specs, reviews)
 
 ### Penalty Risk ❌

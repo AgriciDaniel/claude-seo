@@ -82,20 +82,26 @@
 `"scope": "generativeAi"` returns clicks, impressions and CTR from AI Overviews, AI Mode and generative AI features in Discover.
 
 - Works with type `web`, `webMultimodal` and `discover`. Data starts on 2026-05-18.
-- No queries and no position. Pages, countries, devices and dates work.
+- No queries and no position. Pages, countries, devices and dates work; no device for `discover` ([Google](https://support.google.com/webmasters/answer/16983858), read 2026-12-23).
 - The Search Console Insights report also shows an **impression share** per AI query group. Google is rolling it out to some properties first, and it is not in the API.
+
+Search Console also has property groups since December 2026 ([changelog](https://developers.google.com/search/updates), read 2026-12-23). The scripts query one property at a time.
 
 ### Data Errors
 
-From https://support.google.com/webmasters/answer/6211453 (checked 2026-12-22):
+From https://support.google.com/webmasters/answer/6211453 (checked 2026-12-23):
 
 | Dates | Report | Effect |
 |-------|--------|--------|
 | 2025-05-13 to 2026-04-27 | Performance | Impressions, CTR and position unreliable; clicks fine; not corrected afterwards |
+| 2026-02-28, 03-01 | Bulk data export, some properties | Both days are missing and will not come back |
+| 2026-04-16 to 04-27 | Performance, "Job listing" and "Job details" | No clicks and impressions reported |
 | 2026-05-07 to 05-08, 05-21, 06-24, 08-13 | Discover | Clicks and impressions too low |
 | 2026-06-24, 08-13 | Generative AI in Discover | Impressions too low |
 | 2026-11-09 to 11-11 | Generative AI in Search | Impressions too low |
 | from 2026-12-05 | Branded query filter | Clicks and impressions may drop: better classification, not lost traffic |
+
+FAQ impressions fall from 2026-05-07: Google no longer shows FAQ rich results. That is a change in Search, not a data error.
 
 The generative AI gap in Search of 2026-08-13 to 08-17 was repaired on 2026-08-21.
 

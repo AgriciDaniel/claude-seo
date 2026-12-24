@@ -6,14 +6,16 @@
     "https://developers.google.com/search/updates",
     "https://blog.google/products/search/"
   ],
-  "last_verified": "2026-12-22",
+  "last_verified": "2026-12-23",
   "policy": "Every entry must cite a Google-owned URL. Third-party-only claims belong in unverified[]. Bump last_verified each time an entry is added or revised.",
   "_schema_doc": {
     "updates[]": {
       "date": "ISO date YYYY-MM-DD (Google's announcement date).",
       "name": "Short human-readable title.",
       "kind": "One of: core | spam | core+spam | policy | qrg | product | schema | cwv | discover | documentation.",
-      "completed": "ISO date the rollout finished. Needed for core, spam and discover updates dated 2025-12-01 or later: an entry without it counts as announced or still rolling out, and seo_updates.py warns about it. An older entry without it is finished with an unknown end date.",
+      "released": "Optional. ISO date the rollout began, when it differs from date; null while an update is only announced.",
+        "hashtag": "Optional. The hashtag Google names for feedback on this update.",
+        "completed": "ISO date the rollout finished. Needed for core, spam and discover updates dated 2025-12-01 or later: an entry without it counts as announced or still rolling out, and seo_updates.py warns about it. An older entry without it is finished with an unknown end date.",
       "source": "Required. Must use HTTPS and an approved Google-owned hostname listed by the tests.",
       "notes": "Optional. One-line summary of practitioner impact."
     },
@@ -517,7 +519,9 @@
       "date": "2026-11-24",
       "name": "December 2026 core update",
       "kind": "core",
+      "released": "2026-12-02",
       "completed": "2026-12-18",
+      "hashtag": "#December2026CoreUpdate",
       "source": "https://status.search.google.com/incidents/AXrqxXXdtSjj3672ux7X",
       "notes": "Global, all-language core update. Announced 2026-11-24, released 2026-12-02, completed 2026-12-18: a rollout of about 16 days. The dashboard shows 23 days 19 hours because it counts from the announcement. Google named better understanding and ranking of relevant content, also for longer and more complex questions, and better personalized results for people who turned personalization on."
     },
@@ -617,8 +621,9 @@
       "date": "2026-12-16",
       "name": "January 2027 core update (pre-announced)",
       "kind": "core",
+      "released": null,
       "source": "https://status.search.google.com/incidents/fU879N8NogSGvAqh2dqp",
-      "notes": "Pre-announced 2026-12-16 for release in January 2027. No release date is given and it had not started on 2026-12-22. Google says it focuses on how its systems evaluate content, including freshness, especially for longer and more complex questions."
+      "notes": "Pre-announced 2026-12-16 for release in January 2027. No release date is given and it had not started on 2026-12-23. Google says it focuses on how its systems evaluate content, including freshness, especially for longer and more complex questions."
     }
   ],
   "unverified": [

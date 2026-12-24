@@ -69,7 +69,9 @@ metadata:
 Read `../seo/references/schema-types.md` for the full list. Key rules:
 
 ### ACTIVE (recommend freely):
-Organization, LocalBusiness, SoftwareApplication, WebApplication, Product, ProductGroup, Offer, Service, Article, BlogPosting, NewsArticle, Review, AggregateRating, BreadcrumbList, WebSite, WebPage, Person, ProfilePage, ContactPage, VideoObject, ImageObject, Event, JobPosting, Course, DiscussionForumPosting
+Organization, LocalBusiness, SoftwareApplication, WebApplication, Product, ProductGroup, Offer, Service, Article, BlogPosting, NewsArticle, Review, AggregateRating, BreadcrumbList, WebSite, WebPage, Person, ProfilePage, ContactPage, VideoObject, ImageObject, Event, JobPosting, Course, DiscussionForumPosting, Recipe
+
+Only for sites of that kind (conditions in `schema-types.md`): Movie, VacationRental, EmployerAggregateRating, MathSolver, and `isAccessibleForFree` for paywalled content.
 
 > **Jurisdiction exception:** `Review` and `AggregateRating` are freely recommendable in most
 > markets, but some regulated verticals restrict a provider displaying reviews about itself. See
@@ -147,7 +149,7 @@ for the general guideline above, https://developers.google.com/search/docs/appea
 ### DEPRECATED (never recommend):
 Read `references/deprecated-types-2024-2026.md` for retirement dates and the active replacement for each type.
 
-- No rich result any more: **HowTo**, **SpecialAnnouncement**, **CourseInfo**, **EstimatedSalary**, **LearningVideo**, **VehicleListing**, **Practice Problem**.
+- No rich result any more: **HowTo**, **SpecialAnnouncement**, **Practice Problem**, and the Google features Course Info, Estimated Salary, Learning Video and Vehicle Listing. The last four are not type names: the reference says which markup they used.
 - **ClaimReview**: no Search rich result since June 2025. Google's Fact Check Explorer still reads the markup, so fact-checking publishers may keep it; never recommend it for SERP features.
 - Do not send users to the Rich Results Test or Search Console for these types. Google removed them there; the dates are in the reference.
 

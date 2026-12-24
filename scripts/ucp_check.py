@@ -89,6 +89,18 @@ UCP_TRANSPORTS = {"rest", "mcp", "a2a", "embedded"}
 UCP_VERSION_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+# "UCP-authored dev.ucp.* entries declare version D in release D": first said in this
+# release, https://ucp.dev/2026-08-25/specification/overview/ (read 2026-12-23).
+ONE_VERSION_PER_PROFILE_SINCE = "2026-08-25"
+
+
+def _differs_from_profile(name: str, version: object, profile_version: object) -> bool:
+    """True when a UCP-authored entry declares another version than its profile."""
+    return (name.startswith("dev.ucp.") and _is_version_date(profile_version)
+            and str(profile_version) >= ONE_VERSION_PER_PROFILE_SINCE
+            and _is_version_date(version) and version != profile_version)
+
+
 def _is_version_date(value: object) -> bool:
     """UCP versions use complete YYYY-MM-DD calendar dates (RFC 3339)."""
     if not isinstance(value, str) or not UCP_VERSION_RE.fullmatch(value):
@@ -185,6 +197,8 @@ def parse_profile(payload: str) -> dict:
                     entry["issues"].append("missing-version")
                 elif not _is_version_date(variant["version"]):
                     entry["issues"].append("version-not-a-date")
+                elif _differs_from_profile(name, variant["version"], version):
+                    entry["issues"].append("version-differs-from-profile")
                 endpoint = variant.get("endpoint")
                 if endpoint is not None and not isinstance(endpoint, str):
                     entry["issues"].append("endpoint-not-a-string")
@@ -220,6 +234,8 @@ def parse_profile(payload: str) -> dict:
                         entry["issues"].append(f"missing-{field}")
                 if variant.get("version") and not _is_version_date(variant["version"]):
                     entry["issues"].append("version-not-a-date")
+                elif _differs_from_profile(name, variant.get("version"), version):
+                    entry["issues"].append("version-differs-from-profile")
                 report["capabilities"].append(entry)
     return report
 

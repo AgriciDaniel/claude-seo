@@ -50,7 +50,7 @@ Opera and Comet agent actions is unverified.
 | Shared training preference `__usage_ai-training` | individual draft, expires 2027-05-20; details in `ai-crawlers.md` | P |
 | Content-Signal | Cloudflare policy; the IETF individual draft expired 2026-04-04. Not among the fields Google's robots.txt spec supports | P |
 | MCP Server Card | SEP-2127 is **Final** (2026-10-06, Extensions Track) | P |
-| ARD | spec 0.91; new publishers should use the `ai-catalog` names | P |
+| ARD | spec v1.0 of 2026-12-17 ([spec](https://agenticresourcediscovery.org/spec/), read 2026-12-23); Lighthouse 13.9.1 still checks 0.91; new publishers should use the `ai-catalog` names | P |
 
 ## Evidence of impact (flag vendor numbers)
 

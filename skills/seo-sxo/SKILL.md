@@ -62,15 +62,22 @@ well-optimized it is.
 
 Read `references/page-type-taxonomy.md` for classification rules.
 
-1. Search Google for the target keyword (WebSearch)
+**Source.** WebSearch is a proxy, not Google's results page: it returns titles and URLs
+([Claude Code docs](https://code.claude.com/docs/en/tools-reference), read 2026-12-23).
+Google's results come from DataForSEO (see below) or from the user, for example as a
+screenshot. Without one of them, write "not measured" for ads, People Also Ask, related
+searches, featured snippet, knowledge panel and AI Overview, and never guess them. Say in
+the report which source was used.
+
+1. Get the results for the target keyword (DataForSEO, the user, or WebSearch as proxy)
 2. For each of the top 10 organic results, record:
    - URL and domain authority tier (brand / niche authority / unknown)
    - Page type (classify using taxonomy)
    - Content format (long-form, listicle, how-to, comparison, tool, video)
-   - Word count estimate (from snippet length and page structure)
+   - Topics covered (open the page when the title does not show type or format)
    - Schema types present (from currently supported SERP features; exclude FAQ/HowTo)
    - Media signals (video carousel, image pack, thumbnail presence)
-3. Record SERP features present:
+3. Record SERP features, only from DataForSEO or the user:
    - Featured snippet (paragraph / list / table / video)
    - People Also Ask (extract all visible questions)
    - Ads (top and bottom -- count and analyze ad copy themes)
@@ -108,7 +115,8 @@ This is the core SXO insight. Compare target page type against SERP consensus.
 
 Read `references/user-story-framework.md` for the full framework.
 
-From SERP signals, derive user stories:
+From SERP signals, derive user stories. Without measured features use the result titles
+and mined questions, and name them as the source:
 
 1. **PAA questions** reveal knowledge gaps and concerns
 2. **Ad copy themes** reveal commercial triggers and value propositions

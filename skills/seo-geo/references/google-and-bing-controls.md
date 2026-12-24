@@ -87,7 +87,7 @@ A reader can mark a site as a favorite in Google Search. Google shows a
 "Favorite" badge and is more likely to show the site in Top Stories and as a
 supporting link in AI Mode and AI Overviews, for that reader. Only a domain or
 subdomain qualifies, and the Search generative AI control must allow use. The
-button class is `google-favorites-btn`; the older
-`google-add-preferred-source-btn` still works. Own artwork must say "Add to
+button is an attribute, not a class: `<div google-favorites-btn></div>`, plus
+Google's script. The older `google-add-preferred-source-btn` attribute still works. Own artwork must say "Add to
 favorites". Source: https://developers.google.com/search/docs/appearance/favorites
-(updated 2026-12-04).
+(updated 2026-12-04, read 2026-12-23).

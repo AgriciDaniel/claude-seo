@@ -27,7 +27,7 @@ own three-question heuristic from the helpful-content guide:
 
 | Question | What to look for |
 |---|---|
-| **Who** created it? | Visible byline, author bio page, professional credentials. Required where readers expect it; non-negotiable for YMYL. |
+| **Who** created it? | Visible byline, author bio page, professional credentials. Google "strongly encourage[s]" them "where readers might expect it". On YMYL pages always ask for them: that is our advice, not a Google rule. |
 | **How** was it created? | Process disclosure where readers would reasonably ask, especially for AI-assisted content. Original research / first-hand evidence / lived experience. |
 | **Why** does it exist? | "To help people" rather than "to attract search clicks." Watch for niche entry without expertise, content churn for freshness signals, content written to a word-count target. |
 
@@ -205,8 +205,8 @@ Optimize for AI search engines (ChatGPT, Perplexity, Google AI Overviews):
 
 **Key optimization strategies for AI citation:**
 - **Structured answers:** Clear question-answer formats, definition patterns, and step-by-step instructions that AI systems can extract and cite
-- **First-party data:** Original research, statistics, case studies, and unique datasets are highly cited by AI systems
-- **Topical authority:** AI systems preferentially cite sources that demonstrate deep expertise. Build content clusters, not isolated pages
+- **First-party data:** Publish original research, statistics, case studies and datasets. They give an engine something that no other page has; how often they are cited is not measured here
+- **Topical authority:** Cover a topic in linked pages, each with its own user need. This is our advice, not a documented citation factor
 - **Entity clarity:** Ensure brand, authors, and key concepts are clearly named and described in the visible text
 - **Multi-platform tracking:** Monitor visibility across Google AI Overviews, AI Mode, ChatGPT, Perplexity, and Bing Copilot, not just traditional rankings. Treat AI citation as a standalone KPI alongside organic rankings and traffic.
 
@@ -222,6 +222,7 @@ Per Google's AI optimization guide, "optimizing for generative AI search is opti
 - Flag content older than 12 months without update for fast-changing topics
 - Flag a changed date without changed content: rater guidelines section 9.4 rates fake dates Low or Lowest
 - Do not flag an old page that is clearly dated and not meant to be updated (archive, event report)
+- On YMYL pages compare rates, prices, limits, laws and medical advice in the text with the current official source. A wrong old value is an accuracy finding, High or above; a page with correct old text is not
 
 ## Google Update Correlation (content and spam updates)
 
@@ -239,11 +240,12 @@ ledger may miss recent updates and check status.search.google.com before
 drawing conclusions. A date overlap is a hypothesis, never proof of cause.
 An entry with `end_date_unknown` may have ended before the window: say so.
 
+Follow `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/google-update-analysis.md`.
 Do not evaluate an update that is still rolling out. Google says to wait until it
 is marked complete on the Search Status Dashboard, "plus at least a week of
 post-rollout data"
 ([stay informed](https://developers.google.com/search/docs/ranking/stay-informed),
-page dated 2026-12-01, checked 2026-12-22). To report a problem to Google, use the
+page dated 2026-12-01, checked 2026-12-23), so a full week. To report a problem to Google, use the
 hashtag of that update as described in
 [submit feedback](https://developers.google.com/search/docs/ranking/submit-feedback).
 

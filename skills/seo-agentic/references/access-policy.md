@@ -113,7 +113,8 @@ line because it generally ignores robots.txt; put `/checkout/` and
   pages with ads" also stop Applebot, Bingbot and Googlebot, search included.
   Treat either as a search visibility risk and ask the owner to check it.
   "Disallow AI Training" keeps search. The old managed robots.txt is being
-  replaced by Bot Preference Sync.
+  replaced by Bot Preference Sync: Cloudflare writes its rules into robots.txt
+  only when Bot Preference Sync is on too.
 - A WAF that challenges an unverified request carrying `GPTBot` is behaving
   correctly. `agentic_check.py --ua-matrix` shows how unverified traffic is
   treated; confirm real-agent behaviour in WAF logs.

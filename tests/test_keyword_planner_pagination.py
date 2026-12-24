@@ -16,6 +16,9 @@ import keyword_planner  # noqa: E402
 from google.ads.googleads.client import GoogleAdsClient  # noqa: E402
 from google.auth.credentials import AnonymousCredentials  # noqa: E402
 
+MONTHS = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST",
+          "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER")
+
 
 def _idea(text, volume):
     return {
@@ -96,8 +99,36 @@ def test_short_pages_reach_the_cap_and_preserve_metrics_and_targeting(ads):
         "competition_index": 50,
         "low_top_of_page_bid": 1.25,
         "high_top_of_page_bid": 3.5,
-        "monthly_volumes": [{"year": 2026, "month": 2, "volume": 300}],
+        "monthly_volumes": [{"year": 2026, "month": 1, "volume": 300}],
     }
+
+
+def test_months_are_calendar_numbers_not_googles_enum_values(ads):
+    """Google's MonthOfYear enum starts at 2 for JANUARY and ends at 13 for DECEMBER.
+
+    0 and 1 are UNSPECIFIED and UNKNOWN:
+    https://github.com/googleapis/googleapis/blob/master/google/ads/googleads/v26/enums/month_of_year.proto
+    (read 2026-12-23).
+    """
+    idea = _idea("seo", 100)
+    volumes = [{"year": 2026, "month": name, "monthly_searches": 10} for name in MONTHS]
+    idea["keyword_idea_metrics"]["monthly_search_volumes"] = volumes
+    ads({"": {"results": [idea]}})
+
+    found = keyword_planner.generate_keyword_ideas(["seo"])["ideas"][0]["monthly_volumes"]
+
+    assert [entry["month"] for entry in found] == list(range(1, 13))
+
+
+def test_a_month_google_does_not_name_is_null(ads):
+    idea = _idea("seo", 100)
+    idea["keyword_idea_metrics"]["monthly_search_volumes"] = [
+        {"year": 2026, "month": name, "monthly_searches": 10} for name in ("UNSPECIFIED", "UNKNOWN")]
+    ads({"": {"results": [idea]}})
+
+    found = keyword_planner.generate_keyword_ideas(["seo"])["ideas"][0]["monthly_volumes"]
+
+    assert [entry["month"] for entry in found] == [None, None]
 
 
 NO_METRICS = {"keyword": "rare", "avg_monthly_searches": None, "competition": "UNSPECIFIED",

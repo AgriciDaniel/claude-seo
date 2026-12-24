@@ -152,8 +152,7 @@ or no product read at all, prints `{"ok": false, "error": ...}` and exits 2.
   one-sentence summary above it that names the products and the main
   trade-off. Keep it in server-rendered HTML, not only in a script.
 - Give it an "as of" date when prices or stock are shown, and refresh it when
-  a spec changes (same cadence as `seo-competitor-pages`: quarterly or on a
-  major release).
+  a spec, price or stock state changes (same rule as `seo-competitor-pages`).
 - Fill gaps at the source, not in the table: an "Unknown" cell on your own
   product is a content gap to fix on the product page and in its Product
   markup.

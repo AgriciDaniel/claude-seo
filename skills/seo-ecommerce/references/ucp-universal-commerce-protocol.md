@@ -83,6 +83,10 @@ Merchant Center must also have
   empty. A shop that takes payments lists its handlers, such as Google Pay.
 - A capability needs `version`, `spec` and `schema`. A service also needs a
   `transport` (`rest`, `mcp`, `a2a` or `embedded`) and usually an `endpoint`.
+- Since release 2026-08-25 every `dev.ucp.*` entry has the same version as
+  `ucp.version`; older versions belong only in `supported_versions`
+  ([spec](https://ucp.dev/2026-08-25/specification/overview/), read 2026-12-23). The
+  script reports `version-differs-from-profile`. Vendor entries keep their own version.
 - Public signing keys go in a top-level `keys[]` array, beside `ucp`.
 - Serve it over HTTPS, public, **without any redirect**, with
   `Cache-Control: public, max-age=60` or longer.

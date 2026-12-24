@@ -814,13 +814,30 @@ def discover_keywords(
     }
 
 
+def _load_crawl(path: str) -> dict[str, Any]:
+    """Read crawl_site.py JSON, or the pages.jsonl of a signed Shopify crawl (one page per line)."""
+    with open(os.path.realpath(path), "r", encoding="utf-8-sig") as fh:
+        if path.lower().endswith(".jsonl"):
+            pages = [json.loads(line) for line in fh if line.strip()]
+            for page in pages:
+                if isinstance(page, dict) and page.get("h1_first"):
+                    page.setdefault("h1", page["h1_first"])
+            data: Any = {"pages": pages}
+        else:
+            data = json.load(fh)
+    if not isinstance(data, dict) or not isinstance(data.get("pages"), list):
+        raise ValueError("it has no page list. Pass crawl-summary.json from crawl_site.py, "
+                         "or pages.jsonl from shopify_crawl.py")
+    return data
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Zero-paid-tool deterministic keyword and question discovery"
     )
     parser.add_argument(
         "--crawl",
-        help="Path to crawl-summary.json produced by scripts/crawl_site.py",
+        help="crawl-summary.json from crawl_site.py, or pages.jsonl from shopify_crawl.py",
     )
     parser.add_argument(
         "--seeds",
@@ -859,8 +876,7 @@ def main() -> int:
     crawl_data: dict[str, Any] = {"pages": []}
     if args.crawl:
         try:
-            with open(os.path.realpath(args.crawl), "r", encoding="utf-8-sig") as fh:
-                crawl_data = json.load(fh)
+            crawl_data = _load_crawl(args.crawl)
         except (OSError, ValueError, RecursionError) as exc:
             print(f"Error loading crawl file: {exc}", file=sys.stderr)
             return 1

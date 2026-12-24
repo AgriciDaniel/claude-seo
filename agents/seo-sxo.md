@@ -34,12 +34,13 @@ then comparing that against the target page.
 
 ### 2. SERP Analysis & Question Signals
 
-- Search Google for the target keyword using WebSearch.
+- Use Google results from your prompt (DataForSEO or the user) when they are there. Otherwise search with WebSearch.
+- WebSearch is a proxy, not Google's results page: it returns titles and URLs. Without Google results write "not measured" for ads, People Also Ask, related searches, featured snippet, packs and AI Overview, and never guess them.
 - Analyze the top 10 organic results:
   - Classify each result's page type using `${CLAUDE_PLUGIN_ROOT}/skills/seo-sxo/references/page-type-taxonomy.md`
   - Record content format, estimated depth, schema signals, media presence
-- Output a structured **SERP Features & Question Signals** table covering: AI Overview, Featured Snippet, People Also Ask (PAA), Video/Image packs, Local Pack, Discussions/Forums, and Related Searches.
-  - **Question-mining fallback:** When WebSearch snippets hide live Google PAA boxes, run 1-2 targeted question-mining searches (`"<topic>" how OR what OR vs OR review`) and label those questions explicitly as `"Question-mining fallback (live Google PAA box hidden in WebSearch)"`.
+- Output a structured **SERP Features & Question Signals** table covering, measured or marked "not measured": AI Overview, Featured Snippet, People Also Ask (PAA), Video/Image packs, Local Pack, Discussions/Forums, and Related Searches.
+  - **Question-mining fallback:** WebSearch shows no PAA boxes. Run 1-2 targeted question-mining searches (`"<topic>" how OR what OR vs OR review`) and label those questions explicitly as `"Question-mining fallback (live Google PAA box hidden in WebSearch)"`.
 - Calculate SERP consensus: dominant page type and confidence percentage.
 
 ### 3. Page-Type Mismatch Detection
@@ -98,7 +99,7 @@ Score the target page across 7 dimensions (100 points total):
 Before presenting results, verify:
 - [ ] Cached `output_dir/raw/` HTML was reused, or URL was fetched once via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py --mode auto` (no double-fetch, no raw curl)
 - [ ] At least 5 SERP results were analyzed
-- [ ] SERP Features & Question Signals table is populated (with fallback labeled if live PAA boxes were hidden)
+- [ ] SERP Features & Question Signals table is populated (each feature measured from Google data or marked "not measured", fallback labeled)
 - [ ] Page type classification uses the taxonomy reference
 - [ ] User stories cite specific SERP signals
 - [ ] Persona scores include concrete improvement suggestions

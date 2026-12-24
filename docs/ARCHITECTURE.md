@@ -13,7 +13,7 @@ The plugin ships 30 sub-skills (23 core + 1 orchestrator + 1 framework integrati
 ├── skills/
 │   ├── seo/                    # Main orchestrator
 │   │   ├── SKILL.md
-│   │   └── references/         # On-demand reference files (17 files)
+│   │   └── references/         # On-demand reference files (18 files)
 │   │
 │   ├── seo-audit/              # Full site audit (parallel subagents)
 │   ├── seo-page/               # Single page analysis

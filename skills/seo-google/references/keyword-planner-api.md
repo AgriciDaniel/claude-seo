@@ -14,7 +14,7 @@ Google ended developer tokens on 2026-09-09. Access now belongs to the Google Cl
    "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --auth --ads --creds /path/to/client_secret.json
    ```
    Google has no read-only version of this scope. The script only reads keyword data. A service account or gcloud sign-in is not used here.
-5. **For exact volumes**: run a minimal campaign (~$5-10/day). Without spend, volumes are bucketed ranges ("1K-10K").
+5. **Exact volumes**: accounts without spend may get ranges ("1K-10K"). Google names no amount that changes this, so never advise ads only to get numbers; use Search Console impressions or DataForSEO instead.
 
 ## Key Methods
 
@@ -28,7 +28,7 @@ Generate keyword suggestions from seed terms.
 - `competition_index`: 0-100 competition score
 - `low_top_of_page_bid_micros`: ~20th percentile CPC in micros
 - `high_top_of_page_bid_micros`: ~80th percentile CPC in micros
-- `monthly_search_volumes[]`: Per-month volume for last 12 months
+- `monthly_search_volumes[]`: Per-month volume for last 12 months. The script writes it as `monthly_volumes` with `month` 1 to 12
 
 ### GenerateKeywordHistoricalMetrics
 Get volume data for specific keywords.

@@ -420,7 +420,8 @@ TIER 2: + DATAFORSEO EXTENSION (paid, most comprehensive)
   For full commercial-grade backlink data, install the DataForSEO extension:
     ./extensions/dataforseo/install.sh
 
-  Provides: 35+ trillion links, real-time updates, toxic scoring,
+  Provides: an index of roughly 2 trillion live backlinks (dataforseo.com,
+            read 2026-12-23), real-time updates, toxic scoring,
             anchor text, competitor gap analysis, link velocity.
 
 VERIFY CONFIGURATION:

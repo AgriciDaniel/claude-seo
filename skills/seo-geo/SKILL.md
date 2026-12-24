@@ -114,7 +114,7 @@ Each claim may only be supported by its own bot's robots.txt status.
 | Content is citable in Claude's search features | `Claude-SearchBot` | `ClaudeBot` |
 | Content is available for Anthropic model training | `ClaudeBot` | `Claude-SearchBot` |
 | Content is eligible for Google Search, AI Overviews and AI Mode | `Googlebot` | `Google-Extended` |
-| Content can be used for Gemini and Vertex AI training and grounding | `Google-Extended` | `Googlebot` |
+| Content can be used to train the models behind Google's generative AI products, and for grounding there outside Search | `Google-Extended` | `Googlebot` |
 | Content can be used for Apple foundation model training | `Applebot-Extended` | `Applebot` |
 | Content is discoverable in Siri, Spotlight or Safari search | `Applebot` | `Applebot-Extended` |
 
@@ -159,7 +159,7 @@ citation lever. `agentic_fix.py llms <url>` drafts one when the user wants it.
 Ask the owner to open or export the two first-party reports before any paid
 visibility check. If they do not provide them, write "not provided", never zero.
 
-**First-party evidence:** when Search Console is connected, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --domain <audited-domain> --scope generativeAi --json` for clicks, impressions and CTR from AI features. Google reports no queries and no position there.
+**First-party evidence:** when Search Console is connected, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --domain <audited-domain> --scope generativeAi --json` for clicks, impressions and CTR from AI features. Google reports no queries and no position there. In web analytics and server logs, visits from UK users out of Google's AI features carry `googsrc=ai-uk` in the landing page address ([Google](https://developers.google.com/search/docs/monitor-debug/identify-google-search-traffic), page dated 2026-12-01, read 2026-12-23). It does not affect crawling or ranking, and a redirect must not strip it.
 
 **Owner wants to limit AI use, or an AI answer is wrong or credits the wrong
 site:** follow `references/google-and-bing-controls.md`. Before 2027-03-01, any
@@ -174,7 +174,9 @@ For AI Overviews or AI Mode visibility changes, check the dated product and
 core-update entries first:
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --kind product --kind core --limit 0 --json`.
 `--limit 0` lists every match (the default stops at the 10 newest and sets
-`truncated`). Treat a stale ledger (`freshness.stale`) as incomplete.
+`truncated`). Treat a stale ledger (`freshness.stale`) as incomplete. Judge an update only
+when it is complete and a full week has passed, as in
+`${CLAUDE_PLUGIN_ROOT}/skills/seo/references/google-update-analysis.md`.
 
 ## Output
 

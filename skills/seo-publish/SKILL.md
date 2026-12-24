@@ -6,7 +6,7 @@ disable-model-invocation: true
 argument-hint: "<article-file> [site-repo-dir]"
 license: MIT
 metadata:
-  author: jeremy665
+  author: AgriciDaniel
   original_author: jeremy665
   version: "4.0.0"
   category: seo

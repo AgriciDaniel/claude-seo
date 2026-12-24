@@ -85,8 +85,10 @@ https://developers.google.com/search/docs/fundamentals/creating-helpful-content
 
 Key actionable test: **Who / How / Why**:
 
-- **Who** created it: bylines expected where readers expect them; author
-  background pages required for YMYL.
+- **Who** created it: Google "strongly encourage[s]" bylines "where readers
+  might expect it", and asks whether they lead to background about the author.
+  An author page on every YMYL page is our advice, not a Google rule (page read
+  2026-12-23).
 - **How** it was created: especially for AI-assisted content; disclose
   process where readers would reasonably ask.
 - **Why** it exists: "to help people," not "to attract search clicks."

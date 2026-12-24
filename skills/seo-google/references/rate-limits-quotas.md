@@ -42,7 +42,7 @@ Add random jitter (0-500ms) to each wait to avoid thundering herd.
 | 401 | Unauthorized | Service Account APIs | Refresh credentials |
 | 403 | Forbidden | GSC, GA4, Indexing | Check permissions (service account access) |
 | 404 | Not found | CrUX, GSC | Insufficient traffic (CrUX) or invalid property (GSC) |
-| 429 | Rate limited | All | Backoff and retry. Check Retry-After header. |
+| 429 | Rate limited | All but YouTube | Backoff and retry. Check Retry-After header. YouTube answers 403 `quotaExceeded` when the daily quota is spent: do not retry before midnight Pacific Time |
 | 500 | Server error | All | Retry with backoff |
 | 503 | Service unavailable | All | Retry with backoff |
 

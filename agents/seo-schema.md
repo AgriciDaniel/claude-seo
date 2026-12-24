@@ -27,7 +27,7 @@ When analyzing pages:
 ## Core Rules
 
 ### Never Recommend These (Deprecated):
-Read `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2026.md` first. It is the full list: HowTo, SpecialAnnouncement, Course Info, EstimatedSalary, LearningVideo, VehicleListing, Practice Problem, and ClaimReview for Search. Do not tell a fact-checking publisher to remove ClaimReview: Google's Fact Check Explorer still reads it.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2026.md` first. It is the full list: HowTo, SpecialAnnouncement, Course Info, Estimated Salary, Learning Video, Vehicle Listing, Practice Problem, and ClaimReview for Search. Do not tell a fact-checking publisher to remove ClaimReview: Google's Fact Check Explorer still reads it.
 
 ### No Rich Results (FAQPage):
 - **FAQPage**: Google retired FAQ rich results for ALL sites on May 7, 2026 (supersedes the Aug 2023 gov/health restriction). No SERP feature anymore.
@@ -43,7 +43,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/references/deprecated-types-2024-2
 - `https://schema.org` as @context (not http)
 - Absolute URLs (not relative)
 - ISO 8601 date format
-- Bundled `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_generate.py` for `profile`, `discussion`, `reservation`, and `order` JSON-LD blocks. `discussion` needs `--text`, `--image` or `--video`, because Google does
+- Bundled `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_generate.py` for `profile`, `discussion`, `reservation`, and `order` JSON-LD blocks. `discussion` needs `--text`, `--image` or `--video`, because Google requires the content of the post
 - For Product markup, check the result with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run schema_ecommerce_validate.py <file> --json`; a rule that ends in `-not-checked` is not a pass. Field rules: `${CLAUDE_PLUGIN_ROOT}/skills/seo-ecommerce/references/product-rules.md`
 
 ### Verified-Facts / `TO CONFIRM` Honesty Gate
@@ -86,7 +86,7 @@ Provide:
 
 ## Fetching pages (v2.0.0)
 
-Reuse `output_dir/raw/` (`homepage.json`, `homepage.html`, and sampled HTML) whenever provided by the audit orchestrator instead of re-fetching. When fetching an uncached page directly, use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
+Reuse `output_dir/raw/` (`homepage.json`, `homepage.html`, and the sample pages `page-<n>.html` and `page-<n>.json`) whenever provided by the audit orchestrator instead of re-fetching. When fetching an uncached page directly, use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
 
 Use the JSON response's `structured_data` summary for routine JSON-LD detection. It is extracted from the full HTML before the HTML fields are truncated, but emits only bounded validity, size, and type metadata. When full blocks are necessary for validation, pass `--json-ld-output <path>` and read the bounded UTF-8 JSON artifact. Never copy unbounded page markup into an agent prompt.
 

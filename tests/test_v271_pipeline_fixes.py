@@ -195,16 +195,17 @@ def test_measured_keyword_sources_still_carry_numeric_metrics(source: str) -> No
 @pytest.mark.parametrize(
     "source", ["Keyword research", "SERP analysis", "WebSearch (zero-paid-tool fallback)", None]
 )
-def test_any_keyword_source_may_carry_null_metrics_and_qualified_rank(source) -> None:
+def test_any_keyword_source_may_carry_null_metrics_but_no_websearch_rank(source) -> None:
     res = _kw(
         source,
         search_volume=None,
         difficulty_score=None,
         current_position=None,
-        current_ranking="Observed #4 (WebSearch)",
+        current_ranking=None,
         est_difficulty="Medium",
     )
     assert res["errors"] == []
+    assert _kw(source, current_ranking="Observed #4 (WebSearch)")["status"] == "FAIL"
 
 
 # ---------------------------------------------------------------- 3. health_score type

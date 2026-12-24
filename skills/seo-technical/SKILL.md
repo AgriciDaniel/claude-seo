@@ -85,7 +85,7 @@ A CDN can block these crawlers before robots.txt matters. On Cloudflare, ask whi
   - X-Content-Type-Options
   - Referrer-Policy
 - HSTS preload: `headers.hsts.meets_preload_requirements` covers the header, certificate and redirect rules only, not inclusion in the preload list.
-- Security headers are a security and trust matter, not a confirmed ranking signal; HTTPS itself is a lightweight one.
+- Security headers are a security and trust matter, not a confirmed ranking signal. For HTTPS see the page experience note under section 5.
 - **Back-button hijacking** (spam-policy violation, malicious practices): flag pages that defeat the Back button via `history.pushState`/`replaceState` (including scripts injected by third-party ad/library platforms). Added to Google's spam policies 2026-04-13; **enforcement live since 2026-06-15** (manual actions + automated demotions): treat as Critical.
 - **Server stack CVE exposure** (read-only): detect when the site runs a
   server-side stack carrying a known critical CVE, so the owner can patch or
@@ -122,7 +122,7 @@ A CDN can block these crawlers before robots.txt matters. On Cloudflare, ask whi
 - **Intrusive interstitials / ad density**: flag full-page interstitials, standalone consent-redirect pages, persistent blocking dialogs, and excessive/distracting ad density (a named page-experience aspect). Acceptable: small banners, standard CMS/legal dialogs.
 - **"Read more" deep links**: keep key content **immediately visible on load** (not behind tabs/accordions), don't hijack scroll on load, and preserve URL hash fragments, content hidden behind expandable sections is less likely to qualify.
 
-> **Page experience is guidance, not a single ranking system.** Only **Core Web Vitals** feeds ranking directly; **HTTPS** is a confirmed but lightweight signal (Google called it very lightweight when it was announced in 2014). Relevance can still win even when page experience is sub-par, so don't over-weight security headers. Note: the standalone **Page Experience report was removed** from Search Console (monitor via the Core Web Vitals + HTTPS reports).
+> **Page experience is guidance, not a single ranking system.** Only **Core Web Vitals** feeds ranking directly; Google says of the other aspects, HTTPS among them, that they "don't directly help your website rank higher in search results" ([page experience](https://developers.google.com/search/docs/appearance/page-experience), read 2026-12-23). Google announced HTTPS as a "very lightweight signal" in 2014; do not sell it as a ranking gain today, but a site without it is still a trust problem. Relevance can still win even when page experience is sub-par, so don't over-weight security headers. Note: the standalone **Page Experience report was removed** from Search Console (monitor via the Core Web Vitals + HTTPS reports).
 
 ### 6. Core Web Vitals
 - **LCP** (Largest Contentful Paint): target <=2.5s

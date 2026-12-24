@@ -9,17 +9,21 @@ tokens; change both together.
 measurement. A user agent string can be faked, so confirm a bot by its
 published IP list or its Web Bot Auth signature before you call it real.
 
+Google reads only the first 500 KiB of a robots.txt file and ignores the rest
+([Google](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec),
+read 2026-12-23).
+
 ## Training and training controls
 
 | Token | Vendor | Purpose | robots.txt | Verify by |
 |---|---|---|---|---|
 | GPTBot | OpenAI | model training | honoured | openai.com/gptbot.json |
 | ClaudeBot | Anthropic | model training | honoured (incl. Crawl-delay) | claude.com/crawling/bots.json |
-| Google-Extended | Google | control token: Gemini model training and grounding in Gemini Apps and Vertex AI; no crawler of its own | honoured | n/a |
+| Google-Extended | Google | control token: training of the foundation models behind Google's generative AI products, and grounding in those products outside Search ([Google](https://developers.google.com/crawling/docs/google-extended), read 2026-12-23); no crawler of its own | honoured | n/a |
 | Applebot-Extended | Apple | control token: Apple foundation model training; no crawler of its own | honoured | n/a |
 | meta-externalagent | Meta | training and indexing for Meta AI | honoured | Meta's crawler page |
 | Amazonbot | Amazon | improves Amazon products, may train models; page-level `noarchive` opts out of training | honoured (no Crawl-delay) | Amazon's IP list |
-| MistralAI-Training | Mistral | model training | honoured | Mistral's IP lists |
+| MistralAI-Training | Mistral | model training | honoured | no IP list published (docs.mistral.ai/robots, read 2026-12-23) |
 | CCBot | Common Crawl | open web corpus that many model builders use | honoured | index.commoncrawl.org/ccbot.json |
 | Bytespider | ByteDance | reported as model training | **unverified**: the vendor page did not open on 2026-12-22 | none found |
 
@@ -35,10 +39,11 @@ an example token, so do not report `cohere-ai` as a live crawler.
 | PerplexityBot | Perplexity | search index and links; not used for training | honoured | perplexity.ai/perplexitybot.json |
 | Googlebot | Google | Search, including AI Overviews and AI Mode | honoured | Google's crawler IP list |
 | Bingbot | Microsoft | Bing search and Copilot answers | honoured | Bing's IP list |
-| Applebot | Apple | Siri, Spotlight and Safari suggestions; `nosnippet` also opts a page out of broad world knowledge answers | honoured | Apple's IP list |
+| Applebot | Apple | Siri, Spotlight and Safari suggestions; without its own group it follows Googlebot's; `nosnippet` also opts a page out of broad world knowledge answers | honoured | Apple's IP list |
 | meta-webindexer | Meta | citations in Meta AI search | honoured | Meta's crawler page |
 | Amzn-SearchBot | Amazon | search in Alexa and similar products; without its own group it follows the rules given to other search bots | honoured | Amazon's IP list |
 | MistralAI-Index | Mistral | search index | honoured | Mistral's IP lists |
+| DuckAssistBot | DuckDuckGo | sources for AI-assisted answers; not used for training, no effect on organic results | honoured, a change takes effect after 72 hours ([DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot), read 2026-12-23) | duckduckgo.com/duckassistbot.json |
 
 ## User-triggered fetches and agents
 
@@ -54,7 +59,9 @@ an example token, so do not report `cohere-ai` as a live crawler.
 | Amzn-User | Amazon | user-initiated fetches | may not follow every directive | Amazon's IP list |
 | MistralAI-User | Mistral | user-initiated fetches | honoured | Mistral's IP lists |
 
-`OAI-AdsBot` (OpenAI) and `meta-externalads` (Meta) check ad landing pages.
+`OAI-AdsBot` (OpenAI) checks ad landing pages. `meta-externalads` (Meta) reads web
+content to improve advertising and other business products (Meta's crawler page,
+read in Russian on 2026-12-23).
 `GoogleOther` and `Google-CloudVertexBot` are ordinary Google crawlers outside
 Search: `GoogleOther` has no specific product, and `Google-CloudVertexBot`
 crawls for site owners who build Vertex AI agents.
@@ -85,8 +92,11 @@ Disallow: /
 
 Checked 2026-12-22. For **Training**, "Block" and "Block on pages with ads" now
 also stop Applebot, Bingbot and Googlebot, search included, because those bots
-serve both uses. "Disallow AI Training" writes robots.txt rules and keeps
-search. Ask which setting is on before you blame robots.txt for a lost index.
+serve both uses. "Disallow AI Training" keeps search. It writes robots.txt rules
+only when Bot Preference Sync is on too
+([Cloudflare](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/),
+read 2026-12-23). Ask which settings are on before you blame robots.txt for a
+lost index.
 
 ## Sources
 

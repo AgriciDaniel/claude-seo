@@ -43,7 +43,7 @@ help page says rate-limit errors on a signed crawl mean the signature is invalid
 Shopify also publishes a complete nested sitemap for every store. Together that
 makes an uncapped, sitemap-complete crawl possible without guessing at a cap.
 
-This skill adds that crawl. It replaces **step 3 only** of `seo-audit` (the crawl).
+This skill adds that crawl. It replaces **only the crawl of Stage 0** in `seo-audit`.
 Business-type detection, subagent delegation, scoring and reports stay as
 `seo-audit` defines them.
 
@@ -98,6 +98,9 @@ higher limits. Tell the user to copy the three values again from the Shopify adm
 "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run shopify_crawl.py <url> --out ./crawl
 ```
 
+For an audit use `--out {domain}-audit/raw/shopify`, so that the crawl sits with the
+other raw files. `./crawl` is for `/seo shopify crawl`.
+
 No `--max-pages`. A signed crawl covers the complete sitemap; a cap applies only when
 `.shopify-env` or the command line sets one (an unsigned crawl defaults to 500
 pages), and the summary then carries
@@ -147,22 +150,24 @@ when the user, who administers the store, asks for it, and say so in the report.
 
 ## Step 3: audit on the crawl artifacts
 
-Follow `seo-audit` from its step 4 onwards. The crawl is done; nobody crawls again.
+Do the rest of Stage 0 of `seo-audit` (homepage, robots.txt, sitemap, sample pages,
+keywords), then go on with "Detect the business type", "Run the specialist checks" and
+every step after it. The crawl is done; nobody crawls again.
 Business type is settled: a Shopify storefront is E-commerce, so `seo-ecommerce` is
 in scope.
 
-What each subagent gets:
+What each subagent gets, from `{domain}-audit/raw/shopify/`:
 
-- `crawl/summary.json`: aggregate counts across all crawled pages. The evidence
+- `summary.json`: aggregate counts across all crawled pages. The evidence
   base for anything quantitative: status distribution, per-template counts,
   missing and duplicate titles, meta description lengths, missing canonicals,
   noindex, h1 problems, thin pages, images without alt, schema coverage, latency
   percentiles.
-- `crawl/sample.json`: a stratified sample, N pages per template type, for the
+- `sample.json`: a stratified sample, N pages per template type, for the
   agents that need real page content (`seo-content`, `seo-schema`, `seo-sxo`,
   `seo-ecommerce`).
-- `crawl/pages.jsonl`: never passed to a subagent. It is the raw record set and
-  will not fit in a context window on any store worth crawling uncapped. Query it
+- `pages.jsonl`: never passed to a subagent. `keyword_discover.py --crawl` reads it.
+  It is the raw record set and will not fit in a context window on any store worth crawling uncapped. Query it
   with a script when a specific number is missing from `summary.json`.
 
 Say in each subagent prompt that the pages were already fetched, so they analyze

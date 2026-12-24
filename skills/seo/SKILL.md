@@ -92,7 +92,9 @@ the sub-skill (`--header 'Name: Value'`, raw HTTP only, see seo-technical,
 ## Runtime Setup
 
 Run setup only when the user explicitly invokes `/seo setup` or explicitly asks
-to repair dependencies. Execute
+to repair dependencies. Tell the user first that it downloads about 500 MB, uses
+about 1.5 GB of disk space and can take several minutes. With a timeout of 10
+minutes, execute
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" setup`, report core and Chromium
 status separately, and do not fall back to global or user package installation.
 For diagnosis, execute
@@ -121,8 +123,7 @@ the DataForSEO budget check, scoring, validation and the report files. In short:
 1. Fetch once, crawl, and detect the business type.
 2. Run the core specialists, plus the conditional ones listed under Subagents.
    `seo-maps` has no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails (list the approved calls, counts and limits in its brief, or it makes none) and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used.
-3. If Firecrawl MCP is available, use `firecrawl_map` to discover all site URLs first.
-4. Build the Fix Kit, synthesize (below), score, validate, and write the reports.
+3. Build the Fix Kit, synthesize (below), score, validate, and write the reports.
 
 For individual commands, load the relevant sub-skill directly.
 After any analysis command completes, offer a PDF, interactive HTML or XLSX report via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py`.
@@ -229,6 +230,7 @@ Do NOT show the footer after:
 Load these on-demand as needed (do NOT load all at startup):
 - `references/cwv-thresholds.md`: Current Core Web Vitals thresholds and measurement details
 - `references/schema-types.md`: All supported schema types with deprecation status
+- `references/google-update-analysis.md`: How to judge a Google update: which weeks to compare, what not to do
 - `references/eeat-framework.md`: E-E-A-T criteria, current rater guidelines edition and section numbers
 - `references/eeat-scoring-guide.md`: E-E-A-T score bands and improvement actions
 - `references/quality-gates.md`: Planning word counts, title and description lengths, uniqueness thresholds

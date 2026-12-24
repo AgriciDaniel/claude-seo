@@ -13,8 +13,8 @@ Ledger: ~/.config/claude-seo/dataforseo-ledger.json
 Set CLAUDE_SEO_CONFIG_DIR to point both somewhere else (used by the tests).
 
 Usage:
-    python dataforseo_costs.py estimate <endpoint> [--count N] [--items N]
-    python dataforseo_costs.py check <endpoint> [--count N] [--items N]
+    python dataforseo_costs.py estimate <endpoint> [--count N] [--items N] [--no-ai-mode]
+    python dataforseo_costs.py check <endpoint> [--count N] [--items N] [--no-ai-mode]
     python dataforseo_costs.py log <endpoint> <cost> [--note TEXT]
     python dataforseo_costs.py summary [--days N]
     python dataforseo_costs.py today
@@ -89,6 +89,9 @@ LOCK_FILE = CONFIG_DIR / "dataforseo-ledger.lock"
 #   {"task": T, "block": N}   T per started block of N results (SERP-style;
 #                             depth is rounded up to the next block)
 # A price that is per task only is {"task": T, "item": 0}.
+# Without a size, a "block" call is priced as one block: on each of these paths the
+# documented default `depth` (`block_depth` on YouTube organic) is exactly one
+# block. Read 2026-12-24 at https://docs.dataforseo.com/v3 + path.
 #
 # Paid parameters are not modelled: search operators (x5), pixel rankings or
 # AI Overview (+1 base) and people_also_ask_click_depth (extra per click) on
@@ -323,10 +326,46 @@ V2_ALIASES = {
 }
 
 # Items assumed per call for per-item endpoints when the caller does not pass
-# --items. 100 is the default `limit` of the Labs, Backlinks and Content
+# --items. 100 is the default `limit` of most Labs, Backlinks and Content
 # Analysis endpoints; pass the real limit for larger requests, or on bulk
 # endpoints the number of keywords or targets submitted (one row each).
 DEFAULT_ITEMS = 100
+
+# Endpoints whose documented default `limit` is higher. It applies to the full
+# answer (`noAiMode` on server 3.x); the short `.ai` answer defaults to 10 rows.
+# Every row-billed path in COST_TABLE was read on 2026-12-24 at
+# https://docs.dataforseo.com/v3 + path; the others say 100 or name no default.
+FULL_RESPONSE_DEFAULT_ITEMS = {
+    "/v3/dataforseo_labs/google/keyword_ideas/live": 700,
+    "/v3/dataforseo_labs/google/top_searches/live": 1000,
+}
+
+# The one field of a task that is an object itself, on the endpoints that have one. Its values are plain.
+# hooks/pretool-guard.py takes any other object inside a task object for a task.
+# Read 2026-12-24 for every path in COST_TABLE, at https://docs.dataforseo.com/v3 + path.
+TASK_OBJECT_FIELDS = {
+    "/v3/dataforseo_labs/google/page_intersection/live": "pages",
+    "/v3/backlinks/backlinks/live": "custom_mode",
+    "/v3/backlinks/domain_intersection/live": "targets",
+    "/v3/backlinks/page_intersection/live": "targets",
+    "/v3/content_analysis/search/live": "keyword_fields",
+    "/v3/content_analysis/summary/live": "keyword_fields",
+    "/v3/content_analysis/phrase_trends/live": "keyword_fields",
+    "/v3/merchant/google/sellers/task_post": "additional_specifications",
+}
+
+# The one field of a task that is a list of objects, on the endpoints that have one (read as above).
+TASK_LIST_FIELDS = {
+    "/v3/ai_optimization/llm_mentions/search/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_domains/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_pages/live": "target",
+    "/v3/ai_optimization/llm_mentions/aggregated_metrics/live": "target",
+    "/v3/ai_optimization/llm_mentions/cross_aggregated_metrics/live": "targets",
+    "/v3/ai_optimization/chat_gpt/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/claude/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/gemini/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/perplexity/llm_responses/live": "message_chain",
+}
 
 # Conservative per-call estimate for endpoints missing from COST_TABLE
 UNKNOWN_ENDPOINT_ESTIMATE_USD = 0.05
@@ -370,6 +409,15 @@ def canonical_endpoint(name):
     if not path.startswith("/v3/"):
         path = "/v3" + path
     return path if path in COST_TABLE else name
+
+
+def default_items(name, full_response=False):
+    """Rows returned without a `limit` where that is not DEFAULT_ITEMS, else None.
+
+    `full_response` is `noAiMode` of server 3.x. Shared by the commands here and by
+    hooks/pretool-guard.py, so both show the same price.
+    """
+    return FULL_RESPONSE_DEFAULT_ITEMS.get(canonical_endpoint(name)) if full_response else None
 
 
 API_REQUEST_TOOL = "api_request"
@@ -696,6 +744,12 @@ def _today_spend(ledger):
     )
 
 
+def _items(args):
+    """Items per call: what the caller gave, else the endpoint's own default."""
+    items = getattr(args, "items", None)
+    return default_items(args.endpoint, getattr(args, "no_ai_mode", False)) if items is None else items
+
+
 def cmd_estimate(args):
     """Estimate cost for an API call."""
     endpoint = canonical_endpoint(args.endpoint)
@@ -721,7 +775,7 @@ def cmd_estimate(args):
         return
 
     price = _effective_price(endpoint)
-    unit_cost, items = _cost_for_items(price, getattr(args, "items", None))
+    unit_cost, items = _cost_for_items(price, _items(args))
     total = unit_cost * count
     result = {
         "status": "estimated",
@@ -833,7 +887,7 @@ def check_call(endpoint, count=1, items=None):
 
 def cmd_check(args):
     """Check if an API call should proceed (cost + approval logic)."""
-    result = check_call(args.endpoint, args.count, getattr(args, "items", None))
+    result = check_call(args.endpoint, args.count, _items(args))
     json.dump(result, sys.stdout, indent=2)
 
 
@@ -1069,18 +1123,26 @@ def main():
     p_est = sub.add_parser("estimate", help="Estimate cost for an API call")
     endpoint_help = "v3 path (/v3/serp/google/organic/live/advanced) or 2.8.10 tool name"
     items_help = (
-        "Items/results per call: the request's limit or depth. "
+        "Items/results per call, the largest of these in the request: limit, depth, block_depth (YouTube), "
+        "max_crawl_pages times the results per page (10 on Google Organic), and on bulk endpoints the number "
+        "of keywords or targets. "
         f"Default: one block for SERP-style endpoints, {DEFAULT_ITEMS} for per-item endpoints"
+    )
+    full_help = (
+        "The request sets noAiMode (server 3.x). Without --items, "
+        + " and ".join(f"{path.split('/')[-2]} then counts {rows} rows" for path, rows in FULL_RESPONSE_DEFAULT_ITEMS.items())
     )
     p_est.add_argument("endpoint", help=endpoint_help)
     p_est.add_argument("--count", type=int, default=1, help="Number of calls")
     p_est.add_argument("--items", type=_non_negative_int, help=items_help)
+    p_est.add_argument("--no-ai-mode", action="store_true", help=full_help)
 
     # check
     p_chk = sub.add_parser("check", help="Check if call should proceed")
     p_chk.add_argument("endpoint", help=endpoint_help)
     p_chk.add_argument("--count", type=int, default=1, help="Number of calls")
     p_chk.add_argument("--items", type=_non_negative_int, help=items_help)
+    p_chk.add_argument("--no-ai-mode", action="store_true", help=full_help)
 
     # log
     p_log = sub.add_parser("log", help="Log a completed API call cost")

@@ -79,6 +79,6 @@ If `output_dir` is provided by the audit orchestrator, write a partial findings
 file after the first analysis pass and overwrite it with the complete findings
 before finishing, so a turn-budget stop never loses completed work:
 - `output_dir/findings/ecommerce.md`: product schema, marketplace, image, pricing, content, and internal-link findings
-- Structured JSON-compatible findings for `audit-data.json` under the E-commerce SEO category
+- `output_dir/findings/ecommerce.json`: the same findings as compact structured JSON for `audit-data.json`
 
 Without `output_dir`, write no report files: return the complete findings in your reply. A file that a script needs as input goes in a new temporary folder.

@@ -61,15 +61,21 @@ NLP_V1_ENTITIES_ENDPOINT = "https://language.googleapis.com/v1/documents:analyze
 MAX_CHARS = 100_000
 
 # Highest price per billed unit in USD, and the characters in one unit. Each feature
-# is billed on its own and each request is rounded up to a full unit. The page gives
-# $1.00, $1.00, $2.00 and $5.00 without naming the quantity; read as per 1,000 units.
-# https://cloud.google.com/products/natural-language/pricing (checked 2026-12-22)
+# is billed on its own and each request is rounded up to a full unit. The page heads
+# $1.00, $1.00, $2.00 and $5.00 with "Price per 1,000-character unit" (moderation: 100).
+# Read as per 1,000 units: under the same heading the copy of 2026-04-11 has $0.0010.
+# https://cloud.google.com/products/natural-language/pricing (checked 2026-12-23)
+# https://web.archive.org/web/20260411060652/https://cloud.google.com/natural-language/pricing
 PRICES = {
     "extractEntities": (Decimal("0.001"), 1000),
     "extractDocumentSentiment": (Decimal("0.001"), 1000),
     "classifyText": (Decimal("0.002"), 1000),
     "moderateText": (Decimal("0.005"), 100),
 }
+PRICE_DOUBT = (
+    "price not certain: Google's page can also be read as 1,000 times as much; "
+    "we take its prices as per 1,000 units, as in its older table"
+)
 FEATURES = {
     "entities": "extractEntities",
     "sentiment": "extractDocumentSentiment",
@@ -195,6 +201,7 @@ def analyze_text(
             f"features: {', '.join(sorted(wanted))}",
             f"sends {size} to Google, from: {source}",
             f"list price ${cost}, less if your project still has free units this month (not checked)",
+            PRICE_DOUBT,
         ],
         params={"features": sorted(wanted), "language": language, "source": source},
         inputs={url: body for url, body in to_send},

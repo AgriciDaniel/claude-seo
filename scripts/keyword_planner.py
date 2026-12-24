@@ -128,6 +128,15 @@ def _reported(message, field: str):
     return getattr(message, field) if field in message else None
 
 
+def _calendar_month(value) -> int | None:
+    """1 to 12 from Google's MonthOfYear enum, where JANUARY is 2 and DECEMBER is 13.
+
+    None for UNSPECIFIED (0), UNKNOWN (1) and values Google may add later.
+    """
+    number = int(value) - 1
+    return number if 1 <= number <= 12 else None
+
+
 def generate_keyword_ideas(
     seed_keywords: list,
     language_id: str = "1000",
@@ -176,7 +185,7 @@ def generate_keyword_ideas(
             for mv in metrics.monthly_search_volumes:
                 monthly_volumes.append({
                     "year": mv.year,
-                    "month": mv.month,
+                    "month": _calendar_month(mv.month),
                     "volume": _reported(mv, "monthly_searches"),
                 })
 

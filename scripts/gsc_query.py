@@ -129,7 +129,7 @@ def _validate_scope(
     if "query" in dimensions or any(f.get("dimension") == "query" for f in filters or []):
         raise ValueError(
             "scope generativeAi has no query data: Google does not report queries for "
-            "generative AI features. Use page, country, device or date."
+            "generative AI features. Use page, country or date, and device except for Discover."
         )
 
 
@@ -152,6 +152,7 @@ def _pacific_today() -> datetime:
 
 def _period_warnings(
     search_type: str, scope: str, data_state: str, start_date: str, end_date: str,
+    dimensions: Optional[list] = None,
 ) -> list[str]:
     """What the reader must know about the requested dates."""
     if scope == GENERATIVE_AI_SCOPE:
@@ -167,6 +168,11 @@ def _period_warnings(
         warnings.append(
             f"Generative AI data starts on {GENERATIVE_AI_START}. Earlier dates in this "
             "period have no data; that is not the same as zero traffic."
+        )
+    if scope == GENERATIVE_AI_SCOPE and search_type == "discover" and "device" in (dimensions or []):
+        warnings.append(
+            "Google's generative AI report for Discover has no device dimension, only pages, "
+            "countries and dates. Do not read missing device rows as zero."
         )
     if data_state == "hourly_all":
         oldest = (_pacific_today() - timedelta(days=HOURLY_MAX_DAYS)).strftime("%Y-%m-%d")
@@ -287,6 +293,20 @@ def _query_site_totals(
     return _totals_from_row(rows[0])
 
 
+def _unfinished_warning(response: dict) -> Optional[str]:
+    """Google's note on the first day or hour whose data can still change.
+
+    The reference spells the fields first_incomplete_date and first_incomplete_hour, the
+    discovery document firstIncompleteDate and firstIncompleteHour.
+    """
+    metadata = response.get("metadata") or {}
+    for name in ("first_incomplete_date", "firstIncompleteDate", "first_incomplete_hour", "firstIncompleteHour"):
+        if metadata.get(name):
+            return (f"Google says that data from {metadata[name]} on is still being collected and can change "
+                    "noticeably. Lower numbers there are not a fall in traffic.")
+    return None
+
+
 def query_search_analytics(
     site_url: str,
     start_date: Optional[str] = None,
@@ -362,7 +382,7 @@ def query_search_analytics(
     result["date_range"] = {"start": start_date, "end": end_date}
     result["data_state"] = data_state
     result["warnings"].extend(
-        _period_warnings(search_type, scope, data_state, start_date, end_date)
+        _period_warnings(search_type, scope, data_state, start_date, end_date, dimensions)
     )
 
     total_cap = min(row_limit, MAX_TOTAL_ROWS)
@@ -399,6 +419,10 @@ def query_search_analytics(
             response = service.searchanalytics().query(
                 siteUrl=site_url, body=body
             ).execute()
+
+            unfinished = _unfinished_warning(response)
+            if unfinished and unfinished not in result["warnings"]:
+                result["warnings"].append(unfinished)
 
             rows = response.get("rows", [])
             all_rows.extend(rows[:remaining])

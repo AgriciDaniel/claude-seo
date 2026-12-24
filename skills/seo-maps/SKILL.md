@@ -98,7 +98,7 @@ variation across a geographic area. Requires the `api_request` tool of DataForSE
 3. Show the cost (below) and get the paid calls approved by the cost rules at the top
 4. Send one `api_request` per point to the Maps SERP path with its `location_coordinate`
 5. Find the target business rank at each point (match by `cid` or `place_id`)
-6. Save one file per keyword, for later comparison and for the seo-cockpit Maps view:
+6. Save one file per keyword, for later comparison:
    `{business-slug}-maps/geo-grid-{keyword-slug}-{YYYY-MM-DD}.json` with
    `{"business", "keyword", "location", "date", "size", "radius_km", "zoom", "depth",
    "solv", "ranks": [[...], ...], "unchecked": [[row, col], ...]}`. `ranks` is

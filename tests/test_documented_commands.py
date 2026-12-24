@@ -45,10 +45,29 @@ def test_a_fixed_output_name_has_overwrite_or_a_reason():
 
 
 def test_update_instructions_refresh_the_marketplace_first():
-    """`claude plugin update` alone answers "already at the latest version" until the marketplace is refreshed."""
+    """The refresh stands first. Current Claude Code also finds a new version with `claude plugin update` alone."""
     update = "claude plugin update claude-seo@agricidaniel-claude-seo"
     for name in ("README.md", "docs/INSTALLATION.md"):
         lines = (ROOT / name).read_text("utf-8").splitlines()
         places = [i for i, line in enumerate(lines) if line.strip() == update]
         assert places, name
         assert [lines[i - 1].strip() for i in places] == ["claude plugin marketplace update agricidaniel-claude-seo"] * len(places), name
+
+
+def test_a_saved_page_is_always_checked_with_its_address():
+    """`page_checks.py --file` stops without --base-url, and refuses --url beside --file."""
+    files = [p for folder in ("skills", "agents", "extensions") for p in sorted((ROOT / folder).rglob("*.md"))]
+    spans = [(p.relative_to(ROOT).as_posix(), span) for p in files for span in re.findall(r"`([^`\n]+)`", p.read_text("utf-8"))
+             if "page_checks.py --file" in span]
+    assert len(spans) >= 5
+    assert [found for found in spans if "--base-url" not in found[1]] == []
+
+
+def test_uninstall_instructions_name_what_a_plugin_uninstall_leaves():
+    """`/plugin uninstall` keeps the marketplace entry and the runtime folder that setup made."""
+    for name in ("README.md", "docs/INSTALLATION.md"):
+        text = (ROOT / name).read_text("utf-8")
+        part = text.split("**Uninstall.**" if name == "README.md" else "## Uninstallation")[1].split("</details>")[0].split("\n## ")[0]
+        for left in ("/plugin marketplace remove agricidaniel-claude-seo", "~/.local/share/claude-seo/", "~/.config/claude-seo/",
+                     "CLAUDE_PLUGIN_DATA", "~/.claude/plugins/data/claude-seo-agricidaniel-claude-seo/"):
+            assert left in part, (name, left)

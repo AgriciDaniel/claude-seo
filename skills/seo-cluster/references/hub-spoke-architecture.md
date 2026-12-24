@@ -30,7 +30,7 @@ coverage; spokes provide deep dives into subtopics.
 | Internal links | Link to EVERY spoke post in every cluster (mandatory) |
 | Structure | Table of contents, section per cluster, summary per subtopic |
 | Schema | Article + BreadcrumbList + ItemList (listing all cluster pages) |
-| Update frequency | Refresh quarterly or when new spokes are added |
+| Update frequency | When new spokes are added or facts change, not on a fixed clock |
 
 ## Spoke Page Specifications
 

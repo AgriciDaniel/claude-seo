@@ -61,6 +61,8 @@ CWV_THRESHOLDS = {
     "experimental_first_contentful_paint_with_softnavs": {"good": 1800, "poor": 3000, "unit": "ms", "label": "FCP with soft navigations (experimental)"},
 }
 
+CORE_WEB_VITALS = ("largest_contentful_paint", "interaction_to_next_paint", "cumulative_layout_shift")
+
 PSI_METRIC_MAP = {
     "LARGEST_CONTENTFUL_PAINT_MS": "largest_contentful_paint",
     "INTERACTION_TO_NEXT_PAINT": "interaction_to_next_paint",
@@ -729,9 +731,15 @@ def _print_crux_summary(crux: dict):
         print(f"Period: {cp.get('first')} to {cp.get('last')}")
 
     metrics = crux.get("metrics", {})
-    if metrics:
-        print("\nCore Web Vitals (p75):")
-        for name, data in metrics.items():
+    groups = (
+        ("Core Web Vitals (p75):", [name for name in CORE_WEB_VITALS if name in metrics]),
+        ("Other field metrics (p75), not Core Web Vitals:", [name for name in metrics if name not in CORE_WEB_VITALS]),
+    )
+    for heading, names in groups:
+        if names:
+            print(f"\n{heading}")
+        for name in names:
+            data = metrics[name]
             label = data.get("label", name)
             p75 = data.get("p75")
             unit = data.get("unit", "")

@@ -251,7 +251,8 @@ Cross-reference on-page images with the image results visible in the Google SERP
 **Workflow:**
 1. The pinned DataForSEO MCP server (2.8.10) has no Google Images SERP tool.
    Use the `images` element of `serp_organic_live_advanced` (depth=100) when the
-   SERP has one, and say plainly when no image SERP data is available
+   SERP has one, and say plainly when no image SERP data is available. The tool also
+   sends `max_crawl_pages` (default 1), so it returns about 10 results, not 100
 2. Extract: top domains, image types, alt text patterns
 3. Output competitor image SERP landscape
 
@@ -346,12 +347,12 @@ For maximum image SEO, run this pipeline on each image:
 | Factor | Impact | Where to Set |
 |--------|--------|--------------|
 | Alt text | **CRITICAL** (ranking) | HTML `<img alt="">` |
-| Filename | **HIGH** (ranking) | File system (descriptive, hyphenated) |
+| Filename | **LOW** (Google: "very light clues", [page](https://developers.google.com/search/docs/appearance/google-images) read 2026-12-23) | File system (short, descriptive) |
 | Page context | **HIGH** (ranking) | Surrounding HTML content |
 | File size/speed | **MEDIUM** (indirect via CWV) | Compression + format conversion |
 | IPTC Creator/Copyright | **LOW** (display only) | Image file metadata |
 | EXIF camera data | NONE | Irrelevant for SEO |
-| IPTC Keywords | NONE | Google ignores these |
+| IPTC Keywords | NONE | Google's image page does not mention them |
 
 ---
 

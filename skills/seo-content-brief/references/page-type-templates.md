@@ -153,7 +153,7 @@ page dated 2026-12-02, checked 2026-12-22).
 | Why us (differentiators) | Stand out | 3-5 unique selling points |
 | Social proof | Trust | Testimonials, client logos, review stars |
 | Location/service area | Local relevance | Map or area list |
-| FAQ (for GEO) | AI search visibility | 4-6 broad business questions |
+| FAQ | Answer real customer questions | 4-6 questions that customers ask |
 | CTA | Convert | Repeat primary action |
 
 **Schema:** Organization + WebSite + Service

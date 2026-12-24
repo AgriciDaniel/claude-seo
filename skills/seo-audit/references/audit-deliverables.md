@@ -51,8 +51,8 @@ not collected rather than inventing numbers.
         "est_difficulty": "Low|Medium|High (SERP-inferred)",
         "opportunity": "High|Medium|Low",
         "search_volume": null, "difficulty_score": null, "current_position": null,
-        "current_ranking": "Not in top 10 (WebSearch) | Observed #4 (WebSearch)",
-        "serp_features": ["AI Overview", "PAA", "Video"],
+        "current_ranking": null,
+        "serp_features": null,
         "recommended_action": "Create dedicated page | Optimize existing URL",
         "target_url": "https://example.com/target"
       }
@@ -159,9 +159,9 @@ not collected rather than inventing numbers.
 - Older files that dropped a category and spread its weight over the others stay valid. Reports show them as partial.
 
 ### Zero-Paid-Tool Fallbacks & Honest Labels
-- **Keyword Opportunities (strict null rule):** When DataForSEO and GSC are unavailable, use `keyword_discover.py` + WebSearch. Set unmeasured numeric fields to `null` (`search_volume: null`, `difficulty_score: null`, `current_position: null`), record any SERP spot-check in `current_ranking` as a qualified observation (such as `"Not in top 10 (WebSearch)"` or `"Observed #4 (WebSearch)"`, never a bare numeric rank like `"#4"`), infer qualitative `est_difficulty` and `opportunity` from top-10 SERP competition, and never fabricate numeric volumes, difficulty scores, or ranks.
-- **Measured keyword sources (allowlist):** `validate_audit_data.py` accepts a numeric keyword metric (`search_volume`, `difficulty_score`, `current_position`, their aliases, or a bare numeric `current_ranking`) only when the `data_source` (or the item's own `data_source` / `source`) names one of: `gsc`, `google search console`, `search console`, `dataforseo`, `google ads`, `keyword planner`, `bing webmaster`, `ga4`, `google analytics` (case-insensitive, whole words). Any other source, and any label that marks a fallback, proxy or estimate, must leave those numeric fields `null`. `summary.health_score` must be a number from 0 to 100, `null`, or `"N/A"`.
-- **PAA & Questions (`source_type` enum):** Tag every item with `source_type` set to `"live_serp_paa"`, `"autocomplete_or_forum"`, or `"inferred_question"`. When WebSearch hides live Google PAA boxes, label `data_source` as `"Question-mining fallback (live Google PAA box hidden in WebSearch)"`.
+- **Keyword Opportunities (strict null rule):** When DataForSEO and GSC are unavailable, use `keyword_discover.py` + WebSearch. Set `search_volume`, `difficulty_score`, `current_position`, `current_ranking` and `serp_features` to `null`: a WebSearch position is not a Google ranking, and WebSearch shows no SERP features. The validator rejects such a position in any field, and the reports print "Not measured". Fill these fields only from Search Console or DataForSEO, for example `"current_ranking": 4, "serp_features": ["AI Overview", "Video"]`. Infer qualitative `est_difficulty` and `opportunity` from the pages that WebSearch returned, and never fabricate numeric volumes, difficulty scores, or ranks.
+- **Measured keyword sources (allowlist):** `validate_audit_data.py` accepts a numeric keyword metric (`search_volume`, `difficulty_score`, `current_position`, their aliases, or any rank in `current_ranking`) only when the `data_source` (or the item's own `data_source` / `source`) names one of: `gsc`, `google search console`, `search console`, `dataforseo`, `google ads`, `keyword planner`, `bing webmaster`, `ga4`, `google analytics` (case-insensitive, whole words). Any other source, and any label that marks a fallback, proxy or estimate, must leave those numeric fields `null`. `summary.health_score` must be a number from 0 to 100, `null`, or `"N/A"`.
+- **PAA & Questions (`source_type` enum):** Tag every item with `source_type` set to `"live_serp_paa"`, `"autocomplete_or_forum"`, or `"inferred_question"`. WebSearch shows no PAA boxes, so without DataForSEO data label `data_source` as `"Question-mining fallback (live Google PAA box hidden in WebSearch)"`.
 - **Assistant Visibility Label:** Label WebSearch-only checks **"Search & Entity Grounding Check (WebSearch Proxy)"**; reserve **"Live Assistant Visibility Snapshot"** strictly for real assistant scrapers (DataForSEO AI Optimization).
 
 ## 2. Ready-to-Paste Fix Kit (`{domain}-audit/fixes/`)

@@ -14,6 +14,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_JSON = REPO_ROOT / ".claude-plugin" / "plugin.json"
 MARKETPLACE_JSON = REPO_ROOT / ".claude-plugin" / "marketplace.json"
@@ -504,21 +506,110 @@ def test_no_nested_plugin_manifest_inside_the_plugin_root():
     assert not nested, f"nested plugin manifests break Claude Desktop installs: {nested}"
 
 
-def test_seo_cockpit_installs_from_a_pinned_branch():
-    """seo-cockpit is served from the seo-cockpit branch, pinned to a commit."""
-    mp = json.loads(MARKETPLACE_JSON.read_text(encoding="utf-8"))
-    entries = {e["name"]: e for e in mp["plugins"]}
-    assert mp["plugins"][0]["name"] == "claude-seo"
-    assert mp["plugins"][0]["source"] == "./"
-    source = entries["seo-cockpit"]["source"]
-    assert isinstance(source, dict), "seo-cockpit must not be a relative path inside the plugin root"
-    assert source["source"] == "git-subdir"
-    # The full HTTPS URL: Claude Code clones the owner/repo shorthand over SSH,
-    # which fails for anyone without a GitHub SSH key (issue #529).
-    assert source["url"] == "https://github.com/AgriciDaniel/claude-seo.git"
-    assert source["path"] == "plugins/seo-cockpit"
-    assert source["ref"] == "seo-cockpit"
-    assert re.fullmatch(r"[0-9a-f]{40}", source["sha"]), source.get("sha")
+def _offer_problems(market: dict) -> list[str]:
+    """Say what a marketplace offers or retires beyond one plugin, claude-seo."""
+    problems = []
+    names = [entry["name"] for entry in market["plugins"]]
+    if names != ["claude-seo"]:
+        problems.append(f"offers {names}")
+    for old, new in market.get("renames", {}).items():
+        if (old, new) != ("seo-cockpit", None):
+            problems.append(f"renames {old} to {new}")
+    return problems
+
+
+def test_marketplaces_offer_only_claude_seo():
+    """One repository, one plugin. A second plugin broke Claude Desktop (#344).
+
+    Several skills in one plugin are fine. A second entry is not, wherever its
+    source points: another branch or repository counts too.
+    """
+    for path in (MARKETPLACE_JSON, AGENTS_MARKETPLACE_JSON):
+        problems = _offer_problems(json.loads(path.read_text(encoding="utf-8")))
+        assert not problems, f"{path.relative_to(REPO_ROOT)}: {problems}"
+    entry = json.loads(MARKETPLACE_JSON.read_text(encoding="utf-8"))["plugins"][0]
+    assert entry["source"] == "./"
+
+
+def test_the_marketplace_retires_seo_cockpit():
+    """Without this entry its users get a load error after a marketplace update.
+
+    Keep it for good: Claude Code reads ``renames`` as a history that only grows
+    (code.claude.com/docs/en/plugins/host-marketplace, read 2026-12-24).
+    """
+    market = json.loads(MARKETPLACE_JSON.read_text(encoding="utf-8"))
+    assert market.get("renames") == {"seo-cockpit": None}
+
+
+@pytest.mark.parametrize(("change", "problem"), [
+    ({"plugins": [{"name": "claude-seo"}, {"name": "seo-cockpit"}]}, "offers ['claude-seo', 'seo-cockpit']"),
+    ({"plugins": [{"name": "claude-seo"}, {"name": "other"}]}, "offers ['claude-seo', 'other']"),
+    ({"renames": {"seo-cockpit": "claude-seo"}}, "renames seo-cockpit to claude-seo"),
+    ({"renames": {"seo-cockpit": None, "claude-seo": None}}, "renames claude-seo to None"),
+])
+def test_a_second_plugin_or_another_rename_is_refused(change, problem):
+    good = {"plugins": [{"name": "claude-seo"}], "renames": {"seo-cockpit": None}}
+    assert _offer_problems(good) == []
+    assert _offer_problems(good | change) == [problem]
+
+
+def test_only_one_plugin_manifest_per_product():
+    """One plugin.json for Claude Code and one for Codex, in any folder."""
+    found = sorted(
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in REPO_ROOT.rglob("plugin.json")
+        if not {".git", ".venv", "node_modules"} & set(p.relative_to(REPO_ROOT).parts)
+    )
+    assert found == [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"], found
+
+
+def _second_plugin_in_text(name: str, text: str) -> list[str]:
+    """Say where the text of one tracked file names or installs a second plugin."""
+    if name == ".claude-plugin/marketplace.json":
+        # The one allowed place: the key that retires it, with the value null.
+        market = json.loads(text)
+        if market.get("renames", {}).get("seo-cockpit", "") is None:
+            del market["renames"]["seo-cockpit"]
+        text = json.dumps(market)
+    wrong = [f"{name}: names seo-cockpit"] if re.search(r"seo[-_ ]cockpit", text, re.I) else []
+    return wrong + [f"{name}: installs {plugin}"
+                    for plugin in re.findall(r"plugin install\s+([\w.-]+)@agricidaniel-claude-seo", text)
+                    if plugin != "claude-seo"]
+
+
+def test_no_text_offers_a_second_plugin():
+    """No shipped text installs or names another plugin of this marketplace.
+
+    The changelog and the contributor list may name the retired seo-cockpit:
+    they are history. marketplace.json names it once, to retire it.
+    """
+    import subprocess
+    tracked = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files", "-z"],
+        capture_output=True, text=True, check=True,
+    ).stdout.split("\0")
+    history = {"CHANGELOG.md", "CONTRIBUTORS.md"}
+    wrong = []
+    for name in filter(None, tracked):
+        path = REPO_ROOT / name
+        if name in history or name.startswith("tests/") or not path.is_file():
+            continue
+        wrong += _second_plugin_in_text(name, path.read_text(encoding="utf-8", errors="ignore"))
+    assert not wrong, wrong
+
+
+@pytest.mark.parametrize(("name", "text", "found"), [
+    (".claude-plugin/marketplace.json", '{"renames": {"seo-cockpit": null}}', 0),
+    (".claude-plugin/marketplace.json", '{"renames": {"seo-cockpit": "claude-seo"}}', 1),
+    (".claude-plugin/marketplace.json", '{"plugins": [{"name": "seo-cockpit"}], "renames": {"seo-cockpit": null}}', 1),
+    (".claude-plugin/marketplace.json", '{"metadata": {"description": "SEO Cockpit"}}', 1),
+    (".agents/plugins/marketplace.json", '{"renames": {"seo-cockpit": null}}', 1),
+    ("README.md", '"renames": {"seo-cockpit": null}', 1),
+    ("README.md", "claude plugin install other@agricidaniel-claude-seo", 1),
+    ("README.md", "claude plugin install claude-seo@agricidaniel-claude-seo", 0),
+])
+def test_the_old_name_is_allowed_only_where_it_is_retired(name, text, found):
+    assert len(_second_plugin_in_text(name, text)) == found
 
 
 def test_codex_manifest_identity_matches_plugin_json():

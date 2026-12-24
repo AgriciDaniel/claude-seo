@@ -350,7 +350,7 @@ Competitor comparison page generation.
 - Generate "X vs Y" comparison page layouts
 - Create "Alternatives to X" page structures
 - Build feature comparison matrices with scoring
-- Generate Product + AggregateRating schema markup
+- Recommend markup that Google allows for the page type (no Product or rating markup on pages that compare several products)
 - Apply conversion-optimized CTA placement
 - Enforce fairness guidelines (accurate data, source citations)
 
@@ -434,7 +434,7 @@ Maps intelligence: geo-grid rank tracking, GBP profile audits, review intelligen
 **Capabilities:**
 - Rank tracking on a geographic grid (typically 49 points)
 - GBP profile audit with completeness scoring
-- Review aggregation across Google, Yelp, Facebook, Bing
+- Review analysis for Google, Tripadvisor and Trustpilot (needs DataForSEO, or reviews that you supply)
 - Competitor discovery within a configurable radius
 
 ---
@@ -476,7 +476,7 @@ SERP-based semantic topic clustering for content architecture planning. Built on
 ```
 
 **What it produces:**
-- Keyword expansion from the seed (50-200 candidates)
+- Keyword expansion from the seed (30-50 variants)
 - Pairwise SERP overlap comparison to detect semantic clusters
 - Intent classification per cluster (informational, commercial, transactional, navigational)
 - Hub-and-spoke content architecture proposal
@@ -517,7 +517,7 @@ SEO drift monitoring. Captures baselines of SEO-critical page elements and compa
 /seo drift history https://example.com
 ```
 
-**What it tracks:** title, meta description, canonical, hreflang, Open Graph, schema, headings, internal links, robots, sitemap entry, indexability, Core Web Vitals, response status, redirect chain.
+**What it tracks:** title, meta description, canonical, meta robots (noindex), H1 and H2, Open Graph, schema, response status, Core Web Vitals and performance score, and a hash of the content.
 
 **17 comparison rules** classify changes by severity (CRITICAL, WARNING, INFO). SQLite-backed baselines.
 

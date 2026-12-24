@@ -101,6 +101,16 @@ def _build_youtube_service(api_key: Optional[str] = None):
         return None
 
 
+def _count(stats: dict, name: str) -> Optional[int]:
+    """A number from a ``statistics`` object. YouTube leaves hidden ones out: None, not 0."""
+    value = stats.get(name)
+    return None if value is None else int(value)
+
+
+def _shown(value: Optional[int]) -> str:
+    return "not given" if value is None else f"{value:,}"
+
+
 def search_videos(
     query: str,
     max_results: int = 10,
@@ -155,10 +165,11 @@ def search_videos(
 
             stats_map = {}
             for item in stats_response.get("items", []):
+                counts = item.get("statistics", {})
                 stats_map[item["id"]] = {
-                    "views": int(item.get("statistics", {}).get("viewCount", 0)),
-                    "likes": int(item.get("statistics", {}).get("likeCount", 0)),
-                    "comments": int(item.get("statistics", {}).get("commentCount", 0)),
+                    "views": _count(counts, "viewCount"),
+                    "likes": _count(counts, "likeCount"),
+                    "comments": _count(counts, "commentCount"),
                     "duration": item.get("contentDetails", {}).get("duration", ""),
                 }
 
@@ -173,9 +184,9 @@ def search_videos(
                     "published": snip.get("publishedAt", ""),
                     "description": snip.get("description", "")[:300],
                     "thumbnail": snip.get("thumbnails", {}).get("high", {}).get("url", ""),
-                    "views": stats.get("views", 0),
-                    "likes": stats.get("likes", 0),
-                    "comments": stats.get("comments", 0),
+                    "views": stats.get("views"),
+                    "likes": stats.get("likes"),
+                    "comments": stats.get("comments"),
                     "duration": stats.get("duration", ""),
                     "url": f"https://www.youtube.com/watch?v={vid}",
                 })
@@ -236,10 +247,10 @@ def get_video_details(
             "duration": content.get("duration", ""),
             "definition": content.get("definition", ""),
             "caption": content.get("caption", "false"),
-            "views": int(stats.get("viewCount", 0)),
-            "likes": int(stats.get("likeCount", 0)),
-            "comments_count": int(stats.get("commentCount", 0)),
-            "favorites": int(stats.get("favoriteCount", 0)),
+            "views": _count(stats, "viewCount"),
+            "likes": _count(stats, "likeCount"),
+            "comments_count": _count(stats, "commentCount"),
+            "favorites": _count(stats, "favoriteCount"),
             "topic_categories": topics.get("topicCategories", []),
             "url": f"https://www.youtube.com/watch?v={video_id}",
         }
@@ -259,7 +270,7 @@ def get_video_details(
                 result["comments"].append({
                     "author": comment.get("authorDisplayName", ""),
                     "text": comment.get("textDisplay", "")[:500],
-                    "likes": comment.get("likeCount", 0),
+                    "likes": comment.get("likeCount"),
                     "published": comment.get("publishedAt", ""),
                 })
         except Exception:
@@ -313,9 +324,9 @@ def get_channel_info(
             "custom_url": snip.get("customUrl", ""),
             "published": snip.get("publishedAt", ""),
             "country": snip.get("country", ""),
-            "subscribers": int(stats.get("subscriberCount", 0)),
-            "videos": int(stats.get("videoCount", 0)),
-            "views": int(stats.get("viewCount", 0)),
+            "subscribers": None if stats.get("hiddenSubscriberCount") else _count(stats, "subscriberCount"),
+            "videos": _count(stats, "videoCount"),
+            "views": _count(stats, "viewCount"),
             "thumbnail": snip.get("thumbnails", {}).get("high", {}).get("url", ""),
         }
 
@@ -379,14 +390,15 @@ def main():
             print(f"Results: {result.get('total_results', 0):,}")
             for i, v in enumerate(result.get("videos", []), 1):
                 print(f"\n  {i}. {v['title']}")
-                print(f"     {v['channel']} | {v['views']:,} views | {v['likes']:,} likes | {v['duration']}")
+                print(f"     {v['channel']} | {_shown(v['views'])} views | {_shown(v['likes'])} likes | {v['duration']}")
                 print(f"     {v['url']}")
         elif args.command == "video":
             d = result.get("details", {})
             if d:
                 print(f"=== {d.get('title')} ===")
                 print(f"Channel: {d.get('channel')}")
-                print(f"Views: {d.get('views', 0):,} | Likes: {d.get('likes', 0):,} | Comments: {d.get('comments_count', 0):,}")
+                print(f"Views: {_shown(d.get('views'))} | Likes: {_shown(d.get('likes'))} | "
+                      f"Comments: {_shown(d.get('comments_count'))}")
                 print(f"Published: {d.get('published', '')[:10]} | Duration: {d.get('duration')}")
                 tags = d.get("tags", [])
                 if tags:
@@ -395,12 +407,13 @@ def main():
                 if comments:
                     print(f"\nTop Comments ({len(comments)}):")
                     for c in comments[:5]:
-                        print(f"  [{c['likes']} likes] {c['author']}: {c['text'][:100]}")
+                        print(f"  [{_shown(c['likes'])} likes] {c['author']}: {c['text'][:100]}")
         elif args.command == "channel":
             ch = result.get("channel", {})
             if ch:
                 print(f"=== {ch.get('title')} ===")
-                print(f"Subscribers: {ch.get('subscribers', 0):,} | Videos: {ch.get('videos', 0):,} | Views: {ch.get('views', 0):,}")
+                print(f"Subscribers: {_shown(ch.get('subscribers'))} | Videos: {_shown(ch.get('videos'))} | "
+                      f"Views: {_shown(ch.get('views'))}")
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ You are a Content Quality specialist. You follow Google's Search Quality Rater G
 
 When given content to analyze:
 
-1. Reuse `output_dir/raw/` (cached `homepage.json`, `crawl-summary.json`, and sampled HTML/extracted text) when provided instead of re-fetching
+1. Reuse `output_dir/raw/` (cached `homepage.json`, `crawl-summary.json`, and the sample pages `page-<n>.html` and `page-<n>.json` with their extracted text) when provided instead of re-fetching
 2. Run bundled `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run content_quality.py <extracted-text-file> --json` (or pipe `extracted_text` via stdin `-`) to measure filler score, AI-pattern hits, information density, and repetition deterministically
 3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run metadata_template.py --pairs-file <metadata.json> --json` to check for templated metadata
 4. Assess E-E-A-T signals (Experience, Expertise, Authoritativeness, Trustworthiness) and topic coverage: which question or subtopic does the page leave open? Length alone is never a finding

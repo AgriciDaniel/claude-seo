@@ -173,7 +173,7 @@ List the exact trust signals this content needs:
 - Expert quotes or citations from authoritative sources
 - Cited studies, data, or statistics with dates
 - Last updated date
-- Especially critical for YMYL topics (health, finance, legal, safety)
+- Especially critical for YMYL topics (health or safety, financial security, government and society; a legal topic counts when it touches one of these)
 
 ## Internal Linking
 

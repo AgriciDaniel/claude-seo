@@ -56,14 +56,22 @@ from pathlib import Path
 # says it "remains supported by the Factcheck Explorer Tool".
 # Course is excluded: only Course Info was retired; Course list remains live.
 # Vehicle is excluded: it is a valid type, for example in isAccessoryOrSparePartFor.
+# Three of the names are what people call the feature. Real pages never carried them, so
+# finding one means that the markup was made up. The types those pages did use are still
+# valid, except OccupationAggregationByEmployer, which only that Google feature read.
+_NO_TYPE = "This is not a schema.org type. "
 _DEPRECATED_TYPES: dict[str, str] = {
-    "VehicleListing": "Vehicle Listing rich result retired June 2025.",
+    "VehicleListing": _NO_TYPE + "Google's Vehicle Listing result, retired June 2025, read Car with Offer; "
+                      "both are still valid markup.",
     "ClaimReview": (
         "Claim Review rich result retired June 2025. Google's Fact Check "
         "Explorer still reads the markup, so fact-checking publishers may keep it."
     ),
-    "EstimatedSalary": "Estimated Salary rich result retired June 2025.",
-    "LearningVideo": "Learning Video rich result retired June 2025.",
+    "EstimatedSalary": _NO_TYPE + "Google's Estimated Salary result, retired June 2025, read Occupation and "
+                       "OccupationAggregationByEmployer.",
+    "OccupationAggregationByEmployer": "Markup of the Estimated Salary rich result, retired June 2025.",
+    "LearningVideo": _NO_TYPE + "Google's Learning Video result, retired June 2025, read VideoObject with "
+                     "LearningResource; both are still valid markup.",
     "SpecialAnnouncement": (
         "Special Announcement rich result deprecated July 2025."
     ),
