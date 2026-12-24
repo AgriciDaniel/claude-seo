@@ -1053,8 +1053,14 @@ def _webmcp_markup(soup, base: str, data: dict) -> list:
             sources.append(rec["text"])
     blob = "\n".join(sources)
     registers = len(re.findall(r"\bregisterTool\s*\(", blob))
-    uses_document = "document.modelContext" in blob
-    uses_navigator = "navigator.modelContext" in blob
+    uses_document = bool(re.search(
+        r"\bdocument\s*\??\.\s*modelContext\b|['\"]modelContext['\"]\s+in\s+document\b",
+        blob,
+    ))
+    uses_navigator = bool(re.search(
+        r"\bnavigator\s*\??\.\s*modelContext\b|['\"]modelContext['\"]\s+in\s+navigator\b",
+        blob,
+    ))
     data["webmcp"] = {"forms": len(forms), "forms_annotated": len(annotated),
                       "forms_unannotated": unannotated[:20], "registerTool_call_sites": registers,
                       "document_modelContext": uses_document,
