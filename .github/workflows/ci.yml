@@ -73,6 +73,7 @@ jobs:
       - name: Fetch the two releases that the upgrade test installs
         # The checkout has no tags, and tests/test_install_manifest.py skips its
         # upgrade over a real release without them. No other job fetches them.
+        # The fetch has no credentials (see checkout), so it fails on a private fork.
         run: git fetch --no-tags --depth=1 origin refs/tags/v2.7.1:refs/tags/v2.7.1 refs/tags/v3.0.0:refs/tags/v3.0.0
 
       - name: Run pytest

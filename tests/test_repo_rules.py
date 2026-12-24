@@ -227,21 +227,33 @@ def _optional_packages(source: str) -> set[str]:
 PIP_INSTALL = re.compile(r"(?:^|&&|\|\||;)\s*(?:\S+\s+(?:-\S+\s+)*-m\s+)?pip[\d.]*(?:\s+-\S+)*\s+install\s+(.+)")
 
 
+MAY_NOT_COUNT = {"if", "continue-on-error"}
+
+
+def _lines(job: dict) -> list[tuple[str, bool]]:
+    """Return each command line of a job, and whether the job must run it and turns red when it fails.
+
+    Any `if` or `continue-on-error`, on the job or the step, counts as "may be skipped", whatever its value.
+    """
+    return [(line, not MAY_NOT_COUNT & (set(job) | set(step)) and "||" not in line)
+            for step in job.get("steps", []) for line in step.get("run", "").replace("\\\n", " ").splitlines()]
+
+
 def _test_jobs(flow: dict, requirements: str) -> list[tuple[set[str], list[str]]]:
-    """Return what each job of a workflow installs with pip and the test paths it gives to pytest."""
+    """Return what each job of a workflow surely installs with pip and the test paths it surely gives to pytest."""
     jobs = []
     for job in flow["jobs"].values():
         installed, ran = set(), []
-        for line in "\n".join(step.get("run", "") for step in job.get("steps", [])).splitlines():
+        for line, sure in _lines(job):
             words = line.split()
             if pip := PIP_INSTALL.search(line):
-                if "-r requirements.txt" in line:
+                if sure and "-r requirements.txt" in line:
                     installed |= {name.lower() for name in re.findall(r"(?m)^([\w.-]+)", requirements)}
                 for word in pip[1].split():
                     if word not in ("-r", "requirements.txt"):
                         assert re.fullmatch(r"[\w.-]+==\d[\w.]*", word), f"not an exact version: {word}"
-                        installed.add(word.split("==")[0].lower())
-            elif words[:1] == ["pytest"]:
+                        installed |= {word.split("==")[0].lower()} if sure else set()
+            elif words[:1] == ["pytest"] and sure:
                 ran += [word for word in words[1:] if word.startswith("tests/")]
         jobs.append((installed, ran))
     return jobs
@@ -327,18 +339,17 @@ def _optional_tags(source: str) -> set[str]:
 
 
 def _tags_for(file: str, flow: dict) -> set[str]:
-    """Return the tags that a job of the workflow has fetched by name when it gives the test file to pytest."""
+    """Return the tags that a job of the workflow has surely fetched by name when it surely gives the file to pytest."""
     there = set()
     for job in flow["jobs"].values():
         fetched = set()
-        for step in job.get("steps", []):
-            for line in step.get("run", "").replace("\\\n", " ").splitlines():
-                words = [word.strip("\"'") for word in line.split()]
-                if words[:2] == ["git", "fetch"] and not {"if", "continue-on-error"} & set(step):
-                    fetched |= {found[1] for word in words
-                                if (found := re.fullmatch(r"\+?refs/tags/([^:]+):refs/tags/\1", word))}
-                elif words[:1] == ["pytest"] and {"tests/", file} & {word.split("::")[0] for word in words}:
-                    there |= fetched
+        for line in (line for line, sure in _lines(job) if sure):
+            words = [word.strip("\"'") for word in line.split()]
+            if words[:2] == ["git", "fetch"]:
+                fetched |= {found[1] for word in words
+                            if (found := re.fullmatch(r"\+?refs/tags/([^:]+):refs/tags/\1", word))}
+            elif words[:1] == ["pytest"] and {"tests/", file} & {word.split("::")[0] for word in words}:
+                there |= fetched
     return there
 
 
@@ -384,6 +395,25 @@ def test_a_tag_counts_only_in_a_job_that_fetches_it_and_then_runs_the_file(steps
     assert _tags_for("tests/test_a.py", {"jobs": {"a": {"steps": steps}, "b": other}}) == ({"v1.2.3"} if there else set())
 
 
+@pytest.mark.parametrize("change", [
+    lambda job, step: step.update({"if": "false"}),
+    lambda job, step: step.update({"continue-on-error": True}),
+    lambda job, step: job.update({"if": "false"}),
+    lambda job, step: job.update({"continue-on-error": True}),
+    lambda job, step: step.update({"run": step["run"] + " || true"}),
+], ids=["step if", "step continue-on-error", "job if", "job continue-on-error", "|| true"])
+@pytest.mark.parametrize("changed", [0, 1], ids=["install and fetch", "pytest"])
+def test_a_step_that_can_be_skipped_or_fail_unseen_does_not_count(change, changed):
+    steps = [{"run": "pip install pinned==1.0\ngit fetch origin refs/tags/v1.2.3:refs/tags/v1.2.3"}, {"run": "pytest tests/ -v"}]
+    job = {"steps": steps}
+    flow, source = {"jobs": {"a": job}}, "pytest.importorskip('pinned')"
+    assert _tags_for("tests/test_a.py", flow) == {"v1.2.3"} and not _never_run("tests/test_a.py", source, _test_jobs(flow, ""))
+    change(job, steps[changed])
+    assert _tags_for("tests/test_a.py", flow) == set()
+    if "||" not in steps[0]["run"]:  # that ends the line with git fetch, not the one with pip
+        assert _never_run("tests/test_a.py", source, _test_jobs(flow, "")) == {"pinned"}
+
+
 @pytest.mark.parametrize("command", [
     "pip install", "pip3 install", "pip3.11 install", "python -m pip install", "python3 -I -m pip install",
     '"$RUNNER_TEMP/v/bin/python" -m pip install', "cd x && pip install", "pip --quiet install"])
@@ -421,10 +451,11 @@ def test_ci_fails_when_a_test_of_the_pdf_page_check_is_skipped(tmp_path, corrupt
     names = ("test_corrupt_pdf_returns_structured_issue_without_raising",
              "test_review_pdf_strips_running_footer_fragments_for_blank_page_check")
     file = "tests/test_report_resilience_and_fallbacks.py"
-    steps = [step for step in yaml.safe_load(_text(".github/workflows/ci.yml"))["jobs"]["test"]["steps"]
+    job = yaml.safe_load(_text(".github/workflows/ci.yml"))["jobs"]["test"]
+    steps = [step for step in job["steps"]
              if all(f"{file}::{name}" in step.get("run", "") for name in names)]
     assert len(steps) == 1, "no step of the job runs the two tests by name"
-    assert steps[0]["shell"] == "bash" and "if" not in steps[0] and "continue-on-error" not in steps[0]
+    assert steps[0]["shell"] == "bash" and not MAY_NOT_COUNT & (set(job) | set(steps[0]))
     (tmp_path / "tests").mkdir()
     (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
     (tmp_path / file).write_text("import pytest\n" + "".join(
@@ -445,11 +476,12 @@ def test_ci_fetches_the_old_releases_and_fails_when_the_upgrade_test_is_skipped(
     """Runs both steps in a checkout without tags, as actions/checkout makes it, of a repository that has them."""
     yaml = pytest.importorskip("yaml")
     file = "tests/test_install_manifest.py"
-    steps = yaml.safe_load(_text(".github/workflows/ci.yml"))["jobs"]["test"]["steps"]
+    job = yaml.safe_load(_text(".github/workflows/ci.yml"))["jobs"]["test"]
+    steps = job["steps"]
     get = [step for step in steps if "git fetch" in step.get("run", "")]
     check = [step for step in steps if f"{file}::test_upgrade_over_a_real_release_then_uninstall" in step.get("run", "")]
     assert len(get) == len(check) == 1, "the job does not fetch the tags once and run the test by name once"
-    assert check[0]["shell"] == "bash" and not {"if", "continue-on-error"} & (set(get[0]) | set(check[0]))
+    assert check[0]["shell"] == "bash" and not MAY_NOT_COUNT & (set(job) | set(get[0]) | set(check[0]))
     origin, folder = tmp_path / "origin", tmp_path / "checkout"
     _repo(origin, {"pytest.ini": b"[pytest]\n", file: (
         "import subprocess, pytest\n"
