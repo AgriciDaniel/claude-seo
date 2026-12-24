@@ -323,10 +323,19 @@ V2_ALIASES = {
 }
 
 # Items assumed per call for per-item endpoints when the caller does not pass
-# --items. 100 is the default `limit` of the Labs, Backlinks and Content
+# --items. 100 is the default `limit` of most Labs, Backlinks and Content
 # Analysis endpoints; pass the real limit for larger requests, or on bulk
 # endpoints the number of keywords or targets submitted (one row each).
 DEFAULT_ITEMS = 100
+
+# Endpoints whose documented default `limit` is higher. It applies to the full
+# answer (`noAiMode` on server 3.x); the short `.ai` answer defaults to 10 rows.
+# Every row-billed path in COST_TABLE was read on 2026-12-24 at
+# https://docs.dataforseo.com/v3 + path; the others say 100 or name no default.
+FULL_RESPONSE_DEFAULT_ITEMS = {
+    "/v3/dataforseo_labs/google/keyword_ideas/live": 700,
+    "/v3/dataforseo_labs/google/top_searches/live": 1000,
+}
 
 # Conservative per-call estimate for endpoints missing from COST_TABLE
 UNKNOWN_ENDPOINT_ESTIMATE_USD = 0.05

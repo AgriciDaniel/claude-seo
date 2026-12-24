@@ -15,7 +15,7 @@ path the cost script does not know, `check` asks for approval.
 |----------|---------|------------------|-------|-------|
 | **SERP** | `/v3/serp/google/organic/live/advanced`, `.../regular` | `serp_organic_live_*` | $0.002 per started page of 10 results, plus one page per task | Depth 10 costs $0.004, depth 100 $0.022 (surcharge since 2026-12-21, see below) |
 | **SERP Images** | `/v3/serp/google/images/live/advanced` | (no tool on 2.8.10) | $0.002 per 100 results | No `live/regular` endpoint in v3 |
-| **YouTube** | `/v3/serp/youtube/organic/live/advanced`, `.../video_comments/...` | `serp_youtube_*` | $0.002 per 20 results | `video_info`, `video_subtitles`: $0.006 per task |
+| **YouTube** | `/v3/serp/youtube/organic/live/advanced`, `.../video_comments/...` | `serp_youtube_*` | $0.002 per started 20 results | `block_depth` (organic) or `depth` (comments): 200 costs $0.02. `video_info`, `video_subtitles`: $0.006 per task |
 | **Keywords** | `/v3/keywords_data/google_ads/search_volume/live` | `kw_data_google_ads_search_volume` | $0.09 per task | Up to 1,000 keywords per task |
 | **Keywords** | `/v3/keywords_data/google_trends/explore/live` | `kw_data_google_trends_explore` | $0.011 per task | Up to 5 keywords |
 | **Keywords** | `/v3/keywords_data/dataforseo_trends/*/live` | `kw_data_dfs_trends_*` | $0.0012 per task (explore), $0.0024 (subregion_interests, demography) | Up to 5 keywords |
@@ -58,6 +58,20 @@ Source: https://dataforseo.com/pricing/google-serp/google-organic-serp-api (chec
 
 The CLI assumes the default charge even if you opt out.
 
+Three request fields make a call bigger, and the hook's price includes them (vendor pages read 2026-12-24):
+
+- `block_depth` on YouTube organic: billed per started 20 results, default 20
+  ([docs](https://docs.dataforseo.com/v3/serp/youtube/organic/live/advanced/)).
+- `max_crawl_pages`: Google Organic charges each page crawled, at most 100
+  ([docs](https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/)). The price counts the
+  larger of `depth` and these pages: 7 pages cost $0.016 with the extra page.
+- `noAiMode: true` on 3.x without `limit`: `keyword_ideas` then returns up to 700 rows ($0.096) and
+  `top_searches` up to 1,000 ($0.132), not 10. Always write `limit`
+  ([keyword_ideas](https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/),
+  [top_searches](https://docs.dataforseo.com/v3/dataforseo_labs/google/top_searches/live/)).
+
+A size the hook cannot read, such as text or 0, is priced at the highest value.
+
 Not modelled by the cost script, so the hook always asks for them: search operators (5x), pixel rankings or AI
 Overview (+1 base) and `people_also_ask_click_depth` (extra per click) on SERP,
 `include_clickstream_data` (2x) on Labs. The billed
@@ -78,7 +92,7 @@ Configure with: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs
 
 ## Cost Reduction Tips
 
-- Set `depth` on SERP calls to what you need: each further 10 results costs another base price
+- Set `depth` on SERP calls to what you need: each further 10 results costs another base price, and so does each page of `max_crawl_pages`
 - Set `limit` on Labs, Backlinks and LLM Mentions calls: these bill per returned item or row
 - Batch keywords into single `search_volume` calls (up to 1,000 per task) instead of individual SERP lookups
 - Use the standard task queue instead of live for non-urgent analysis
@@ -89,8 +103,8 @@ Configure with: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs
 
 Before any DataForSEO MCP call:
 1. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]`
-   (`<endpoint>` is the v3 path or the 2.8.10 tool name; `--items` is the request's `limit` or `depth`,
-   or on bulk tools the number of keywords or targets submitted, whichever is larger)
+   (`<endpoint>` is the v3 path or the 2.8.10 tool name; `--items` is the request's `limit`, `depth` or `block_depth`,
+   on Google Organic also 10 times `max_crawl_pages`, or on bulk tools the number of keywords or targets submitted, whichever is larger)
 2. If `status: "approved"` → proceed
 3. If `status: "needs_approval"`: show the cost. The user approves it in Claude Code's own prompt, or approves a daily budget first (`message` has the command). A yes in the chat is not an approval. Without the plugin's hooks, make no paid call before a budget is approved
 4. If `status: "blocked"` → inform user daily limit would be exceeded

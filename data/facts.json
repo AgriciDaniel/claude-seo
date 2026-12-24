@@ -1748,6 +1748,36 @@
       "note": "Read from code and docs; no paid call was made"
     },
     {
+      "id": "dataforseo-size-fields",
+      "fact": "DataForSEO bills YouTube organic per 20 results of block_depth and Google Organic per crawled page of max_crawl_pages; without limit, keyword_ideas returns up to 700 rows and top_searches up to 1,000",
+      "files": [
+        "hooks/pretool-guard.py",
+        "scripts/dataforseo_costs.py",
+        "skills/seo-dataforseo/references/cost-tiers.md"
+      ],
+      "sources": [
+        "https://docs.dataforseo.com/v3/serp/youtube/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/",
+        "https://docs.dataforseo.com/v3/dataforseo_labs/google/top_searches/live/",
+        "https://docs.dataforseo.com/v3/appendix/ai_optimized_response/"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-03-24",
+      "note": "Read from the docs; no paid call was made. Maximums then: block_depth 200 (server 2.8.10 allows 700), max_crawl_pages 100, limit 1,000. The .ai answer defaults to 10 rows.",
+      "states": {
+        "scripts/dataforseo_costs.py": [
+          "\"/v3/dataforseo_labs/google/keyword_ideas/live\": 700",
+          "\"/v3/dataforseo_labs/google/top_searches/live\": 1000"
+        ],
+        "skills/seo-dataforseo/references/cost-tiers.md": [
+          "Google Organic charges each page crawled, at most 100",
+          "billed per started 20 results, default 20"
+        ]
+      }
+    },
+    {
       "id": "dataforseo-server-version",
       "fact": "DataForSEO marks its 2.x MCP servers as deprecated; the current server is 3.x (3.1.6) with four general tools, and paid calls go through api_request",
       "files": [

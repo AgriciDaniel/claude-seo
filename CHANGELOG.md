@@ -102,6 +102,13 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   500 MB), the disk space (about 1.5 GB), the time, and which Python setup picks. It also lists each folder
   that stays after an uninstall; before, it left out the largest one. The audit and page skills now give
   `page_checks.py --file` the `--base-url` it needs.
+- **The DataForSEO price shown before your yes was too low in three cases.** The budget guard did not read
+  `block_depth`, so 200 YouTube results showed $0.002 and cost $0.02. It did not read `max_crawl_pages`, so
+  7 Google pages showed $0.004 and cost up to $0.016. On server 3.x, `noAiMode: true` without `limit`
+  returns up to 700 rows from `keyword_ideas` and 1,000 from `top_searches`; the guard counted 100. All three
+  are in the price now, for server 2.8.10 and 3.x where the field exists, and in the spend log. A size the
+  guard cannot read counts as the highest value. In a request with several tasks, a task without `limit` is
+  no longer counted at the smaller `limit` of another task. No paid call was made to test this.
 
 ### Changed
 
@@ -128,7 +135,7 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   uninstalls was skipped in every CI run, because no job had the release tags. One job (Linux) now fetches
   these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
   that no CI job fetches for it. Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 133 outside facts, up from 82. Each row has its
+- **More facts with a re-check date.** `data/facts.json`: 134 outside facts, up from 82. Each row has its
   source, the day it was last checked there and the day to look again.
 
 ### Removed

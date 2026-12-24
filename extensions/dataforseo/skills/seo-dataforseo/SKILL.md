@@ -133,7 +133,7 @@ Fetch YouTube search results.
 
 **MCP tools:** `serp_youtube_organic_live_advanced`
 
-**Parameters:** `keyword`, `location_name`, `language_code`, `block_depth` (20)
+**Parameters:** `keyword`, `location_name`, `language_code`, `block_depth` (20; each further 20 results cost another $0.002)
 
 **Output:** Video title, channel, views, upload date, description, URL.
 

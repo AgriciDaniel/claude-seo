@@ -609,10 +609,15 @@ def _positive_int(value: Any) -> int | None:
 # `depth` tops out at 700, and the per-row endpoints cap `limit`, `keywords` and
 # `targets` at 1,000. A size parameter that is present but not a positive int
 # (a float such as 100.0, a string, a bool, zero) is priced at this ceiling, so
-# a malformed request is never estimated below what it could cost.
+# a malformed request is never estimated below what it could cost. `block_depth`
+# (YouTube) shares the 700 of `depth`: server 2.8.10 allows it, the docs say 200.
+# `max_crawl_pages` allows 100 pages on Google; the merchant paths allow 7.
 _MAX_DEPTH = 700
 _MAX_REVIEW_DEPTH = 4490
 _MAX_ROWS = 1000
+_MAX_CRAWL_PAGES = 100
+# Far above every real size. A longer integer cannot be multiplied by a price.
+_SIZE_CAP = 10**9
 
 
 def _size_param(tool_input: dict[str, Any], key: str, ceiling: int) -> int | None:
@@ -620,7 +625,7 @@ def _size_param(tool_input: dict[str, Any], key: str, ceiling: int) -> int | Non
     if key not in tool_input or tool_input[key] is None:
         return None
     value = _positive_int(tool_input[key])
-    return ceiling if value is None else value
+    return ceiling if value is None else min(value, _SIZE_CAP)
 
 
 def _estimate_dataforseo_count(endpoint: str, tool_input: dict[str, Any]) -> int:
@@ -632,11 +637,13 @@ def _estimate_dataforseo_count(endpoint: str, tool_input: dict[str, Any]) -> int
 
 
 def _estimate_dataforseo_items(
-    endpoint: str, tool_input: dict[str, Any], default_items: int = 100
+    endpoint: str, tool_input: dict[str, Any], default_items: int = 100, block: int = 100
 ) -> int | None:
     """Results or rows billed per call, never below what the request can cost.
 
-    SERP and merchant tools bill per started block of `depth` results. The
+    SERP and merchant tools bill per started block of results. The size is in
+    `depth`, or in `block_depth` for YouTube results; `max_crawl_pages` counts
+    result pages, and each page crawled is one `block`. The largest counts. The
     per-row tools bill per returned row: `limit` for list endpoints, and one
     row per submitted keyword or target for the bulk ones (Labs search_intent,
     bulk_keyword_difficulty, keyword_overview, historical_keyword_data,
@@ -651,7 +658,10 @@ def _estimate_dataforseo_items(
         sizes = [
             _size_param(tool_input, "depth", ceiling),
             _size_param(tool_input, "limit", ceiling),
+            _size_param(tool_input, "block_depth", ceiling),
         ]
+        pages = _size_param(tool_input, "max_crawl_pages", _MAX_CRAWL_PAGES)
+        sizes.append(None if pages is None else pages * block)
         sizes = [n for n in sizes if n is not None]
         return max(sizes) if sizes else None
     default_items = _positive_int(default_items) or 100
@@ -671,8 +681,6 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
     dataforseo-mcp-server 3.x has one paid tool, `api_request`; its path names
     the endpoint and its data holds the tasks.
     """
-    default_items = getattr(mod, "DEFAULT_ITEMS", 100)
-
     def raises_price(path: str, tasks: list[dict[str, Any]]) -> bool:
         searches = path.startswith(("/v3/serp/", "/v3/business_data/"))
         return any(
@@ -683,30 +691,35 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
         )
 
     if endpoint != "api_request":
-        return (
-            endpoint,
-            _estimate_dataforseo_count(endpoint, tool_input),
-            _estimate_dataforseo_items(endpoint, tool_input, default_items),
-            raises_price(mod.canonical_endpoint(endpoint), [tool_input]),
-        )
-    path = mod.api_request_endpoint(tool_input.get("path"), tool_input.get("url"))
-    data = tool_input.get("data")
-    if isinstance(data, str):
-        try:
-            data = json.loads(data)
-        except (ValueError, RecursionError):
-            data = None
-            path = "api_request"  # cannot be read, so it cannot be priced
-    tasks = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
-    tasks = [t if isinstance(t, dict) else {} for t in tasks]
-    # Endpoints billed per block take `depth`; the others bill per row.
-    if "block" not in mod.COST_TABLE.get(path, {}):
-        kind = "rows_"
+        path = mod.canonical_endpoint(endpoint)
+        tasks = [tool_input]
+        count = _estimate_dataforseo_count(endpoint, tool_input)
     else:
+        path = endpoint = mod.api_request_endpoint(tool_input.get("path"), tool_input.get("url"))
+        data = tool_input.get("data")
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except (ValueError, RecursionError):
+                data = None
+                path = endpoint = "api_request"  # cannot be read, so it cannot be priced
+        tasks = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
+        tasks = [t if isinstance(t, dict) else {} for t in tasks]
+        count = max(1, len(tasks))
+    # Endpoints billed per block take `depth`; the others bill per row.
+    block = mod.COST_TABLE.get(path, {}).get("block")
+    if block:
         kind = "reviews_" if path.startswith("/v3/business_data/") else "serp_"
-    sizes = [_estimate_dataforseo_items(kind, t, default_items) for t in tasks]
-    sizes = [n for n in sizes if n is not None]
-    return path, max(1, len(tasks)), max(sizes) if sizes else None, raises_price(path, tasks)
+        sizes = [_estimate_dataforseo_items(kind, task, block=block) for task in tasks]
+        items = max((n for n in sizes if n is not None), default=None)
+    else:
+        default_items = mod.DEFAULT_ITEMS
+        if tool_input.get("noAiMode") is not None and tool_input["noAiMode"] is not False:
+            default_items = mod.FULL_RESPONSE_DEFAULT_ITEMS.get(path, default_items)
+        sizes = [_estimate_dataforseo_items("rows_", task, default_items) for task in tasks or [{}]]
+        # A task without a size returns the default, also beside a task with a small `limit`.
+        items = max(default_items if n is None else n for n in sizes)
+    return endpoint, count, items, raises_price(path, tasks)
 
 
 def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: Any) -> int:
