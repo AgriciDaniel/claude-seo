@@ -88,7 +88,10 @@ def image_url(image: dict) -> str:
 
 def skip_reason(image: dict) -> str | None:
     """Why this tag is not a content image, or None when it should be fetched."""
-    if image.get("decorative") is True:
+    image_class = image.get("image_class")
+    if image.get("decorative") is True or (
+        isinstance(image_class, str) and image_class.strip().lower() == "decorative"
+    ):
         return "decorative"
     width = _dimension(image.get("width"))
     height = _dimension(image.get("height"))
@@ -456,6 +459,9 @@ def images_from_url(url: str, timeout: int) -> tuple[list, str]:
     page = fetch_page(url, timeout=timeout)
     if page.get("error"):
         raise OSError(str(page["error"]))
+    status_code = page.get("status_code")
+    if isinstance(status_code, int) and status_code >= 400:
+        raise OSError(f"HTTP {status_code}")
     html = page.get("content") or ""
     final_url = page.get("url") or url
     return parse_html(html, base_url=final_url).get("images") or [], final_url

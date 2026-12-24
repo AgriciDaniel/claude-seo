@@ -914,3 +914,21 @@ def test_llms_txt_served_as_html_fails(body, ctype):
 def test_llms_txt_with_an_html_tag_but_a_text_content_type_is_markdown():
     body = "<head> is a tag name\n# Title\n\n[Docs](https://example.com/docs) and more words."
     assert ac._lighthouse_llms_txt(200, body, "text/plain")["lighthouse"] == "pass"
+
+
+def test_malformed_links_are_skipped_while_valid_link_signals_are_kept():
+    html = (
+        '<link rel="ard" href="https://[broken/ard.json">'
+        '<link rel="ard" href="/manifest/ard.json">'
+        '<link rel="alternate" type="text/markdown" href="https://[broken/docs.md">'
+        '<link rel="ai-catalog" href="https://[broken/catalog.json">'
+    )
+    header = (
+        '<https://[broken/catalog.json>; rel="ai-catalog", '
+        '</ok/catalog.json>; rel="ai-catalog"'
+    )
+    signals = ac._link_signals(ac._soup(html), header, "https://example.com/")
+    assert signals["ard_links"] == ["https://example.com/manifest/ard.json"]
+    assert signals["markdown_alternates"] == []
+    assert signals["ai_catalog_html"] == []
+    assert signals["ai_catalog_header_links"] == ["https://example.com/ok/catalog.json"]
