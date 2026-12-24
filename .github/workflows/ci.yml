@@ -73,6 +73,21 @@ jobs:
       - name: Run pytest
         run: pytest tests/ -v
 
+      - name: PDF page check tests must run, not skip
+        # Both tests skip themselves without pypdf, and the second one also when
+        # google_report.py cannot load WeasyPrint. That would leave this job
+        # green. Require two passes; a renamed test fails here too.
+        shell: bash
+        run: |
+          pytest -v -rs \
+            "tests/test_report_resilience_and_fallbacks.py::test_corrupt_pdf_returns_structured_issue_without_raising" \
+            "tests/test_report_resilience_and_fallbacks.py::test_review_pdf_strips_running_footer_fragments_for_blank_page_check" \
+            | tee "$RUNNER_TEMP/pdf-tests.txt"
+          if ! grep -Eq '(^|[^0-9])2 passed' "$RUNNER_TEMP/pdf-tests.txt"; then
+            echo "::error::The tests of the PDF page check were skipped or did not both run."
+            exit 1
+          fi
+
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest

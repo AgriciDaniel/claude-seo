@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -222,6 +223,10 @@ def _optional_packages(source: str) -> set[str]:
                  module.split(".")[0].lower()) for module in modules}
 
 
+# pip as a command: under its own name, with a version number, or as a module of any Python.
+PIP_INSTALL = re.compile(r"(?:^|&&|\|\||;)\s*(?:\S+\s+(?:-\S+\s+)*-m\s+)?pip[\d.]*(?:\s+-\S+)*\s+install\s+(.+)")
+
+
 def _test_jobs(flow: dict, requirements: str) -> list[tuple[set[str], list[str]]]:
     """Return what each job of a workflow installs with pip and the test paths it gives to pytest."""
     jobs = []
@@ -229,10 +234,10 @@ def _test_jobs(flow: dict, requirements: str) -> list[tuple[set[str], list[str]]
         installed, ran = set(), []
         for line in "\n".join(step.get("run", "") for step in job.get("steps", [])).splitlines():
             words = line.split()
-            if words[:2] == ["pip", "install"]:
+            if pip := PIP_INSTALL.search(line):
                 if "-r requirements.txt" in line:
                     installed |= {name.lower() for name in re.findall(r"(?m)^([\w.-]+)", requirements)}
-                for word in words[2:]:
+                for word in pip[1].split():
                     if word not in ("-r", "requirements.txt"):
                         assert re.fullmatch(r"[\w.-]+==\d[\w.]*", word), f"not an exact version: {word}"
                         installed.add(word.split("==")[0].lower())
@@ -243,7 +248,10 @@ def _test_jobs(flow: dict, requirements: str) -> list[tuple[set[str], list[str]]
 
 
 def _never_run(file: str, source: str, jobs: list[tuple[set[str], list[str]]]) -> set[str]:
-    """Return the packages a test file may skip on that no job which runs the file installs."""
+    """Return the packages a test file may skip on that no job which runs the file installs.
+
+    Only a package that the test file itself names is seen, not one that a script of the plugin imports.
+    """
     there = set().union(*(installed for installed, ran in jobs if {"tests/", file} & set(ran)))
     return _optional_packages(source) - there
 
@@ -281,6 +289,50 @@ def test_a_skip_on_a_missing_package_is_found(source, missing):
     assert _never_run("tests/test_a.py", source, jobs) == missing
     with pytest.raises(AssertionError, match="not an exact version: pypdf"):
         _test_jobs({"jobs": {"a": {"steps": [{"run": "pip install pypdf"}]}}}, "")
+
+
+@pytest.mark.parametrize("command", [
+    "pip install", "pip3 install", "pip3.11 install", "python -m pip install", "python3 -I -m pip install",
+    '"$RUNNER_TEMP/v/bin/python" -m pip install', "cd x && pip install", "pip --quiet install"])
+def test_each_form_of_pip_needs_an_exact_version(command):
+    def flow(package):
+        return {"jobs": {"a": {"steps": [{"run": f"{command} {package}"}]}}}
+    assert _test_jobs(flow("ruff==0.17.1"), "") == [({"ruff"}, [])]
+    with pytest.raises(AssertionError, match="not an exact version: ruff"):
+        _test_jobs(flow("ruff"), "")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="runs the command in bash, as the Linux job does")
+@pytest.mark.parametrize(("corrupt", "footer", "passes"), [
+    ("pass", "pass", True),
+    ("pass", "pytest.skip('weasyprint unavailable')", False),
+    ("pytest.importorskip('absent_package')", "pass", False),
+    ("pytest.skip('x')", "pytest.skip('x')", False),
+    ("pass", "assert False", False),
+    ("pass", None, False),  # renamed
+])
+def test_ci_fails_when_a_test_of_the_pdf_page_check_is_skipped(tmp_path, corrupt, footer, passes):
+    """The footer test skips when google_report.py cannot load WeasyPrint, which its own file does not show."""
+    yaml = pytest.importorskip("yaml")
+    names = ("test_corrupt_pdf_returns_structured_issue_without_raising",
+             "test_review_pdf_strips_running_footer_fragments_for_blank_page_check")
+    file = "tests/test_report_resilience_and_fallbacks.py"
+    steps = [step for step in yaml.safe_load(_text(".github/workflows/ci.yml"))["jobs"]["test"]["steps"]
+             if all(f"{file}::{name}" in step.get("run", "") for name in names)]
+    assert len(steps) == 1, "no step of the job runs the two tests by name"
+    assert steps[0]["shell"] == "bash" and "if" not in steps[0] and "continue-on-error" not in steps[0]
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    (tmp_path / file).write_text("import pytest\n" + "".join(
+        f"def {name}():\n    {body}\n" for name, body in zip(names, (corrupt, footer), strict=True) if body), encoding="utf-8")
+    (tmp_path / "pytest").write_text(f'#!/bin/sh\nexec "{sys.executable}" -m pytest "$@"\n', encoding="utf-8")
+    (tmp_path / "pytest").chmod(0o755)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PYTEST_")}
+    env |= {"PATH": f"{tmp_path}{os.pathsep}{env['PATH']}", "RUNNER_TEMP": str(tmp_path)}
+    # These are the options that GitHub gives bash for `shell: bash`.
+    result = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", steps[0]["run"]],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr
 
 
 def test_dependency_audit_ignores_one_advisory_that_does_not_reach_us():
@@ -401,11 +453,15 @@ def test_the_facts_that_users_act_on_have_their_words_in_the_ledger():
 
 
 def _constant(source: str, name: str) -> int | str:
-    """Return a constant of a script without importing it: a literal, or two whole numbers multiplied."""
-    values = [node.value for node in ast.parse(source).body
-              if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign))
+    """Return a constant of a script without importing it: a literal, or two whole numbers multiplied.
+
+    Unpacking and `+=` count as setting it too, but give no value that can be read here.
+    """
+    values = [node.value if target is part and not isinstance(node, ast.AugAssign) else node
+              for node in ast.parse(source).body if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign))
               for target in getattr(node, "targets", None) or [node.target]
-              if isinstance(target, ast.Name) and target.id == name]
+              for part in ast.walk(target)
+              if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store) and part.id == name]
     assert len(values) == 1, f"{name} is set {len(values)} times at the top level, expected once"
     value = values[0]
     if isinstance(value, ast.Constant) and type(value.value) in (int, str):
@@ -433,10 +489,15 @@ def test_the_code_uses_the_limit_and_the_date_of_the_ledger():
     ("LIMIT = int('500')", "no longer a plain literal"),
     ("LIMIT = 500 * KIB", "no longer a plain literal"),
     ("LIMIT = 500 + 1024", "no longer a plain literal"),
+    ("LIMIT += 500 * 1024", "no longer a plain literal"),
+    ("LIMIT, UNIT = 1000, 'bytes'", "no longer a plain literal"),
+    ("LIMIT = 500 * 1024\nLIMIT, UNIT = 1000, 'bytes'", "set 2 times"),
+    ("LIMIT = 500 * 1024\n[UNIT, (*LIMIT, OTHER)] = VALUES", "set 2 times"),
 ])
 def test_a_constant_that_cannot_be_read_is_an_error(source, problem):
     assert _constant("LIMIT = 500 * 1024", "LIMIT") == 512000
     assert _constant("LIMIT: str = '2026-08-25'", "LIMIT") == "2026-08-25"
+    assert _constant("LIMIT = 5\nTABLE[LIMIT], OTHER = 1, 2", "LIMIT") == 5  # read there, not set
     with pytest.raises(AssertionError, match=problem):
         _constant(source, "LIMIT")
 
