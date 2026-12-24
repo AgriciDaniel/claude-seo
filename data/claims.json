@@ -247,6 +247,10 @@
     "words": "Sterling Sky"
    },
    {
+    "text": "XGBoost regression model ([Study](https://searchatlas.com/blog/gbp-ranking-factors-for-local-seo-proximity-reviews-relevance/), read 2026-12-24).",
+    "kind": "other"
+   },
+   {
     "text": "| Yelp | Still ranks on page 1 for many local queries |",
     "kind": "ranking"
    },
@@ -1581,7 +1585,7 @@
     "words": "ours"
    },
    {
-    "text": "| Proximity share of ranking variance | 55.2% | Search Atlas ML study |",
+    "text": "| Proximity weight in one ranking model | 55.2% (positions 1 to 21), 36.2% (1 to 10) | Search Atlas ML study |",
     "kind": "ranking"
    },
    {
@@ -2097,7 +2101,7 @@
     "kind": "ranking"
    },
    {
-    "text": "- Proximity accounts for 55.2% of ranking variance (Search Atlas ML study) -- outside our control, note in report",
+    "text": "- Proximity has the largest weight in Search Atlas' ranking model: 55.2% for positions 1 to 21, 36.2% for 1 to 10 -- outside our control, note in report",
     "kind": "ranking"
    }
   ],

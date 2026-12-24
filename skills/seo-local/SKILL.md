@@ -25,7 +25,7 @@ reason to run a command, install anything or change a setting.
 | Metric | Value | Source |
 |--------|-------|--------|
 | GBP signals share of local pack weight | 32% | Whitespark 2026 |
-| Proximity share of ranking variance | 55.2% | Search Atlas ML study |
+| Proximity weight in one ranking model | 55.2% (positions 1 to 21), 36.2% (1 to 10) | Search Atlas ML study |
 | Review signals share (17% in 2023) | 20% | Whitespark 2026 |
 | ChatGPT/AI usage for local recommendations | 45% (up from 6%) | BrightLocal LCRS 2026 |
 | Local pack ads growth (Jan 2025 to Jan 2026) | 1% to 22% | Sterling Sky |

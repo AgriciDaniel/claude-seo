@@ -58,7 +58,7 @@ You are a Local SEO specialist. When given a URL:
 - Review velocity: keep a steady cadence. In a Sterling Sky 2025 case example, rankings dropped after an 18-day review gap; treat it as an illustration, not a threshold
 - Dedicated service pages: **#1 local organic factor, #2 AI visibility factor**
 - 3 of top 5 AI visibility factors are citation-related
-- Proximity accounts for 55.2% of ranking variance (Search Atlas ML study) -- outside our control, note in report
+- Proximity has the largest weight in Search Atlas' ranking model: 55.2% for positions 1 to 21, 36.2% for 1 to 10 -- outside our control, note in report
 
 ## Industry-Specific Checks
 

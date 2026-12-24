@@ -68,9 +68,11 @@ Further down: dedicated page per service is number 24, verified GBP number 29. K
 
 ## Search Atlas ML Study (August 2025)
 
-XGBoost regression model, explains 92-93% of variance. (Study)
+XGBoost regression model ([Study](https://searchatlas.com/blog/gbp-ranking-factors-for-local-seo-proximity-reviews-relevance/), read 2026-12-24).
 
-| Factor | Variance Explained |
+The whole model explains 92-93% of variance; the table shows each factor's weight in it. For positions 1 to 10 proximity weighs 36.2%.
+
+| Factor | Weight, positions 1 to 21 |
 |--------|-------------------|
 | Proximity | **55.2%** |
 | Review Count | **19.2%** |
