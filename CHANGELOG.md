@@ -115,6 +115,10 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   installed pypdf. One CI job now does, at 7.4.0. The plugin itself does not need it, and nothing changes
   in your install. That job fails if one of the two is skipped again. A new test fails when a test file
   names an optional package that no CI job installs for it.
+- **The upgrade from a real release is tested in CI.** The test that installs 2.7.1 and 3.0.0, upgrades and
+  uninstalls was skipped in every CI run, because no job had the release tags. One job (Linux) now fetches
+  these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
+  that no CI job fetches for it. Nothing changes in your install.
 - **More facts with a re-check date.** `data/facts.json`: 132 outside facts, up from 82. Each row has its
   source, the day it was last checked there and the day to look again.
 

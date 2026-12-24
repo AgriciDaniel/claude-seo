@@ -70,6 +70,11 @@ jobs:
         # requirements.txt. The portability job runs without it.
         run: pip install -r requirements.txt pytest==9.2.0 pypdf==7.4.0
 
+      - name: Fetch the two releases that the upgrade test installs
+        # The checkout has no tags, and tests/test_install_manifest.py skips its
+        # upgrade over a real release without them. No other job fetches them.
+        run: git fetch --no-tags --depth=1 origin refs/tags/v2.7.1:refs/tags/v2.7.1 refs/tags/v3.0.0:refs/tags/v3.0.0
+
       - name: Run pytest
         run: pytest tests/ -v
 
@@ -85,6 +90,20 @@ jobs:
             | tee "$RUNNER_TEMP/pdf-tests.txt"
           if ! grep -Eq '(^|[^0-9])2 passed' "$RUNNER_TEMP/pdf-tests.txt"; then
             echo "::error::The tests of the PDF page check were skipped or did not both run."
+            exit 1
+          fi
+
+      - name: Upgrade test must run, not skip
+        # It skips itself when a release tag is missing. Require one pass for each
+        # of the two releases and no skip; a renamed test fails here too.
+        shell: bash
+        run: |
+          pytest -v -rs \
+            "tests/test_install_manifest.py::test_upgrade_over_a_real_release_then_uninstall" \
+            | tee "$RUNNER_TEMP/upgrade-test.txt"
+          if grep -Eq '[0-9]+ skipped' "$RUNNER_TEMP/upgrade-test.txt" \
+            || ! grep -Eq '(^|[^0-9])2 passed' "$RUNNER_TEMP/upgrade-test.txt"; then
+            echo "::error::The upgrade over a real release was skipped or did not run for both releases."
             exit 1
           fi
 

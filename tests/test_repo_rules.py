@@ -291,6 +291,99 @@ def test_a_skip_on_a_missing_package_is_found(source, missing):
         _test_jobs({"jobs": {"a": {"steps": [{"run": "pip install pypdf"}]}}}, "")
 
 
+RELEASE_TAG = re.compile(r"(?:refs/tags/)?(v\d+\.\d+\.\d+)(?:[:^~].*)?")
+
+
+def _optional_tags(source: str) -> set[str]:
+    """Return the release tags that a test gives to git when the test can also skip.
+
+    A test is read with its decorators and with the functions and constants of its file that it uses. A tag
+    counts when it is written out, as in "v3.0.0" or "v3.0.0:install.sh", not when git is asked for a list.
+    """
+    parts = {}
+    for node in ast.parse(source).body:
+        for item in node.body if isinstance(node, ast.ClassDef) else [node]:
+            names = [item.name] if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) else [
+                part.id for part in ast.walk(item) if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store)]
+            for name in names:
+                parts.setdefault(name, []).append(item)
+    tags = set()
+    for test in (name for name in parts if name.startswith("test")):
+        seen, todo = set(), [test]
+        while todo:
+            if (name := todo.pop()) in parts and name not in seen:
+                seen.add(name)
+                todo += [getattr(node, "id", None) or getattr(node, "attr", None) or getattr(node, "arg", None)
+                         for item in parts[name] for node in ast.walk(item)
+                         if isinstance(node, (ast.Name, ast.Attribute, ast.arg))]
+        nodes = [node for name in seen for item in parts[name] for node in ast.walk(item)]
+        skips = any(getattr(node, "attr", getattr(node, "id", "")) in ("skip", "skipif") for node in nodes)
+        git = any(isinstance(node, (ast.List, ast.Tuple)) and node.elts and getattr(node.elts[0], "value", "") == "git"
+                  for node in nodes)
+        if skips and git:
+            tags |= {found[1] for node in nodes if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                     and (found := RELEASE_TAG.fullmatch(node.value))}
+    return tags
+
+
+def _tags_for(file: str, flow: dict) -> set[str]:
+    """Return the tags that a job of the workflow has fetched by name when it gives the test file to pytest."""
+    there = set()
+    for job in flow["jobs"].values():
+        fetched = set()
+        for step in job.get("steps", []):
+            for line in step.get("run", "").replace("\\\n", " ").splitlines():
+                words = [word.strip("\"'") for word in line.split()]
+                if words[:2] == ["git", "fetch"] and not {"if", "continue-on-error"} & set(step):
+                    fetched |= {found[1] for word in words
+                                if (found := re.fullmatch(r"\+?refs/tags/([^:]+):refs/tags/\1", word))}
+                elif words[:1] == ["pytest"] and {"tests/", file} & {word.split("::")[0] for word in words}:
+                    there |= fetched
+    return there
+
+
+def test_no_test_skips_on_a_tag_that_no_pull_request_check_fetches():
+    """The upgrade over two real releases was skipped in every run: a checkout in CI has no tags."""
+    yaml = pytest.importorskip("yaml")
+    flows = [flow for path in WORKFLOWS if "pull_request" in (flow := yaml.safe_load(path.read_text(encoding="utf-8")))[True]]
+    needed = {path.relative_to(ROOT).as_posix(): _optional_tags(path.read_text(encoding="utf-8"))
+              for path in sorted((ROOT / "tests").rglob("test_*.py"))}
+    assert needed["tests/test_install_manifest.py"], "the reader of tags no longer sees them"
+    missing = {file: sorted(left) for file, tags in needed.items()
+               if (left := tags - set().union(*(_tags_for(file, flow) for flow in flows)))}
+    assert not missing, f"fetch these by name, before pytest, in a test job of ci.yml: {missing}"
+
+
+@pytest.mark.parametrize(("source", "tags"), [
+    ("def test():\n    if run(['git', 'archive', 'v1.2.3']):\n        pytest.skip('x')", {"v1.2.3"}),
+    ("@pytest.mark.parametrize('tag', ['v1.2.3', 'v2.0.0'])\ndef test(tag):\n    run(('git', 'show', tag)) or pytest.skip('x')",
+     {"v1.2.3", "v2.0.0"}),
+    ("def _file(ref):\n    return run(['git', 'show', ref]) or pytest.skip('x')\ndef test():\n    _file('v1.2.3:install.sh')", {"v1.2.3"}),
+    ("OLD = 'refs/tags/v1.2.3'\nhas = run(['git', 'rev-parse', OLD])\n@pytest.mark.skipif(not has, reason='x')\ndef test():\n    pass", {"v1.2.3"}),
+    ("@pytest.fixture\ndef old():\n    return run(['git', 'archive', 'v1.2.3']) or pytest.skip('x')\ndef test(old):\n    pass", {"v1.2.3"}),
+    ("class TestOld:\n    def test(self):\n        run(['git', 'archive', 'v1.2.3']) or pytest.skip('x')", {"v1.2.3"}),
+    ("def test():\n    run(['git', 'archive', 'v1.2.3'], check=True)", set()),  # fails instead of skipping
+    ("def test():\n    assert version == 'v1.2.3' or pytest.skip('x')", set()),  # asks git nothing
+    ("def test():\n    'As in v1.2.3.'\n    run(['git', 'ls-files']) or pytest.skip('x')", set()),
+])
+def test_a_skip_on_a_missing_tag_is_found(source, tags):
+    assert _optional_tags(source) == tags
+
+
+@pytest.mark.parametrize(("steps", "there"), [
+    ([{"run": "git fetch origin refs/tags/v1.2.3:refs/tags/v1.2.3"}, {"run": "pytest tests/ -v"}], True),
+    ([{"run": "git fetch --depth=1 origin \\\n  '+refs/tags/v1.2.3:refs/tags/v1.2.3'\npytest \\\n  \"tests/test_a.py::test_x\" -v"}], True),
+    ([{"run": "pytest tests/ -v"}], False),
+    ([{"run": "pytest tests/ -v"}, {"run": "git fetch origin refs/tags/v1.2.3:refs/tags/v1.2.3"}], False),  # too late
+    ([{"run": "git fetch origin refs/tags/v1.2.3:refs/tags/v1.2.3"}, {"run": "pytest tests/test_b.py"}], False),
+    ([{"run": "git fetch origin refs/tags/v1.2.3"}, {"run": "pytest tests/"}], False),  # makes no local tag
+    ([{"run": "git fetch origin refs/tags/v1.2.3:refs/tags/v1.2.3", "if": "false"}, {"run": "pytest tests/"}], False),
+])
+def test_a_tag_counts_only_in_a_job_that_fetches_it_and_then_runs_the_file(steps, there):
+    other = {"steps": [{"run": "git fetch origin refs/tags/v1.2.3:refs/tags/v1.2.3"}]}
+    assert _tags_for("tests/test_a.py", {"jobs": {"a": {"steps": steps}, "b": other}}) == ({"v1.2.3"} if there else set())
+
+
 @pytest.mark.parametrize("command", [
     "pip install", "pip3 install", "pip3.11 install", "python -m pip install", "python3 -I -m pip install",
     '"$RUNNER_TEMP/v/bin/python" -m pip install', "cd x && pip install", "pip --quiet install"])
@@ -300,6 +393,17 @@ def test_each_form_of_pip_needs_an_exact_version(command):
     assert _test_jobs(flow("ruff==0.17.1"), "") == [({"ruff"}, [])]
     with pytest.raises(AssertionError, match="not an exact version: ruff"):
         _test_jobs(flow("ruff"), "")
+
+
+def _run_step(step: dict, folder: Path) -> subprocess.CompletedProcess[str]:
+    """Run a step of a Linux job in a folder, with this Python's pytest as the command pytest."""
+    (folder / "pytest").write_text(f'#!/bin/sh\nexec "{sys.executable}" -m pytest "$@"\n', encoding="utf-8")
+    (folder / "pytest").chmod(0o755)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PYTEST_")}
+    env |= {"PATH": f"{folder}{os.pathsep}{env['PATH']}", "RUNNER_TEMP": str(folder)}
+    # These are the options that GitHub gives bash for `shell: bash`.
+    return subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+                          cwd=folder, env=env, capture_output=True, text=True, timeout=60)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="runs the command in bash, as the Linux job does")
@@ -325,13 +429,45 @@ def test_ci_fails_when_a_test_of_the_pdf_page_check_is_skipped(tmp_path, corrupt
     (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
     (tmp_path / file).write_text("import pytest\n" + "".join(
         f"def {name}():\n    {body}\n" for name, body in zip(names, (corrupt, footer), strict=True) if body), encoding="utf-8")
-    (tmp_path / "pytest").write_text(f'#!/bin/sh\nexec "{sys.executable}" -m pytest "$@"\n', encoding="utf-8")
-    (tmp_path / "pytest").chmod(0o755)
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PYTEST_")}
-    env |= {"PATH": f"{tmp_path}{os.pathsep}{env['PATH']}", "RUNNER_TEMP": str(tmp_path)}
-    # These are the options that GitHub gives bash for `shell: bash`.
-    result = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", steps[0]["run"]],
-                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    result = _run_step(steps[0], tmp_path)
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(os.name != "posix", reason="runs the commands in bash, as the Linux job does")
+@pytest.mark.parametrize(("fetch", "wanted", "name", "passes"), [
+    (True, ["v2.7.1", "v3.0.0"], "test_upgrade_over_a_real_release_then_uninstall", True),
+    (False, ["v2.7.1", "v3.0.0"], "test_upgrade_over_a_real_release_then_uninstall", False),
+    (True, ["v2.7.1", "v3.0.0", "newer"], "test_upgrade_over_a_real_release_then_uninstall", False),  # one skips
+    (True, ["v2.7.1"], "test_upgrade_over_a_real_release_then_uninstall", False),
+    (True, ["v2.7.1", "v3.0.0"], "test_renamed", False),
+])
+def test_ci_fetches_the_old_releases_and_fails_when_the_upgrade_test_is_skipped(tmp_path, fetch, wanted, name, passes):
+    """Runs both steps in a checkout without tags, as actions/checkout makes it, of a repository that has them."""
+    yaml = pytest.importorskip("yaml")
+    file = "tests/test_install_manifest.py"
+    steps = yaml.safe_load(_text(".github/workflows/ci.yml"))["jobs"]["test"]["steps"]
+    get = [step for step in steps if "git fetch" in step.get("run", "")]
+    check = [step for step in steps if f"{file}::test_upgrade_over_a_real_release_then_uninstall" in step.get("run", "")]
+    assert len(get) == len(check) == 1, "the job does not fetch the tags once and run the test by name once"
+    assert check[0]["shell"] == "bash" and not {"if", "continue-on-error"} & (set(get[0]) | set(check[0]))
+    origin, folder = tmp_path / "origin", tmp_path / "checkout"
+    _repo(origin, {"pytest.ini": b"[pytest]\n", file: (
+        "import subprocess, pytest\n"
+        f"@pytest.mark.parametrize('tag', {wanted})\n"
+        f"def {name}(tag):\n"
+        "    if subprocess.run(['git', 'archive', tag], capture_output=True).returncode:\n"
+        "        pytest.skip('no tag')\n").encode()})
+    for tag in ("v2.7.1", "v3.0.0", "newer"):
+        _repo(origin, {"release": tag.encode()})
+        subprocess.run(["git", "-C", str(origin), "-c", "tag.gpgSign=false", "tag", tag], check=True)
+    _repo(origin, {"release": b"next"})
+    subprocess.run(["git", "clone", "-q", "--depth=1", "--no-tags", origin.as_uri(), str(folder)], check=True)
+    if fetch:
+        result = _run_step(get[0], folder)
+        assert result.returncode == 0, result.stdout + result.stderr
+    tags = subprocess.run(["git", "-C", str(folder), "tag"], check=True, capture_output=True, text=True).stdout.split()
+    assert tags == (["v2.7.1", "v3.0.0"] if fetch else [])
+    result = _run_step(check[0], folder)
     assert (result.returncode == 0) is passes, result.stdout + result.stderr
 
 
