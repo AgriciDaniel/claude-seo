@@ -55,7 +55,8 @@ def main():
                 print(json.dumps({"error": True, "message": "CSV must have a 'prompt' column header"}))
                 sys.exit(1)
             for i, row in enumerate(reader, start=2):  # Line 2+ (1 is header)
-                prompt = row.get("prompt", "").strip()
+                # DictReader fills the columns a short row leaves out with None.
+                prompt = (row.get("prompt") or "").strip()
                 if not prompt:
                     errors.append(f"Row {i}: missing prompt")
                     continue
@@ -63,10 +64,10 @@ def main():
                 rows.append({
                     "row": i,
                     "prompt": prompt,
-                    "ratio": row.get("ratio", "").strip() or DEFAULT_RATIO,
-                    "resolution": row.get("resolution", "").strip() or DEFAULT_RESOLUTION,
-                    "model": row.get("model", "").strip() or args.model,
-                    "preset": row.get("preset", "").strip() or None,
+                    "ratio": (row.get("ratio") or "").strip() or DEFAULT_RATIO,
+                    "resolution": (row.get("resolution") or "").strip() or DEFAULT_RESOLUTION,
+                    "model": (row.get("model") or "").strip() or args.model,
+                    "preset": (row.get("preset") or "").strip() or None,
                 })
     except (csv.Error, UnicodeDecodeError) as e:
         print(json.dumps({"error": True, "message": f"Failed to parse CSV: {e}"}))
