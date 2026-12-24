@@ -30,7 +30,7 @@
 
 Use `parentOrganization`, not `branchOf`: Schema.org marks `branchOf` as superseded (https://schema.org/branchOf, V30.1, 2026-09-16). Existing `branchOf` markup is not an error; replace it at the next edit.
 
-Use `@id` for unique identifiers per location. Subdirectory structure recommended: `domain.com/locations/city-name/` (subdirectory consolidates link equity better than subdomain, Bruce Clay study: 50%+ traffic lift).
+Use `@id` for unique identifiers per location. Subdirectory structure recommended: `domain.com/locations/city-name/` (subdirectories tend to benefit from the main domain's authority; Bruce Clay, from experience, not a study: a traffic lift of sometimes 50% or more after a move from a subdomain).
 
 ---
 

@@ -99,7 +99,7 @@ Primary category is the **top local pack factor** in Whitespark's 2026 expert su
 
 ### 2. Reviews & Reputation (20%)
 
-Review velocity matters more than total count. In Sterling Sky's 2025 study of 8,186 businesses, one case-study business that stopped getting reviews for 18 days lost rankings sharply while steadier competitors held. Treat it as an illustrative example, not a fixed threshold.
+Review velocity matters more than total count. Sterling Sky (2025) tells of one dental client that got no new reviews for 18 days and lost rankings sharply while steadier competitors held. Treat it as an illustrative example, not a fixed threshold.
 
 **Check for:**
 - Total Google review count visible on page or schema (fewer than 10 is a weak base; the often quoted effect at 10 comes from one small 2022 test)
@@ -153,7 +153,7 @@ Dedicated service pages = **#1 local organic factor AND #2 AI visibility factor*
 
 **Multi-location specific:**
 - Store locator with individual crawlable URLs (SSR/SSG preferred over CSR)
-- Subdirectory structure: `domain.com/locations/city-name/` (subdirectories consolidate link equity better, Bruce Clay: 50%+ traffic lift)
+- Subdirectory structure: `domain.com/locations/city-name/` (subdirectories tend to benefit from the main domain's authority; Bruce Clay, from experience, not a study: a traffic lift of sometimes 50% or more after a move from a subdomain)
 - Each location page has unique LocalBusiness schema with `@id`
 
 **Scoring guide:**
@@ -189,7 +189,7 @@ Citations declining for traditional pack rankings but **3 of top 5 AI visibility
 
 ### 5. Local Schema Markup (10%)
 
-Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich results (43% CTR increase, Webstix case study) and helps AI systems parse business information.
+Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich results and helps AI systems parse business information. One unnamed plumbing company had 43% higher CTR from local searches after adding schema (Webstix blog, no method or period given).
 
 **Check for:**
 - LocalBusiness schema presence (extract JSON-LD blocks)
