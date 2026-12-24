@@ -35,7 +35,13 @@ The recommended path. Inside Claude Code:
 
 Plugin installation does not run package managers. `/seo setup` is an explicit,
 one-time provisioning step that writes the virtual environment and browser only
-to Claude SEO's own data folder. Use `/seo doctor` for a read-only check.
+to Claude SEO's own data folder. It downloads about 500 MB and uses about 1.5 GB
+of disk space, which takes a minute or two on a fast connection. Use
+`/seo doctor` for a read-only check.
+
+Setup uses your default Python when it is 3.11 to 3.14, otherwise the newest
+supported one it finds. When there is none, it stops and names the versions it
+found. Set `CLAUDE_SEO_PYTHON` to choose one yourself.
 
 That folder is the one in `CLAUDE_PLUGIN_DATA`, but only when its name is
 `claude-seo` or starts with `claude-seo-`. Another plugin can export its own
@@ -171,6 +177,15 @@ bash claude-seo/uninstall.sh
 On Windows, run `powershell -ExecutionPolicy Bypass -File claude-seo\uninstall.ps1` instead.
 
 The uninstaller removes the skills and agents listed in `~/.claude/skills/seo/.claude-seo-manifest`, and nothing else. An older install has no manifest (v2.7.1 or earlier on macOS and Linux, v3.0.0 or earlier on Windows). There it removes `~/.claude/skills/seo/` and the `seo-*` skills and agents those releases shipped, each only when its frontmatter `name:` matches, and lists any other `seo-*` item it leaves in place. Do not maintain a hand-coded `rm` list. The shipped uninstaller is the canonical source.
+
+After a plugin uninstall these folders stay. Delete them yourself:
+
+| What | Folder |
+|------|--------|
+| Python environment and browser, about 1.5 GB | the data folder in the table under [Plugin Install](#plugin-install-claude-code-21336-or-newer) (Linux: `~/.local/share/claude-seo/`) |
+| Claude Code's copy of the plugin, about 13 MB | `~/.claude/plugins/cache/agricidaniel-claude-seo/`. Claude Code [deletes it after 14 days](https://code.claude.com/docs/en/plugins/loading) (read 2026-12-24), but only while another plugin is installed |
+
+After either uninstall `~/.cache/claude-seo/` stays, with the drift history and downloaded Common Crawl data. Delete it if you no longer need them. Plans and approvals of paid actions stay in `~/.local/state/skill-approvals/`, which other plugins may use too. On Linux the browser creates a small certificate store in `~/.local/share/pki/nssdb/`; Chrome uses the same one, so leave it. Setup in 4.0.0 or earlier also left about 165 MB in pip's own cache; `python3 -m pip cache purge` empties that cache for all your projects.
 
 Credentials and DataForSEO spend records in `~/.config/claude-seo/` (or your `CLAUDE_SEO_PROFILE_DIR` directory) and extension MCP server entries in `~/.claude.json` are left in place. Delete that directory yourself, and keep it if you still use Claude Blog, which reads its Google key and sign-in there. Also remove each MCP entry with that extension's own `uninstall.sh` (for example `bash claude-seo/extensions/dataforseo/uninstall.sh`) or with `claude mcp remove <name>`.
 

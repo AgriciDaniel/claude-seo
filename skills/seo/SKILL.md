@@ -92,7 +92,9 @@ the sub-skill (`--header 'Name: Value'`, raw HTTP only, see seo-technical,
 ## Runtime Setup
 
 Run setup only when the user explicitly invokes `/seo setup` or explicitly asks
-to repair dependencies. Execute
+to repair dependencies. Tell the user first that it downloads about 500 MB, uses
+about 1.5 GB of disk space and can take several minutes. With a timeout of 10
+minutes, execute
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" setup`, report core and Chromium
 status separately, and do not fall back to global or user package installation.
 For diagnosis, execute

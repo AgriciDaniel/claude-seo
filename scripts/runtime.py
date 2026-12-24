@@ -494,12 +494,17 @@ def _install_runtime(root: Path, status: dict[str, Any], *, skip_browser: bool) 
             env=env,
             stage="pip bootstrap",
         )
+        print("Installing Python packages. This can take a few minutes...", flush=True)
+        # Without --no-cache-dir pip fills the user's own cache with about 165 MB
+        # that no uninstall removes. The cache cannot serve an offline install:
+        # pip asks the package index first.
         _run_checked(
-            [str(staged_python), *ISOLATED, "-m", "pip", "install", "--disable-pip-version-check", "-r", str(root / "requirements.txt")],
+            [str(staged_python), *ISOLATED, "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir", "-r", str(root / "requirements.txt")],
             env=env,
             stage="dependency installation",
         )
         if not skip_browser:
+            print("Downloading the headless browser (Chromium). This can take a few minutes...", flush=True)
             try:
                 _run_checked(
                     [str(staged_python), *ISOLATED, "-m", "playwright", "install", "chromium"],

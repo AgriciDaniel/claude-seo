@@ -324,6 +324,30 @@ def test_setup_rollback_retries_a_denied_restore_of_the_previous_venv(
     assert not (data / ".venv.previous").exists()
 
 
+@pytest.mark.parametrize("skip_browser", [False, True])
+def test_setup_names_each_slow_step_and_leaves_the_users_pip_cache_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], skip_browser: bool
+) -> None:
+    _setup_with_previous_environment(tmp_path, monkeypatch)
+    fake_checked = runtime._run_checked
+    printed: dict[str, str] = {}
+    commands: dict[str, list[str]] = {}
+
+    def recording(argv: list[str], *, env: dict[str, str], stage: str) -> subprocess.CompletedProcess[str]:
+        printed[stage] = capsys.readouterr().out  # what the user reads before this step starts
+        commands[stage] = argv
+        return fake_checked(argv, env=env, stage=stage)
+
+    monkeypatch.setattr(runtime, "_run_checked", recording)
+    assert runtime.command_setup(SimpleNamespace(skip_browser=skip_browser)) == 0
+    assert "Python packages" in printed["dependency installation"]
+    assert "--no-cache-dir" in commands["dependency installation"]
+    if skip_browser:
+        assert not any("browser" in text for text in printed.values())
+    else:
+        assert "browser" in printed["Chromium installation"]
+
+
 def test_run_propagates_child_signal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture_root(tmp_path)
     managed_python = tmp_path / "python"

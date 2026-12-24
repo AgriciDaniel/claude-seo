@@ -105,7 +105,7 @@ Return: findings/<name>.md and findings/<name>.json, then a summary of at most 1
 
 Always:
 
-- `seo-technical`: robots.txt, sitemaps, canonicals, TLS and headers (`transport_check.py`), `page_checks.py --file`
+- `seo-technical`: robots.txt, sitemaps, canonicals, TLS and headers (`transport_check.py`), `page_checks.py --file <saved-html> --base-url <page URL>` (`--url` is refused beside `--file`)
 - `seo-content`: E-E-A-T, readability, thin content, `metadata_template.py`, fact consistency, metadata CSV rows
 - `seo-schema`: detection, validation, JSON-LD from verified facts into `fixes/`
 - `seo-sitemap`: structure, quality gates, missing pages

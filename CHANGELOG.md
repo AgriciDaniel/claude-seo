@@ -94,6 +94,12 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   his words on llms.txt; they are those of Search Engine Journal. The file now quotes what he said, with
   the article. The quote on Markdown pages has its source too.
 
+- **Setup says what it does and stays in its own folder.** `/seo setup` prints a line before each slow step
+  and no longer fills pip's shared cache with about 165 MB. The README now names the download (about
+  500 MB), the disk space (about 1.5 GB), the time, and which Python setup picks. It also lists each folder
+  that stays after an uninstall; before, it left out the largest one. The audit and page skills now give
+  `page_checks.py --file` the `--base-url` it needs.
+
 ### Changed
 
 - **Google updates.** The ledger has the day a rollout really began (`released`), so the December 2026
