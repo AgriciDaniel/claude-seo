@@ -29,6 +29,17 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
+@pytest.fixture
+def outside_git(tmp_path: Path) -> Path:
+    """tmp_path, checked to lie in no git work tree. Another program can leave a .git in the shared temp folder."""
+    for parent in tmp_path.resolve().parents:
+        if (parent / ".git").exists():
+            pytest.fail(
+                f"{parent} holds a .git, so the temp folder of this test lies in a git work tree. The surroundings "
+                "are at fault, not the plugin: run pytest with --basetemp in a folder outside it.", pytrace=False)
+    return tmp_path
+
+
 @pytest.mark.parametrize("value", [None, ""])
 def test_unset_or_empty_variable_selects_the_default_directory(
     home: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
@@ -120,10 +131,10 @@ def test_profile_inside_a_git_work_tree_warns(
 
 
 def test_profile_outside_a_git_work_tree_does_not_warn(
-    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    home: Path, outside_git: Path, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("CLAUDE_SEO_PROFILE_DIR", str(tmp_path / "profiles" / "a"))
+    monkeypatch.setenv("CLAUDE_SEO_PROFILE_DIR", str(outside_git / "profiles" / "a"))
     profile_paths.profile_dir_or_exit()
     assert capsys.readouterr().err == ""
 
@@ -319,10 +330,10 @@ def test_check_json_names_the_profile_directory(tmp_path: Path, script: str) -> 
 
 
 @pytest.mark.parametrize("script", _AUTH_SCRIPTS)
-def test_check_json_reports_an_existing_profile_directory(tmp_path: Path, script: str) -> None:
-    profile = tmp_path / "profile"
+def test_check_json_reports_an_existing_profile_directory(outside_git: Path, script: str) -> None:
+    profile = outside_git / "profile"
     profile.mkdir(parents=True)
-    proc = _check(script, ["--json"], _isolated_env(tmp_path, str(profile)))
+    proc = _check(script, ["--json"], _isolated_env(outside_git, str(profile)))
     payload = json.loads(proc.stdout)
     assert payload["config_dir_exists"] is True, proc.stderr
     assert payload["config_dir_in_git_work_tree"] is False
