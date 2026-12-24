@@ -68,5 +68,6 @@ def test_uninstall_instructions_name_what_a_plugin_uninstall_leaves():
     for name in ("README.md", "docs/INSTALLATION.md"):
         text = (ROOT / name).read_text("utf-8")
         part = text.split("**Uninstall.**" if name == "README.md" else "## Uninstallation")[1].split("</details>")[0].split("\n## ")[0]
-        for left in ("/plugin marketplace remove agricidaniel-claude-seo", "~/.local/share/claude-seo/", "~/.config/claude-seo/"):
+        for left in ("/plugin marketplace remove agricidaniel-claude-seo", "~/.local/share/claude-seo/", "~/.config/claude-seo/",
+                     "CLAUDE_PLUGIN_DATA", "~/.claude/plugins/data/claude-seo-agricidaniel-claude-seo/"):
             assert left in part, (name, left)

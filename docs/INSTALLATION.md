@@ -182,7 +182,7 @@ After a plugin uninstall these folders stay. Delete them yourself:
 
 | What | Folder |
 |------|--------|
-| Python environment and browser, about 1.5 GB | the data folder in the table under [Plugin Install](#plugin-install-claude-code-21336-or-newer) (Linux: `~/.local/share/claude-seo/`) |
+| Python environment and browser, about 1.5 GB | the data folder in the table under [Plugin Install](#plugin-install-claude-code-21336-or-newer) (Linux: `~/.local/share/claude-seo/`), or the one you set in `CLAUDE_SEO_DATA_DIR`. When setup used `CLAUDE_PLUGIN_DATA`, it is `~/.claude/plugins/data/claude-seo-agricidaniel-claude-seo/`, and Claude Code [deletes that folder with the plugin](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps) unless you keep its data |
 | Claude Code's copy of the plugin, about 13 MB | `~/.claude/plugins/cache/agricidaniel-claude-seo/`. Claude Code [deletes it after 14 days](https://code.claude.com/docs/en/plugins/loading) (read 2026-12-24), but only while another plugin is installed |
 
 After either uninstall `~/.cache/claude-seo/` stays, with the drift history and downloaded Common Crawl data. Delete it if you no longer need them. Plans and approvals of paid actions stay in `~/.local/state/skill-approvals/`, which other plugins may use too. On Linux the browser creates a small certificate store in `~/.local/share/pki/nssdb/`; Chrome uses the same one, so leave it. Setup in 4.0.0 or earlier also left about 165 MB in pip's own cache; `python3 -m pip cache purge` empties that cache for all your projects.

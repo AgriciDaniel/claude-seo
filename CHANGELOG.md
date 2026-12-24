@@ -136,7 +136,7 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
   that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
   Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 134 outside facts, up from 82. Each row has its
+- **More facts with a re-check date.** `data/facts.json`: 135 outside facts, up from 82. Each row has its
   source, the day it was last checked there and the day to look again.
 
 ### Removed

@@ -2206,6 +2206,30 @@
       "recheck": "2027-06-23"
     },
     {
+      "id": "claude-code-uninstall-leftovers",
+      "fact": "After an uninstall Claude Code deletes its copy of the plugin after 14 days, but only while another plugin is installed, and deletes the plugin's data folder unless the user keeps it",
+      "files": [
+        "README.md",
+        "docs/INSTALLATION.md"
+      ],
+      "sources": [
+        "https://code.claude.com/docs/en/plugins/loading",
+        "https://code.claude.com/docs/en/plugins/cli-reference"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-06-24",
+      "states": {
+        "README.md": [
+          "Claude Code deletes it after 14 days only while you have another plugin installed",
+          "Claude Code deletes that folder with the plugin unless you keep its data"
+        ],
+        "docs/INSTALLATION.md": [
+          "Claude Code [deletes it after 14 days](https://code.claude.com/docs/en/plugins/loading) (read 2026-12-24), but only while another plugin is installed"
+        ]
+      }
+    },
+    {
       "id": "mueller-markdown-pages",
       "fact": "John Mueller, 2025-11: LLMs need no separate Markdown page",
       "files": [

@@ -442,7 +442,7 @@ bash claude-seo/uninstall.sh
 
 These stay until you remove them yourself:
 
-- **Python environment and browser of a plugin install, about 1.5 GB:** delete `~/.local/share/claude-seo/` (macOS: `~/Library/Application Support/claude-seo/`, Windows: `%LOCALAPPDATA%\claude-seo\`). A manual uninstall removes its own.
+- **Python environment and browser of a plugin install, about 1.5 GB:** delete `~/.local/share/claude-seo/` (macOS: `~/Library/Application Support/claude-seo/`, Windows: `%LOCALAPPDATA%\claude-seo\`). When setup got the plugin's data folder in `CLAUDE_PLUGIN_DATA`, they are in `~/.claude/plugins/data/claude-seo-agricidaniel-claude-seo/` instead, and Claude Code deletes that folder with the plugin unless you keep its data. A manual uninstall removes its own.
 - **Claude Code's copy of the plugin, about 13 MB:** delete `~/.claude/plugins/cache/agricidaniel-claude-seo/`. Claude Code deletes it after 14 days only while you have another plugin installed.
 - **Drift history and downloaded backlink data:** delete `~/.cache/claude-seo/`.
 - **Credentials and DataForSEO spend records in `~/.config/claude-seo/`:** delete that folder, but keep it if you still use Claude Blog, which reads its Google key and sign-in there.
