@@ -109,11 +109,14 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   2.1.322 do not check the version.
 - **soupsieve 4.1.6 in the lockfile**, up from 4.1.3, for Python 3.11.5 and newer. Both have the fixes for
   the three open advisories. Python 3.11.0 to 3.11.4 stays on 2.10, which does not: every fixed release
-  needs 3.11.5. No script here uses a CSS selector, so the advisories do not reach this plugin. You do not
-  need to run `/seo setup` again.
+  needs 3.11.5. No script here gives a CSS selector to BeautifulSoup, so the advisories do not reach this
+  plugin. You do not need to run `/seo setup` again.
 - **The tests of the PDF page check run in CI.** Two tests were skipped in every run, because no job
   installed pypdf. One CI job now does, at 7.4.0. The plugin itself does not need it, and nothing changes
-  in your install. A new test fails when a test would skip on a package that CI does not have.
+  in your install. That job fails if one of the two is skipped again. A new test fails when a test file
+  names an optional package that no CI job installs for it.
+- **More facts with a re-check date.** `data/facts.json`: 132 outside facts, up from 82. Each row has its
+  source, the day it was last checked there and the day to look again.
 
 ### Removed
 
@@ -128,8 +131,8 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 
 Major release with breaking changes. Paid, public and deleting actions now stop until a person
 approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
-before you update. Everything else is fixes, and the facts in `data/facts.json` were checked at their
-source on 2026-12-22.
+before you update. Everything else is fixes, and the 82 facts that this release has in `data/facts.json`
+were checked at their source on 2026-12-22.
 
 ### Breaking changes
 
@@ -222,8 +225,9 @@ source on 2026-12-22.
   Microsoft enforces from 2027-02-01.
 - An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
   back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
-- `data/facts.json`: 132 outside facts, each with its source and the day to look again, checked weekly.
-  Facts outside this list carry their own date.
+- `data/facts.json`: 82 outside facts, each with its source and the day to look again. A weekly CI job
+  turns red when that day has come for one of them. It opens no source: a person does that and corrects
+  the files. Facts outside this list carry their own date.
 - `evals/`: eight cases for `claude plugin eval`.
 
 ### Changed
