@@ -38,6 +38,10 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   businesses in the new local packs (not 32% fewer), three Google Post types, `Physician` for doctor
   markup, owners of FindLaw and Redfin. Own ratings are no longer a recommended LocalBusiness property.
   The "18-Day Rule" and "Magic 10" are single cases now. Numbers without a source are removed or marked.
+- **Seven third-party numbers say what their page says.** Read again on 2026-12-24: Search Atlas' 55.2% is a
+  weight in its model, not a share of variance. Bruce Clay's 50% and Webstix' 43% are not studies. The client
+  with the 18-day gap is not part of Sterling Sky's study. Ahrefs' 0.664 against 0.218 is for AI Overviews
+  only, and its 86% is an average similarity. Seer's 35% is not local and no proof of a cause.
 - **Google API output and references.** `pagespeed_check.py` prints only LCP, INP and CLS under Core Web
   Vitals; ad, connection and other metrics have their own heading. `gsc_query.py` warns when device is
   asked for the Discover AI report, which has none. Corrected: PageSpeed's default strategy (desktop),

@@ -221,7 +221,7 @@ Links declining for local pack but remain **24% of local organic ranking** (Whit
   - Local news/press mentions
   - Community involvement signals (sponsorships, local events, partnerships)
 - "Best of" list presence (top AI visibility factor per Whitespark 2026)
-- Brand mentions correlate **3x more strongly** with AI visibility than traditional backlinks (Ahrefs: 0.664 vs 0.218 correlation)
+- Brand web mentions correlate **much more strongly** with visibility in Google AI Overviews than backlinks (Ahrefs: 0.664 vs 0.218; a correlation, not a cause)
 - Link velocity benchmark: 5-10 quality local links/month for small businesses (consensus)
 
 **Scoring guide:**

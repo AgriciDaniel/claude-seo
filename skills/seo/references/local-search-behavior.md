@@ -24,7 +24,7 @@
 | ChatGPT vs Google organic conversion rate | 15.9% vs 1.76%. **One client, all traffic, not local** (Oct 2024 to Apr 2025) | [Seer Interactive](https://www.seerinteractive.com/insights/case-study-6-learnings-about-how-traffic-from-chatgpt-converts) |
 | AI Overviews on local searches | Depends on the query set, see below | |
 | AI Overview CTR reduction for pos 1 | -58% | Ahrefs, Feb 2026 |
-| Brand cited in AIO = organic CTR boost | +35% | Seer Interactive |
+| Organic CTR where the brand is cited in the AIO | 35% higher. **Informational queries, not local; no proof of a cause** (Q3 2025) | [Seer Interactive](https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update) |
 | ChatGPT traffic vs Google for local | ~2% | Sterling Sky, Feb 2026 |
 | Top 5 AI visibility factors: 3 are citation-related | -- | Whitespark 2026 |
 

@@ -684,13 +684,14 @@
       "fact": "AI Overview visibility correlates 0.664 with branded web mentions and 0.218 with backlinks",
       "files": [
         "skills/seo-geo/references/ai-search-studies.md",
+        "skills/seo-local/SKILL.md",
         "skills/seo/references/thinking-framework.md"
       ],
       "sources": [
         "https://ahrefs.com/blog/ai-overview-brand-correlation/"
       ],
       "page_date": "2026-04-27",
-      "checked": "2026-12-22",
+      "checked": "2026-12-24",
       "recheck": "2027-06-01"
     },
     {

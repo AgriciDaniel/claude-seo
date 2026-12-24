@@ -24,7 +24,7 @@ Google changes the model behind AI Mode often. Never tie advice to a model.
 | 44.3% of ChatGPT citations come from the first 30% of the page text | Kevin Indig, reported by Practical Ecommerce, 2026-03-09. ChatGPT only | reopened (report, not the original) |
 | AI Overview visibility correlates 0.664 with branded web mentions and 0.218 with backlinks. "Correlation is not causation" is the author's own warning | Ahrefs, 75,000 brands (ahrefs.com/blog/ai-overview-brand-correlation/) | reopened |
 | Across AI surfaces, YouTube mentions correlate about 0.737. Domain Rating: ChatGPT 0.266, AI Mode 0.285, AI Overviews 0.326 | Ahrefs, 2025-12-12 (ahrefs.com/blog/ai-brand-visibility-correlations/) | reopened 2026-12-23 |
-| AI Mode and AI Overviews agree about 86% of the time but share 13.7% of cited URLs | Ahrefs, 540,000 query pairs | not reopened |
+| Answers of AI Mode and AI Overviews are 86% semantically similar on average (730,000 pairs) but share 13.7% of cited URLs (540,000 pairs) | Ahrefs, US data of September 2025 (ahrefs.com/blog/ai-overviews-vs-ai-mode/) | reopened 2026-12-24 |
 | ChatGPT only: pages updated in the past three months average 6 citations, outdated pages 3.6 | SE Ranking, 216,524 pages (seranking.com/blog/how-to-optimize-for-chatgpt/) | reopened 2026-12-23 |
 | ChatGPT's top 10 cited sources: Wikipedia 47.9%, Reddit 11.3%. Perplexity's: Reddit 46.7% | Profound, 2025-06-05 | not reopened, old |
 
