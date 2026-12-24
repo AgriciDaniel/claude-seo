@@ -297,9 +297,9 @@ def main():
     if args.batch:
         # Batch mode
         try:
-            with open(args.batch, "r") as f:
+            with open(args.batch, "r", encoding="utf-8-sig") as f:
                 urls = [line.strip() for line in f if line.strip()]
-        except IOError as e:
+        except (IOError, UnicodeDecodeError) as e:
             print(f"Error reading batch file: {e}", file=sys.stderr)
             sys.exit(1)
 
