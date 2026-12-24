@@ -13,7 +13,7 @@ license: MIT
 compatibility: "Requires DataForSEO MCP server"
 metadata:
   author: AgriciDaniel
-  version: "3.0.0"
+  version: "3.0.1"
   category: seo
 ---
 

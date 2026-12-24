@@ -11,7 +11,7 @@ compatibility: "Enhanced with DataForSEO Merchant API (optional)"
 metadata:
   author: AgriciDaniel
   original_author: "Matej Marjanovic (Pro Hub Challenge)"
-  version: "3.0.0"
+  version: "3.0.1"
   category: seo
 ---
 

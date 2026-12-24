@@ -12,7 +12,7 @@ license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Dan Colta (Pro Hub Challenge)"
-  version: "3.0.0"
+  version: "3.0.1"
   category: seo
 ---
 

@@ -22,7 +22,7 @@ claude-seo/
   CONTRIBUTORS.md                    # Community credits (Pro Hub Challenge)
   AGENTS.md                          # Multi-platform agent instructions (Cursor, Antigravity)
   .claude-plugin/
-    plugin.json                    # Plugin manifest (v3.0.0)
+    plugin.json                    # Plugin manifest (v3.0.1)
     marketplace.json               # Marketplace catalog for distribution
   .codex-plugin/
     plugin.json                    # Codex manifest (version kept equal by tests; hooks off)
