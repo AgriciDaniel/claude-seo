@@ -1748,6 +1748,30 @@
       "note": "Read from code and docs; no paid call was made"
     },
     {
+      "id": "dataforseo-server-version",
+      "fact": "DataForSEO marks its 2.x MCP servers as deprecated; the current server is 3.x (3.1.6) with four general tools, and paid calls go through api_request",
+      "files": [
+        "docs/MCP-INTEGRATION.md",
+        "extensions/dataforseo/README.md"
+      ],
+      "sources": [
+        "https://github.com/dataforseo/mcp-server-typescript",
+        "https://github.com/dataforseo/mcp-server-typescript-deprecated"
+      ],
+      "page_date": null,
+      "checked": "2026-12-24",
+      "recheck": "2027-03-24",
+      "note": "When the skills move to 3.x, rewrite both paragraphs. npm sets no deprecated flag on 2.x.",
+      "states": {
+        "docs/MCP-INTEGRATION.md": [
+          "DataForSEO marks its 2.x servers as deprecated and offers [server 3.x](https://github.com/dataforseo/mcp-server-typescript) (3.1.6 when read on 2026-12-24) with four general tools"
+        ],
+        "extensions/dataforseo/README.md": [
+          "DataForSEO marks its 2.x servers as deprecated and offers [server 3.x](https://github.com/dataforseo/mcp-server-typescript) (3.1.6 when read on 2026-12-24) with four general tools"
+        ]
+      }
+    },
+    {
       "id": "psi-default-strategy",
       "fact": "PageSpeed Insights API v5 tests desktop when no strategy is sent",
       "files": [
