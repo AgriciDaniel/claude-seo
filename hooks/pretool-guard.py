@@ -628,36 +628,83 @@ def _size_param(tool_input: dict[str, Any], key: str, ceiling: int) -> int | Non
     return ceiling if value is None else min(value, _SIZE_CAP)
 
 
-def _dataforseo_tasks(data: Any, object_field: str | None = None) -> tuple[int, list[dict[str, Any]]]:
+# Lists and objects inside each other that the task reader follows. A task stands two
+# levels deep at most, and `filters` of eight conditions add eight or nine.
+_MAX_TASK_NESTING = 20
+
+
+class _TasksTooDeep(Exception):
+    """The request nests lists and objects too deep to count its tasks."""
+
+
+def _holds_object(value: Any, depth: int) -> bool:
+    """True for an object, and for a list with an object at any level."""
+    if not isinstance(value, list):
+        return isinstance(value, dict)
+    if depth > _MAX_TASK_NESTING:
+        raise _TasksTooDeep
+    return any(_holds_object(item, depth + 1) for item in value)
+
+
+def _decoded_tasks(value: Any) -> Any:
+    """The list or object in a JSON text, else the value as it is."""
+    try:
+        decoded = json.loads(value) if isinstance(value, str) else value
+    except ValueError:
+        return value
+    except RecursionError:
+        raise _TasksTooDeep from None
+    return decoded if isinstance(decoded, (list, dict)) else value
+
+
+def _dataforseo_tasks(
+    data: Any, object_field: str | None = None, list_field: str | None = None
+) -> tuple[int, list[dict[str, Any]]]:
     """Return (billed tasks, objects to read for sizes and price-raising fields).
 
     The API takes a list of tasks or an object keyed by task id: the Python examples
     of the vendor send `{"0": {...}, "1": {...}}`, for instance on
     https://docs.dataforseo.com/v3/business_data/google/reviews/task_post/ (read
-    2026-12-24). Both may be JSON text or stand under `tasks`. An object counts as
-    one task when it holds no other object, or only the one that its endpoint has as
-    a field (`object_field`). Otherwise each object in it is a task. The objects
+    2026-12-24). Both may be JSON text or stand under `tasks`. The API may refuse
+    any other nesting of lists and objects, but its tasks count here too: an odd
+    request may show too high a price, never too low a one.
+
+    An object is one task when no value in it is or holds an object, or only the one
+    field that its endpoint documents: an object of plain values (`object_field`) or a
+    list of objects (`list_field`). Otherwise the tasks are in those values. The objects
     around the tasks are read too, so a size is never missed there.
-    Raises ValueError or RecursionError for text that is not JSON.
+    Raises ValueError for text that is not JSON, _TasksTooDeep past _MAX_TASK_NESTING.
     """
-    around: list[dict[str, Any]] = []
-    if isinstance(data, str):
-        data = json.loads(data)
-    if isinstance(data, dict) and data.get("tasks") and isinstance(data["tasks"], (list, dict, str)):
-        around, data = [data], data["tasks"]
+    read: list[dict[str, Any]] = []
+
+    def count(node: Any, depth: int) -> int:
+        if depth > _MAX_TASK_NESTING:
+            raise _TasksTooDeep
+        if isinstance(node, list) and node:
+            if not all(isinstance(item, dict) for item in node):
+                read.append({})  # an item that is no object is priced at the default size
+            return sum(count(_decoded_tasks(item), depth + 1) for item in node)
+        task = node if isinstance(node, dict) else {}
+        read.append(task)
+        inner = {key: value for key, value in task.items() if _holds_object(value, depth + 1)}
+        if len(inner) == 1:
+            ((key, value),) = inner.items()
+            if key == list_field and isinstance(value, list):
+                return 1
+            if key == object_field and isinstance(value, dict) and len(task) > 1:
+                if not any(_holds_object(v, depth + 2) for v in value.values()):
+                    return 1
+        return sum(count(value, depth + 1) for value in inner.values()) or 1
+
+    try:
         if isinstance(data, str):
             data = json.loads(data)
-    count, read = 0, []
-    for task in data if isinstance(data, list) else [data]:
-        task = task if isinstance(task, dict) else {}
-        inner = {key: value for key, value in task.items() if isinstance(value, dict)}
-        read.append(task)
-        if not inner or (set(inner) == {object_field} and len(task) > 1):
-            count += 1
-        else:
-            count += len(inner)
-            read += inner.values()
-    return max(1, count), around + (read or [{}])
+        if isinstance(data, dict) and data.get("tasks") and isinstance(data["tasks"], (list, dict, str)):
+            read.append(data)
+            data = json.loads(data["tasks"]) if isinstance(data["tasks"], str) else data["tasks"]
+    except RecursionError:
+        raise _TasksTooDeep from None
+    return count(data, 1), read
 
 
 def _estimate_dataforseo_items(
@@ -704,7 +751,7 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
 
     dataforseo-mcp-server 3.x has one paid tool, `api_request`; its path names
     the endpoint and its data holds the tasks. A 2.x tool is one task itself, or
-    holds them in `tasks`.
+    holds them in `tasks`. Raises _TasksTooDeep when the tasks cannot be counted.
     """
     def raises_price(path: str, tasks: list[dict[str, Any]]) -> bool:
         searches = path.startswith(("/v3/serp/", "/v3/business_data/"))
@@ -723,8 +770,8 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
         data = tool_input.get("data")
         unreadable = "api_request", [{}]  # cannot be read, so it cannot be priced
     try:
-        count, tasks = _dataforseo_tasks(data, mod.TASK_OBJECT_FIELDS.get(path))
-    except (ValueError, RecursionError):
+        count, tasks = _dataforseo_tasks(data, mod.TASK_OBJECT_FIELDS.get(path), mod.TASK_LIST_FIELDS.get(path))
+    except ValueError:
         count, (endpoint, tasks) = 1, unreadable
         path = mod.canonical_endpoint(endpoint)
     # Endpoints billed per block take `depth`; the others bill per row.
@@ -759,7 +806,10 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
         return 0
     actual_cost = _extract_actual_response_cost(tool_response)
     if isinstance(tool_input, dict):
-        endpoint, count, items, _ = _price_dataforseo_request(mod, endpoint, tool_input)
+        try:
+            endpoint, count, items, _ = _price_dataforseo_request(mod, endpoint, tool_input)
+        except _TasksTooDeep:  # refused before the call, so this is a call the guard did not see
+            count, items = 1, None
     else:
         count, items = 1, None
     if actual_cost is not None:
@@ -806,7 +856,14 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
             "DataForSEO cost module scripts/dataforseo_costs.py is missing (failing closed).",
         )
 
-    endpoint, count, items, extra_cost = _price_dataforseo_request(mod, endpoint, tool_input)
+    try:
+        endpoint, count, items, extra_cost = _price_dataforseo_request(mod, endpoint, tool_input)
+    except _TasksTooDeep:
+        return (
+            "block",
+            f"DataForSEO call blocked: the request nests lists and objects more than {_MAX_TASK_NESTING} levels deep, "
+            "so its tasks cannot be counted and priced. Send the tasks as one plain list.",
+        )
     result: dict[str, Any]
     buf = io.StringIO()
     try:

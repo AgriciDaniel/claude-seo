@@ -340,7 +340,7 @@ FULL_RESPONSE_DEFAULT_ITEMS = {
     "/v3/dataforseo_labs/google/top_searches/live": 1000,
 }
 
-# The one field of a task that is an object itself, on the endpoints that have one.
+# The one field of a task that is an object itself, on the endpoints that have one. Its values are plain.
 # hooks/pretool-guard.py takes any other object inside a task object for a task.
 # Read 2026-12-24 for every path in COST_TABLE, at https://docs.dataforseo.com/v3 + path.
 TASK_OBJECT_FIELDS = {
@@ -352,6 +352,19 @@ TASK_OBJECT_FIELDS = {
     "/v3/content_analysis/summary/live": "keyword_fields",
     "/v3/content_analysis/phrase_trends/live": "keyword_fields",
     "/v3/merchant/google/sellers/task_post": "additional_specifications",
+}
+
+# The one field of a task that is a list of objects, on the endpoints that have one (read as above).
+TASK_LIST_FIELDS = {
+    "/v3/ai_optimization/llm_mentions/search/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_domains/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_pages/live": "target",
+    "/v3/ai_optimization/llm_mentions/aggregated_metrics/live": "target",
+    "/v3/ai_optimization/llm_mentions/cross_aggregated_metrics/live": "targets",
+    "/v3/ai_optimization/chat_gpt/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/claude/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/gemini/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/perplexity/llm_responses/live": "message_chain",
 }
 
 # Conservative per-call estimate for endpoints missing from COST_TABLE

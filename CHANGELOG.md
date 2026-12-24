@@ -112,9 +112,10 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **The DataForSEO price counts every task of a request.** Tasks written as an object with ids, as in the
   vendor's Python examples, counted as one task without a size: two YouTube tasks with 200 results each
   showed $0.002, now $0.04. Tasks in a `tasks` list of a 2.x tool counted without their sizes. Options that
-  raise the price are found in each task too. Prices of single tasks and of lists sent to server 3.x are
-  the same. `dataforseo_costs.py check` and `estimate` have `--no-ai-mode` for requests with `noAiMode`, and
-  their help names every size field.
+  raise the price are found in each task too, also when lists and objects hold each other. A request nested
+  more than 20 levels deep is refused. Prices of single tasks as documented and of plain lists sent to
+  server 3.x are the same. `dataforseo_costs.py check` and `estimate` have `--no-ai-mode` for requests with
+  `noAiMode`, and their help names every size field.
 
 ### Changed
 

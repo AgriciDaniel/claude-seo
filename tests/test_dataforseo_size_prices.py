@@ -263,6 +263,162 @@ def test_one_task_with_an_object_as_a_field_stays_one_task(answer, path, field):
     assert answer("mcp__dataforseo__api_request", {"path": path, "data": task})[1] == pytest.approx(rows, abs=0.00006)
 
 
+T = {"keyword": "x", "block_depth": 200}
+
+
+def nested(way: str, path: str, data) -> tuple[str, dict]:
+    """The same body in both call forms, as an object, as JSON text or under `tasks`."""
+    form, _, shape = way.partition(" ")
+    data = json.dumps(data) if shape == "text" else {"tasks": data} if shape == "tasks" else data
+    if form == "2.x":
+        return "mcp__dataforseo__" + TOOL[path], {"tasks": data}
+    return "mcp__dataforseo__api_request", {"method": "POST", "path": path, "data": data}
+
+
+NESTED_WAYS = ["2.x", "2.x text", "3.x", "3.x text", "3.x tasks"]
+
+
+@pytest.mark.parametrize("way", NESTED_WAYS)
+@pytest.mark.parametrize("data,tasks", [
+    ({"0": [T, T], "1": [T]}, 3),
+    ({"0": [T], "tag": "x"}, 1),
+    ([[T, T], [T]], 3),
+    ([[[T, T], [T]], [[T]]], 4),
+    ({"a": {"b": {"c": T, "d": T}}, "e": {"f": [T]}}, 3),
+    ({"a": [{"b": [T, T]}]}, 2),
+    ([T, [T, T], {"0": T, "1": [T, T]}], 6),
+    ({"0": T, "1": [T, T], "tag": "x"}, 3),
+    ([[T, None], T], 3),
+    ([[], T], 2),
+    ([json.dumps([T, T]), T], 3),
+    ([{"keyword": "x"}, [{"keyword": "x"}, [T]]], 3),  # each at the largest size
+], ids=repr)
+def test_tasks_inside_lists_and_objects_all_count(answer, way, data, tasks):
+    assert answer(*nested(way, YOUTUBE, data))[1] == pytest.approx(0.02 * tasks)
+
+
+@pytest.mark.parametrize("way", NESTED_WAYS)
+@pytest.mark.parametrize("extra", [{"priority": 2}, {"keyword": "site:example.com x"}], ids=repr)
+def test_a_field_that_raises_the_price_is_found_in_a_nested_task(tmp_path, answer, way, extra):
+    approve_budget(tmp_path)
+    plain = {"keyword": "x"}
+    assert guard.check_dataforseo(*nested(way, GOOGLE, {"0": [plain, plain]})) == ("allow", "")
+    decision, reason = guard.check_dataforseo(*nested(way, GOOGLE, {"0": [plain, {**plain, **extra}]}))
+    assert decision == "ask" and "unpriced_option" in reason
+
+
+def _wrapped(kind: str, levels: int):
+    data = [T, T]
+    for level in range(levels):
+        data = [data] if kind == "lists" or (kind == "mixed" and level % 2) else {"0": data}
+    return data
+
+
+@pytest.mark.parametrize("way", NESTED_WAYS)
+@pytest.mark.parametrize("kind", ["lists", "objects", "mixed"])
+def test_a_body_nested_too_deep_is_refused(answer, tmp_path, way, kind):
+    # The list of tasks and the tasks themselves are two levels.
+    most = guard._MAX_TASK_NESTING - 2
+    assert answer(*nested(way, YOUTUBE, _wrapped(kind, most)))[1] == pytest.approx(0.04)
+    approve_budget(tmp_path)
+    for levels in (most + 1, 200, *([50_000] if "text" in way and kind == "lists" else [])):
+        tool, tool_input = nested(way, YOUTUBE, _wrapped(kind, levels) if levels < 1000 else [])
+        if levels >= 1000:
+            tool_input["tasks" if way.startswith("2.x") else "data"] = "[" * levels + "]" * levels
+        decision, reason = guard.check_dataforseo(tool, tool_input)
+        assert decision == "block" and "levels" in reason, levels
+
+
+def test_a_body_that_holds_itself_is_refused(answer):
+    keyed: dict = {"keyword": "x"}
+    keyed["0"] = keyed["1"] = keyed
+    listed: list = [T]
+    listed += [listed, listed]
+    for data in (keyed, listed, {"filters": listed}):
+        for call in (("mcp__dataforseo__api_request", {"path": YOUTUBE, "data": data}),
+                     ("mcp__dataforseo__" + TOOL[YOUTUBE], {"tasks": data})):
+            decision, reason = guard.check_dataforseo(*call)
+            assert decision == "block" and "levels" in reason
+
+
+def test_the_spend_log_takes_a_body_nested_too_deep(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_SEO_CONFIG_DIR", str(tmp_path))
+    call = nested("3.x", YOUTUBE, _wrapped("lists", 200))
+    assert guard._log_dataforseo_post_tool(*call, {"content": []}) == 0
+
+
+# What a normal single task holds in the vendor's docs, read 2026-12-24 at https://docs.dataforseo.com/v3 + path.
+MENTIONS = "/v3/ai_optimization/llm_mentions/"
+ENTITIES = [{"domain": "example.com", "search_scope": ["sources"]}, {"keyword": "x"}]
+CHAIN = {"user_prompt": "x", "message_chain": [{"role": "user", "message": "x"}, {"role": "ai", "message": "y"}]}
+FILTERS = {"filters": [[["a", ">", 1], "and", ["b", "<", 2]], "or", ["c", "=", 3]], "order_by": ["a,desc"]}
+ONE_TASK = [
+    *((MENTIONS + name + "/live", {"target": ENTITIES}) for name in
+      ("search", "top_domains", "top_pages", "aggregated_metrics")),
+    (MENTIONS + "cross_aggregated_metrics/live",
+     {"targets": [{"aggregation_key": "a", "target": ENTITIES}, {"aggregation_key": "b", "target": ENTITIES}]}),
+    *((f"/v3/ai_optimization/{model}/llm_responses/live", CHAIN) for model in
+      ("chat_gpt", "claude", "gemini", "perplexity")),
+    (IDEAS, FILTERS),
+    ("/v3/backlinks/backlinks/live", {"custom_mode": {"field": "domain_from", "value": 100}, **FILTERS}),
+]
+
+
+@pytest.mark.parametrize("path,task", ONE_TASK, ids=[path for path, _ in ONE_TASK])
+def test_one_normal_task_with_lists_in_it_stays_one_task(answer, path, task):
+    price = costs.COST_TABLE[path]
+    one = price["task"] + price.get("item", 0) * 100
+    for data, tasks in ((task, 1), ([task], 1), ([task, task], 2), ({"0": [task], "1": task}, 2)):
+        shown = answer("mcp__dataforseo__api_request", {"path": path, "data": data})[1]
+        assert shown == pytest.approx(one * tasks, abs=0.0001), data
+    assert answer("mcp__dataforseo__" + path, task)[1] == pytest.approx(one, abs=0.0001)
+
+
+def _tasks_before(data, object_field=None, _list_field=None):
+    """The task reader of fe15af5, which did not look into lists inside an object or a list."""
+    around = []
+    if isinstance(data, str):
+        data = json.loads(data)
+    if isinstance(data, dict) and data.get("tasks") and isinstance(data["tasks"], (list, dict, str)):
+        around, data = [data], data["tasks"]
+        if isinstance(data, str):
+            data = json.loads(data)
+    count, read = 0, []
+    for task in data if isinstance(data, list) else [data]:
+        task = task if isinstance(task, dict) else {}
+        inner = {key: value for key, value in task.items() if isinstance(value, dict)}
+        read.append(task)
+        if not inner or (set(inner) == {object_field} and len(task) > 1):
+            count += 1
+        else:
+            count += len(inner)
+            read += inner.values()
+    return max(1, count), around + (read or [{}])
+
+
+def test_no_answer_is_lower_than_before(monkeypatch):
+    new_reader = guard._dataforseo_tasks
+
+    def priced(reader, path, data):
+        monkeypatch.setattr(guard, "_dataforseo_tasks", reader)
+        endpoint, count, items, raises = guard._price_dataforseo_request(costs, "api_request", {"path": path, "data": data})
+        return costs.estimate_cost(endpoint, count=count, items=items)[1] or 0, raises
+
+    for path in costs.COST_TABLE:
+        field = costs.TASK_OBJECT_FIELDS.get(path, "targets")
+        for size in ({}, {"depth": 100}, {"limit": 10}, {"limit": 1000}, {"priority": 2}):
+            t = {"keyword": "x", **size}
+            f = {**t, field: {"1": "a.com", "2": "b.com"}}
+            same = [t, f, [t], [f], [t, t], [t, None], {"0": t}, {"0": t, "1": f}, {"tasks": [t, t]}, [{"0": t}, t],
+                    {field: t}, {field: t, "0": t}, [], None, {**t, **FILTERS}]
+            for data in (*same, *(json.dumps(d) for d in same if d is not None)):
+                assert priced(new_reader, path, data) == priced(_tasks_before, path, data), (path, data)
+            for data in ({"0": [t, t], "1": [f]}, [[t, f], [t]], [t, [t, {"0": t}]], {field: [t, t], **size},
+                         {field: {"0": t, "1": t}, **size}, {**t, "target": ENTITIES}, {"0": {"a": t, "b": t}}):
+                new, old = priced(new_reader, path, data), priced(_tasks_before, path, data)
+                assert new[0] >= old[0] and new[1] >= old[1], (path, data)
+
+
 def test_unreadable_task_text_does_not_stop_the_guard(answer):
     assert answer("mcp__dataforseo__" + TOOL[YOUTUBE], {"tasks": "[", "block_depth": 200})[1] == pytest.approx(0.02)
     decision, reason = guard.check_dataforseo("mcp__dataforseo__api_request", {"path": YOUTUBE, "data": "["})
