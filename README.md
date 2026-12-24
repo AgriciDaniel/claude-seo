@@ -496,7 +496,7 @@ MIT License, see [LICENSE](LICENSE). Contributions are welcome: read [CONTRIBUTI
 
 ## Author
 
-Built by **[Agrici Daniel](https://agricidaniel.com/about)**, AI Workflow Architect, with help from the [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) community.
+Built by **[Agrici Daniel](https://agricidaniel.com/about)**, Open-Source AI Marketing Builder, with help from the [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) community.
 
 <img src="assets/readme/v3/credits.svg" width="1200" height="420" alt="Thanks for playing: the three bots by a bonfire fed with search engine logos while the credits crawl into the stars." />
 
