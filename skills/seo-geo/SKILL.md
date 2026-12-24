@@ -233,6 +233,64 @@ name the specific user-agent that was checked and the specific capability it gov
 
 > **Google's user-triggered fetchers generally ignore robots.txt rules** (Google-Agent, Google-GeminiNotebook, Google Messages); OpenAI says robots.txt "may not apply" to ChatGPT-User, while Anthropic's Claude-User honors it. robots.txt cannot block them, use server-side access controls. Google's canonical crawling/robots reference moved to **developers.google.com/crawling** (migrated 2025-11-20); IP-range files now live at `/crawling/ipranges/` and `googlebot.json` was renamed `common-crawlers.json`. Emerging: **Web Bot Auth** (RFC 9421) lets bots authenticate via a `Signature-Agent` header + key directory (used by Google-Agent); reverse-DNS verification remains the fallback.
 
+### Shared training signal and Microsoft's page tags
+
+**`__usage_ai-training`** is a name for a robots.txt group. It states one preference about
+AI training for every company that takes part:
+
+```
+User-agent: __usage_ai-training
+Disallow: /
+```
+
+It is a preference, not a crawler, and it says nothing about search citability. `Allow`
+states a preference in favor of training, and a `User-agent: *` group does not count as
+this signal. A company's own token can win over it: when robots.txt names `ClaudeBot`,
+Anthropic follows that group, even if the shared signal says something different.
+
+| Company | Status (checked 2026-12-24) |
+|---|---|
+| Anthropic | Began recognizing it on 2026-10-30, still rolling out |
+| OpenAI | Announced 2026-10-30, aims to implement it "in the coming months" |
+| Microsoft | From 2027-02-01 |
+| Google | Intends to support it in early 2027 |
+
+Until then, keep each company's own control in place: `ClaudeBot`, `GPTBot`,
+`Google-Extended`, and `noarchive` or `nocache` for Microsoft.
+
+**Microsoft calls use in AI answers "grounding", and controls it per page**, in a meta tag
+or `X-Robots-Tag` header. There is no robots.txt setting for grounding, and none of these
+tags changes eligibility for normal Bing results.
+
+| Tag | Effect | When |
+|---|---|---|
+| `noarchive` | Page is left out of AI answers and of training | Now, until 2027-03-01 at the latest |
+| `nocache` (also together with `noarchive`) | AI answers and training may use only URL, title and snippet | Now, until 2027-03-01 at the latest |
+| `<meta name="Bingbot" content="ai-grounding:disallow">` | Page is not used in AI answers | From 2027-02-01 |
+| `ai-grounding:disallowextended` | Only Microsoft's own products may use it in AI answers | From 2027-02-01 |
+| `ai-training:disallow` | Page is not used for training. Wins over the training preference in robots.txt | From 2027-02-01 |
+
+- **The new preferences switch off the old tags for the whole site.** Once Microsoft
+  detects a new training or grounding preference on a site, it ignores `noarchive` and
+  `nocache` everywhere on it, and a page without a new or temporary preference defaults to
+  allowed. Never recommend only one of the two: cover grounding and training together, on
+  every page that relied on the old tags.
+- A site that used `noarchive` or `nocache` on 2026-12-15 and wants to **stay out** has
+  three things to do before 2027-03-01: publish `ai-grounding` on those pages, publish the
+  training preference (robots.txt or page), and record the temporary grounding preference
+  in Bing Webmaster Tools. The last one only covers pages until Microsoft recrawls them,
+  and ends on 2027-09-30. Other sites need no transition step.
+- Until 2027-03-01, a page with `noarchive`, without `nocache`, on a site without the new
+  preferences is a Copilot visibility finding. Ask whether it is intended before you call
+  it a defect. It can be a leftover setting.
+
+Sources: [Microsoft, 2026-10-30](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/),
+[Microsoft, 2023](https://blogs.bing.com/webmaster/2023/9/Announcing-new-options-for-webmasters-to-control-usage-of-their-content-in-Bing-Chat/),
+[Anthropic](https://support.claude.com/en/articles/8896518),
+[OpenAI](https://openai.com/index/helping-websites-express-ai-training-preferences/),
+[Google](https://developers.google.com/crawling/docs/google-extended),
+[Internet-Draft](https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/).
+
 ---
 
 ## llms.txt Standard

@@ -175,3 +175,22 @@ def test_ttfb_guidance_matches_web_dev_threshold() -> None:
     """web.dev: good TTFB is 0.8s or less; no file may call >200ms a TTFB problem."""
     for rel in ("skills/seo/references/cwv-thresholds.md", "agents/seo-performance.md"):
         assert "TTFB >200ms" not in (REPO_ROOT / rel).read_text(encoding="utf-8"), rel
+
+
+# ─── Shared training signal and Microsoft's grounding tags ──────────────────
+# Source: https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/
+
+
+def test_geo_skill_warns_that_new_microsoft_tags_switch_off_the_old_ones() -> None:
+    """A site that adds only one new tag loses its noarchive protection for the other use."""
+    text = _norm(_read("skills/seo-geo/SKILL.md"))
+    for tag in ("noarchive", "nocache", "ai-grounding:disallow", "ai-training:disallow"):
+        assert tag in text, tag
+    assert "The new preferences switch off the old tags for the whole site." in text
+    assert "cover grounding and training together" in text
+
+
+def test_shared_training_signal_is_not_described_as_a_crawler_or_a_search_signal() -> None:
+    text = _norm(_read("skills/seo-geo/SKILL.md"))
+    assert "User-agent: __usage_ai-training Disallow: /" in text
+    assert "It is a preference, not a crawler, and it says nothing about search citability" in text

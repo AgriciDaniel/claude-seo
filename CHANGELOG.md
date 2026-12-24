@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `seo-geo`: Microsoft's page tags for AI answers and training (`ai-grounding`, `ai-training`,
+  `noarchive`, `nocache`) with the 2027-03-01 deadline, and the shared `__usage_ai-training`
+  robots.txt signal with the status of each company.
+
 ### Changed
 
 - DataForSEO cost estimates follow two announced price changes by date (UTC). From 2026-12-21
