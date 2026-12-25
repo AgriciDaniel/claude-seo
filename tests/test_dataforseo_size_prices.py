@@ -354,7 +354,13 @@ CHAIN = {"user_prompt": "x", "message_chain": [{"role": "user", "message": "x"},
 FILTERS = {"filters": [[["a", ">", 1], "and", ["b", "<", 2]], "or", ["c", "=", 3]], "order_by": ["a,desc"]}
 ONE_TASK = [
     *((MENTIONS + name + "/live", {"target": ENTITIES}) for name in
-      ("search", "top_domains", "top_pages", "aggregated_metrics")),
+      ("search", "top_domains", "top_pages", "aggregated_metrics", "search_mentions", "target_metrics",
+       "target_metrics_lite", "top_mentioned_domains", "top_mentioned_domains_lite", "top_mentioned_pages",
+       "top_mentioned_pages_lite", "top_mentioned_brands", "top_mentioned_brands_lite",
+       "top_mentioned_brand_categories", "top_mentioned_brand_categories_lite", "historical",
+       "timeseries_delta", "timeseries_new_lost")),
+    (MENTIONS + "multi_target_metrics/live",
+     {"targets": [{"key": "a", "target": ENTITIES}, {"key": "b", "target": ENTITIES}]}),
     (MENTIONS + "cross_aggregated_metrics/live",
      {"targets": [{"aggregation_key": "a", "target": ENTITIES}, {"aggregation_key": "b", "target": ENTITIES}]}),
     *((f"/v3/ai_optimization/{model}/llm_responses/live", CHAIN) for model in
@@ -494,3 +500,13 @@ def test_the_spend_log_books_the_same_price(tmp_path, monkeypatch):
         guard._log_dataforseo_post_tool(*request(form, YOUTUBE, {"block_depth": 200}), {})
     entries = json.loads((tmp_path / "dataforseo-ledger.json").read_text("utf-8"))["entries"]
     assert [(entry["endpoint"], entry["cost"]) for entry in entries] == [(YOUTUBE, 0.02)] * 2
+
+
+def test_without_a_spend_log_an_unknown_path_shows_no_price(tmp_path, monkeypatch):
+    monkeypatch.setattr(costs, "CONFIG_FILE", tmp_path / "none.json")
+    out = guard._fallback_check_without_lock(costs, "/v3/new/api/live")
+    assert out["status"] == "needs_approval" and "price is not known" in out["message"]
+    assert not [key for key in out if "cost" in key]
+    monkeypatch.setitem(costs.DEFAULT_CONFIG, "daily_limit", 0.01)
+    out = guard._fallback_check_without_lock(costs, "/v3/new/api/live")
+    assert out["status"] == "blocked" and "price is not known" in out["message"]

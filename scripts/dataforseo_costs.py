@@ -46,6 +46,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
@@ -115,7 +116,7 @@ COST_TABLE = {
     # takes up to 1,000 keywords, the Trends endpoints up to 5)
     "/v3/keywords_data/google_ads/locations": {"task": 0.0, "item": 0},
     "/v3/keywords_data/google_ads/search_volume/live": {"task": 0.09, "item": 0},
-    "/v3/keywords_data/google_trends/categories/live": {"task": 0.0, "item": 0},
+    "/v3/keywords_data/google_trends/categories": {"task": 0.0, "item": 0},
     "/v3/keywords_data/google_trends/explore/live": {"task": 0.011, "item": 0},
     "/v3/keywords_data/dataforseo_trends/demography/live": {"task": 0.0024, "item": 0},
     "/v3/keywords_data/dataforseo_trends/explore/live": {"task": 0.0012, "item": 0},
@@ -216,6 +217,24 @@ COST_TABLE = {
     "/v3/ai_optimization/llm_mentions/top_pages/live": {"task": 0.1, "item": 0.001},
     "/v3/ai_optimization/llm_mentions/aggregated_metrics/live": {"task": 0.1, "item": 0.001},
     "/v3/ai_optimization/llm_mentions/cross_aggregated_metrics/live": {"task": 0.1, "item": 0.001},
+    # The paths above are those of server 2.8.10. The docs list these instead; "Lite" costs
+    # the same. Read 2026-12-25 at https://dataforseo.com/pricing/ai-optimization/llm-mentions
+    # and https://docs.dataforseo.com/v3 + path.
+    "/v3/ai_optimization/llm_mentions/search_mentions/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/target_metrics/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/target_metrics_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/multi_target_metrics/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/historical/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/timeseries_delta/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/timeseries_new_lost/live": {"task": 0.1, "item": 0.001},
     "/v3/ai_optimization/chat_gpt/llm_responses/models": {"task": 0.0, "item": 0},
     "/v3/ai_optimization/chat_gpt/llm_responses/live": {"task": 0.05, "item": 0},
     "/v3/ai_optimization/claude/llm_responses/models": {"task": 0.0, "item": 0},
@@ -249,7 +268,7 @@ V2_ALIASES = {
     "serp_youtube_video_subtitles_live_advanced": "/v3/serp/youtube/video_subtitles/live/advanced",
     "kw_data_google_ads_locations": "/v3/keywords_data/google_ads/locations",
     "kw_data_google_ads_search_volume": "/v3/keywords_data/google_ads/search_volume/live",
-    "kw_data_google_trends_categories": "/v3/keywords_data/google_trends/categories/live",
+    "kw_data_google_trends_categories": "/v3/keywords_data/google_trends/categories",
     "kw_data_google_trends_explore": "/v3/keywords_data/google_trends/explore/live",
     "kw_data_dfs_trends_demography": "/v3/keywords_data/dataforseo_trends/demography/live",
     "kw_data_dfs_trends_explore": "/v3/keywords_data/dataforseo_trends/explore/live",
@@ -361,14 +380,38 @@ TASK_LIST_FIELDS = {
     "/v3/ai_optimization/llm_mentions/top_pages/live": "target",
     "/v3/ai_optimization/llm_mentions/aggregated_metrics/live": "target",
     "/v3/ai_optimization/llm_mentions/cross_aggregated_metrics/live": "targets",
+    "/v3/ai_optimization/llm_mentions/search_mentions/live": "target",
+    "/v3/ai_optimization/llm_mentions/target_metrics/live": "target",
+    "/v3/ai_optimization/llm_mentions/target_metrics_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/multi_target_metrics/live": "targets",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/historical/live": "target",
+    "/v3/ai_optimization/llm_mentions/timeseries_delta/live": "target",
+    "/v3/ai_optimization/llm_mentions/timeseries_new_lost/live": "target",
     "/v3/ai_optimization/chat_gpt/llm_responses/live": "message_chain",
     "/v3/ai_optimization/claude/llm_responses/live": "message_chain",
     "/v3/ai_optimization/gemini/llm_responses/live": "message_chain",
     "/v3/ai_optimization/perplexity/llm_responses/live": "message_chain",
 }
 
-# Conservative per-call estimate for endpoints missing from COST_TABLE
+# Placeholder per call for endpoints missing from COST_TABLE. It only counts against the
+# daily limit; it is not a price and is never shown as one.
 UNKNOWN_ENDPOINT_ESTIMATE_USD = 0.05
+
+
+def unknown_price_message(endpoint, blocked=False):
+    """What a person sees about a call whose price is not in COST_TABLE."""
+    advice = "It is blocked because it would go over the daily limit." if blocked else "Ask the user before making it."
+    return (f"The price is not known: '{endpoint}' is not in the price table, so this call can cost more than "
+            f"expected. {advice}")
+
 
 # Endpoints whose COST_TABLE price is a guess, not a published figure: LLM
 # Responses bills the LLM provider's own charge on top of DataForSEO's fee, and
@@ -379,27 +422,62 @@ UNVERIFIED_PRICE_ENDPOINTS = frozenset({
     "/v3/ai_optimization/claude/llm_responses/live",
     "/v3/ai_optimization/gemini/llm_responses/live",
     "/v3/ai_optimization/perplexity/llm_responses/live",
+    # The price per row is published, but not whether every period of the
+    # answer is a row. Until a bill shows it, these two always ask.
+    "/v3/ai_optimization/llm_mentions/timeseries_delta/live",
+    "/v3/ai_optimization/llm_mentions/timeseries_new_lost/live",
 })
 
-# Endpoints that always require confirmation regardless of mode
+# Endpoints that always require confirmation, in every mode. A saved config's
+# warn_endpoints can add to these, never remove one: see _always_ask().
 WARN_ENDPOINTS = {
     "/v3/backlinks/backlinks/live",
     "/v3/backlinks/domain_intersection/live",
     "/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced",
     "/v3/ai_optimization/llm_mentions/search/live",
+    "/v3/ai_optimization/llm_mentions/search_mentions/live",
     "/v3/merchant/amazon/products/task_post",
     *UNVERIFIED_PRICE_ENDPOINTS,
 }
 
 
+API_HOST = "api.dataforseo.com"
+
+
+def _api_path(address):
+    """The path of an https URL on DataForSEO's API host, else `address` as it is.
+
+    Case of scheme and host, port 443, a trailing dot of the host and user info
+    all reach the same endpoint. Another host, scheme or port, and a query
+    string, stay as they are and so have no known price. A backslash does too:
+    some clients read it as a slash and then see another host than Python does.
+    """
+    try:
+        url = urlsplit(address)
+        ours = url.scheme == "https" and url.port in (None, 443) and url.hostname in (API_HOST, API_HOST + ".")
+    except ValueError:
+        return address
+    return url.path if ours and url.path and not url.query and "\\" not in address else address
+
+
+def _always_ask(cfg):
+    """Endpoints that ask in every mode: the built-in ones and those the saved config adds.
+
+    Saved configs may still list v2 names, so canonical forms are compared.
+    """
+    return WARN_ENDPOINTS | {canonical_endpoint(e) for e in cfg["warn_endpoints"]}
+
+
 def canonical_endpoint(name):
-    """Map a v2 tool name or any spelling of a v3 path to the COST_TABLE key.
+    """Map a v2 tool name, a URL or any spelling of a v3 path to the COST_TABLE key.
 
     Accepts "serp_organic_live_advanced", "/v3/serp/...", "v3/serp/...",
     "serp/google/...", a trailing slash, and the ".ai" suffix that the 3.x MCP
-    server appends in its default mode. Unknown names are returned unchanged.
+    server appends in its default mode, and a full URL (see _api_path). A
+    fragment is dropped, because no client sends it. Other unknown names are
+    returned unchanged.
     """
-    name = (name or "").strip()
+    name = _api_path((name or "").partition("#")[0].strip())
     if name in V2_ALIASES:
         return V2_ALIASES[name]
     path = name.rstrip("/")
@@ -421,7 +499,6 @@ def default_items(name, full_response=False):
 
 
 API_REQUEST_TOOL = "api_request"
-API_ORIGIN = "https://api.dataforseo.com"
 
 
 def api_request_endpoint(path=None, url=None):
@@ -434,10 +511,7 @@ def api_request_endpoint(path=None, url=None):
     target = path if url is None else url
     if not isinstance(target, str) or "/" not in target:
         return API_REQUEST_TOOL
-    if target.startswith(API_ORIGIN + "/"):
-        target = target[len(API_ORIGIN):]
-    endpoint = canonical_endpoint(target)
-    return endpoint if endpoint in COST_TABLE else target
+    return canonical_endpoint(target)
 
 
 def _effective_price(endpoint, as_of=None, resolve_poisoned_results=None):
@@ -795,7 +869,9 @@ def _credentials_in_env():
 
 def _blocked(cfg, today_total, cost, endpoint, unknown=False):
     daily_limit = cfg["daily_limit"]
-    where = f" for unknown endpoint '{endpoint}'" if unknown else ""
+    this_call = f"this call: ${cost:.2f}."
+    if unknown:
+        this_call = f"this call counts as ${cost:.2f}. {unknown_price_message(endpoint, blocked=True)}"
     return {
         "status": "blocked",
         "reason": "daily_limit_exceeded",
@@ -805,8 +881,8 @@ def _blocked(cfg, today_total, cost, endpoint, unknown=False):
         "daily_limit_usd": daily_limit,
         "credentials_in_env": _credentials_in_env(),
         "message": (
-            f"Daily limit ${daily_limit:.2f} would be exceeded{where}. "
-            f"Today's spend: ${today_total:.2f}, this call: ${cost:.2f}."
+            f"Daily limit ${daily_limit:.2f} would be exceeded. "
+            f"Today's spend: ${today_total:.2f}, {this_call}"
         ),
     }
 
@@ -829,8 +905,7 @@ def check_call(endpoint, count=1, items=None):
             "endpoint": endpoint,
             "approval_reason": "unknown_endpoint",
             "budget_approved": has_budget,
-            "message": f"Unknown endpoint '{endpoint}': cost not in database. Requires explicit approval.",
-            "estimated_cost_usd": round(estimated_cost, 4),
+            "message": unknown_price_message(endpoint),
             "today_spend_usd": round(today_total, 4),
             "daily_remaining_usd": round(daily_limit - today_total, 4),
             "credentials_in_env": _credentials_in_env(),
@@ -842,12 +917,10 @@ def check_call(endpoint, count=1, items=None):
     if today_total + total > daily_limit:
         return _blocked(cfg, today_total, total, endpoint)
 
-    # Saved configs may still list v2 names; compare canonical forms.
-    warn = {canonical_endpoint(e) for e in cfg["warn_endpoints"]}
     approval_reason = None
     if endpoint in UNVERIFIED_PRICE_ENDPOINTS:
         approval_reason = "unverified_price"
-    elif endpoint in warn:
+    elif endpoint in _always_ask(cfg):
         approval_reason = "warn_endpoint"
     elif mode == "always":
         approval_reason = "mode_always"
@@ -984,6 +1057,7 @@ def cmd_today(args):
 
 def _public_config(cfg):
     shown = {k: v for k, v in cfg.items() if k != "approval"}
+    shown["warn_endpoints"] = sorted(_always_ask(cfg))
     shown["budget_approved"] = budget_approved(cfg)
     if shown["budget_approved"]:
         shown["budget_approved_on"] = cfg["approval"]["day"]
@@ -1035,7 +1109,7 @@ def cmd_config(args):
         rule = "no call asks because of its price"
     else:
         rule = f"a call under ${threshold} runs without asking, a call of ${threshold} or more asks"
-    ask_list = sorted({canonical_endpoint(e) for e in new["warn_endpoints"]} | UNVERIFIED_PRICE_ENDPOINTS)
+    ask_list = sorted(_always_ask(new))
     approval_gate.gate_or_exit(
         args.plan,
         app="claude-seo",

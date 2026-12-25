@@ -198,7 +198,7 @@ def rule_04_noindex_added(baseline: dict, current: dict) -> dict:
     return _make_finding(
         "noindex_added", "CRITICAL", triggered,
         baseline.get("robots"), current.get("meta_robots"),
-        "A 'noindex' directive has been added. The page will be dropped from search results within days."
+        "A 'noindex' directive has been added. Google can drop the page from search results after the next crawl."
         if triggered else "Robots directives unchanged regarding noindex.",
     )
 
@@ -255,10 +255,14 @@ def rule_08_status_code_error(baseline: dict, current_status: int | None) -> dic
     old_ok = old is not None and 200 <= old < 400
     new_error = new is not None and new >= 400
     triggered = old_ok and new_error
+    if new == 429 or (new or 0) >= 500:
+        effect = "Google keeps the page in its index at first and drops it if the error persists."
+    else:
+        effect = "Rankings can drop after the next crawl."
     return _make_finding(
         "status_code_error", "CRITICAL", triggered,
         old, new,
-        f"Page now returns HTTP {new} (was {old}). Rankings will drop within days."
+        f"Page now returns HTTP {new} (was {old}). {effect}"
         if triggered else f"Status code: {old} -> {new}.",
     )
 

@@ -543,19 +543,15 @@ def _fallback_check_without_lock(
                 "this_call_usd": round(estimated_cost, 4),
                 "daily_limit_usd": daily_limit,
                 "message": (
-                    f"Daily limit ${daily_limit:.2f} would be exceeded for unknown endpoint '{endpoint}' "
-                    f"(x{qty}). Estimated call: ${estimated_cost:.2f}."
+                    f"Daily limit ${daily_limit:.2f} would be exceeded. This call (x{qty}) counts as "
+                    f"${estimated_cost:.2f}. {mod.unknown_price_message(endpoint, blocked=True)}"
                 ),
             }
         return {
             "status": "needs_approval",
             "endpoint": endpoint,
             "approval_reason": "unknown_endpoint_unwritable_ledger",
-            "estimated_cost_usd": round(estimated_cost, 4),
-            "message": (
-                f"Unknown endpoint '{endpoint}' (x{qty}) and spend ledger directory is unwritable. "
-                "Requires explicit approval."
-            ),
+            "message": f"{mod.unknown_price_message(endpoint)} The spend ledger directory is unwritable.",
         }
     total_cost = priced
     if daily_limit <= 0.0 or total_cost > daily_limit:
@@ -903,7 +899,7 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
         status = "needs_approval"
 
     if status == "needs_approval":
-        cost = result.get("total_cost_usd", result.get("estimated_cost_usd"))
+        cost = result.get("total_cost_usd")
         reason = result.get("approval_reason", "cost_threshold")
         cost_str = f"~${float(cost):.4f}" if isinstance(cost, (int, float)) else "unknown cost"
         detail = result.get("message") or ""

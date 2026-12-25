@@ -120,6 +120,17 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   more than 20 levels deep is refused. Prices of single tasks as documented and of plain lists sent to
   server 3.x are the same. `dataforseo_costs.py check` and `estimate` have `--no-ai-mode` for requests with
   `noAiMode`, and their help names every size field.
+- **DataForSEO's new LLM Mentions paths have a price.** The 15 paths that the vendor's docs list now, such as
+  `search_mentions`, cost $0.10 plus $0.001 per row; before, they were unknown to the price table.
+  An older saved configuration no longer switches off a built-in ask.
+- **A DataForSEO call without a known price no longer shows one.** It always asked, but with "~$0.0500", a
+  placeholder. It now says that the price is not known. A URL with a capital host or `:443` has its price now.
+- **The free Google Trends category list has its documented path**, `google_trends/categories` without `/live`.
+- **Hreflang and canonical URLs.** Hreflang on canonical URLs only is a recommendation now, not a Google rule.
+- **Drift runs only when you start it.** `/seo drift` says that it has no scheduler.
+- **No "within days" in the drift rules.** Google acts after the next crawl; the rules link its pages.
+- **3 to 5 internal links per 1,000 words** is a check to look at, not a target, in `/seo content` and `/seo programmatic`,
+  as are the link numbers in `/seo local` and the quality gates.
 
 ### Changed
 
@@ -147,7 +158,7 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
   these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
   that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
   Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 136 outside facts, up from 82. Each row has its
+- **More facts with a re-check date.** `data/facts.json`: 140 outside facts, up from 82. Each row has its
   source, the day it was last checked there and the day to look again.
 
 ### Removed

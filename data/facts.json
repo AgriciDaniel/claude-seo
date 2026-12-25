@@ -2299,6 +2299,81 @@
           "can't trust what is here as a way of differentiating between different websites"
         ]
       }
+    },
+    {
+      "id": "hreflang-and-canonical",
+      "fact": "With hreflang, name a canonical page in the same language; Google prefers URLs in hreflang clusters as canonicals",
+      "files": [
+        "skills/seo-hreflang/SKILL.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls"
+      ],
+      "page_date": "2026-07-10",
+      "checked": "2026-12-25",
+      "recheck": "2027-06-25",
+      "quotes": {
+        "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls": [
+          "specify a canonical page in the same language"
+        ]
+      }
+    },
+    {
+      "id": "noindex-after-crawl",
+      "fact": "Google drops a noindex page when it crawls it; no fixed number of days",
+      "files": [
+        "scripts/drift_compare.py",
+        "skills/seo-drift/references/comparison-rules.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/crawling-indexing/block-indexing"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-25",
+      "recheck": "2027-06-25",
+      "quotes": {
+        "https://developers.google.com/search/docs/crawling-indexing/block-indexing": [
+          "When Googlebot crawls that page and extracts the tag or header, Google will drop that page entirely"
+        ]
+      }
+    },
+    {
+      "id": "error-status-and-index",
+      "fact": "4xx pages leave Google's index; 5xx and 429 pages stay at first and are dropped if the error persists",
+      "files": [
+        "scripts/drift_compare.py",
+        "skills/seo-drift/references/comparison-rules.md"
+      ],
+      "sources": [
+        "https://developers.google.com/crawling/docs/troubleshooting/http-status-codes"
+      ],
+      "page_date": "2026-02-04",
+      "checked": "2026-12-25",
+      "recheck": "2027-06-25",
+      "states": {
+        "skills/seo-drift/references/comparison-rules.md": [
+          "With 5xx or 429 it stays at first and is dropped if the error persists"
+        ]
+      }
+    },
+    {
+      "id": "no-ideal-link-number",
+      "fact": "Google names no ideal number of links for a page",
+      "files": [
+        "skills/seo-content/SKILL.md",
+        "skills/seo/references/quality-gates.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/crawling-indexing/links-crawlable"
+      ],
+      "page_date": "2025-12-10",
+      "checked": "2026-12-25",
+      "recheck": "2027-06-25",
+      "quotes": {
+        "https://developers.google.com/search/docs/crawling-indexing/links-crawlable": [
+          "There's no magical ideal number of links a given page should contain"
+        ]
+      }
     }
   ]
 }

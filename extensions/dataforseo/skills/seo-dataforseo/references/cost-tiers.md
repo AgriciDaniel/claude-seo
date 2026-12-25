@@ -112,7 +112,7 @@ Before any DataForSEO MCP call:
    on Google Organic also 10 times `max_crawl_pages`, or on bulk tools the number of keywords or targets submitted, whichever is larger;
    add `--no-ai-mode` when a 3.x request sets `noAiMode`)
 2. If `status: "approved"` → proceed
-3. If `status: "needs_approval"`: show the cost. The user approves it in Claude Code's own prompt, or approves a daily budget first (`message` has the command). A yes in the chat is not an approval. Without the plugin's hooks, make no paid call before a budget is approved
+3. If `status: "needs_approval"`: show the cost; for `unknown_endpoint` say that the price is not known. The user approves it in Claude Code's own prompt, or approves a daily budget first (`message` has the command). A yes in the chat is not an approval. Without the plugin's hooks, make no paid call before a budget is approved
 4. If `status: "blocked"` → inform user daily limit would be exceeded
 5. After the call completes: on Claude Code plugin installs the `PostToolUse` hook (`hooks/pretool-guard.py`) logs the estimated spend automatically, so do NOT log it again or spend is double-counted. Only on manual installs or harnesses without `hooks/hooks.json`, log it yourself: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py log <endpoint> <cost>`
 
@@ -122,6 +122,7 @@ These endpoints always require user confirmation regardless of approval mode:
 - `/v3/backlinks/backlinks/live` (`backlinks_backlinks`; can generate large result sets)
 - `/v3/backlinks/domain_intersection/live` (`backlinks_domain_intersection`; multi-domain comparison)
 - `/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced` (`ai_optimization_chat_gpt_scraper`; ChatGPT web scraping)
-- `/v3/ai_optimization/llm_mentions/search/live` (`ai_opt_llm_ment_search`; LLM mention tracking)
+- `/v3/ai_optimization/llm_mentions/search/live` (`ai_opt_llm_ment_search`; LLM mention tracking) and its newer path `search_mentions/live`
 - `/v3/merchant/amazon/products/task_post` (`merchant_amazon_products_search`; Amazon product data)
 - `/v3/ai_optimization/{llm}/llm_responses/live` for chat_gpt, claude, gemini and perplexity (`ai_optimization_llm_response`; the LLM's charge is not published)
+- `/v3/ai_optimization/llm_mentions/timeseries_delta/live` and `/v3/ai_optimization/llm_mentions/timeseries_new_lost/live` (no tool on 2.8.10; it is not published whether each period is billed as a row)

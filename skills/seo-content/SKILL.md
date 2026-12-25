@@ -108,7 +108,8 @@ adding text to reach a number: a page that answers in 500 words is finished.
 - Charts/graphs for statistics
 
 ### Internal Linking
-- 3-5 relevant internal links per 1000 words
+- Relevant internal links where they help the reader. 3-5 internal links per 1000 words is a check to look at, not a target
+- Google: "There's no magical ideal number of links a given page should contain" ([link best practices](https://developers.google.com/search/docs/crawling-indexing/links-crawlable), page dated 2025-12-10, checked 2026-12-25)
 - Descriptive anchor text
 - Links to related content
 - No orphan pages

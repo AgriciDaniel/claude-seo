@@ -15,6 +15,10 @@ metadata:
 
 Git for your SEO. Capture baselines, detect regressions, track changes over time.
 
+A check runs only when somebody starts `/seo drift compare`. There is no scheduler
+and no background monitor: a regression is found at the next compare, for example
+after a deployment, not by itself.
+
 ---
 
 ## Commands

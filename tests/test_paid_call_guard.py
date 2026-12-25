@@ -233,6 +233,66 @@ def test_api_request_with_an_unknown_path_asks_even_inside_the_budget(tmp_path, 
     approve_budget(tmp_path, mode="none")
     decision, reason = guard("mcp__dataforseo__api_request", {"method": "POST", **where, "data": []}, tmp_path)
     assert decision == "ask" and "unknown_endpoint" in reason
+    # No price is known, so none is shown: up to 4.0.0 the prompt said "~$0.0500".
+    assert "unknown cost" in reason and "price is not known" in reason and "$" not in reason
+
+
+SEARCH_MENTIONS = "/v3/ai_optimization/llm_mentions/search_mentions/live"
+API = "api.dataforseo.com"
+
+
+@pytest.mark.parametrize("url", [
+    f"https://{API.upper()}", f"HTTPS://{API}", f"https://{API}:443", f"https://{API}.", f"https://user:pw@{API}",
+    f"HTTPS://user:pw@{API.upper()}.:443",
+])
+def test_every_spelling_of_the_api_host_is_blocked_over_the_limit_and_logged_at_its_price(tmp_path, url):
+    approve_budget(tmp_path, mode="none", daily_limit=1.0)
+    call = {"method": "POST", "url": url + SEARCH_MENTIONS, "data": [{"target": [{"keyword": "a"}], "limit": 1000}]}
+    decision, reason = guard("mcp__dataforseo__api_request", call, tmp_path)
+    assert decision == "block" and "$1.10" in reason and "pw" not in reason
+    body = {"hook_event_name": "PostToolUse", "tool_name": "mcp__dataforseo__api_request", "tool_input": call,
+            "tool_response": {"content": [{"type": "text", "text": "ok"}]}}
+    done = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(body), capture_output=True, text=True, timeout=30,
+                          env={**os.environ, "CLAUDE_SEO_CONFIG_DIR": str(tmp_path)})
+    assert done.returncode == 0, done.stderr
+    entry = json.loads((tmp_path / "dataforseo-ledger.json").read_text("utf-8"))["entries"][-1]
+    assert (entry["endpoint"], entry["cost"]) == (SEARCH_MENTIONS, pytest.approx(1.10))
+
+
+@pytest.mark.parametrize("saved_list", [[], ["backlinks_backlinks", LABS]])
+@pytest.mark.parametrize("mode", ["always", "threshold", "none"])
+def test_a_saved_ask_list_adds_to_the_built_in_one_and_never_removes_from_it(tmp_path, mode, saved_list):
+    """A configuration saved by an older version lacks the entries that came later."""
+    approve_budget(tmp_path, mode=mode, threshold=50.0, warn_endpoints=saved_list)
+    module = costs_module(tmp_path)
+    assert len(module.WARN_ENDPOINTS) >= 12
+    for endpoint in sorted(module.WARN_ENDPOINTS):
+        out = module.check_call(endpoint)
+        assert out["status"] == "needs_approval", endpoint
+        assert out["approval_reason"] in ("warn_endpoint", "unverified_price"), endpoint
+        assert out["budget_approved"], "the approval of the older version stays valid"
+    assert module.check_call(LABS)["status"] == ("needs_approval" if LABS in saved_list or mode == "always" else "approved")
+    shown = json.loads(costs(tmp_path, "config").stdout)["config"]["warn_endpoints"]
+    assert set(shown) == module.WARN_ENDPOINTS | {module.canonical_endpoint(e) for e in saved_list}
+
+
+@pytest.mark.parametrize("endpoint", [
+    SEARCH_MENTIONS, "/v3/ai_optimization/llm_mentions/timeseries_delta/live",
+    "/v3/ai_optimization/llm_mentions/timeseries_new_lost/live",
+])
+def test_the_guard_asks_for_the_new_entries_with_an_older_saved_list(tmp_path, endpoint):
+    approve_budget(tmp_path, mode="none", warn_endpoints=["backlinks_backlinks"])
+    call = {"method": "POST", "path": endpoint, "data": [{"target": [{"keyword": "a"}]}]}
+    assert guard("mcp__dataforseo__api_request", call, tmp_path)[0] == "ask"
+
+
+def test_a_blocked_call_without_a_known_price_says_why_and_not_to_ask(tmp_path):
+    approve_budget(tmp_path, daily_limit=0.01)
+    call = {"method": "POST", "path": "/v3/new/api/live", "data": []}
+    decision, reason = guard("mcp__dataforseo__api_request", call, tmp_path)
+    assert decision == "block" and "price is not known" in reason
+    assert reason.strip().endswith("It is blocked because it would go over the daily limit.")
+    assert "Ask the user" not in reason
 
 
 def test_api_request_counts_tasks_and_asks_for_options_that_cost_more(tmp_path):

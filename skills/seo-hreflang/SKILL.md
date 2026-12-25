@@ -30,7 +30,7 @@ Rules 1, 2, 4 and 5 follow Google's [localized versions guide](https://developer
 
 ### 1. Self-Referencing Tags
 - Every page must include an hreflang tag pointing to itself
-- The self-referencing URL must exactly match the page's canonical URL
+- The self-referencing URL should exactly match the page's canonical URL (recommended, see section 6)
 - Google asks for the self-reference but does not say that a set without it is dropped. Report it as a rule that is not met, not as "Google ignores this set"
 
 ### 2. Return Tags
@@ -103,10 +103,10 @@ Some Search features exist only in certain regions. Google's
   layout in those markets.
 
 ### 6. Canonical URL Alignment
-- Hreflang tags must only appear on canonical URLs
-- If a page has `rel=canonical` pointing elsewhere, hreflang on that page is ignored
-- The canonical URL and hreflang URL must match exactly (including trailing slashes)
-- Non-canonical pages should not be in any hreflang set
+- Recommended: put hreflang on canonical URLs, and list only canonical URLs in a set
+- If a page has `rel=canonical` pointing elsewhere, its hreflang sends mixed signals. That is our reading: Google's guides to hreflang and to canonical URLs do not say that such tags are ignored
+- With hreflang, Google asks you to "specify a canonical page in the same language", or in the best substitute language. As canonicals it prefers URLs that are in hreflang clusters ([consolidate duplicate URLs](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls), page dated 2026-07-10, checked 2026-12-25)
+- Keep the canonical URL and the hreflang URL identical (including trailing slashes), so that both signals agree
 
 ### 7. Protocol Consistency
 - All URLs in an hreflang set must use the same protocol (HTTPS or HTTP)
@@ -129,7 +129,7 @@ Some Search features exist only in certain regions. Google's
 | Missing x-default when fallback behavior is required | Medium | Add x-default pointing to fallback/selector page |
 | Invalid language code (e.g., `eng`) | High | Use ISO 639-1 two-letter codes |
 | Invalid region code (e.g., `en-uk`, `es-419`) | High | Use ISO 3166-1 Alpha-2 codes |
-| Hreflang on non-canonical URL | High | Move hreflang to canonical URL only |
+| Hreflang on non-canonical URL | Recommended | Put hreflang on canonical URLs, and list only canonical URLs in a set |
 | HTTP/HTTPS mismatch in URLs | Medium | Standardize all URLs to HTTPS |
 | Trailing slash inconsistency | Medium | Match canonical URL format exactly |
 | Hreflang in both HTML and sitemap | Low | Choose one method (sitemap preferred for large sites) |

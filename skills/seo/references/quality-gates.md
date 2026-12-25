@@ -153,7 +153,11 @@ Say "may be truncated in results", never "too long for Google".
 
 ## Internal Linking Guidelines
 
-| Page Type | Internal Links Target |
+The numbers are this plugin's own check to look at, not a target. Google names no
+ideal number of links for a page ([link best practices](https://developers.google.com/search/docs/crawling-indexing/links-crawlable),
+page dated 2025-12-10, checked 2026-12-25).
+
+| Page Type | Usual internal links |
 |-----------|----------------------|
 | Blog post (1,500+ words) | 5-10 internal links |
 | Service page | 3-5 internal links |

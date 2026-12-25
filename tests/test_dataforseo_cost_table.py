@@ -11,9 +11,10 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -47,7 +48,7 @@ def test_every_key_is_a_v3_path_with_a_valid_price_shape() -> None:
             assert price["task"] > 0, path
         # Only lookup endpoints (locations, filters, models, categories) are free.
         if price["task"] == 0 and price.get("item", 0) == 0:
-            assert "/live" not in path or path.endswith("/categories/live"), path
+            assert "/live" not in path, path
 
 
 def test_every_pinned_2_8_10_tool_has_an_alias() -> None:
@@ -84,6 +85,42 @@ def test_images_regular_has_no_v3_endpoint_and_is_not_priced() -> None:
 ])
 def test_spellings_resolve_to_the_same_key(spelling: str) -> None:
     assert costs.canonical_endpoint(spelling) == "/v3/serp/google/organic/live/advanced"
+
+
+ORGANIC = "/v3/serp/google/organic/live/advanced"
+
+
+@pytest.mark.parametrize("address", [
+    f"https://api.dataforseo.com{ORGANIC}", f"HTTPS://API.DataForSEO.com{ORGANIC}", f"https://api.dataforseo.com:443{ORGANIC}",
+    f"https://api.dataforseo.com.{ORGANIC}", f"https://user:pw@api.dataforseo.com{ORGANIC}",
+    f"https://api.dataforseo.com{ORGANIC}.ai/", f"https://api.dataforseo.com{ORGANIC}#part", f"{ORGANIC}#part",
+])
+def test_every_address_of_the_api_host_resolves_to_the_same_key(address: str) -> None:
+    assert costs.canonical_endpoint(address) == ORGANIC
+    assert costs.api_request_endpoint(url=address) == ORGANIC
+
+
+@pytest.mark.parametrize("address", [
+    f"https://evil.example{ORGANIC}", f"//evil.example{ORGANIC}", f"https://api.dataforseo.com.evil.example{ORGANIC}",
+    f"https://api.dataforseo.com@evil.example{ORGANIC}", f"https://evil.example\\@api.dataforseo.com{ORGANIC}",
+    f"https://evil.example/@api.dataforseo.com{ORGANIC}", f"https://evil.example#@api.dataforseo.com{ORGANIC}",
+    f"https://evil.example?@api.dataforseo.com{ORGANIC}", f"https://xapi.dataforseo.com{ORGANIC}",
+    f"https://sandbox.dataforseo.com{ORGANIC}", f"https://api.dataforseo.com..{ORGANIC}",
+    f"https://api.dataforseo.com:8443{ORGANIC}", f"https://api.dataforseo.com:x{ORGANIC}", f"https://[{ORGANIC}",
+    f"http://api.dataforseo.com{ORGANIC}", f"https://api.dataforseo.com{ORGANIC}?x=1", "https://api.dataforseo.com",
+])
+def test_another_host_port_scheme_or_a_query_has_no_price(address: str) -> None:
+    assert costs.canonical_endpoint(address) not in costs.COST_TABLE
+    assert costs.api_request_endpoint(url=address) not in costs.COST_TABLE
+
+
+@pytest.mark.parametrize("folder", ["skills", "extensions/dataforseo/skills"])
+def test_the_price_guide_lists_every_endpoint_that_always_asks(folder: str) -> None:
+    text = (_SCRIPT.parents[1] / folder / "seo-dataforseo/references/cost-tiers.md").read_text(encoding="utf-8")
+    section = text.split("## Warn Endpoints")[1]
+    for endpoint in costs.WARN_ENDPOINTS:
+        path = re.sub(r"/(chat_gpt|claude|gemini|perplexity)/llm_responses/", "/{llm}/llm_responses/", endpoint)
+        assert f"`{path}`" in section or f"`{'/'.join(path.split('/')[-2:])}`" in section, endpoint
 
 
 def test_unknown_names_are_returned_unchanged() -> None:
@@ -182,6 +219,25 @@ def test_ai_keyword_task_and_keyword_fees(n):
     after = costs.estimate_cost(tool, items=n, as_of=date(2027, 1, 13))[1]
     assert before == pytest.approx(0.01 + 0.0001 * n)
     assert after == pytest.approx(0.02 + 0.0002 * n)
+
+
+@pytest.mark.parametrize("local_hours", [-12, 14])
+@pytest.mark.parametrize("instant, price", [
+    (datetime(2027, 1, 12, 23, 59, 59, tzinfo=timezone.utc), 0.01 + 0.0001 * 100),
+    (datetime(2027, 1, 13, 0, 0, 0, tzinfo=timezone.utc), 0.02 + 0.0002 * 100),
+])
+def test_ai_keyword_price_switches_at_midnight_utc(monkeypatch, local_hours, instant, price):
+    """No `as_of`, as in a real call: the clock is read in UTC, not in the user's zone."""
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return instant.astimezone(timezone(timedelta(hours=local_hours))).replace(tzinfo=None)
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr(costs, "datetime", Clock)
+    cost = costs.estimate_cost("ai_optimization_keyword_data_search_volume", items=100)[1]
+    assert cost == pytest.approx(price)
 
 
 # --- CLI ----------------------------------------------------------------------
@@ -323,3 +379,53 @@ def test_the_pages_worked_examples() -> None:
         ("/v3/serp/google/maps/live/advanced", 150, 0.004),
     ):
         assert costs.estimate_cost(path, items=depth)[1] == pytest.approx(total), path
+
+
+# --- LLM Mentions paths of 2026 and paths without a price ----------------------
+# https://dataforseo.com/pricing/ai-optimization/llm-mentions prices
+# /ai_optimization/llm_mentions/* and says that Lite costs the same. Paths from the
+# LLM Mentions pages under https://docs.dataforseo.com/v3. Both read 2026-12-25.
+MENTIONS_2026 = [
+    "search_mentions", "target_metrics", "target_metrics_lite", "multi_target_metrics",
+    "top_mentioned_domains", "top_mentioned_domains_lite", "top_mentioned_pages", "top_mentioned_pages_lite",
+    "top_mentioned_brands", "top_mentioned_brands_lite",
+    "top_mentioned_brand_categories", "top_mentioned_brand_categories_lite",
+    "historical", "timeseries_delta", "timeseries_new_lost",
+]
+
+
+@pytest.mark.parametrize("name", MENTIONS_2026)
+def test_new_llm_mentions_paths_are_priced(name) -> None:
+    path = f"/v3/ai_optimization/llm_mentions/{name}/live"
+    assert costs.estimate_cost(path, items=1000) == (path, pytest.approx(1.10))  # the page's own example
+    assert costs.estimate_cost(path + ".ai", items=1) == (path, pytest.approx(0.101))
+    assert costs.TASK_LIST_FIELDS[path] == ("targets" if name == "multi_target_metrics" else "target")
+
+
+def test_search_mentions_always_asks_like_the_path_it_replaces(tmp_path) -> None:
+    approve_budget(tmp_path, mode="none")
+    out = _run(tmp_path, "check", "/v3/ai_optimization/llm_mentions/search_mentions/live", "--items", "1")
+    assert (out["status"], out.get("approval_reason")) == ("needs_approval", "warn_endpoint")
+
+
+def test_google_trends_categories_has_the_documented_path() -> None:
+    """https://docs.dataforseo.com/v3/keywords_data/google_trends/categories/, read 2026-12-25."""
+    path = "/v3/keywords_data/google_trends/categories"
+    assert costs.estimate_cost(path) == (path, 0.0)
+    assert costs.estimate_cost("kw_data_google_trends_categories") == (path, 0.0)
+    assert costs.estimate_cost(path + "/live")[1] is None
+
+
+def test_a_path_without_a_price_stops_and_names_no_price(tmp_path) -> None:
+    approve_budget(tmp_path, mode="none")
+    out = _run(tmp_path, "check", "/v3/new/api/live")
+    assert out["status"] == "needs_approval" and out["approval_reason"] == "unknown_endpoint"
+    assert "price is not known" in out["message"] and "Ask the user" in out["message"]
+    assert "$" not in out["message"] and not [key for key in out if "cost" in key]
+
+
+def test_the_blocked_answer_does_not_call_the_placeholder_a_price(tmp_path) -> None:
+    (tmp_path / "dataforseo-costs.json").write_text(json.dumps({"daily_limit": 0.01}))
+    out = _run(tmp_path, "check", "/v3/new/api/live")
+    assert out["status"] == "blocked" and "price is not known" in out["message"]
+    assert "this call: $" not in out["message"]
