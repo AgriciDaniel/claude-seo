@@ -280,9 +280,6 @@ were checked at their source on 2026-12-22.
 - PostHog is registered read-only. Remove and add the server again to change an existing entry.
 - `seo_updates.py` warns after 14 days instead of 30, and whenever an update is still running.
 - AI image labels use the official `http://` identifier. Old labels stay valid.
-- DataForSEO estimates follow two announced price changes by date (UTC): one extra results page for
-  Google Organic from 2026-12-21, and AI Keyword Search Volume from 2027-01-13. The documented rate
-  limit is 10,000 calls per minute.
 
 ### Fixed
 
@@ -362,6 +359,21 @@ were checked at their source on 2026-12-22.
   `CLAUDE_SEO_CONFIG_DIR` points into a project, a `Grep` over that whole project is blocked too.
 - New checks for each pull request: hidden Unicode, a renamed copy through `claude plugin validate`,
   the gate tests, and a list of new hosts, dependencies, hooks, scripts and instructions to review.
+
+## [3.0.1] - 2026-12-24
+
+Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
+numbers shown before a paid call match what DataForSEO charges from 21 December 2026, and pins
+seo-cockpit 0.3.5. No command or setup step changes.
+
+### Changed
+
+- DataForSEO cost estimates follow two announced price changes by date (UTC). From 2026-12-21
+  every Google Organic task includes one extra results page (10 results: $0.002 to $0.004 Live).
+  From 2027-01-13 AI Keyword Search Volume costs $0.02 plus $0.0002 per keyword.
+- The documented DataForSEO rate limit is now 10,000 calls per minute instead of 2,000.
+- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
+  claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
 
 ## [3.0.0] - 2026-12-15
 
