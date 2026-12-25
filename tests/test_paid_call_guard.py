@@ -211,7 +211,7 @@ LABS = "/v3/dataforseo_labs/google/ranked_keywords/live"
 
 @pytest.mark.parametrize("where", [
     {"path": LABS}, {"path": LABS + "/"}, {"path": LABS + ".ai"}, {"path": LABS.lstrip("/")},
-    {"url": "https://api.dataforseo.com" + LABS}, {"url": "https://api.dataforseo.com" + LABS, "path": "/v3/x"},
+    {"url": "https://api.dataforseo.com" + LABS}, {"url": "https://api.dataforseo.com" + LABS, "path": LABS + ".ai"},
 ])
 @pytest.mark.parametrize("tool", ["mcp__dataforseo__api_request", "dataforseo-api_request"])
 def test_api_request_is_priced_by_its_path(tmp_path, tool, where):
@@ -227,7 +227,7 @@ def test_api_request_is_priced_by_its_path(tmp_path, tool, where):
 @pytest.mark.parametrize("where", [
     {}, {"path": None}, {"path": 5}, {"path": ""}, {"path": "serp_locations"}, {"path": "/v3/new/api/live"},
     {"path": "/v3/serp/google/locations?x=1"}, {"path": "/v3/serp/google/locations/../organic/live/advanced"},
-    {"url": "https://api.dataforseo.com.evil.example" + LABS}, {"url": "https://evil.example" + LABS, "path": LABS},
+    {"url": "https://api.dataforseo.com" + LABS, "path": "/v3/x"},
 ])
 def test_api_request_with_an_unknown_path_asks_even_inside_the_budget(tmp_path, where):
     approve_budget(tmp_path, mode="none")
@@ -235,6 +235,16 @@ def test_api_request_with_an_unknown_path_asks_even_inside_the_budget(tmp_path, 
     assert decision == "ask" and "unknown_endpoint" in reason
     # No price is known, so none is shown: up to 4.0.0 the prompt said "~$0.0500".
     assert "unknown cost" in reason and "price is not known" in reason and "$" not in reason
+
+
+@pytest.mark.parametrize("where", [
+    {"url": "https://api.dataforseo.com.evil.example" + LABS}, {"url": "https://evil.example" + LABS, "path": LABS},
+])
+def test_api_request_to_another_host_is_blocked_inside_the_budget(tmp_path, where):
+    """Up to the second repair these two asked, as DataForSEO calls without a price."""
+    approve_budget(tmp_path, mode="none")
+    decision, reason = guard("mcp__dataforseo__api_request", {"method": "POST", **where, "data": []}, tmp_path)
+    assert decision == "block" and "not a call to DataForSEO" in reason and "evil.example" in reason
 
 
 SEARCH_MENTIONS = "/v3/ai_optimization/llm_mentions/search_mentions/live"

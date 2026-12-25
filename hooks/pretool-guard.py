@@ -12,7 +12,8 @@ Enforces three deterministic security gates before protected tool calls run:
 2. Paid MCP calls. A tool of an MCP server cannot carry an approval ticket, so:
    - DataForSEO (mcp__dataforseo__*, or dataforseo-* under GitHub Copilot CLI):
      scripts/dataforseo_costs.py prices the call. Over the daily limit, or with
-     a corrupt ledger or config, it is blocked (exit 2). Inside a budget that a
+     a corrupt ledger or config, it is blocked (exit 2). So is an address on another
+     host: the server refuses it (3.1.3, read 2026-12-25). Inside a budget that a
      person approved it passes; without one, or for an endpoint that always
      asks, the answer is "ask".
    - Firecrawl (mcp__firecrawl-mcp__*) and Nano Banana image tools
@@ -29,6 +30,7 @@ Enforces three deterministic security gates before protected tool calls run:
    blocked, and one whose root contains such a config file asks.
 
 With --fail-closed (used for gates 1 and 2 in hooks.json) an empty event blocks.
+An error inside this script blocks the call (exit 2) with or without that flag.
 
 Exit codes:
   0 - Allowed, non-matching tool, or native PreToolUse "ask" JSON on stdout
@@ -531,37 +533,31 @@ def _fallback_check_without_lock(
             pass
     daily_limit = float(cfg.get("daily_limit", 10.00))
     qty = max(1, int(count))
-    priced = _estimate_call_cost(mod, endpoint, qty, items)
-    if priced is None:
-        estimated_cost = float(getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)) * qty
-        if daily_limit <= 0.0 or estimated_cost > daily_limit:
-            return {
-                "status": "blocked",
-                "reason": "daily_limit_exceeded",
-                "endpoint": endpoint,
-                "today_spend_usd": 0.0,
-                "this_call_usd": round(estimated_cost, 4),
-                "daily_limit_usd": daily_limit,
-                "message": (
-                    f"Daily limit ${daily_limit:.2f} would be exceeded. This call (x{qty}) counts as "
-                    f"${estimated_cost:.2f}. {mod.unknown_price_message(endpoint, blocked=True)}"
-                ),
-            }
+    endpoint = mod.canonical_endpoint(endpoint)
+    total_cost = _estimate_call_cost(mod, endpoint, qty, items)
+    unknown = total_cost is None
+    if unknown:
+        total_cost = mod.unknown_call_cost(qty, items)
+    if daily_limit <= 0.0 or total_cost > daily_limit:
+        this_call = f"This call (x{qty}): ${total_cost:.2f}."
+        if unknown:
+            this_call = (f"This call (x{qty}) counts as ${total_cost:.2f}. "
+                         f"{mod.unknown_price_message(endpoint, blocked=True)}")
+        return {
+            "status": "blocked",
+            "reason": "daily_limit_exceeded",
+            "endpoint": endpoint,
+            "today_spend_usd": 0.0,
+            "this_call_usd": round(total_cost, 4),
+            "daily_limit_usd": daily_limit,
+            "message": f"Daily limit ${daily_limit:.2f} would be exceeded. {this_call}",
+        }
+    if endpoint.state != mod.PLAIN:
         return {
             "status": "needs_approval",
             "endpoint": endpoint,
             "approval_reason": "unknown_endpoint_unwritable_ledger",
             "message": f"{mod.unknown_price_message(endpoint)} The spend ledger directory is unwritable.",
-        }
-    total_cost = priced
-    if daily_limit <= 0.0 or total_cost > daily_limit:
-        return {
-            "status": "blocked",
-            "reason": "daily_limit_exceeded",
-            "today_spend_usd": 0.0,
-            "this_call_usd": round(total_cost, 4),
-            "daily_limit_usd": daily_limit,
-            "message": f"Daily limit ${daily_limit:.2f} would be exceeded. This call (x{qty}): ${total_cost:.2f}.",
         }
     # Never silently approve paid calls when the spend ledger cannot be written.
     if total_cost > 0:
@@ -590,7 +586,8 @@ def _extract_actual_response_cost(tool_response: Any) -> float | None:
         return None
     for key in ("cost", "total_cost", "cost_usd"):
         val = tool_response.get(key)
-        if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+        # A larger number is no bill: it cannot be stored, and the call would then not be logged at all.
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and 0 < val < 10**6:
             return float(val)
     return None
 
@@ -747,7 +744,10 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
 
     dataforseo-mcp-server 3.x has one paid tool, `api_request`; its path names
     the endpoint and its data holds the tasks. A 2.x tool is one task itself, or
-    holds them in `tasks`. Raises _TasksTooDeep when the tasks cannot be counted.
+    holds them in `tasks`. The endpoint is the text to show, or the cost module's Endpoint
+    when that has more to say than a known price. Without a price every size field counts,
+    because it is not known which one the endpoint bills.
+    Raises _TasksTooDeep when the tasks cannot be counted.
     """
     def raises_price(path: str, tasks: list[dict[str, Any]]) -> bool:
         searches = path.startswith(("/v3/serp/", "/v3/business_data/"))
@@ -760,11 +760,15 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
 
     if endpoint != "api_request":
         path, data = mod.canonical_endpoint(endpoint), tool_input
+        if path.state != mod.PLAIN:
+            endpoint = path
         unreadable = endpoint, [tool_input]  # server 2.8.10 has no `tasks` field and drops it
     else:
         path = endpoint = mod.api_request_endpoint(tool_input.get("path"), tool_input.get("url"))
         data = tool_input.get("data")
         unreadable = "api_request", [{}]  # cannot be read, so it cannot be priced
+    if path.state == mod.OTHER_HOST:
+        return path, 1, None, False
     try:
         count, tasks = _dataforseo_tasks(data, mod.TASK_OBJECT_FIELDS.get(path), mod.TASK_LIST_FIELDS.get(path))
     except ValueError:
@@ -776,6 +780,10 @@ def _price_dataforseo_request(mod: Any, endpoint: str, tool_input: dict[str, Any
         kind = "reviews_" if path.startswith("/v3/business_data/") else "serp_"
         sizes = [_estimate_dataforseo_items(kind, task, block=block) for task in tasks]
         items = max((n for n in sizes if n is not None), default=None)
+    elif not path.priced:
+        rows = [_estimate_dataforseo_items("rows_", task, mod.DEFAULT_ITEMS) or mod.DEFAULT_ITEMS for task in tasks]
+        results = [_estimate_dataforseo_items("serp_", task, block=10) or 0 for task in tasks]
+        items = max(rows + results)
     else:
         full = tool_input.get("noAiMode") is not None and tool_input["noAiMode"] is not False
         default_items = mod.default_items(path, full) or mod.DEFAULT_ITEMS
@@ -808,12 +816,14 @@ def _log_dataforseo_post_tool(tool_name: str, tool_input: Any, tool_response: An
             count, items = 1, None
     else:
         count, items = 1, None
+    if mod.canonical_endpoint(endpoint).state == mod.OTHER_HOST:  # not a DataForSEO call, so not its spend
+        return 0
     if actual_cost is not None:
         est_cost = round(actual_cost, 4)
     else:
         priced = _estimate_call_cost(mod, endpoint, count, items)
         if priced is None:
-            priced = float(getattr(mod, "UNKNOWN_ENDPOINT_ESTIMATE_USD", 0.05)) * count
+            priced = mod.unknown_call_cost(count, items)
         est_cost = round(priced, 4)
     if est_cost <= 0:
         return 0
@@ -884,6 +894,8 @@ def check_dataforseo(tool_name: str, tool_input: Any) -> tuple[str, str]:
         return "block", "DataForSEO budget check returned a malformed response (failing closed)."
 
     status = result.get("status")
+    if status == "blocked" and result.get("reason") == mod.OTHER_HOST:
+        return "block", result["message"]
     if status == "blocked":
         msg = result.get("message") or (
             f"DataForSEO daily budget limit exceeded for endpoint '{endpoint}'."
@@ -1194,26 +1206,43 @@ def evaluate_event(event: Any) -> tuple[str, str]:
 
 
 def main() -> int:
+    """Run the hook. An error in it blocks the call; after a call it can only be reported."""
     _configure_utf8()
+    event: Any = None
+    try:
+        event, code = _read_event()
+        return _handle_event(event) if code is None else code
+    except Exception as exc:
+        # The text of the error can hold parts of the request, so only its kind is shown.
+        if isinstance(event, dict) and event.get("hook_event_name") == "PostToolUse":
+            print(f"Warning: the claude-seo spend log failed ({type(exc).__name__}).", file=sys.stderr)
+            return 0
+        return _block(f"the check itself failed ({type(exc).__name__}), failing closed.")
+
+
+def _read_event() -> tuple[Any, int | None]:
+    """Return (event, None), or (None, exit code) when there is no event to check."""
     fail_closed = "--fail-closed" in sys.argv[1:]
     try:
         if sys.stdin.isatty():
-            return _block("No PreToolUse event on stdin.") if fail_closed else 0
+            return None, _block("No PreToolUse event on stdin.") if fail_closed else 0
         raw = sys.stdin.read(MAX_STDIN_BYTES + 1)
     except (OSError, UnicodeError):
-        return _block("Could not read PreToolUse stdin payload.")
+        return None, _block("Could not read PreToolUse stdin payload.")
 
     if len(raw) > MAX_STDIN_BYTES:
-        return _block(f"PreToolUse stdin payload exceeded {MAX_STDIN_BYTES} bytes.")
+        return None, _block(f"PreToolUse stdin payload exceeded {MAX_STDIN_BYTES} bytes.")
 
     if not raw or not raw.strip():
-        return _block("The PreToolUse event is empty.") if fail_closed else 0
+        return None, _block("The PreToolUse event is empty.") if fail_closed else 0
 
     try:
-        event = json.loads(raw)
+        return json.loads(raw), None
     except (ValueError, RecursionError):
-        return _block("Malformed PreToolUse JSON payload.")
+        return None, _block("Malformed PreToolUse JSON payload.")
 
+
+def _handle_event(event: Any) -> int:
     if isinstance(event, dict) and event.get("hook_event_name") == "PostToolUse":
         tool_name = event.get("tool_name")
         if isinstance(tool_name, str) and _dataforseo_endpoint(tool_name) is not None:

@@ -39,6 +39,7 @@ import hmac
 import json
 import math
 import os
+import re
 import shlex
 import sys
 import tempfile
@@ -46,7 +47,6 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
@@ -401,16 +401,21 @@ TASK_LIST_FIELDS = {
     "/v3/ai_optimization/perplexity/llm_responses/live": "message_chain",
 }
 
-# Placeholder per call for endpoints missing from COST_TABLE. It only counts against the
-# daily limit; it is not a price and is never shown as one.
-UNKNOWN_ENDPOINT_ESTIMATE_USD = 0.05
-
 
 def unknown_price_message(endpoint, blocked=False):
-    """What a person sees about a call whose price is not in COST_TABLE."""
-    advice = "It is blocked because it would go over the daily limit." if blocked else "Ask the user before making it."
-    return (f"The price is not known: '{endpoint}' is not in the price table, so this call can cost more than "
-            f"expected. {advice}")
+    """What a person sees about a call whose price is not known."""
+    endpoint = canonical_endpoint(endpoint)
+    why = endpoint.why or f"'{endpoint}' is not in the price table"
+    if blocked:
+        return (f"The price is not known: {why}, so this call counts as the most expensive one of its size and could "
+                "pass the daily limit. It is blocked because it would go over the daily limit.")
+    return f"The price is not known: {why}, so this call can cost more than expected. Ask the user before making it."
+
+
+def other_host_message(endpoint):
+    """What a person sees about an address that is not DataForSEO's."""
+    return (f"This is not a call to DataForSEO: the address goes to {endpoint}. This tool is only for "
+            f"{API_HOST}, so the call is blocked. Give the path of a DataForSEO endpoint instead.")
 
 
 # Endpoints whose COST_TABLE price is a guess, not a published figure: LLM
@@ -442,22 +447,149 @@ WARN_ENDPOINTS = {
 
 
 API_HOST = "api.dataforseo.com"
+API_REQUEST_TOOL = "api_request"
+
+# What is known about the address of a call. PLAIN: a path in COST_TABLE. UNCLEAR: the same
+# after rewriting that a server could do in another way, so it counts at that price and asks.
+# UNKNOWN: DataForSEO, but without a price. OTHER_HOST: not a DataForSEO address.
+PLAIN, UNCLEAR, UNKNOWN, OTHER_HOST = "plain", "unclear", "unknown", "other_host"
 
 
-def _api_path(address):
-    """The path of an https URL on DataForSEO's API host, else `address` as it is.
+class Endpoint(str):
+    """A COST_TABLE key, or else a text that is safe to show: no user info, no query, not long."""
 
-    Case of scheme and host, port 443, a trailing dot of the host and user info
-    all reach the same endpoint. Another host, scheme or port, and a query
-    string, stay as they are and so have no known price. A backslash does too:
-    some clients read it as a slash and then see another host than Python does.
+    state = UNKNOWN
+    why = ""
+
+    @property
+    def priced(self):
+        return self.state in (PLAIN, UNCLEAR)
+
+
+def _endpoint(text, state, why=""):
+    endpoint = Endpoint(text)
+    endpoint.state, endpoint.why = state, why
+    return endpoint
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_SCHEME = re.compile(r"([a-z][a-z0-9+-]*):([/\\]*)", re.IGNORECASE)
+_UNRESERVED = re.compile(r"%(2[de]|3[0-9]|[46][1-9a-f]|[57][0-9a]|5f|7e)", re.IGNORECASE)
+_SHOWN_CHARS = 200
+
+
+def _decode_unreserved(text):
+    """Decode %41 and the like once. Encoded slashes and other reserved characters stay (RFC 3986, 2.3)."""
+    return _UNRESERVED.sub(lambda match: chr(int(match[1], 16)), text)
+
+
+def _safe_text(address):
+    """An address without user info, query, fragment and control characters, cut to a length to read."""
+    text = address.partition("#")[0]
+    head, query, _ = text.partition("?")
+    parts = re.split("@|%40", head, flags=re.IGNORECASE)
+    if len(parts) > 1:
+        head = "...@" + parts[-1]
+    elif "@" in address or "%40" in address:
+        head = "an address with user info"  # a password with ? or # in it: no part is safe to show
+    head = _CONTROL.sub("?", head)
+    return (head[:_SHOWN_CHARS] + "..." if len(head) > _SHOWN_CHARS else head) + ("?..." if query else "")
+
+
+def _split_host(address):
+    """(scheme, slashes, host, port, rest) of an address that names a host, else None.
+
+    A client drops tabs and line ends and can read a backslash as a slash; so does this.
     """
-    try:
-        url = urlsplit(address)
-        ours = url.scheme == "https" and url.port in (None, 443) and url.hostname in (API_HOST, API_HOST + ".")
-    except ValueError:
-        return address
-    return url.path if ours and url.path and not url.query and "\\" not in address else address
+    text = _CONTROL.sub("", address).strip()
+    match = _SCHEME.match(text)
+    if match:
+        scheme, slashes, rest = match[1].lower(), match[2], text[match.end():]
+    else:
+        # "//host/path" names a host too; "//v3/serp" is a path with a slash too many.
+        rest = text.lstrip("/\\")
+        first = re.split(r"[/\\?#]", rest, maxsplit=1)[0]
+        if len(text) - len(rest) < 2 or first in (".", "..") or not re.search(r"[.:@\[]", first):
+            return None
+        scheme, slashes = "https", "//"
+    authority = re.match(r"[^/\\?#]*", rest)[0]
+    rest = rest[len(authority):]
+    found = re.fullmatch(r"(\[[^\]]*\]|[^:]*)(?::(.*))?", authority.rpartition("@")[2])
+    host = _decode_unreserved(found[1]).lower() if found else ""
+    port = (found[2] or "").lstrip("0") if found else ""
+    return scheme, slashes, host[:-1] if host.endswith(".") else host, port, rest
+
+
+def _other_host(host, rest):
+    """The Endpoint of a foreign address. Only a plain host name is shown, and none that can be user info."""
+    readable = re.fullmatch(r"[a-z0-9._-]{1,253}|\[[0-9a-f:.]{2,45}\]", host) and not re.search("@|%40", rest)
+    return _endpoint(f"another host ({host})" if readable else "a host that cannot be read", OTHER_HOST)
+
+
+def _without_dot_segments(path):
+    kept = []
+    for part in path.split("/")[1:]:
+        if part == "..":
+            del kept[-1:]
+        elif part != ".":
+            kept.append(part)
+    return "/" + "/".join(kept)
+
+
+def _fold(path):
+    return re.sub("/{2,}", "/", path)
+
+
+def canonical_endpoint(name):
+    """The one place that maps a call to its price: any spelling to an Endpoint.
+
+    Accepts a v2 tool name, a v3 path (with or without "/v3", a trailing slash or the ".ai"
+    suffix of the 3.x MCP server) and a full URL. An address is read as a server would: scheme
+    and host in lower case, without the default port, a trailing dot of the host, user info and
+    the fragment, which reach the same endpoint. Encoded unreserved characters are decoded, dot
+    segments resolved and repeated slashes folded, and the result is then UNCLEAR, not PLAIN. A
+    control character, a backslash, a query, another scheme or another port has no known price.
+    An Endpoint is returned as it is. Other unknown names keep their text, see _safe_text.
+    """
+    if isinstance(name, Endpoint):
+        return name
+    if not isinstance(name, str):
+        return _endpoint("" if name is None else "an address that is not text", UNKNOWN)
+    unknown = _endpoint(_safe_text(name.strip(" ")), UNKNOWN)
+    sent = path = name.partition("#")[0].strip(" ")
+    parts = _split_host(name)
+    if parts:
+        scheme, slashes, host, port, rest = parts
+        # Clients read a backslash in two ways, which can give two hosts; both must be DataForSEO's.
+        literal = _split_host(name.replace("\\", "%5C"))
+        for found in (host, literal[2] if literal else host):
+            if not ("." + found).endswith(".dataforseo.com"):
+                return _other_host(found, rest)
+        if host != API_HOST or scheme != "https" or slashes != "//" or port not in ("", "443"):
+            return unknown
+        path = rest.partition("#")[0]
+    if _CONTROL.search(sent) or "\\" in sent or "?" in sent or not path:
+        return unknown
+    if path in V2_ALIASES:
+        return _endpoint(V2_ALIASES[path], PLAIN)
+    plain = "/" + path.strip("/")
+    decoded = _decode_unreserved(path if path.startswith("/") else "/" + path)
+    # A client resolves dot segments first, a server can fold slashes first. Both must agree.
+    resolved = _fold(_without_dot_segments(decoded))
+    if resolved.rstrip("/") != _without_dot_segments(_fold(decoded)).rstrip("/"):
+        return unknown
+    key = resolved.rstrip("/")
+    unclear = key != plain or path.startswith("//")
+    if key.endswith(".ai"):
+        key = key[:-3]
+    if not key.startswith("/v3/"):
+        key = "/v3" + key
+    if key not in COST_TABLE:
+        return unknown
+    if unclear:
+        return _endpoint(key, UNCLEAR, "the address is not written in its plain form, and a server can read it as a "
+                                       f"different endpoint than '{key}'")
+    return _endpoint(key, PLAIN)
 
 
 def _always_ask(cfg):
@@ -466,27 +598,6 @@ def _always_ask(cfg):
     Saved configs may still list v2 names, so canonical forms are compared.
     """
     return WARN_ENDPOINTS | {canonical_endpoint(e) for e in cfg["warn_endpoints"]}
-
-
-def canonical_endpoint(name):
-    """Map a v2 tool name, a URL or any spelling of a v3 path to the COST_TABLE key.
-
-    Accepts "serp_organic_live_advanced", "/v3/serp/...", "v3/serp/...",
-    "serp/google/...", a trailing slash, and the ".ai" suffix that the 3.x MCP
-    server appends in its default mode, and a full URL (see _api_path). A
-    fragment is dropped, because no client sends it. Other unknown names are
-    returned unchanged.
-    """
-    name = _api_path((name or "").partition("#")[0].strip())
-    if name in V2_ALIASES:
-        return V2_ALIASES[name]
-    path = name.rstrip("/")
-    if path.endswith(".ai"):
-        path = path[:-3]
-    path = "/" + path.lstrip("/")
-    if not path.startswith("/v3/"):
-        path = "/v3" + path
-    return path if path in COST_TABLE else name
 
 
 def default_items(name, full_response=False):
@@ -498,20 +609,24 @@ def default_items(name, full_response=False):
     return FULL_RESPONSE_DEFAULT_ITEMS.get(canonical_endpoint(name)) if full_response else None
 
 
-API_REQUEST_TOOL = "api_request"
-
-
 def api_request_endpoint(path=None, url=None):
-    """Endpoint name for an `api_request` call of dataforseo-mcp-server 3.x.
+    """The Endpoint of an `api_request` call of dataforseo-mcp-server 3.x.
 
-    The server sends `url` when both are given. Only an exact, plain path
-    counts: a query string, another host or an encoded character stays an
-    unknown endpoint, and an unknown endpoint always asks.
+    `url` counts when it is a text that is not blank, else `path`. When both are given they must
+    name the same endpoint: a call that says two things has no known price. A name without a slash
+    is no address, so a tool name in `path` gets no price either.
     """
-    target = path if url is None else url
-    if not isinstance(target, str) or "/" not in target:
-        return API_REQUEST_TOOL
-    return canonical_endpoint(target)
+    given = [value for value in (url, path) if isinstance(value, str) and value.strip()]
+    found = [canonical_endpoint(value) for value in given]
+    for endpoint in found:
+        if endpoint.state == OTHER_HOST:
+            return endpoint
+    found = [endpoint if "/" in value else _endpoint(API_REQUEST_TOOL, UNKNOWN) for value, endpoint in zip(given, found)]
+    if not found:
+        return _endpoint(API_REQUEST_TOOL, UNKNOWN)
+    if any(endpoint != found[0] for endpoint in found):
+        return _endpoint(API_REQUEST_TOOL, UNKNOWN, "`url` and `path` name different endpoints")
+    return next((endpoint for endpoint in found if endpoint.state != PLAIN), found[0])
 
 
 def _effective_price(endpoint, as_of=None, resolve_poisoned_results=None):
@@ -545,6 +660,14 @@ def _cost_for_items(price, items):
     return price["task"], items
 
 
+def unknown_call_cost(count=1, items=None, *, as_of=None):
+    """What `count` calls without a known price count as: the dearest call in COST_TABLE of that size.
+
+    Only for the daily limit and the spend log. It is not a price and is never shown as one.
+    """
+    return count * max(call_cost(endpoint, items, as_of=as_of)[0] for endpoint in COST_TABLE)
+
+
 def estimate_cost(name, count=1, items=None, *, as_of=None, resolve_poisoned_results=None):
     """Return (canonical endpoint, estimated USD for `count` calls).
 
@@ -552,7 +675,7 @@ def estimate_cost(name, count=1, items=None, *, as_of=None, resolve_poisoned_res
     hooks/pretool-guard.py, which passes the MCP tool name it saw.
     """
     endpoint = canonical_endpoint(name)
-    if endpoint not in COST_TABLE:
+    if not endpoint.priced:
         return endpoint, None
     unit_cost, _ = call_cost(endpoint, items, as_of=as_of,
                              resolve_poisoned_results=resolve_poisoned_results)
@@ -829,7 +952,11 @@ def cmd_estimate(args):
     endpoint = canonical_endpoint(args.endpoint)
     count = _validate_positive_count(1 if args.count is None else args.count)
 
-    if endpoint not in COST_TABLE:
+    if endpoint.state == OTHER_HOST:
+        json.dump(_not_dataforseo(endpoint), sys.stdout, indent=2)
+        return
+
+    if not endpoint.priced:
         # Try fuzzy match over paths and v2 names
         matches = [k for k in [*COST_TABLE, *V2_ALIASES] if endpoint and endpoint in k]
         if matches:
@@ -867,6 +994,10 @@ def _credentials_in_env():
     return bool(os.environ.get("DATAFORSEO_USERNAME") and os.environ.get("DATAFORSEO_PASSWORD"))
 
 
+def _not_dataforseo(endpoint):
+    return {"status": "blocked", "reason": OTHER_HOST, "endpoint": endpoint, "message": other_host_message(endpoint)}
+
+
 def _blocked(cfg, today_total, cost, endpoint, unknown=False):
     daily_limit = cfg["daily_limit"]
     this_call = f"this call: ${cost:.2f}."
@@ -889,17 +1020,23 @@ def _blocked(cfg, today_total, cost, endpoint, unknown=False):
 
 def check_call(endpoint, count=1, items=None):
     """Decide about one kind of call: approved, needs_approval or blocked."""
+    endpoint = canonical_endpoint(endpoint)
+    if endpoint.state == OTHER_HOST:
+        return _not_dataforseo(endpoint)
     cfg = _load_config()
     ledger = _ledger_snapshot()
-    endpoint = canonical_endpoint(endpoint)
     count = _validate_positive_count(1 if count is None else count)
     today_total = _today_spend(ledger)
     daily_limit = cfg["daily_limit"]
     has_budget = budget_approved(cfg)
-    if endpoint not in COST_TABLE:
-        estimated_cost = UNKNOWN_ENDPOINT_ESTIMATE_USD * count
-        if today_total >= daily_limit or today_total + estimated_cost > daily_limit:
-            return _blocked(cfg, today_total, estimated_cost, endpoint, unknown=True)
+    if endpoint.priced:
+        unit_cost, items = call_cost(endpoint, items)
+    else:
+        unit_cost = unknown_call_cost(1, items)
+    total = unit_cost * count
+    if today_total + total > daily_limit or (not endpoint.priced and today_total >= daily_limit):
+        return _blocked(cfg, today_total, total, endpoint, unknown=not endpoint.priced)
+    if endpoint.state != PLAIN:
         return {
             "status": "needs_approval",
             "endpoint": endpoint,
@@ -910,13 +1047,7 @@ def check_call(endpoint, count=1, items=None):
             "daily_remaining_usd": round(daily_limit - today_total, 4),
             "credentials_in_env": _credentials_in_env(),
         }
-    unit_cost, items = call_cost(endpoint, items)
-    total = unit_cost * count
     mode = cfg["mode"]
-
-    if today_total + total > daily_limit:
-        return _blocked(cfg, today_total, total, endpoint)
-
     approval_reason = None
     if endpoint in UNVERIFIED_PRICE_ENDPOINTS:
         approval_reason = "unverified_price"
@@ -967,11 +1098,14 @@ def cmd_check(args):
 def log_spend(endpoint, cost, note=None):
     """Add one completed call to the ledger. Returns (entry, today's total)."""
     cost = _validate_nonnegative_finite(cost, "cost")
+    endpoint = canonical_endpoint(endpoint)
+    if endpoint.state == OTHER_HOST:
+        raise LedgerError(f"Not logged: the address goes to {endpoint}, not to DataForSEO.")
     entry = {
         "timestamp": datetime.now().isoformat(),
         # v2 names and path spellings are stored as the v3 path, so `today`
         # groups the same endpoint under one key.
-        "endpoint": canonical_endpoint(endpoint),
+        "endpoint": endpoint,
         "cost": cost,
     }
     if note:

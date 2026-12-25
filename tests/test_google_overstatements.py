@@ -16,6 +16,74 @@ def _flat(rel: str) -> str:
     return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
 
 
+# What each file must not say again, in any case and any line break. A match is an overstatement
+# unless the sentence is one of ALLOWED, which says the opposite.
+_LINK_RULE = (r"\b(?:target|require[sd]?|must|need|google)\b[^.|]{0,60}\blinks?\b[^.|]{0,20}\bper\b[^.|]{0,12}\bwords"
+              r"|\blinks?\b[^.|]{0,20}\bper\b[^.|]{0,12}\bwords\b(?! is a check to look at, not a target)")
+_CLOCK = (r"\b(?:with)?in (?:a few |a couple of |\d+(?: ?(?:-|to) ?\d+)? )?(?:hours?|days?)\b"
+          r"|\bwill (?:drop|lose|fall|be (?:dropped|removed|deindexed))\b|\bimmediately (?:drops?|removes?|loses?)\b")
+OVERSTATED = {
+    "skills/seo-hreflang/SKILL.md": (
+        r"\bcanonical\b[^.|]{0,80}\bignore[sd]?\b|\bignore[sd]?\b[^.|]{0,80}\bcanonical\b|google (?:ignores|requires)[^.|]{0,40}\b(?:hreflang|canonical)\b"
+        r"|\bmust\b[^.|]{0,60}\bcanonical\b|hreflang on canonical urls[^|]{0,40}\b(?:or|otherwise)\b"),
+    "skills/seo-content/SKILL.md": _LINK_RULE,
+    "skills/seo-programmatic/SKILL.md": _LINK_RULE,
+    "skills/seo-local/SKILL.md": _LINK_RULE,
+    "skills/seo/references/quality-gates.md": (
+        r"\blinks?\b[^.|]{0,20}\btargets?\b|\b(?:required|minimum|mandatory)\b[^.|]{0,30}\blinks\b|\blinks?\b[^.|]{0,40}google rule"),
+    "skills/seo-drift/references/comparison-rules.md": _CLOCK,
+    "scripts/drift_compare.py": _CLOCK,
+}
+ALLOWED = (
+    "Google's guides to hreflang and to canonical URLs do not say that such tags are ignored",
+    "Google will drop that page entirely",  # quoted from Google's page on noindex
+)
+
+
+def _overstatements(rel: str, text: str) -> list[str]:
+    text = " ".join(text.split())
+    for sentence in ALLOWED:
+        text = text.replace(sentence, "")
+    return [match[0] for match in re.finditer(OVERSTATED[rel], text, re.IGNORECASE)]
+
+
+@pytest.mark.parametrize("rel", OVERSTATED)
+def test_no_file_says_more_than_google(rel):
+    assert _overstatements(rel, (ROOT / rel).read_text(encoding="utf-8")) == []
+
+
+HREFLANG, LOCAL = "skills/seo-hreflang/SKILL.md", "skills/seo-local/SKILL.md"
+GATES, DRIFT = "skills/seo/references/quality-gates.md", "scripts/drift_compare.py"
+ROW = "| Hreflang on non-canonical URL | Recommended | Put hreflang on canonical URLs"
+# (file, text that is there now or None to append, text that says too much). The first six are
+# the ones that the second reader put back on 2026-12-25 while every test passed.
+PUT_BACK = [
+    (HREFLANG, "- Recommended: put hreflang on canonical URLs, and list only canonical URLs in a set",
+     "- Recommended: put hreflang on canonical URLs. Must only appear on canonical URLs or Google ignores hreflang on "
+     "non-canonical pages"),
+    (HREFLANG, ROW + ", and list only canonical URLs in a set |", ROW + ", or Google ignores it |"),
+    (LOCAL, None, "\n- Target 3-5 internal Links per 1,000 words as required by Google\n"),
+    (GATES, "| Page Type | Usual internal links |", "| Page Type | Required internal links target (Google rule) |"),
+    (DRIFT, "Google can drop the page from search results after the next crawl.",
+     "Within days, Google drops the page from search results after the next crawl."),
+    (DRIFT, "Rankings can drop after the next crawl.", "Rankings will drop within 48 hours after the next crawl."),
+    (HREFLANG, None, "\n- hreflang MUST point to the canonical\n  URL\n"),
+    (LOCAL, None, "\n- 3-5 internal\n  links per 1000 words\n"),
+    ("skills/seo-content/SKILL.md", "is a check to look at, not a target", "is what Google wants"),
+    ("skills/seo-programmatic/SKILL.md", "is a check to look at, not a target", "is the target"),
+    (GATES, "| Page Type | Usual internal links |", "| Page Type | Internal Links Target |"),
+    ("skills/seo-drift/references/comparison-rules.md", "after the next crawl of the page", "within a few days"),
+]
+
+
+@pytest.mark.parametrize("rel,now,stronger", PUT_BACK)
+def test_each_overstatement_is_found_when_it_is_put_back(rel, now, stronger):
+    text = (ROOT / rel).read_text(encoding="utf-8")
+    assert now is None or text.count(now) == 1, "the text changed: update this case"
+    assert _overstatements(rel, text) == []
+    assert _overstatements(rel, text + stronger if now is None else text.replace(now, stronger))
+
+
 def test_hreflang_on_canonical_urls_is_a_recommendation_with_its_source():
     text = _flat("skills/seo-hreflang/SKILL.md")
     section = text[text.index("### 6. Canonical URL Alignment"):text.index("### 7.")]

@@ -113,7 +113,7 @@ Before any DataForSEO MCP call:
    add `--no-ai-mode` when a 3.x request sets `noAiMode`)
 2. If `status: "approved"` → proceed
 3. If `status: "needs_approval"`: show the cost; for `unknown_endpoint` say that the price is not known. The user approves it in Claude Code's own prompt, or approves a daily budget first (`message` has the command). A yes in the chat is not an approval. Without the plugin's hooks, make no paid call before a budget is approved
-4. If `status: "blocked"` → inform user daily limit would be exceeded
+4. If `status: "blocked"`: tell the user what `message` says: the daily limit would be exceeded, or the address is not DataForSEO's. A call without a known price counts as the most expensive one of its size
 5. After the call completes: on Claude Code plugin installs the `PostToolUse` hook (`hooks/pretool-guard.py`) logs the estimated spend automatically, so do NOT log it again or spend is double-counted. Only on manual installs or harnesses without `hooks/hooks.json`, log it yourself: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py log <endpoint> <cost>`
 
 ## Warn Endpoints

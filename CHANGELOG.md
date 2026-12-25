@@ -189,7 +189,8 @@ were checked at their source on 2026-12-22.
   from the reset and delete commands.
 - **DataForSEO budget.** On a plugin install, calls over MCP ask, unless they fit a daily budget that a
   person approved with `dataforseo_costs.py config`. A call over the daily limit is blocked, and a call
-  without a known price always asks. Script installs have no hook that can ask. Existing budgets count
+  without a known price asks and counts as the dearest call of its size, however its address is written.
+  An address that is not DataForSEO's is blocked. Script installs have no hook that can ask. Existing budgets count
   as not approved until you do that once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect
   any more.
 - Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
