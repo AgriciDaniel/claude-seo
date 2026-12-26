@@ -236,4 +236,9 @@ jobs:
         # it means a floor in requirements.txt needs raising. To land an
         # unavoidable advisory in the meantime, add
         # `--ignore-vuln GHSA-xxxx-xxxx-xxxx` with a comment naming the reason.
-        run: pip-audit -r requirements.txt --progress-spinner off
+        #
+        # Ignored, one advisory: GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940), Pillow up
+        # to 13.0.0, no fixed version on 2026-12-24. It crashes ImageMath integer
+        # division, and nothing here uses ImageMath. Remove it when a fixed
+        # Pillow is out.
+        run: pip-audit -r requirements.txt --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9

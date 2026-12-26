@@ -1,6 +1,6 @@
 {
   "name": "claude-seo",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "SEO analysis skills for Codex: 30 sub-skills (23 core + 1 orchestrator + 1 framework + 5 extension mirrors) cover technical SEO, content quality, schema, sitemaps, Core Web Vitals, local SEO, backlinks, AI search (GEO), e-commerce, hreflang, SXO, clustering, drift monitoring and Google APIs. The 20 sub-agents and the hook guards are Claude Code features, and the bundled Python tools need one setup step under Codex; see the README for what runs there.",
   "author": {
     "name": "AgriciDaniel",

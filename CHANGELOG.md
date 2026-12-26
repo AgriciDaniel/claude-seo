@@ -11,8 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Official site icon committed as `.claude-plugin/icon.png` for the Claude Code marketplace listing.
 
+## [3.0.1] - 2026-12-24
+
+Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
+numbers shown before a paid call match what DataForSEO charges from 21 December 2026, and pins
+seo-cockpit 0.3.5. No command or setup step changes.
+
 ### Changed
 
+- DataForSEO cost estimates follow two announced price changes by date (UTC). From 2026-12-21
+  every Google Organic task includes one extra results page (10 results: $0.002 to $0.004 Live).
+  From 2027-01-13 AI Keyword Search Volume costs $0.02 plus $0.0002 per keyword.
+- The documented DataForSEO rate limit is now 10,000 calls per minute instead of 2,000.
 - seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
   claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
 

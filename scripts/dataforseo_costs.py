@@ -35,7 +35,7 @@ import os
 import sys
 import tempfile
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 try:
@@ -170,7 +170,7 @@ COST_TABLE = {
     # every /llm_mentions/* endpoint. LLM Responses: $0.0006 plus the LLM
     # provider's own charge, which the pricing page does not list, so 0.05 is an
     # unverified estimate and these calls always need approval
-    # (UNVERIFIED_PRICE_ENDPOINTS). AI Keyword Search Volume: $0.01 + $0.0001 per row
+    # (UNVERIFIED_PRICE_ENDPOINTS). AI Keyword Search Volume: $0.01 + $0.0001 per keyword
     # (the pricing page announces $0.02 + $0.0002 from 2027-01-13).
     "/v3/ai_optimization/chat_gpt/llm_scraper/locations": {"task": 0.0, "item": 0},
     "/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced": {"task": 0.004, "item": 0},
@@ -342,20 +342,38 @@ def canonical_endpoint(name):
     return path if path in COST_TABLE else name
 
 
-def call_cost(endpoint, items=None):
-    """Return (cost of one call, items assumed) for a COST_TABLE key."""
+def _effective_price(endpoint, as_of=None, resolve_poisoned_results=None):
+    """Apply the UTC schedule without changing the base rates between calls."""
+    day = as_of or datetime.now(timezone.utc).date()
     price = COST_TABLE[endpoint]
+    if endpoint == "/v3/ai_optimization/ai_keyword_data/keywords_search_volume/live":
+        if day >= date(2027, 1, 13):
+            return {"task": 0.02, "item": 0.0002}
+    if (endpoint.startswith("/v3/serp/google/organic/") and day >= date(2026, 12, 21)
+            and resolve_poisoned_results is not False):
+        return {**price, "extra_blocks": 1}
+    return price
+
+
+def call_cost(endpoint, items=None, *, as_of=None, resolve_poisoned_results=None):
+    """Return (cost of one call, items assumed) for a COST_TABLE key."""
+    price = _effective_price(endpoint, as_of, resolve_poisoned_results)
+    return _cost_for_items(price, items)
+
+
+def _cost_for_items(price, items):
     block = price.get("block")
     if block:
         n = items if items else block
-        return price["task"] * -(-n // block), n
+        pages = -(-n // block) + price.get("extra_blocks", 0)
+        return price["task"] * pages, n
     if price.get("item"):
         n = DEFAULT_ITEMS if items is None else items
         return price["task"] + price["item"] * n, n
     return price["task"], items
 
 
-def estimate_cost(name, count=1, items=None):
+def estimate_cost(name, count=1, items=None, *, as_of=None, resolve_poisoned_results=None):
     """Return (canonical endpoint, estimated USD for `count` calls).
 
     The cost is None when the endpoint is not in COST_TABLE. Used by
@@ -364,7 +382,8 @@ def estimate_cost(name, count=1, items=None):
     endpoint = canonical_endpoint(name)
     if endpoint not in COST_TABLE:
         return endpoint, None
-    unit_cost, _ = call_cost(endpoint, items)
+    unit_cost, _ = call_cost(endpoint, items, as_of=as_of,
+                             resolve_poisoned_results=resolve_poisoned_results)
     return endpoint, unit_cost * count
 
 
@@ -601,12 +620,13 @@ def cmd_estimate(args):
         json.dump(result, sys.stdout, indent=2)
         return
 
-    unit_cost, items = call_cost(endpoint, getattr(args, "items", None))
+    price = _effective_price(endpoint)
+    unit_cost, items = _cost_for_items(price, getattr(args, "items", None))
     total = unit_cost * count
     result = {
         "status": "estimated",
         "endpoint": endpoint,
-        "price": COST_TABLE[endpoint],
+        "price": price,
         "items_per_call": items,
         "unit_cost_usd": round(unit_cost, 6),
         "count": count,
