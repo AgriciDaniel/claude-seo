@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Official site icon committed as `.claude-plugin/icon.png` for the Claude Code marketplace listing.
+
 ## [3.0.1] - 2026-12-24
 
 Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
@@ -21,6 +25,11 @@ seo-cockpit 0.3.5. No command or setup step changes.
 - The documented DataForSEO rate limit is now 10,000 calls per minute instead of 2,000.
 - seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
   claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
+
+### Documentation
+
+- `README.md` Install section documents the agent marketplace entry point
+  (`.agents/plugins/marketplace.json`).
 
 ## [3.0.0] - 2026-12-15
 
