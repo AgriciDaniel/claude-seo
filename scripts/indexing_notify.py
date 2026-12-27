@@ -27,11 +27,13 @@ plan waits for approval, 4 when an approval does not fit the request.
 
 import argparse
 import json
+import re
 import sys
 import time
 
 try:
     from googleapiclient.discovery import build
+    from googleapiclient.errors import HttpError
 except ImportError:
     print(
         "Error: google-api-python-client required. "
@@ -76,6 +78,18 @@ _SCOPE_403_MARKERS = (
     "insufficient authentication scopes",
     "insufficientpermissions",
 )
+
+
+def _http_status(error: Exception) -> int | None:
+    if isinstance(error, HttpError):
+        return error.resp.status
+    # Some callers wrap permission and metadata errors in RuntimeError.
+    # Accept only a leading HttpError status. Quota stops require a real 429.
+    if isinstance(error, RuntimeError):
+        match = re.match(r"<?HttpError (403|404) ", str(error))
+        if match:
+            return int(match[1])
+    return None
 
 
 def _is_missing_scope_error(error_str: str) -> bool:
@@ -190,17 +204,18 @@ def _publish(service, url: str, action: str) -> dict:
         latest = metadata.get(notification_field, {})
         result["notify_time"] = latest.get("notifyTime")
     except Exception as e:
+        status = _http_status(e)
         error_str = str(e)
         if _is_missing_scope_error(error_str):
             result["error_code"] = "missing_indexing_scope"
             result["error"] = _missing_scope_message()
-        elif "403" in error_str:
+        elif status == 403:
             result["error"] = (
                 "Permission denied. The service account must be added as an "
                 "Owner in Google Search Console for this domain. "
                 "Also ensure the Indexing API is enabled in your GCP project."
             )
-        elif "429" in error_str:
+        elif status == 429:
             result["error_code"] = "quota_exceeded"
             result["error"] = (
                 f"Quota exceeded. Daily limit: {DAILY_QUOTA} publish requests. "
@@ -208,7 +223,7 @@ def _publish(service, url: str, action: str) -> dict:
                 "(https://console.cloud.google.com/apis/api/indexing.googleapis.com/quotas); "
                 "see https://developers.google.com/search/apis/indexing-api/v3/quota-pricing"
             )
-        elif "400" in error_str:
+        elif status == 400:
             result["error"] = f"Invalid URL or request: {e}"
         else:
             result["error"] = f"Indexing API error: {e}"
@@ -269,7 +284,7 @@ def get_notification_metadata(url: str) -> dict:
         if _is_missing_scope_error(str(e)):
             result["error_code"] = "missing_indexing_scope"
             result["error"] = _missing_scope_message()
-        elif "404" in str(e):
+        elif _http_status(e) == 404:
             result["error_code"] = "no_notification"
             result["error"] = "No notification metadata found for this URL."
         else:
@@ -347,9 +362,7 @@ def batch_notify(
         if notification.get("error"):
             result["summary"]["error"] += 1
             # Stop on quota errors
-            if notification.get("error_code") == "quota_exceeded" or "429" in str(
-                notification.get("error", "")
-            ):
+            if notification.get("error_code") == "quota_exceeded":
                 result["error"] = "Stopped: daily quota exceeded."
                 break
             # No point repeating a request the credentials cannot make.

@@ -288,7 +288,7 @@ def _price_findings(offer: dict, resolve) -> list[dict]:
     price = source["price"]
     try:
         number = math.nan if isinstance(price, bool) else float(price)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         number = math.nan
     if not math.isfinite(number):
         findings.append({

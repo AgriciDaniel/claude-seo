@@ -21,9 +21,26 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 try:
-    from googleapiclient.discovery import build
-    from googleapiclient.errors import HttpError
+    from google_properties import resolve_site_property
 except ImportError:
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from google_properties import resolve_site_property
+
+
+def get_oauth_credentials(scopes):
+    from google_auth import get_oauth_credentials as credentials
+
+    return credentials(scopes)
+
+
+def load_config():
+    from google_auth import load_config as config
+
+    return config()
+
+
+def _missing_sdk():
     print(
         "Error: google-api-python-client required. "
         "Install with: pip install google-api-python-client",
@@ -31,14 +48,6 @@ except ImportError:
     )
     sys.exit(1)
 
-try:
-    from google_auth import get_oauth_credentials, load_config
-    from google_properties import resolve_site_property
-except ImportError:
-    import os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from google_auth import get_oauth_credentials, load_config
-    from google_properties import resolve_site_property
 
 GSC_SCOPES = ["https://www.googleapis.com/auth/webmasters.readonly"]
 INDEXATION_NOTE = (
@@ -247,6 +256,10 @@ def _build_gsc_service():
     if not credentials:
         return None
     try:
+        from googleapiclient.discovery import build
+    except ImportError:
+        _missing_sdk()
+    try:
         return build("searchconsole", "v1", credentials=credentials)
     except Exception as e:
         print(f"Error building GSC service: {e}", file=sys.stderr)
@@ -437,6 +450,10 @@ def query_search_analytics(
                 break
 
     except Exception as e:
+        try:
+            from googleapiclient.errors import HttpError
+        except ImportError:
+            HttpError = ()
         status = e.resp.status if isinstance(e, HttpError) else None
         if status == 403:
             hint = (

@@ -33,8 +33,10 @@ import argparse
 import json
 import re
 import sys
+import threading
 import time
-from urllib.parse import urlparse
+from contextlib import contextmanager
+from urllib.parse import urljoin, urlparse
 
 try:
     import requests
@@ -50,7 +52,7 @@ try:
     from fetch_page import fetch_page
     from google_auth import validate_url
     from page_checks import url_match_key
-    from parse_html import parse_html
+    from parse_html import _host_key, _map_by_host, _pinned_transport, parse_html
     from url_safety import URLSafetyError, safe_requests_head
 except ImportError as e:
     print(f"Error: Required scripts not found in scripts/: {e}", file=sys.stderr)
@@ -59,16 +61,50 @@ except ImportError as e:
 # Polite crawling: delay between requests to same domain
 DOMAIN_DELAY = 1.0
 _domain_last_request = {}
+_domain_locks = {}
+_domain_guard = threading.Lock()
+
+
+def _wait_for_domain(domain: str):
+    last = _domain_last_request.get(domain)
+    if last is not None:
+        remaining = DOMAIN_DELAY - (time.monotonic() - last)
+        if remaining > 0:
+            time.sleep(remaining)
 
 
 def _polite_delay(domain: str):
-    """Wait between requests to the same domain to be a polite crawler."""
-    now = time.time()
-    last = _domain_last_request.get(domain, 0)
-    elapsed = now - last
-    if elapsed < DOMAIN_DELAY and last > 0:
-        time.sleep(DOMAIN_DELAY - elapsed)
-    _domain_last_request[domain] = time.time()
+    """Reserve a request start, including hops to shared redirect destinations."""
+    with _domain_guard:
+        lock = _domain_locks.setdefault(domain, threading.Lock())
+    with lock:
+        _wait_for_domain(domain)
+        _domain_last_request[domain] = time.monotonic()
+
+
+@contextmanager
+def _request_slot(url):
+    domain = _host_key(url)
+    # Cool down concurrently, then recheck inside the transport lock. A redirect
+    # could have visited this host while we waited for another request to finish.
+    _wait_for_domain(domain)
+    with _pinned_transport:
+        _polite_delay(domain)
+        yield
+
+
+def _pace_redirect(response, **kwargs):
+    if response.is_redirect:
+        try:
+            target = urljoin(response.url, response.headers["Location"])
+        except ValueError as exc:
+            raise requests.exceptions.InvalidURL("Invalid redirect destination") from exc
+        _polite_delay(_host_key(target))
+
+
+def _get_page(url, timeout):
+    with _request_slot(url):
+        return fetch_page(url, timeout=timeout, redirect_hook=_pace_redirect)
 
 
 def _head_check(url: str, timeout: int = 15) -> dict:
@@ -84,6 +120,7 @@ def _head_check(url: str, timeout: int = 15) -> dict:
             timeout=timeout,
             allow_redirects=True,
             headers={"User-Agent": "ClaudeSEO/1.8.0 BacklinkVerifier"},
+            hooks={"response": _pace_redirect},
         )
         return {
             "status_code": resp.status_code,
@@ -223,17 +260,17 @@ def verify_single_backlink(source_url: str, target_url: str,
     }
 
     # SSRF protection
-    if not validate_url(source_url):
+    with _pinned_transport:
+        valid = validate_url(source_url)
+    if not valid:
         result["status"] = "error"
         result["error"] = "Source URL blocked by SSRF protection"
         return result
 
-    source_domain = urlparse(source_url).netloc
-    _polite_delay(source_domain)
-
     # Step 1: HEAD check. Redirects are followed, so a 3xx never surfaces
     # here; a changed final URL is reported as redirect_url instead.
-    head_result = _head_check(source_url, timeout=min(timeout, 15))
+    with _request_slot(source_url):
+        head_result = _head_check(source_url, timeout=min(timeout, 15))
     result["http_status"] = head_result["status_code"]
 
     # A URL the safety layer blocked is never retried with GET.
@@ -250,8 +287,7 @@ def verify_single_backlink(source_url: str, target_url: str,
         # 501 or 403, or fail it outright, for pages that GET serves, so one
         # GET confirms. Its body is not parsed in this mode.
         if not head_result["exists"]:
-            _polite_delay(source_domain)
-            if not _apply_get_status(result, fetch_page(source_url, timeout=timeout)):
+            if not _apply_get_status(result, _get_page(source_url, timeout)):
                 return result
         final_url = result["redirect_url"]
         moved = bool(final_url) and _is_moved(source_url, final_url)
@@ -261,8 +297,7 @@ def verify_single_backlink(source_url: str, target_url: str,
 
     # Step 2: Full GET + parse. This GET is also the confirmation for a HEAD
     # 404, 405, 410 or 501.
-    _polite_delay(source_domain)
-    page_data = fetch_page(source_url, timeout=timeout)
+    page_data = _get_page(source_url, timeout)
 
     if not _apply_get_status(result, page_data):
         return result
@@ -270,6 +305,8 @@ def verify_single_backlink(source_url: str, target_url: str,
     if not page_data.get("content"):
         result["status"] = "error"
         result["error"] = "Page returned no content"
+        if page_data.get("too_large"):
+            result.update(target_found=None, error="Page truncated before any link could be read")
         return result
 
     # Step 3: Parse HTML and find target link
@@ -329,6 +366,10 @@ def verify_single_backlink(source_url: str, target_url: str,
         result["status"] = "verified"
         return result
 
+    if page_data.get("too_large"):
+        result.update(status="error", target_found=None, error="Page truncated before the link could be ruled out")
+        return result
+
     # Target not found: check if page is JS-rendered (false negative risk)
     content = page_data.get("content", "")
     js_indicators = [
@@ -370,21 +411,18 @@ def verify_backlinks(target_url: str, links: list, head_only: bool = False,
     Returns:
         Standard response dict with verification results and summary.
     """
-    results = []
     summary = {"total": 0, "verified": 0, "lost": 0, "moved": 0,
                "link_removed": 0, "unverifiable_js": 0, "exists": 0,
                "server_error": 0, "error": 0}
 
-    for item in links:
-        source_url = item.get("source_url", "")
-        if not source_url:
-            continue
+    sources = [item["source_url"] for item in links if item.get("source_url")]
 
-        summary["total"] += 1
-        result = verify_single_backlink(source_url, target_url,
-                                         head_only=head_only, timeout=timeout)
-        results.append(result)
+    def verify(source):
+        return verify_single_backlink(source, target_url, head_only=head_only, timeout=timeout)
 
+    results = _map_by_host(sources, verify, 4)
+    summary["total"] = len(results)
+    for result in results:
         status = result.get("status", "error")
         if status in summary:
             summary[status] += 1

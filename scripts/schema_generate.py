@@ -522,7 +522,7 @@ def main() -> int:
             delivery_method=args.delivery_method,
         )
     elif args.kind == "discussion":
-        ic: dict | None = {"LikeAction": args.likes} if args.likes else None
+        ic: dict | None = {"LikeAction": args.likes} if args.likes is not None else None
         try:
             payload = discussion(
                 args.headline, args.author, url=args.url,

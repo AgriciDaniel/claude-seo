@@ -414,14 +414,10 @@ def _probe_version(url: str, token: str, timeout: int = DEFAULT_TIMEOUT) -> dict
     if isinstance(payload, dict) and "result" in payload and payload.get("result") == "error":
         return {"ok": False, "error": str(payload.get("message", "Matomo API error"))[:200]}
 
-    if isinstance(payload, str):
-        return {"ok": True, "version": payload}
-    if isinstance(payload, dict):
-        # Matomo 5+ wraps the version: {"value": "5.13.0"}
-        value = payload.get("value")
-        if isinstance(value, str):
-            return {"ok": True, "version": value}
-    return {"ok": True, "version": json.dumps(payload)[:80]}
+    value = payload.get("value") if isinstance(payload, dict) else payload
+    if isinstance(value, str) and value.strip():
+        return {"ok": True, "version": value.strip()}
+    return {"ok": False, "error": "Expected a nonempty Matomo version string"}
 
 
 def check_credentials() -> dict:

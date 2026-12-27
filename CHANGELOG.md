@@ -117,6 +117,14 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
 
 ### Changed
 
+- **Deep-dive reliability, concurrency, lazy CLI loading, and skill compaction hardening.** Fixed
+  54 script and installer issues found in the deep-dive audit, bounded per-host worker concurrency,
+  added lazy dependency loading for heavy CLI entry points (`google_report.py`, `render_page.py`,
+  `ga4_report.py`, `gsc_query.py`), and moved approval, credential-isolation, cost, multi-location,
+  and Core Web Vitals rules into the opening sections of `seo-publish`, `seo-local`, and
+  `seo-google` while extracting large static tables and XML examples to reference files so all four
+  hardened skills (`seo-publish`, `seo-local`, `seo-google`, `seo-hreflang`) stay under their size
+  budgets.
 - **Google updates.** The ledger has the day a rollout really began (`released`), so the December 2026
   core update shows December 2 and not only its notice of November 24, and its hashtag. `seo_updates.py`
   names other updates in the same weeks (`shares_weeks_with`) and the first day with a full week of data

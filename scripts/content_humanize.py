@@ -333,17 +333,52 @@ def _capitalise_next(match: re.Match) -> str:
     return match["open"] + word
 
 
+def _indented_code(text):
+    """Find code at block boundaries, allowing list markers and continuations."""
+    offset = 0
+    can_start = True
+    list_indents = [0]
+    for line in text.splitlines(keepends=True):
+        start = offset
+        offset += len(line)
+        if not line.strip():
+            can_start = True
+            continue
+        expanded = line.expandtabs(4)
+        indent = len(expanded) - len(expanded.lstrip(" "))
+        while indent < list_indents[-1]:
+            list_indents.pop()
+        # Indentation is relative to the current list's content column.
+        # A marker inside an existing code block is literal code too.
+        if can_start and indent >= list_indents[-1] + 4:
+            yield start, offset
+            continue
+        marker = re.match(r" *(?:[-+*]|[0-9]{1,9}[.)]) +", expanded)
+        if marker:
+            list_indents.append(marker.end())
+        # Indented code cannot interrupt a paragraph. Headings and closing
+        # fences can be followed by code without a blank line.
+        can_start = bool(re.match(r" *(?:#{1,6}(?: |$)|(?:~{3,}|`{3,}) *$)", expanded.rstrip("\r\n")))
+
+
 def _swap(text: str, pattern: re.Pattern, build, accept=None) -> str:
     """Apply one pattern to the prose in ``text``, skipping code and links."""
     if not pattern.search(text):
         return text
     protected = [m.span() for m in _PROTECTED.finditer(text)]
+    if re.search(r"^ *(?:\t| {4})", text, re.MULTILINE):
+        protected.extend(_indented_code(text))
+        protected.sort()
+        # Inline markup can sit inside a code line. Keep its whole extent.
+        end = 0
+        for i, (low, high) in enumerate(protected):
+            end = max(end, high)
+            protected[i] = (low, end)
     starts = [low for low, _high in protected]
 
     def _replace(match):
         start, end = match.span()
-        # Protected spans are ordered and separate, so only the last one that
-        # begins before the end of this match can touch it.
+        # The last span starting before this match ends has the furthest end.
         i = bisect_left(starts, end) - 1
         if i >= 0 and protected[i][1] > start:
             return match.group(0)

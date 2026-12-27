@@ -292,6 +292,8 @@ def _stream_gz_chunked(url: str, target_domain: str, timeout: int = 120,
 
     try:
         response.raise_for_status()
+        if getattr(response, "status_code", 200) != 200 or "Content-Range" in response.headers:
+            raise ValueError("Common Crawl did not return a complete HTTP 200 response")
         # GzipFile checks stream completion and handles concatenated members;
         # TextIOWrapper preserves UTF-8 sequences and a final unterminated row.
         # A failed or capped scan raises instead of establishing absence.

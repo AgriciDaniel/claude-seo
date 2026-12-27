@@ -284,7 +284,7 @@ def run(
     summary_path = out_dir / "ci-result.json"
     normalized: dict[str, Any] = {"routes": [], "route_count": 0, "aggregate_scores": {}}
     raw_summary: Any = None
-    if summary_path.is_file():
+    if proc.returncode == 0 and summary_path.is_file():
         try:
             raw_summary = json.loads(summary_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:

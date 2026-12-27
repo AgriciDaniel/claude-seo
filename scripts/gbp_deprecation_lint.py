@@ -57,7 +57,7 @@ _GBP_CHAT_CTAS = re.compile(
 # Retired GBP-hosted websites. Matches anywhere in HTML (links, citations,
 # schema sameAs). The lookahead keeps x.business.site.example.com out.
 _BUSINESS_SITE_URL = re.compile(
-    r"https?://[^/\s\"'<>]+\.(?:business|negocio)\.site(?![\w.-])(?:/[^\s\"'<>]*)?",
+    r"https?://[^/?#\s\"'<>]+\.(?:business|negocio)\.site(?![\w.-])(?:/[^\s\"'<>]*)?",
     re.IGNORECASE,
 )
 

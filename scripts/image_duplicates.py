@@ -236,7 +236,7 @@ def fetch_image(url: str, timeout: int = 15, base_url: str | None = None) -> dic
     every other image URL must resolve to a public address.
     """
     import requests
-    from parse_html import IMAGE_ACCEPT, _origin_key
+    from parse_html import IMAGE_ACCEPT, _origin_key, _pinned_transport
     from url_safety import URLSafetyError, read_bounded_until, safe_requests_get
 
     origin = _origin_key(url)
@@ -245,23 +245,26 @@ def fetch_image(url: str, timeout: int = 15, base_url: str | None = None) -> dic
         and origin[0] in ("http", "https")
         and origin == _origin_key(base_url)
     )
-    deadline = time.monotonic() + timeout
     try:
-        response = safe_requests_get(
-            url,
-            timeout=timeout,
-            allow_redirects=True,
-            stream=True,
-            headers={"Accept": IMAGE_ACCEPT, "Accept-Encoding": "identity"},
-            public_only=not same_origin,
-        )
+        with _pinned_transport:
+            deadline = time.monotonic() + timeout
+            response = safe_requests_get(
+                url,
+                timeout=timeout,
+                allow_redirects=True,
+                stream=True,
+                headers={"Accept": IMAGE_ACCEPT, "Accept-Encoding": "identity"},
+                public_only=not same_origin,
+            )
     except URLSafetyError as exc:
         return {"error": f"url_safety: {exc}"}
     except requests.exceptions.RequestException as exc:
         return {"error": f"request failed: {exc}"}
     try:
-        if response.status_code >= 400:
+        if response.status_code != 200:
             return {"error": f"HTTP {response.status_code}"}
+        if "Content-Range" in response.headers:
+            return {"error": "Partial image response (Content-Range)"}
         length = response.headers.get("Content-Length")
         if length and length.isdigit() and int(length) > MAX_IMAGE_BYTES:
             return {"error": f"larger than {MAX_IMAGE_BYTES} bytes"}
@@ -295,7 +298,7 @@ def _union_find(size: int) -> tuple[list[int], object, object]:
 def report(fetched: list[dict], skipped: list[dict] | None = None) -> dict:
     """Build the duplicate report from already-downloaded results.
 
-    Each fetched item is ``{"url", "references", "body" | "error"}``.
+    Each item carries a URL, reference count and body, description or error.
     """
     skipped = list(skipped or [])
     failed: list[dict] = []
@@ -305,7 +308,7 @@ def report(fetched: list[dict], skipped: list[dict] | None = None) -> dict:
         if item.get("error"):
             failed.append({"url": url, "error": item["error"]})
             continue
-        described = describe_body(item.get("body") or b"")
+        described = item.get("description") or describe_body(item.get("body") or b"")
         if described.get("skipped"):
             skipped.append({"url": url, "reason": described["skipped"]})
             continue
@@ -460,6 +463,9 @@ def images_from_url(url: str, timeout: int) -> tuple[list, str]:
     page = fetch_page(url, timeout=timeout)
     if page.get("error"):
         raise OSError(str(page["error"]))
+    status = page.get("status_code")
+    if status is not None and not 200 <= status < 300:
+        raise OSError(f"Page returned HTTP {status}")
     html = page.get("content") or ""
     final_url = page.get("url") or url
     return parse_html(html, base_url=final_url).get("images") or [], final_url
@@ -501,13 +507,21 @@ def main(argv: list[str] | None = None) -> int:
         _emit({"status": "error", "error": str(exc)})
         return 1
 
-    fetched = []
-    for item in chosen:
+    from parse_html import _map_by_host
+
+    def download(url):
         try:
-            downloaded = fetch_image(item["url"], timeout=args.timeout, base_url=base_url)
+            return fetch_image(url, timeout=args.timeout, base_url=base_url)
         except Exception as exc:  # one bad image must not end the JSON report
-            downloaded = {"error": f"unexpected error: {type(exc).__name__}"}
-        fetched.append({**item, **downloaded})
+            return {"error": f"unexpected error: {type(exc).__name__}"}
+
+    def describe(downloaded):
+        if downloaded.get("error"):
+            return {"error": downloaded["error"]}
+        return {"description": describe_body(downloaded.pop("body", b""))}
+
+    descriptions = _map_by_host([item["url"] for item in chosen], download, 4, finish=describe)
+    fetched = [{**item, **result} for item, result in zip(chosen, descriptions)]
     _emit(report(fetched, skipped))
     return 0
 

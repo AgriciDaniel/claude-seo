@@ -240,7 +240,7 @@ _MARK_CLASS = _char_class(
 # and Persian text uses inside a word; on ASCII text it is the same rule as
 # the original [A-Za-z][A-Za-z'\-]*. Korean is space delimited so a run of
 # syllables is one token; Chinese and Japanese are unspaced, so one ideograph
-# or kana counts as one token. The four alternatives match disjoint
+# or kana counts as one token. The alternatives match disjoint
 # characters, so a word never runs on into Hangul, kana or CJK.
 # Thai, Lao, Khmer and Myanmar are unspaced too, and segmenting them needs a
 # dictionary. They fall under the word rule as a low-confidence fallback (a
@@ -250,6 +250,7 @@ _TOKEN_RE = re.compile(
     rf"[{_LETTER_CLASS}][{_LETTER_CLASS}{_MARK_CLASS}'\-\u200c\u200d]*"
     r"|[\uac00-\ud7a3]+"
     r"|[\u3041-\u3096\u30a1-\u30fa\u30fc]"
+    r"|[\uff66-\uff9d]+"
     r"|[\u3400-\u4dbf\u4e00-\u9fff]"
 )
 
@@ -278,7 +279,7 @@ _ENTITY_RE = re.compile(r"\b(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b")
 # whether a text is CJK-dominant so we can flag which signals below are not
 # meaningfully computed for it. Not a language detector.
 _CJK_CHAR_RE = re.compile(
-    r"[가-힣ぁ-ゖァ-ヺー㐀-䶿一-鿿]"
+    r"[가-힣ぁ-ゖァ-ヺー㐀-䶿一-鿿\uff66-\uff9d]"
 )
 # ASCII letters plus the accented Latin blocks (Latin-1, Extended-A and B,
 # Extended Additional), so French or Vietnamese text counts as Latin.
@@ -369,7 +370,11 @@ def analyse(text: str) -> dict:
             "unique_tokens": 0,
         }
 
-    tokens = [t.lower() for t in _tokenise(text)]
+    # Fold only halfwidth kana for scoring. This counts each kana once and
+    # gives equivalent fullwidth and halfwidth spellings the same token.
+    scoring_text = re.sub(r"[\uff66-\uff9f]+",
+                          lambda m: unicodedata.normalize("NFKC", m[0]), text)
+    tokens = [t.lower() for t in _tokenise(scoring_text)]
     n_tokens = len(tokens)
     unique = len(set(tokens))
 

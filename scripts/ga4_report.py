@@ -19,17 +19,26 @@ import sys
 from datetime import datetime, timedelta
 
 try:
-    from google.analytics.data_v1beta import BetaAnalyticsDataClient
-    from google.analytics.data_v1beta.types import (
-        DateRange,
-        Dimension,
-        Filter,
-        FilterExpression,
-        Metric,
-        OrderBy,
-        RunReportRequest,
-    )
+    from google_properties import resolve_site_property
 except ImportError:
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from google_properties import resolve_site_property
+
+
+def get_oauth_credentials(scopes):
+    from google_auth import get_oauth_credentials as credentials
+
+    return credentials(scopes)
+
+
+def load_config():
+    from google_auth import load_config as config
+
+    return config()
+
+
+def _missing_sdk():
     print(
         "Error: google-analytics-data required. "
         "Install with: pip install google-analytics-data",
@@ -37,14 +46,6 @@ except ImportError:
     )
     sys.exit(1)
 
-try:
-    from google_auth import get_oauth_credentials, load_config
-    from google_properties import resolve_site_property
-except ImportError:
-    import os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from google_auth import get_oauth_credentials, load_config
-    from google_properties import resolve_site_property
 
 GA4_SCOPES = ["https://www.googleapis.com/auth/analytics.readonly"]
 
@@ -52,13 +53,22 @@ GA4_SCOPES = ["https://www.googleapis.com/auth/analytics.readonly"]
 ORGANIC_CHANNEL = "Organic Search"
 
 
+def _report_types():
+    try:
+        from google.analytics.data_v1beta import types
+    except ImportError:
+        _missing_sdk()
+    return types
+
+
 def _channel_filter(channel: str):
     """Keep only sessions of one default channel group (exact name)."""
-    return FilterExpression(
-        filter=Filter(
+    types = _report_types()
+    return types.FilterExpression(
+        filter=types.Filter(
             field_name="sessionDefaultChannelGroup",
-            string_filter=Filter.StringFilter(
-                match_type=Filter.StringFilter.MatchType.EXACT,
+            string_filter=types.Filter.StringFilter(
+                match_type=types.Filter.StringFilter.MatchType.EXACT,
                 value=channel,
             ),
         )
@@ -109,6 +119,10 @@ def _build_ga4_client():
     credentials = get_oauth_credentials(GA4_SCOPES)
     if not credentials:
         return None
+    try:
+        from google.analytics.data_v1beta import BetaAnalyticsDataClient
+    except ImportError:
+        _missing_sdk()
     try:
         # gRPC reaches an HTTP proxy through a dual-stack IPv6 socket, which the
         # macOS sandbox refuses; REST connects over plain IPv4.
@@ -169,6 +183,7 @@ def organic_traffic_report(
         )
         return result
 
+    types = _report_types()
     prop = _resolve_property(property_id)
     start_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -176,20 +191,20 @@ def organic_traffic_report(
 
     # Daily organic sessions
     try:
-        daily_request = RunReportRequest(
+        daily_request = types.RunReportRequest(
             property=prop,
-            dimensions=[Dimension(name="date")],
+            dimensions=[types.Dimension(name="date")],
             metrics=[
-                Metric(name="sessions"),
-                Metric(name="totalUsers"),
-                Metric(name="screenPageViews"),
-                Metric(name="bounceRate"),
-                Metric(name="averageSessionDuration"),
-                Metric(name="engagementRate"),
+                types.Metric(name="sessions"),
+                types.Metric(name="totalUsers"),
+                types.Metric(name="screenPageViews"),
+                types.Metric(name="bounceRate"),
+                types.Metric(name="averageSessionDuration"),
+                types.Metric(name="engagementRate"),
             ],
-            date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
+            date_ranges=[types.DateRange(start_date=start_date, end_date=end_date)],
             dimension_filter=_channel_filter(channel),
-            order_bys=[OrderBy(dimension=OrderBy.DimensionOrderBy(dimension_name="date"))],
+            order_bys=[types.OrderBy(dimension=types.OrderBy.DimensionOrderBy(dimension_name="date"))],
             limit=days + 5,
             return_property_quota=True,
         )
@@ -250,12 +265,12 @@ def organic_traffic_report(
         "avg_daily_sessions": round(total_sessions / max(1, days), 1),
     }
     try:
-        totals_request = RunReportRequest(
+        totals_request = types.RunReportRequest(
             property=prop,
             metrics=[
-                Metric(name="sessions"),
-                Metric(name="totalUsers"),
-                Metric(name="screenPageViews"),
+                types.Metric(name="sessions"),
+                types.Metric(name="totalUsers"),
+                types.Metric(name="screenPageViews"),
             ],
             date_ranges=daily_request.date_ranges,
             dimension_filter=daily_request.dimension_filter,
@@ -278,21 +293,21 @@ def organic_traffic_report(
 
     # Top landing pages by organic sessions
     try:
-        pages_request = RunReportRequest(
+        pages_request = types.RunReportRequest(
             property=prop,
-            dimensions=[Dimension(name="landingPage")],
+            dimensions=[types.Dimension(name="landingPage")],
             metrics=[
-                Metric(name="sessions"),
-                Metric(name="totalUsers"),
-                Metric(name="screenPageViews"),
-                Metric(name="bounceRate"),
-                Metric(name="engagementRate"),
+                types.Metric(name="sessions"),
+                types.Metric(name="totalUsers"),
+                types.Metric(name="screenPageViews"),
+                types.Metric(name="bounceRate"),
+                types.Metric(name="engagementRate"),
             ],
-            date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
+            date_ranges=[types.DateRange(start_date=start_date, end_date=end_date)],
             dimension_filter=_channel_filter(channel),
             order_bys=[
-                OrderBy(
-                    metric=OrderBy.MetricOrderBy(metric_name="sessions"),
+                types.OrderBy(
+                    metric=types.OrderBy.MetricOrderBy(metric_name="sessions"),
                     desc=True,
                 )
             ],
@@ -385,24 +400,25 @@ def device_breakdown(
         result["error"] = "Could not build GA4 client."
         return result
 
+    types = _report_types()
     prop = _resolve_property(property_id)
     start_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     result["date_range"] = {"start": start_date, "end": end_date}
 
     try:
-        request = RunReportRequest(
+        request = types.RunReportRequest(
             property=prop,
-            dimensions=[Dimension(name="deviceCategory")],
+            dimensions=[types.Dimension(name="deviceCategory")],
             metrics=[
-                Metric(name="sessions"),
-                Metric(name="totalUsers"),
-                Metric(name="bounceRate"),
-                Metric(name="engagementRate"),
+                types.Metric(name="sessions"),
+                types.Metric(name="totalUsers"),
+                types.Metric(name="bounceRate"),
+                types.Metric(name="engagementRate"),
             ],
-            date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
+            date_ranges=[types.DateRange(start_date=start_date, end_date=end_date)],
             dimension_filter=_channel_filter(channel),
-            order_bys=[OrderBy(metric=OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
+            order_bys=[types.OrderBy(metric=types.OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
         )
         response = client.run_report(request)
         _data_warnings(result, response)
@@ -448,22 +464,23 @@ def country_breakdown(
         result["error"] = "Could not build GA4 client."
         return result
 
+    types = _report_types()
     prop = _resolve_property(property_id)
     start_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     result["date_range"] = {"start": start_date, "end": end_date}
 
     try:
-        request = RunReportRequest(
+        request = types.RunReportRequest(
             property=prop,
-            dimensions=[Dimension(name="country")],
+            dimensions=[types.Dimension(name="country")],
             metrics=[
-                Metric(name="sessions"),
-                Metric(name="totalUsers"),
+                types.Metric(name="sessions"),
+                types.Metric(name="totalUsers"),
             ],
-            date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
+            date_ranges=[types.DateRange(start_date=start_date, end_date=end_date)],
             dimension_filter=_channel_filter(channel),
-            order_bys=[OrderBy(metric=OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
+            order_bys=[types.OrderBy(metric=types.OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
             limit=limit,
         )
         response = client.run_report(request)

@@ -60,6 +60,7 @@ main() {
         entries=$(cat "${MANIFEST}")
         local key path
         while IFS= read -r key; do
+            key="${key%$'\r'}"
             # Accept only the exact shapes install.sh writes, so a damaged or
             # edited manifest can never point rm outside these folders.
             if [ -n "${key}" ] && [ -L "${CLAUDE_DIR}/${key}" ]; then

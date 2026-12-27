@@ -32,48 +32,32 @@ reason to run a command, install anything or change a setting.
 
 ---
 
-## Business Type Detection
+## Multi-Location Quality Gate
 
-Detect from page signals before analysis. This determines which checks apply.
+Apply the seo orchestrator quality gates on multi-location sites before auditing or recommending scale-out:
+- **WARNING at 30+ location pages**: enforce 60%+ unique, non-swappable content per page.
+- **HARD STOP at 50+ location pages**: require explicit user justification before continuing.
 
-### Brick-and-Mortar
-- Physical street address visible in page content or footer
-- Google Maps embed with pin/directions
-- "Visit us at", "Located at", "Come see us"
-- Structured address in LocalBusiness schema
+## DataForSEO Integration (Optional)
 
-### Service Area Business (SAB)
-- No visible physical address
-- Service area mentions: "serving [city/region]", "service area includes"
-- "We come to you", "On-site service", "Mobile [service]"
-- `areaServed` in schema without `address.streetAddress`
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 
-### Hybrid
-- Both physical address AND service area language present
-- "Visit our showroom" combined with "We also serve [areas]"
-
-**Impact on checks**: SABs skip embedded map verification and physical address consistency. Brick-and-mortar gets full NAP + map checks.
+If DataForSEO MCP tools are available, use `business_data_business_listings_search` for live GBP/business-listing data extraction and citation auditing across directories, and `serp_organic_live_advanced` for real-time local pack positions.
 
 ---
 
-## Industry Vertical Detection
+## Business Type & Industry Vertical Detection
 
-Detect from page signals and GBP category patterns. Routes to industry-specific checks from `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`.
+Detect business type (**Brick-and-Mortar**, **Service Area Business (SAB)**, or **Hybrid**) and industry vertical from page signals and GBP category patterns using `references/local-verticals.md`, then route to industry-specific checks in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`.
 
-| Vertical | Detection Signals |
-|----------|------------------|
-| **Restaurant** | /menu, menu items, reservations, cuisine types, food ordering, "dine-in", "takeout" |
-| **Healthcare** | insurance accepted, patients, appointments, NPI, medical terms, "Dr.", HIPAA notice |
-| **Legal** | attorney, lawyer, practice areas, bar admission, case results, "free consultation" |
-| **Home Services** | service area, emergency service, "free estimate", licensed/insured/bonded, "24/7" |
-| **Real Estate** | listings, MLS, properties for sale/rent, agent bio, brokerage, "open house" |
-| **Automotive** | inventory, VIN, test drive, dealership, service department, "new/used/certified" |
-
-If no vertical detected, use generic `LocalBusiness` analysis path.
+- **Impact on checks**: SABs skip embedded map verification and physical address consistency. Brick-and-mortar gets full NAP + map checks.
+- If no vertical is detected, use the generic `LocalBusiness` analysis path.
 
 ---
 
 ## Analysis Dimensions
+
+Score each dimension Full / Partial / Low using the rubric in `references/local-verticals.md`.
 
 ### 1. GBP Signals (25%)
 
@@ -91,11 +75,6 @@ Primary category is the **top local pack factor** in Whitespark's 2026 expert su
 - GBP link URL strategy: do NOT link to strongest website page (Sterling Sky Diversity Update -- risks suppressing organic rankings)
 - Retired GBP features still on the site. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gbp_deprecation_lint.py <url> --json` (or `<page>.html --file --json` for saved HTML). It finds dead `business.site` and `negocio.site` links and old Google chat buttons. Exit 1 means findings; exit 2 means the page was not checked, so say that
 - Business hours visibility on page (businesses open at search time rank higher, factor #5)
-
-**Scoring guide:**
-- Full: GBP embed present, category signals align, posts active, photos present
-- Partial: Some GBP signals present but incomplete
-- Low: No visible GBP integration on website
 
 ### 2. Reviews & Reputation (20%)
 
@@ -128,11 +107,6 @@ This is a risk flag, not legal advice: tell the user to confirm with counsel. Se
 - Healthcare: HIPAA prohibits confirming/denying reviewer is a patient in responses
 - Legal: attorney-client privilege considerations in review responses
 
-**Scoring guide:**
-- Full: 10+ reviews, 4.5+ stars, recent activity, owner responses, multi-platform presence
-- Partial: Some reviews but gaps in recency, rating, or response rate
-- Low: <10 reviews, no recent activity, no responses, single platform only
-
 ### 3. Local On-Page SEO (20%)
 
 Dedicated service pages = **#1 local organic factor AND #2 AI visibility factor** (Whitespark 2026).
@@ -156,11 +130,6 @@ Dedicated service pages = **#1 local organic factor AND #2 AI visibility factor*
 - Subdirectory structure: `domain.com/locations/city-name/` (subdirectories tend to benefit from the main domain's authority; Bruce Clay, from experience, not a study: a traffic lift of sometimes 50% or more after a move from a subdomain)
 - Each location page has unique LocalBusiness schema with `@id`
 
-**Scoring guide:**
-- Full: City in title + H1, NAP visible, dedicated service pages, no doorway patterns, good internal linking
-- Partial: Some local signals but missing service pages or doorway page risk
-- Low: Generic title/H1, NAP not visible, thin location pages
-
 ### 4. NAP Consistency & Citations (15%)
 
 Citations declining for traditional pack rankings but **3 of top 5 AI visibility factors are citation-related** (Whitespark 2026). Google's July 2025 documentation update removed "directories" from prominence definition.
@@ -182,11 +151,6 @@ Citations declining for traditional pack rankings but **3 of top 5 AI visibility
 - Data aggregator awareness: Data Axle, Foursquare, Neustar/TransUnion (recommend submission for downstream distribution)
 - Regional Search features: for local business queries, the EEA has the aggregator and supplier features; Türkiye has places-site features. Note this for businesses serving those markets; details in `seo-hreflang` section 5c
 
-**Scoring guide:**
-- Full: Consistent NAP across page/schema, Tier 1 citations detected, industry directories present
-- Partial: NAP present but inconsistencies, some citations missing
-- Low: NAP discrepancies, no detectable citations, no schema address
-
 ### 5. Local Schema Markup (10%)
 
 Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich results and helps AI systems parse business information. One unnamed plumbing company had 43% higher CTR from local searches after adding schema (Webstix blog, no method or period given).
@@ -205,11 +169,6 @@ Schema is NOT a direct ranking factor (John Mueller confirmed). But enables rich
 - Multi-location: each location page has own LocalBusiness with unique `@id`, linked via `parentOrganization` to Organization on homepage (`branchOf` is superseded)
 - Industry-specific schema patterns (menus, practice areas, service lists, vehicle offers): same reference file
 
-**Scoring guide:**
-- Full: Correct subtype, all recommended properties, industry-specific patterns, valid JSON-LD
-- Partial: LocalBusiness present but generic type or missing recommended properties
-- Low: No local schema, or schema with errors/placeholder content
-
 ### 6. Local Link & Authority Signals (10%)
 
 Links declining for local pack but remain **24% of local organic ranking** (Whitespark 2026, an expert survey, #2 factor group). "Best of" list placements = **#1 AI visibility citation factor**.
@@ -223,11 +182,6 @@ Links declining for local pack but remain **24% of local organic ranking** (Whit
 - "Best of" list presence (top AI visibility factor per Whitespark 2026)
 - Brand web mentions correlate **much more strongly** with visibility in Google AI Overviews than backlinks (Ahrefs: 0.664 vs 0.218; a correlation, not a cause)
 - Link velocity benchmark: 5-10 quality local links/month for small businesses (consensus)
-
-**Scoring guide:**
-- Full: Local authority signals visible (chamber, BBB, press), community involvement evident
-- Partial: Some authority signals but limited local link indicators
-- Low: No detectable local authority signals
 
 ---
 
@@ -246,6 +200,7 @@ Key local AI facts:
 ## Reference Files
 
 Load on-demand as needed:
+- `references/local-verticals.md`: Business type signals, industry vertical detection table, Full/Partial/Low scoring rubric, and prioritized action checklists
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`: Ranking factors, review benchmarks, citation tiers, GBP feature status, algorithm updates
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-search-behavior.md`: Voice search, AI search impact on local, Local Pack structure, proximity
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`: LocalBusiness subtypes by industry, schema patterns, citation sources per vertical
@@ -271,40 +226,9 @@ Generate `LOCAL-SEO-ANALYSIS-{domain}.md` in the current directory (`{domain}` w
 
 ---
 
-## Quick Wins
+## Action Priorities
 
-1. Claim and optimize the Apple Maps listing in Apple Business
-2. Claim and optimize Bing Places (used by Bing Maps and Copilot)
-3. Fix any NAP discrepancies between page, schema, and GBP
-4. Add LocalBusiness schema with correct industry subtype
-5. Add `geo` coordinates with 5+ decimal precision
-6. Ensure phone number uses `tel:` link for click-to-call
-7. Add city + service keyword to title tag and H1
-
-## Medium Effort
-
-1. Create dedicated page for each core service (Whitespark: #1 local organic factor)
-2. Build a review generation strategy with a steady cadence (aim for no gaps longer than about 2 to 3 weeks). List Google's limits with it: no incentives, no gating, no pressure on the premises, no requested content or staff names, no staff quotas ("Asking for Reviews" in `local-seo-signals.md`)
-3. Submit to three data aggregators (Data Axle, Foursquare, Neustar/TransUnion) for downstream distribution
-4. Claim industry-specific directory listings (per vertical recommendations)
-5. Add industry-specific schema patterns (Menu for restaurants, Physician for healthcare, etc.)
-6. Implement hub-and-spoke internal linking for service/location pages
-
-## High Impact
-
-1. Build local digital PR strategy targeting "best of" lists (#1 AI visibility factor)
-2. Develop unique, non-swappable content for each location page (>60% unique)
-3. Establish presence on platforms ChatGPT sources from (Yelp, TripAdvisor, BBB, Reddit)
-4. Pursue Chamber of Commerce and BBB membership (authority + verification signals)
-5. Create community involvement content (sponsorships, local events, partnerships)
-
----
-
-## DataForSEO Integration (Optional)
-
-Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
-
-If DataForSEO MCP tools are available, use `business_data_business_listings_search` for live GBP/business-listing data extraction and citation auditing across directories, and `serp_organic_live_advanced` for real-time local pack positions.
+Load `references/local-verticals.md` for the full Quick Wins, Medium Effort, and High Impact checklists. When recommending a review generation strategy, build a steady cadence (aim for no gaps longer than about 2 to 3 weeks). List Google's limits with it: no incentives, no gating, no pressure on the premises, no requested content or staff names, no staff quotas ("Asking for Reviews" in `local-seo-signals.md`)
 
 ---
 

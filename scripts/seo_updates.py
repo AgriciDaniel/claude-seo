@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -156,16 +157,12 @@ def _parse_since(since: str) -> date:
     shape, or an out-of-range month/day, raises ``ValueError`` with a message
     the CLI turns into a clean error instead of a traceback.
     """
-    parts = since.split("-")
-    try:
-        if len(parts) == 1:
-            return date(int(parts[0]), 1, 1)
-        if len(parts) == 2:
-            return date(int(parts[0]), int(parts[1]), 1)
-        if len(parts) == 3:
-            return date(int(parts[0]), int(parts[1]), int(parts[2]))
-    except ValueError:
-        pass
+    if re.fullmatch(r"[0-9]{4}(?:-[0-9]{1,2}){0,2}", since):
+        year, month, day = (since.split("-") + ["1", "1"])[:3]
+        try:
+            return date(int(year), int(month), int(day))
+        except ValueError:
+            pass
     raise ValueError(
         f"invalid --since value: {since!r} (expected yyyy, yyyy-mm, or yyyy-mm-dd)"
     )

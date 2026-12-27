@@ -121,7 +121,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from requests.exceptions import SSLError as RequestsSSLError
 
@@ -816,7 +816,7 @@ def _tls_failed_on(record: dict, host: str) -> bool:
 def _same_url(left: Optional[str], right: Optional[str]) -> Optional[bool]:
     if not left or not right:
         return None
-    a, b = urlparse(left), urlparse(right)
+    a, b = urlsplit(left), urlsplit(right)
     return ((a.scheme, a.netloc.lower(), a.path or "/", a.query)
             == (b.scheme, b.netloc.lower(), b.path or "/", b.query))
 

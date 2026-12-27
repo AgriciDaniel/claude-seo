@@ -38,7 +38,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 try:
     import requests
@@ -122,6 +122,7 @@ def fetch_page(
     max_time: Optional[float] = None,
     public_only: bool = False,
     extra_headers: Optional[dict[str, str]] = None,
+    redirect_hook: Optional[Callable] = None,
 ) -> dict:
     """
     Fetch a web page and return response details.
@@ -150,6 +151,7 @@ def fetch_page(
         public_only: For a URL taken from a page rather than chosen by the
             operator: ``CLAUDE_SEO_LOCAL_TARGETS`` is ignored, so only public
             addresses are fetched.
+        redirect_hook: Optional response hook for pacing redirect hops.
         extra_headers: Custom HTTP headers to include with the request. Sent
             only to the audited origin; stripped across redirects to other hosts.
             A ``User-Agent`` here wins over ``user_agent`` on that origin; a
@@ -228,6 +230,8 @@ def fetch_page(
             session_options["extra_headers"] = valid_extra
         with safe_requests_session(norm_url, **session_options) as session:
             session.max_redirects = max_redirects
+            if redirect_hook is not None:
+                session.hooks["response"].append(redirect_hook)
             response = session.get(
                 norm_url,
                 headers=headers,

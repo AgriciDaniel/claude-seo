@@ -1509,7 +1509,10 @@ def decode_body(raw: bytes, content_type: str = "") -> str:
 
     charset = _extract_charset_from_content_type(content_type)
     if charset:
-        return _decode_bytes(raw, charset)
+        try:
+            return raw.decode(charset, errors="replace")
+        except LookupError:
+            pass  # An unknown HTTP label does not override a usable meta charset.
 
     charset = _extract_meta_charset(raw)
     if charset:

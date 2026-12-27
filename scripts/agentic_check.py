@@ -239,8 +239,10 @@ def fetch(url: str, *, headers: Optional[dict] = None, timeout: int = 15) -> dic
     try:
         resp = safe_requests_get(url, timeout=timeout, headers=headers or {},
                                  allow_redirects=True, stream=True)
-        body = resp.raw.read(MAX_BODY + 1, decode_content=True) or b""
-        resp.close()
+        try:
+            body = resp.raw.read(MAX_BODY + 1, decode_content=True) or b""
+        finally:
+            resp.close()
     except URLSafetyError as exc:
         record["error"] = f"blocked by url_safety: {exc}"
         return record
@@ -1791,6 +1793,9 @@ def audit_well_known(root: str) -> tuple[list, dict]:
             row["soft_404"] = True
             status, fix = "warn", ("Returns HTML with 200. Serve a real 404 or the JSON "
                                    "document; soft 404s mislead discovery clients.")
+        elif rec["status"] == 200 and rec.get("truncated"):
+            row.update(truncated=True, valid_json=None)
+            status, fix = "info", f"Document exceeds {MAX_BODY} bytes. JSON validity is unknown."
         elif rec["status"] == 200 and json_depth_exceeds(rec["text"]):
             row["valid_json"] = False
             status, fix = "fail", f"Document is nested deeper than {MAX_JSON_DEPTH} levels."

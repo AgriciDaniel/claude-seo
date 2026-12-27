@@ -90,7 +90,8 @@ def _root() -> Path:
 def _plugin_version(root: Path) -> str:
     for manifest in (root / ".claude-plugin" / "plugin.json", root / "runtime-plugin.json"):
         try:
-            value = json.loads(manifest.read_text(encoding="utf-8")).get("version")
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            value = data.get("version") if isinstance(data, dict) else None
             if isinstance(value, str):
                 return value
         except (OSError, ValueError):

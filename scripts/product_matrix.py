@@ -636,7 +636,7 @@ class _Builder:
         self.products_over_cap = 0
         self._headers: dict[str, tuple[str, Any, Optional[str]]] = {}
         for key, (label, _aliases) in _CORE_COLUMNS.items():
-            self.columns[key] = {"key": key, "label": label, "kind": "core", "header_unit": None}
+            self.columns[key] = {"key": key, "label": label, "kind": "core", "header_units": set()}
 
     def warn(self, code: str, message: str, source: Optional[str] = None) -> None:
         """Count every warning; keep the first MAX_WARNING_EXAMPLES of each kind."""
@@ -662,18 +662,17 @@ class _Builder:
         key = norm_key(label)
         for core_key, (_label, aliases) in _CORE_COLUMNS.items():
             if not plain and key in aliases:
-                if header_unit and not self.columns[core_key]["header_unit"]:
-                    self.columns[core_key]["header_unit"] = header_unit
-                return core_key
+                key = core_key
+                break
         if key not in self.columns:
             if self.attribute_count >= MAX_ATTRIBUTES:
                 self.dropped_attributes.setdefault(key, None)
                 return None
             self.attribute_count += 1
             self.columns[key] = {"key": key, "label": clean_text(label), "kind": "attribute",
-                                 "header_unit": header_unit}
-        elif header_unit and not self.columns[key]["header_unit"]:
-            self.columns[key]["header_unit"] = header_unit
+                                 "header_units": set()}
+        if header_unit:
+            self.columns[key]["header_units"].add(header_unit)
         return key
 
     def classify(self, header: str) -> tuple[str, Any, Optional[str]]:
@@ -747,7 +746,7 @@ class _Builder:
         """Parse ``raw`` into the product's cell for ``column_key``.
 
         ``unit`` is a unit the source states explicitly for this value (a
-        JSON value object, a PropertyValue unitText). A unit written in the
+        field header, JSON value object, or PropertyValue unitText). A unit written in the
         value itself wins over the column header unit; neither is converted.
         """
         if column_key is None:
@@ -756,7 +755,7 @@ class _Builder:
         if column_key in product["cells"] and product["cells"][column_key]["status"] == "known":
             self.warn("duplicate_value", f"{product['name']!r}: second value for {label!r} ignored.", source)
             return
-        expected = clean_text(unit) if isinstance(unit, str) and unit.strip() else self.columns[column_key]["header_unit"]
+        expected = clean_text(unit) if isinstance(unit, str) and unit.strip() else None
         if isinstance(raw, (dict, list)):
             self.warn("unsupported_value", f"{product['name']!r}: nested value for {label!r} not read.", source)
             value, cell_unit, raw_text, issue = None, None, None, None
@@ -832,7 +831,7 @@ def _record_fields(builder: _Builder, product: dict, fields: list[tuple[str, Any
     currency = None
     currency_source = None
     for header, raw, source, explicit_unit in fields:
-        kind, target, _header_unit = builder.classify(header)
+        kind, target, header_unit = builder.classify(header)
         if kind == "name":
             continue
         if kind == "url":
@@ -849,7 +848,7 @@ def _record_fields(builder: _Builder, product: dict, fields: list[tuple[str, Any
                 if text and not _is_missing(text):
                     product["identifiers"][target] = text
             continue
-        builder.set_cell(product, target, raw, source, explicit_unit)
+        builder.set_cell(product, target, raw, source, explicit_unit or header_unit)
     if not currency:
         return
     for key, price in product["cells"].items():
@@ -892,14 +891,25 @@ def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[st
         except csv.Error:
             pass
         candidates += [d for d in (",", ";", "\t") if d not in candidates]
+    last_error: Optional[csv.Error] = None
+    parsed_any = False
     for candidate in candidates:
-        header_row = next(csv.reader(io.StringIO(text), delimiter=candidate), None)
+        try:
+            header_row = next(csv.reader(io.StringIO(text), delimiter=candidate, strict=True), None)
+        except csv.Error as exc:
+            if delimiter is not None:
+                raise
+            last_error = exc
+            continue
+        parsed_any = True
         if not header_row:
             raise InputError(f"{label}: empty CSV")
         headers = [clean_text(h) for h in header_row]
         name_index = _has_name_column(headers)
         if name_index is not None:
             return candidate, headers, name_index
+    if not parsed_any and last_error is not None:
+        raise last_error
     tried = " ".join(repr(d) for d in candidates)
     raise InputError(f"{label}: CSV needs a 'name', 'product' or 'model' column (delimiters tried: {tried})")
 
@@ -921,7 +931,7 @@ def read_csv(builder: _Builder, text: str, label: str, delimiter: Optional[str] 
 
 def _read_csv_rows(builder: _Builder, text: str, label: str, delimiter: Optional[str]) -> tuple[int, str]:
     delimiter, headers, name_index = _pick_delimiter(text, label, delimiter)
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
     next(reader, None)
     # Classify each header once; fields dropped by the attribute cap are skipped.
     active = [(i, h) for i, h in enumerate(headers)
@@ -1412,14 +1422,19 @@ def _read_jsonld_products(builder: _Builder, payload: Any, label: str, page: Opt
             if "AggregateOffer" in _node_types(offer) and offer.get("price") is None:
                 low, high = offer.get("lowPrice"), offer.get("highPrice")
                 if low is not None or high is not None:
-                    text = " to ".join(str(v) for v in (low, high) if v is not None)
+                    if low is None:
+                        text = f"up to {high}"
+                    elif high is None:
+                        text = f"from {low}"
+                    else:
+                        text = f"{low} to {high}"
                     builder.set_cell(product, "price", f"{text} {currency}".strip() if currency else text, osrc)
             else:
                 price, pcur = offer.get("price"), currency
                 if price is None:
                     for spec in _as_dicts(offer.get("priceSpecification")):
                         spec = resolve(spec)
-                        if spec.get("price") is None:
+                        if spec.get("price") is None or spec.get("validForMemberTier"):
                             continue
                         kind = _not_selling_price_type(spec.get("priceType"))
                         if kind:
@@ -1653,6 +1668,9 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
             cells.append(cell)
         known = [c for c in cells if c["status"] == "known"]
         numeric = [c for c in known if isinstance(c["value"], (int, float)) and not isinstance(c["value"], bool)]
+        # Shared labels are display metadata only. Each row uses its own header.
+        stated = column["header_units"]
+        header_unit = next(iter(stated)) if len(stated) == 1 else None
         units = {c["unit"] for c in numeric}
         unit = None
         if numeric and len(units) == 1 and None not in units:
@@ -1661,16 +1679,16 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
             # column definition itself (CSV header, JSON unit) states it.
             # Otherwise each cell keeps its own unit next to its value.
             only = next(iter(units))
-            if len(numeric) == len(known) or only == column["header_unit"]:
+            if len(numeric) == len(known) or only == header_unit:
                 unit = only
         if len(units) > 1:
             builder.warn("mixed_units", f"Column {column['label']!r} mixes units "
                          f"{sorted(u or 'none' for u in units)}; each cell shows its own unit, nothing converted.")
         label = column["label"]
-        if unit is None and column["header_unit"] and any(not _is_number(c["value"]) for c in known):
+        if unit is None and header_unit and any(not _is_number(c["value"]) for c in known):
             # The header states a unit but the cells are not all numbers in
             # it ("39.990" under "Preis (EUR)"): keep the stated unit visible.
-            label = _with_unit(label, column["header_unit"])
+            label = _with_unit(label, header_unit)
         out_column = {
             "key": column["key"],
             "label": label,

@@ -86,6 +86,7 @@ MAX_H1_CHARS = 512
 MAX_H1_COUNT = 10
 MAX_ROBOTS_ERROR_CHARS = 200
 ROBOTS_OK = "ok"
+ROBOTS_RATE_LIMITED = "rate_limited"
 ROBOTS_UNAVAILABLE_4XX = "unavailable_4xx"
 ROBOTS_UNREACHABLE = "unreachable_disallow_all"
 ROBOTS_SERVER_ERROR = "server_error_disallow_all"
@@ -468,7 +469,7 @@ def _fetch_with_redirects(
     allowed_host: str,
     allowed_scheme: str = "",
     allowed_port: Optional[int] = None,
-    robots_parser: Optional[_RobotsGate] = None,
+    robots_allow: Optional[Callable[[str], bool]] = None,
     timeout: int,
     max_bytes: int,
     deadline: float,
@@ -515,7 +516,14 @@ def _fetch_with_redirects(
                     "chain": chain,
                     "error": None,
                 }
-            next_url = urljoin(current, location)
+            try:
+                next_url = urljoin(current, location)
+            except ValueError as exc:
+                return {
+                    "status": status, "final_url": current, "headers": res.get("headers", {}),
+                    "body": b"", "redirect_hops": hops, "chain": chain,
+                    "error": f"invalid redirect location: {exc}",
+                }
             next_host = _norm_host(next_url)
             if not _is_same_site_url(
                 next_url,
@@ -533,7 +541,7 @@ def _fetch_with_redirects(
                     "chain": chain + [next_url],
                     "error": f"cross-origin or scheme/port redirect refused: {next_host or next_url}",
                 }
-            if robots_parser is not None and not robots_parser.can_fetch(ROBOTS_USER_AGENT, next_url):
+            if hops < max_redirects and robots_allow is not None and not robots_allow(next_url):
                 return {
                     "status": status,
                     "final_url": current,
@@ -593,7 +601,7 @@ def _parse_robots(
 ) -> tuple[urllib.robotparser.RobotFileParser, list[str], dict[str, Any]]:
     """Fetch and parse /robots.txt, returning (RobotFileParser, declared_sitemaps, outcome).
 
-    Per RFC 9309 section 2.3.1: a 4xx response means no rules (allow), while an
+    A 429 pauses this origin. Other 4xx responses mean no rules (allow), while an
     HTTP 5xx response or an unreachable file (network error, timeout, refused or
     excessive redirects) fails closed (disallow crawling). ``outcome`` records
     which case applied as {"status", "http_status", "error"}, and
@@ -624,6 +632,11 @@ def _parse_robots(
         "error": str(error)[:MAX_ROBOTS_ERROR_CHARS] if error else None,
         "sitemaps_capped": False,
     }
+    if status == 429:
+        outcome["status"] = ROBOTS_RATE_LIMITED
+        outcome["retry_after"] = _header_get(res.get("headers", {}), "Retry-After")[:MAX_ROBOTS_ERROR_CHARS] or None
+        rp.parse(["User-agent: *", "Disallow: /"])
+        return rp, declared_sitemaps, outcome
     if status is not None and 500 <= status <= 599:
         outcome["status"] = ROBOTS_SERVER_ERROR
         rp.parse(["User-agent: *", "Disallow: /"])
@@ -992,19 +1005,33 @@ def crawl_site(
     start_scheme, start_port = _url_scheme_and_port(fetch_start)
     start_origin = _origin_of(fetch_start)
 
-    # Fetch and parse /robots.txt on the entry origin BEFORE fetching start_url.
-    rp, declared_sitemaps, robots_outcome = _parse_robots(
-        start_origin,
-        canonical_host=start_host,
-        canonical_scheme=start_scheme,
-        canonical_port=start_port,
-        timeout=bounded_timeout,
-        deadline=deadline,
-        fetcher=fetcher,
-    )
+    # Only page requests consult this cache. Fetching robots.txt itself must
+    # never recurse into the page redirect policy.
+    gates: dict[str, tuple[_RobotsGate, list[str], dict[str, Any]]] = {}
 
-    robots = _RobotsGate(rp, custom_user_agent)
+    def _rules(origin: str):
+        if origin not in gates:
+            scheme, port = _url_scheme_and_port(origin)
+            parser, sitemaps, outcome = _parse_robots(
+                origin,
+                canonical_host=_norm_host(origin),
+                canonical_scheme=scheme,
+                canonical_port=port,
+                timeout=bounded_timeout,
+                deadline=deadline,
+                fetcher=fetcher,
+            )
+            gates[origin] = _RobotsGate(parser, custom_user_agent), sitemaps, outcome
+        return gates[origin]
 
+    def _allowed_by_origin(url: str) -> bool:
+        gate, _, _ = _rules(_origin_of(url))
+        norm = normalize_url(url)
+        return gate.can_fetch(ROBOTS_USER_AGENT, url) and (
+            not norm or norm == url or gate.can_fetch(ROBOTS_USER_AGENT, norm)
+        )
+
+    robots, declared_sitemaps, robots_outcome = _rules(start_origin)
     first_res: Optional[dict[str, Any]] = None
     if robots.can_fetch(ROBOTS_USER_AGENT, fetch_start) and robots.can_fetch(ROBOTS_USER_AGENT, norm_start):
         # Probe the entry URL so apex <-> www canonical host is established.
@@ -1013,7 +1040,7 @@ def crawl_site(
             allowed_host=start_host,
             allowed_scheme=start_scheme,
             allowed_port=start_port,
-            robots_parser=robots,
+            robots_allow=_allowed_by_origin,
             timeout=bounded_timeout,
             max_bytes=MAX_PAGE_BYTES,
             deadline=deadline,
@@ -1023,17 +1050,10 @@ def crawl_site(
         canonical_host = _norm_host(initial_final_norm) or start_host
         canonical_scheme, canonical_port = _url_scheme_and_port(initial_final_norm)
         canonical_origin = _origin_of(initial_final_norm)
-        if canonical_origin != start_origin:
-            rp, declared_sitemaps, robots_outcome = _parse_robots(
-                canonical_origin,
-                canonical_host=canonical_host,
-                canonical_scheme=canonical_scheme,
-                canonical_port=canonical_port,
-                timeout=bounded_timeout,
-                deadline=deadline,
-                fetcher=fetcher,
-            )
-            robots = _RobotsGate(rp, custom_user_agent)
+        if first_res.get("robots_blocked"):
+            _, _, robots_outcome = _rules(_origin_of(first_res["chain"][-1]))
+        elif canonical_origin != start_origin:
+            _, declared_sitemaps, robots_outcome = _rules(canonical_origin)
     else:
         initial_final_norm = norm_start
         canonical_host = start_host
@@ -1074,9 +1094,7 @@ def crawl_site(
     def _robots_allows(target_norm: str, target_fetch: str) -> bool:
         key = (target_norm, target_fetch)
         if key not in robots_decisions:
-            robots_decisions[key] = robots.can_fetch(ROBOTS_USER_AGENT, target_fetch) and (
-                target_fetch == target_norm or robots.can_fetch(ROBOTS_USER_AGENT, target_norm)
-            )
+            robots_decisions[key] = _allowed_by_origin(target_fetch)
         return robots_decisions[key]
 
     def _record_and_expand(page_url: str, depth: int, res: dict[str, Any]) -> None:
@@ -1272,10 +1290,7 @@ def crawl_site(
     if first_res is None or first_res.get("robots_blocked"):
         robots_blocked.add(norm_start)
     else:
-        initial_urls_to_check = [fetch_start, norm_start, initial_final_norm] + list(
-            first_res.get("chain") or []
-        )
-        if all(robots.can_fetch(ROBOTS_USER_AGENT, u) for u in initial_urls_to_check):
+        if _allowed_by_origin(initial_final_norm):
             queued.add(norm_start)
             queued.add(initial_final_norm)
             _record_and_expand(norm_start, 0, first_res)
@@ -1301,7 +1316,7 @@ def crawl_site(
             allowed_host=canonical_host,
             allowed_scheme=canonical_scheme,
             allowed_port=canonical_port,
-            robots_parser=robots,
+            robots_allow=_allowed_by_origin,
             timeout=bounded_timeout,
             max_bytes=MAX_PAGE_BYTES,
             deadline=deadline,
@@ -1436,6 +1451,9 @@ def crawl_site(
         for rec in reps_by_final.values()
         if bool(rec["_is_html"]) and rec["status"] is not None and 200 <= rec["status"] < 300
     )
+    inaccessible_pages = sum(rec["status"] in (401, 403) for rec in pages_by_url.values())
+    robots_limit = next((o for _, _, o in gates.values() if o["status"] == ROBOTS_RATE_LIMITED), None)
+    rate_limited = rate_limited or robots_limit is not None
     has_rate_limit_or_5xx = any(
         rec["status"] is not None and (rec["status"] == 429 or rec["status"] >= 500)
         for rec in pages_by_url.values()
@@ -1454,6 +1472,7 @@ def crawl_site(
     crawl_complete = bool(
         not truncated
         and errors_count == 0
+        and not inaccessible_pages
         and not has_rate_limit_or_5xx
         and html_2xx_count > 0
         and not sitemap_outcome["errors"]
@@ -1503,7 +1522,9 @@ def crawl_site(
     ]
 
     crawl_blocked_reason: Optional[str] = None
-    if robots_outcome["status"] in (ROBOTS_UNREACHABLE, ROBOTS_SERVER_ERROR):
+    if robots_outcome["status"] == ROBOTS_RATE_LIMITED:
+        crawl_blocked_reason = "robots.txt returned HTTP 429. Crawling this origin stopped."
+    elif robots_outcome["status"] in (ROBOTS_UNREACHABLE, ROBOTS_SERVER_ERROR):
         http_note = (
             f"HTTP {robots_outcome['http_status']}"
             if robots_outcome["http_status"] is not None
@@ -1534,6 +1555,8 @@ def crawl_site(
             "robots_skipped": len(robots_blocked - set(pages_by_url)),
             "robots_status": robots_outcome["status"],
             "robots_http_status": robots_outcome["http_status"],
+            "robots_retry_after": robots_limit.get("retry_after") if robots_limit else None,
+            "inaccessible_pages": inaccessible_pages,
             "robots_error": robots_outcome["error"],
             "crawl_blocked_reason": crawl_blocked_reason,
             "errors_count": errors_count,

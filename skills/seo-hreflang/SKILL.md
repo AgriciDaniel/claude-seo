@@ -163,7 +163,7 @@ Set via server configuration or CDN rules.
 ### Method 3: XML Sitemap (Recommended for large sites)
 Best for: Sites with many language variants, cross-domain setups, or 50+ pages.
 
-See Hreflang Sitemap Generation section below.
+Load `references/xml-sitemap-example.md` for the full XML template and rules (`xmlns:xhtml`, full bidirectional `<xhtml:link>` set per `<url>`, split at 50,000 URLs or 50MB uncompressed).
 
 ### Method Comparison
 | Method | Best For | Pros | Cons |
@@ -174,70 +174,18 @@ See Hreflang Sitemap Generation section below.
 
 ## Hreflang Generation
 
-### Process
-1. **Detect languages**: Scan site for language indicators (URL path, subdomain, TLD, HTML lang attribute)
-2. **Map page equivalents**: Match corresponding pages across languages/regions
-3. **Validate language codes**: Verify all codes against ISO 639-1 and ISO 3166-1
-4. **Generate tags**: Create hreflang tags for each page including self-referencing
-5. **Verify return tags**: Confirm all relationships are bidirectional
-6. **Add x-default**: Set fallback for each page set
-7. **Output**: Generate implementation code (HTML, HTTP headers, or sitemap XML)
-
-## Hreflang Sitemap Generation
-
-### Sitemap with Hreflang
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <url>
-    <loc>https://example.com/page</loc>
-    <xhtml:link rel="alternate" hreflang="en-US" href="https://example.com/page" />
-    <xhtml:link rel="alternate" hreflang="fr" href="https://example.com/fr/page" />
-    <xhtml:link rel="alternate" hreflang="de" href="https://example.de/page" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://example.com/page" />
-  </url>
-  <url>
-    <loc>https://example.com/fr/page</loc>
-    <xhtml:link rel="alternate" hreflang="en-US" href="https://example.com/page" />
-    <xhtml:link rel="alternate" hreflang="fr" href="https://example.com/fr/page" />
-    <xhtml:link rel="alternate" hreflang="de" href="https://example.de/page" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://example.com/page" />
-  </url>
-</urlset>
-```
-
-Key rules:
-- Include the `xmlns:xhtml` namespace declaration
-- Every `<url>` entry must include ALL language alternates (including itself)
-- Each alternate must appear as a separate `<url>` entry with its own full set
-- Split at whichever comes first: 50,000 URLs or 50MB uncompressed per sitemap file
+1. Detect languages (URL path, subdomain, TLD, HTML `lang`) and map page equivalents across locales.
+2. Validate all codes against ISO 639-1 and ISO 3166-1 Alpha-2.
+3. Generate tags per page including self-referencing, verified bidirectional return links, and `x-default`.
+4. Output HTML `<link>` tags, HTTP `Link` headers, or `hreflang-sitemap.xml` (`references/xml-sitemap-example.md`).
 
 ## Output
 
-### Hreflang Validation Report
-
-#### Summary
-- Total pages scanned: XX
-- Language variants detected: XX
-- Issues found: XX (Critical: X, High: X, Medium: X, Low: X)
-
-#### Validation Results
-| Language | URL | Self-Ref | Return Tags | x-default | Status |
-|----------|-----|----------|-------------|-----------|--------|
-| en-US | https://... | ✅ | ✅ | ✅ | ✅ |
-| fr | https://... | ❌ | ⚠️ | ✅ | ❌ |
-| de | https://... | ✅ | ❌ | ✅ | ❌ |
-
-### Generated Hreflang Tags
-- HTML `<link>` tags (if HTML method chosen)
-- HTTP header values (if header method chosen)
-- `hreflang-sitemap.xml` (if sitemap method chosen)
-
-### Recommendations
-- Missing implementations to add
-- Incorrect codes to fix
-- Method migration suggestions (e.g., HTML to sitemap for scale)
+Report:
+- **Summary:** total pages scanned, language variants detected, and issue counts (Critical / High / Medium / Low).
+- **Validation table:** Language, URL, Self-Ref, Return Tags, x-default, Status.
+- **Generated tags:** HTML `<link>` tags, HTTP headers, or `hreflang-sitemap.xml` per chosen method.
+- **Recommendations:** missing tags, invalid code fixes, and scale-driven method migrations (e.g., HTML to sitemap).
 
 ## Cultural Adaptation Assessment
 
@@ -290,6 +238,7 @@ reference tables per locale.
 ## Reference Files
 
 Load on-demand as needed (do NOT load all at startup):
+- `references/xml-sitemap-example.md`: Full XML hreflang sitemap template and split/namespace rules
 - `references/cultural-profiles.md`: DACH, Francophone, Hispanic, Japanese cultural adaptation profiles
 - `references/locale-formats.md`: Number, date, currency, address, phone format tables per locale
 - `references/content-parity.md`: Content parity audit methodology and scoring

@@ -371,6 +371,13 @@ def get_link_counts(
     targets = {}
     while page < total_pages and page < max_pages:
         response = _bing_request("GetLinkCounts", api_key, {"siteUrl": normalized, "page": page})
+        payload = _bing_payload(response.get("data"))
+        links = payload.get("Links")
+        if response.get("status") == "success" and not isinstance(links, list):
+            response = {
+                "status": "error", "data": None, "error": "GetLinkCounts returned invalid Links",
+                "metadata": _metadata("GetLinkCounts"),
+            }
         if response.get("status") != "success":
             if page == 0:
                 return response
@@ -388,11 +395,7 @@ def get_link_counts(
                 "error": None,
                 "metadata": _metadata("GetLinkCounts"),
             }
-        payload = _bing_payload(response.get("data"))
-        links = payload.get("Links", [])
-        if not isinstance(links, list):
-            links = []
-        total_pages = max(1, _bounded_int(payload.get("TotalPages"), 1))
+        total_pages = max(total_pages, _bounded_int(payload.get("TotalPages")))
         for item in links:
             if isinstance(item, dict) and item.get("Url"):
                 targets[item["Url"]] = _bounded_int(item.get("Count"))

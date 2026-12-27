@@ -114,58 +114,67 @@ import re
 import sys
 import time
 from collections import Counter
-from typing import Any, Optional
+from functools import cache
+from importlib import import_module
+from typing import TYPE_CHECKING, Any, Optional
 
-from bs4 import BeautifulSoup
+if TYPE_CHECKING:
+    from bs4 import BeautifulSoup
 
-# Optional native dependencies. Each is checked lazily so callers that
-# only need raw-mode (mode='never') don't pay the import cost.
-try:
-    from playwright.sync_api import (
-        TimeoutError as PlaywrightTimeout,
-    )
-    from playwright.sync_api import (
-        sync_playwright,
-    )
-except ImportError:  # pragma: no cover - exercised in environments without playwright
-    sync_playwright = None
 
-    class PlaywrightTimeout(Exception):  # type: ignore[no-redef]
-        """Placeholder when playwright is not installed."""
+class _MissingPlaywrightTimeout(Exception):
+    """Placeholder when Playwright is unavailable."""
 
-try:
-    import trafilatura
-except ImportError:  # pragma: no cover
-    trafilatura = None
 
-try:
-    from htmldate import find_date
-except ImportError:  # pragma: no cover
-    find_date = None
+_OPTIONAL = {
+    "sync_playwright": ("playwright.sync_api", "sync_playwright"),
+    "PlaywrightTimeout": ("playwright.sync_api", "TimeoutError"),
+    "trafilatura": ("trafilatura", None),
+    "find_date": ("htmldate", "find_date"),
+}
+
+
+@cache
+def __getattr__(name):
+    if name in {"PageNotLoadedError", "chromium_sandboxed", "guarded_chromium", "require_public_page"}:
+        return getattr(import_module("browser_proxy"), name)
+    if name in {
+        "MAX_PAGE_BYTES", "URLSafetyError", "decode_body", "make_safe_playwright_route_handler",
+        "new_guarded_context", "parse_header_option", "read_bounded", "safe_requests_get",
+        "validate_custom_headers", "validate_url_strict",
+    }:
+        return getattr(import_module("url_safety"), name)
+    if name not in _OPTIONAL:
+        raise AttributeError(name)
+    module, attr = _OPTIONAL[name]
+    try:
+        dependency = import_module(module)
+        return getattr(dependency, attr) if attr else dependency
+    except (ImportError, AttributeError):
+        return _MissingPlaywrightTimeout if name == "PlaywrightTimeout" else None
+
+
+def _dep(name):
+    # Explicit module overrides, including None, take precedence.
+    return globals()[name] if name in globals() else __getattr__(name)
+
 
 # Reuse the canonical safety module.
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 import output_file  # noqa: E402
-from browser_proxy import (  # noqa: E402
-    PageNotLoadedError,
-    chromium_sandboxed,
-    guarded_chromium,
-    require_public_page,
-)
-from url_safety import (  # noqa: E402  (sys.path massage above is intentional)
-    MAX_PAGE_BYTES,
-    URLSafetyError,
-    decode_body,
-    make_safe_playwright_route_handler,
-    new_guarded_context,
-    parse_header_option,
-    read_bounded,
-    safe_requests_get,
-    validate_custom_headers,
-    validate_url_strict,
-)
+
+if __spec__ is None and __name__ != "__main__":
+    # runpy.run_path() returns the globals dict without triggering module __getattr__.
+    for _lazy_name in (
+        "PageNotLoadedError", "chromium_sandboxed", "guarded_chromium", "require_public_page",
+        "MAX_PAGE_BYTES", "URLSafetyError", "decode_body", "make_safe_playwright_route_handler",
+        "new_guarded_context", "parse_header_option", "read_bounded", "safe_requests_get",
+        "validate_custom_headers", "validate_url_strict",
+        *_OPTIONAL,
+    ):
+        globals()[_lazy_name] = __getattr__(_lazy_name)
 
 # Returned as ``error`` when custom headers meet a mode that may launch the
 # browser. fetch_page.py relays it for its own --render flag.
@@ -303,6 +312,8 @@ def _extract_json_ld(
         return result
 
     if soup is None:
+        from bs4 import BeautifulSoup
+
         soup = BeautifulSoup(html, "html.parser")
     scripts = [
         script for script in soup.find_all("script")
@@ -394,6 +405,8 @@ def _gap_signals(html: str) -> tuple[dict, dict]:
     work out what exists only after rendering. Raw and rendered HTML go
     through the same code, so the two sides are counted the same way.
     """
+    from bs4 import BeautifulSoup
+
     soup = BeautifulSoup(html or "", "html.parser")
 
     # Dicts keep first-seen order and make de-duplication linear, so a page
@@ -583,29 +596,42 @@ def js_gap_reasons(gap: Optional[dict]) -> list[str]:
 
 def _wait_for_dom_stability(page, timeout_ms: int) -> bool:  # type: ignore[no-untyped-def]
     """Wait up to five seconds for meaningful body text and a stable DOM."""
-    budget_ms = max(250, min(timeout_ms, 5000))
+    budget_ms = max(0, min(timeout_ms, 5000))
+    deadline = time.monotonic() + budget_ms / 1000
     previous = None
-    stable_samples = 0
-    elapsed_ms = 0
-    while elapsed_ms < budget_ms:
+    stable_samples = waited_ms = 0
+    expression = (
+        "() => ["
+        "(document.body && document.body.innerText || '').trim().length,"
+        "document.querySelectorAll('*').length"
+        "]"
+    )
+    while waited_ms < budget_ms:
+        remaining = int((deadline - time.monotonic()) * 1000)
+        if remaining <= 0:
+            break
         try:
-            signature = tuple(page.evaluate(
-                "() => ["
-                "(document.body && document.body.innerText || '').trim().length,"
-                "document.querySelectorAll('*').length"
-                "]"
-            ))
+            if hasattr(page, "locator"):
+                sample = page.locator("html").evaluate(expression, timeout=remaining)
+            else:
+                sample = page.evaluate(expression)
+            signature = tuple(sample)
+            if time.monotonic() >= deadline:
+                return False
+            if signature == previous and signature[0] >= 100:
+                stable_samples += 1
+                if stable_samples >= 2:
+                    return True
+            else:
+                stable_samples = 0
+            previous = signature
+            pause = min(250, budget_ms - waited_ms, int((deadline - time.monotonic()) * 1000))
+            if pause <= 0:
+                break
+            page.wait_for_timeout(pause)
+            waited_ms += pause
         except Exception:
             return False
-        if signature == previous and signature[0] >= 100:
-            stable_samples += 1
-            if stable_samples >= 2:
-                return True
-        else:
-            stable_samples = 0
-        previous = signature
-        page.wait_for_timeout(250)
-        elapsed_ms += 250
     return False
 
 
@@ -753,6 +779,11 @@ def render_page(
         result["error"] = f"Invalid viewport: {viewport!r}"
         return result
 
+    URLSafetyError = _dep("URLSafetyError")
+    decode_body = _dep("decode_body")
+    validate_url_strict = _dep("validate_url_strict")
+    safe_requests_get = _dep("safe_requests_get")
+    read_bounded = _dep("read_bounded")
     # Custom headers go on the raw HTTP path only. The headless browser does
     # not send them: Playwright cannot attach a header to one origin's
     # requests without fetching them itself from the driver, outside the
@@ -763,7 +794,7 @@ def render_page(
         result["error"] = HEADERS_NEED_RAW_MODE
         return result
     try:
-        valid_extra = validate_custom_headers(extra_headers) if extra_headers else None
+        valid_extra = _dep("validate_custom_headers")(extra_headers) if extra_headers else None
     except ValueError as exc:
         result["error"] = f"invalid header: {exc}"
         return result
@@ -780,6 +811,7 @@ def render_page(
     try:
         resp = safe_requests_get(
             norm_url,
+            headers={"User-Agent": user_agent} if user_agent else {},
             extra_headers=valid_extra,
             timeout=30,
             allow_redirects=True,
@@ -788,7 +820,7 @@ def render_page(
         # Streamed so the body is read under the cap; .content must not be
         # read after this.
         try:
-            raw, result["too_large"] = read_bounded(resp, MAX_PAGE_BYTES)
+            raw, result["too_large"] = read_bounded(resp, _dep("MAX_PAGE_BYTES"))
         finally:
             resp.close()
         result["raw_content"] = decode_body(raw, resp.headers.get("Content-Type", ""))
@@ -827,6 +859,8 @@ def render_page(
             result["headers"] = raw_headers
             result["raw_fallback_available"] = True
 
+        sync_playwright = _dep("sync_playwright")
+        PlaywrightTimeout = _dep("PlaywrightTimeout")
         if sync_playwright is None:
             result["error"] = (
                 "playwright is required for rendered mode. "
@@ -836,14 +870,18 @@ def render_page(
             _keep_raw_on_render_failure()
             return result
 
+        PageNotLoadedError = _dep("PageNotLoadedError")
+        guarded_chromium = _dep("guarded_chromium")
+        new_guarded_context = _dep("new_guarded_context")
+        require_public_page = _dep("require_public_page")
         vp = VIEWPORTS[viewport]
         blocked = set(block_resources or [])
-        route_handler = make_safe_playwright_route_handler(blocked)
+        route_handler = _dep("make_safe_playwright_route_handler")(blocked)
         start = time.monotonic()
 
         try:
             with sync_playwright() as p, guarded_chromium(p.chromium, norm_url) as browser:
-                result["sandbox"] = chromium_sandboxed(browser)
+                result["sandbox"] = _dep("chromium_sandboxed")(browser)
                 context = new_guarded_context(
                     browser,
                     route_handler,
@@ -950,6 +988,8 @@ def render_page(
 
     # Step 2: content extraction (works on either raw or rendered HTML).
     if extract_content and result["content"]:
+        trafilatura = _dep("trafilatura")
+        find_date = _dep("find_date")
         if trafilatura is not None:
             try:
                 result["extracted_text"] = trafilatura.extract(
@@ -1110,7 +1150,7 @@ def _cli() -> None:
     extra_headers: dict[str, str] = {}
     for raw_header in args.header:
         try:
-            name, val = parse_header_option(raw_header)
+            name, val = _dep("parse_header_option")(raw_header)
         except ValueError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             sys.exit(2)

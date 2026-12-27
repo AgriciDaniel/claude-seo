@@ -153,16 +153,21 @@ def _title_cores(title: str) -> list[str]:
 
 
 def _echoed_core(title: str, description_n: str) -> str | None:
-    """The part of the title the description opens with, or None.
+    """The normalized title prefix the description opens with, or None.
 
     The longest part repeated in full wins. A part whose first
     ``_ECHO_PREFIX_CHARS`` characters match also counts, so a cut title is found.
     """
-    cores = [c for c in _title_cores(title) if len(_normalise(c)) >= _MIN_TITLE_CHARS]
-    full = [c for c in cores if f"{description_n} ".startswith(f"{_normalise(c)} ")]
-    if full:
-        return full[-1]
-    return next((c for c in cores if description_n.startswith(_normalise(c)[:_ECHO_PREFIX_CHARS])), None)
+    cores = [_normalise(c) for c in _title_cores(title)]
+    eligible = [c for c in cores if len(c) >= _MIN_TITLE_CHARS]
+    for core in reversed(eligible):
+        if f"{description_n} ".startswith(f"{core} "):
+            return core
+    for core in eligible:
+        prefix = core[:_ECHO_PREFIX_CHARS]
+        if description_n.startswith(prefix):
+            return prefix
+    return None
 
 
 def _finding(signal_id: str, severity: str, message: str, recommendation: str) -> dict:
@@ -176,7 +181,13 @@ def _finding(signal_id: str, severity: str, message: str, recommendation: str) -
 
 def _echo_remainder(core: str, description: str) -> str:
     """What the description says after it finishes restating the title."""
-    return description[len(core):].strip(" -–—:|.")
+    # Count matched letters and digits. Separators may differ in length.
+    remaining = len(core.replace(" ", ""))
+    for index, char in enumerate(description):
+        remaining -= len(_normalise(char))
+        if remaining == 0:
+            return description[index + 1:].strip(" -" + chr(0x2013) + chr(0x2014) + ":|.")
+    return ""
 
 
 def analyse(title: str, description: str, url: str | None = None) -> dict:

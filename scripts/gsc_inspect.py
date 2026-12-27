@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 import time
+from functools import cache
 
 try:
     from googleapiclient.discovery import build
@@ -72,7 +73,13 @@ def inspect_url(
         Dictionary with inspection results including index status,
         crawl info, canonical, and rich results.
     """
+    return _inspect_url(inspection_url, site_url, language_code, _build_inspection_service)
+
+
+def _inspect_url(inspection_url: str, site_url: str, language_code: str, get_service) -> dict:
     result = {
+        "rate_limited": False,
+        "retry_after": None,
         "url": inspection_url,
         "property": site_url,
         "index_status": None,
@@ -88,7 +95,7 @@ def inspect_url(
         result["error"] = "URL rejected: only public http/https URLs are accepted (SSRF protection)"
         return result
 
-    service = _build_inspection_service()
+    service = get_service()
     if not service:
         result["error"] = "Could not build GSC service. Check service account credentials."
         return result
@@ -110,6 +117,8 @@ def inspect_url(
                 "Console > Settings > Users and permissions."
             )
         elif status == 429:
+            result["rate_limited"] = True
+            result["retry_after"] = e.resp.get("retry-after") or e.resp.get("Retry-After")
             result["error"] = (
                 f"Rate limit exceeded. URL Inspection: {QPM_LIMIT} QPM / {DAILY_LIMIT} QPD per site."
             )
@@ -179,6 +188,9 @@ def inspect_url(
     return result
 
 
+_DEFAULT_INSPECT_URL = inspect_url
+
+
 def batch_inspect(
     urls: list,
     site_url: str,
@@ -201,6 +213,8 @@ def batch_inspect(
     result = {
         "property": site_url,
         "requested_total": len(urls),
+        "rate_limited": False,
+        "retry_after": None,
         "total": 0,
         "results": [],
         "summary": {
@@ -219,12 +233,17 @@ def batch_inspect(
         )
         urls = urls[:DAILY_LIMIT]
 
-    result["total"] = len(urls)
+    # Resolve the service only after the first URL passes validation.
+    get_service = cache(_build_inspection_service) if inspect_url is _DEFAULT_INSPECT_URL else None
     for i, url in enumerate(urls):
         print(f"Inspecting [{i + 1}/{len(urls)}]: {url}", file=sys.stderr)
 
-        inspection = inspect_url(url, site_url, language_code)
+        if get_service is None:
+            inspection = inspect_url(url, site_url, language_code)
+        else:
+            inspection = _inspect_url(url, site_url, language_code, get_service)
         result["results"].append(inspection)
+        result["total"] = len(result["results"])
 
         verdict = inspection.get("verdict", "")
         if inspection.get("error"):
@@ -236,7 +255,9 @@ def batch_inspect(
         else:
             result["summary"]["neutral"] += 1
 
-        # Rate limiting
+        if inspection.get("rate_limited"):
+            result.update(rate_limited=True, retry_after=inspection.get("retry_after"), error=inspection["error"])
+            break
         if i < len(urls) - 1:
             time.sleep(delay)
 

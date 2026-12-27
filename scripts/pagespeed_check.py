@@ -15,6 +15,7 @@ Usage:
 import argparse
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -213,10 +214,17 @@ def run_pagespeed(
         result["error"] = f"Request failed: {redact_google_api_key(e)}"
         return result
 
+    if not isinstance(data, dict):
+        result["error"] = "Invalid PageSpeed response, expected a JSON object."
+        return result
     result["analysis_timestamp"] = data.get("analysisUTCTimestamp")
 
     # Lighthouse scores
+    # PSI may return field data alone. An explicit null is a failed lab result.
     lr = data.get("lighthouseResult", {})
+    if not isinstance(lr, dict):
+        result["error"] = "Invalid lighthouseResult in PageSpeed response."
+        lr = {}
     # Record which Lighthouse build PSI ran, so reports can cite it instead of
     # assuming the latest stable release.
     result["lighthouse_version"] = lr.get("lighthouseVersion")
@@ -429,6 +437,7 @@ def query_crux(
         )
 
         if resp.status_code == 404:
+            result["http_status"] = 404
             target_type = "origin" if is_origin else "URL"
             result["error"] = (
                 f"No CrUX data for this {target_type}. "
@@ -512,6 +521,7 @@ def combined_check(
     url: str,
     api_key: Optional[str] = None,
     strategy: str = "both",
+    form_factor: Optional[str] = None,
 ) -> dict:
     """
     Run combined PSI + CrUX check.
@@ -520,38 +530,44 @@ def combined_check(
         url: URL to analyze.
         api_key: Google API key.
         strategy: 'mobile', 'desktop', or 'both'.
+        form_factor: Optional CrUX device filter.
 
     Returns:
         Dictionary with PSI results (per strategy) and CrUX field data.
     """
-    result = {
-        "url": url,
-        "psi": {},
-        "crux": None,
-        "error": None,
-    }
+    return _run_checks(url, strategy, api_key, include_crux=True, form_factor=form_factor)
 
-    strategies = ["mobile", "desktop"] if strategy == "both" else [strategy]
 
-    for strat in strategies:
-        psi_result = run_pagespeed(url, strategy=strat, api_key=api_key)
-        result["psi"][strat] = psi_result
-        if psi_result.get("error"):
-            result["error"] = psi_result["error"]
-
-    # CrUX (separate call for accurate field data)
-    if api_key:
-        crux_result = query_crux(url, api_key)
-        result["crux"] = crux_result
-        # Also try origin-level if URL-level has no data
-        if crux_result.get("error") and "insufficient" in crux_result.get("error", ""):
-            parsed = urlparse(url)
+def _crux_with_fallback(url, api_key, form_factor):
+    options = {"form_factor": form_factor} if form_factor else {}
+    result = query_crux(url, api_key, **options)
+    if result.get("http_status") == 404:
+        parsed = urlparse(url)
+        if parsed.path not in ("", "/") or parsed.query:
             origin = f"{parsed.scheme}://{parsed.netloc}"
-            origin_result = query_crux(origin, api_key)
-            if not origin_result.get("error"):
-                result["crux"] = origin_result
-                result["crux"]["note"] = "URL-level data unavailable; showing origin-level data"
+            fallback = query_crux(origin, api_key, **options)
+            if not fallback.get("error"):
+                fallback["note"] = "URL-level data unavailable; showing origin-level data"
+                return fallback
+    return result
 
+
+def _run_checks(url, strategy, api_key, *, include_crux=False, form_factor=None):
+    result = {"psi": {}, "error": None}
+    if include_crux:
+        result = {"url": url, "psi": {}, "crux": None, "error": None}
+    strategies = ["mobile", "desktop"] if strategy == "both" else [strategy]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = {s: pool.submit(run_pagespeed, url, strategy=s, api_key=api_key) for s in strategies}
+        field = pool.submit(_crux_with_fallback, url, api_key, form_factor) if include_crux and api_key else None
+        # Preserve the serial order and the last failing strategy's diagnostic.
+        for name, job in jobs.items():
+            psi = job.result()
+            result["psi"][name] = psi
+            if psi.get("error"):
+                result["error"] = psi["error"]
+        if field is not None:
+            result["crux"] = field.result()
     return result
 
 
@@ -617,17 +633,9 @@ def main():
             sys.exit(1)
         result = query_crux(args.url, api_key, form_factor=args.form_factor)
     elif args.psi_only:
-        strategies = ["mobile", "desktop"] if args.strategy == "both" else [args.strategy]
-        result = {"psi": {}, "error": None}
-        for strat in strategies:
-            psi_result = run_pagespeed(args.url, strategy=strat, api_key=api_key)
-            result["psi"][strat] = psi_result
-            if psi_result.get("error"):
-                # Surface the per-strategy failure at the top level so the
-                # exit-code check below sees it, as combined_check already does.
-                result["error"] = psi_result["error"]
+        result = _run_checks(args.url, args.strategy, api_key)
     else:
-        result = combined_check(args.url, api_key=api_key, strategy=args.strategy)
+        result = combined_check(args.url, api_key=api_key, strategy=args.strategy, form_factor=args.form_factor)
 
     if args.json:
         print(json.dumps(result, indent=2))

@@ -72,7 +72,7 @@ def test_robots_txt_5xx_is_disclosed_as_server_error_disallow() -> None:
     assert "HTTP 503" in meta["crawl_blocked_reason"]
 
 
-@pytest.mark.parametrize("status", [401, 403, 404, 410, 429])
+@pytest.mark.parametrize("status", [401, 403, 404, 410])
 def test_robots_txt_4xx_stays_allow_all(status: int) -> None:
     result, _ = _crawl_with_robots({"status": status, "headers": {}, "body": b"nope"})
     meta = result["meta"]
@@ -80,6 +80,16 @@ def test_robots_txt_4xx_stays_allow_all(status: int) -> None:
     assert meta["robots_status"] == "unavailable_4xx"
     assert meta["robots_http_status"] == status
     assert meta["crawl_blocked_reason"] is None
+
+
+def test_robots_txt_429_stops_as_rate_limited() -> None:
+    result, fetched = _crawl_with_robots({"status": 429, "headers": {"Retry-After": "60"}, "body": b"slow down"})
+    meta = result["meta"]
+    assert fetched == ["https://example.com/robots.txt"]
+    assert meta["pages_crawled"] == 0
+    assert meta["robots_http_status"] == 429
+    assert meta["crawl_complete"] is False
+    assert meta["crawl_blocked_reason"]
 
 
 def test_robots_txt_ok_is_recorded() -> None:

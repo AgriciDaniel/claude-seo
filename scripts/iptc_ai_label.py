@@ -55,6 +55,12 @@ IPTC_VOCAB = {
     "positiveFilm": "http://cv.iptc.org/newscodes/digitalsourcetype/positiveFilm",
 }
 
+_SOURCE_LABELS = {
+    value: label
+    for label, uri in IPTC_VOCAB.items()
+    for value in (label, uri, uri.replace("http://", "https://", 1))
+}
+
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".jxl", ".gif", ".tif", ".tiff"}
 
 
@@ -139,13 +145,7 @@ def audit(target: Path) -> dict:
         if value is None:
             label = "missing"
         else:
-            # Vocabulary values are returned either as bare names or as
-            # the full IPTC URI; normalise to the bare name.
-            short = value.rsplit("/", 1)[-1]
-            if short in IPTC_VOCAB:
-                label = short
-            else:
-                label = "other"
+            label = _SOURCE_LABELS.get(value, "other")
         counts[label] += 1
         report["images"].append({
             "path": str(image),
