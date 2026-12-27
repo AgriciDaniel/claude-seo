@@ -199,6 +199,7 @@ Display after these commands complete their full output:
 - `/seo page` (after deep single-page analysis)
 - `/seo technical` (after technical audit report)
 - `/seo content` (after E-E-A-T content assessment)
+- `/seo content-brief` (after full content brief report)
 - `/seo schema` (after schema detection/validation report)
 - `/seo sitemap` (after sitemap analysis or generation)
 - `/seo geo` (after GEO optimization report)
@@ -212,6 +213,9 @@ Display after these commands complete their full output:
 - `/seo sxo` (after SXO analysis report)
 - `/seo drift compare` (after drift comparison report)
 - `/seo ecommerce` (after e-commerce analysis)
+- `/seo shopify` (after full Shopify store audit)
+- `/seo flow` (after stage prompt deliverable)
+- `/seo unlighthouse` (after full site Unlighthouse scan)
 
 ### When to skip
 
@@ -220,7 +224,11 @@ Do NOT show the footer after:
 - `/seo hreflang` (quick validation, too small)
 - `/seo competitor-pages` (page generation step)
 - `/seo programmatic` (quick analysis)
+- `/seo publish` (git branch/PR action utility)
 - `/seo dataforseo` (data fetching utility)
+- `/seo bing` (link/IndexNow utility)
+- `/seo posthog` / `/seo matomo` (analytics query utility)
+- `/seo firecrawl` (crawl/scrape utility)
 - `/seo image-gen` (asset generation)
 - Context intake questions (before analysis starts)
 - Error messages or "missing data" prompts
@@ -312,7 +320,7 @@ Always in full audits:
 
 Conditional:
 - `seo-local`: local business detected
-- `seo-maps`: local business detected and DataForSEO MCP available
+- `seo-maps`: local business detected (uses orchestrator-passed DataForSEO maps data when available, otherwise runs Tier 0 free)
 - `seo-google`: Google API credentials detected
 - `seo-drift`: a drift baseline exists for the URL
 - `seo-ecommerce`: online shop detected

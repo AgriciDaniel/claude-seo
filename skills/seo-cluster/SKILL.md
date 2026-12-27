@@ -373,10 +373,9 @@ In an audit, write only under the audit folder (`{domain}-audit/`):
 | `seo-content` | Quality check: E-E-A-T validation of generated content |
 | `seo-schema` | Schema markup: Article, BreadcrumbList, ItemList for cluster pages |
 | `seo-dataforseo` | Data source: SERP data when DataForSEO MCP is available |
-| `seo-google` | Reporting: generate PDF report of cluster plan and scorecard |
+| `seo-google` | Reporting: full-site PDF/HTML/XLSX export after `/seo audit` |
 
-After cluster planning or execution completes, offer:
-"Generate a PDF report? Use `/seo google report`"
+For a full-site PDF/HTML report including clusters, run `/seo audit` then `/seo google report full`.
 
 ---
 

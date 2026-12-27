@@ -6,8 +6,8 @@ checked 2026-12-22, unless a line gives another date. None of these files affect
 ## llms.txt
 
 Community spec (llmstxt.org). Lighthouse counts it in the Agentic Browsing
-fraction; Google Search ignores it (see `seo-geo`,
-`references/llmstxt-evidence.md`, for the citation evidence).
+fraction; Google Search ignores it (see
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-geo/references/llmstxt-evidence.md` for the citation evidence).
 
 Structure in v2.1 (November 2026, llmstxt.org/changes.html, read 2026-12-23), in
 order: optional BOM; an **H1 with the site or project name** (the only required
@@ -140,10 +140,13 @@ the user.
 | `/.well-known/agent-card.json` | A2A protocol | JSON | You run an A2A agent |
 | `/.well-known/ucp` | UCP (Google + Shopify) | JSON | Agentic checkout; audit with `ucp_check.py` via `seo-ecommerce` |
 
-MCP Server Cards (SEP-2127, Final since 2026-10-06): a card at
-`<mcp-endpoint>/server-card`, discovered through `ai-catalog.json`. The older
-`/.well-known/mcp.json` proposal (SEP-1649) was closed. Do not recommend a
-`/.well-known/mcp/...` path as a standard.
+MCP Server Cards (SEP-2127, Final on the Extensions Track since 2026-10-06): a
+card at `<mcp-endpoint>/server-card`, discovered through `ai-catalog.json`.
+Client adoption remains unproven (`ext-server-card` notes prototyping and
+feedback), and `agentic_check.py` validates the ARD catalog entry rather than
+fetching live `<mcp-endpoint>/server-card` payloads or path-scoped RFC 9728
+endpoints. The older `/.well-known/mcp.json` proposal (SEP-1649) was closed.
+Do not recommend a `/.well-known/mcp/...` path as a standard.
 
 A `/.well-known` URL that returns HTML with 200 is a soft 404. It misleads
 discovery clients; return a real 404.

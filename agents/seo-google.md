@@ -31,7 +31,7 @@ When delegated tasks during an SEO audit:
 
 ### Tier 0 (API Key Only)
 - Run PSI + CrUX on homepage: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run pagespeed_check.py <url> --json`
-- Run CrUX History for origin: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run crux_history.py <origin> --origin --json`
+- Run CrUX History for origin: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run crux_history.py <origin> --origin --form-factor PHONE --json` (use `PHONE`: the all-devices view can hide a mobile failure)
 - Report CWV field data with traffic-light ratings
 
 ### Tier 1 (+ OAuth, service account or gcloud sign-in)

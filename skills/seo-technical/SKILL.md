@@ -70,7 +70,7 @@ A CDN can block these crawlers before robots.txt matters. On Cloudflare, ask whi
   duplicate cluster for **up to two weeks** while re-evaluating them. Do not
   interpret an unchanged canonical immediately after a fix as proof that the
   fix failed.
-- Thin content: pages below minimum word counts per type
+- Thin content: pages that leave the searcher's question unanswered (compare against planning lengths in `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`; short alone is not a fault)
 - Pagination: crawlable `<a href>` links to each page (Google no longer uses rel=next/prev; it announced this in 2019); give each page a self-referencing canonical; load-more and infinite scroll need paginated URLs behind them
 - Hreflang: correct for multi-language/multi-region sites
 - Index bloat: unnecessary pages consuming crawl budget
@@ -227,6 +227,8 @@ behind every score.
 ### Low Priority (backlog)
 
 ## DataForSEO Integration (Optional)
+
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 
 If DataForSEO MCP tools are available, use `on_page_instant_pages` for real page analysis (status codes, page timing, broken links, on-page checks), `on_page_lighthouse` for Lighthouse audits (performance, accessibility, SEO scores), and `domain_analytics_technologies_domain_technologies` for technology stack detection.
 

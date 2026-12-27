@@ -92,7 +92,7 @@ Score the target page across 7 dimensions (100 points total):
 - Lead with mismatch finding if one exists (this is the key insight)
 - Include the structured SERP Features & Question Signals table
 - Include limitations section (what could not be assessed)
-- **Standalone mode only** (when `output_dir` is NOT provided by an audit orchestrator): offer `"Generate a PDF report? Use /seo google report"`. Do not emit this prompt when running as an audit subagent.
+- **Standalone mode only** (when `output_dir` is NOT provided by an audit orchestrator): note that a full-site PDF/HTML/XLSX report including SXO findings can be generated after `/seo audit <url>` via `/seo google report full`. Do not emit this note when running as an audit subagent.
 
 ## Pre-Delivery Checklist
 
@@ -106,7 +106,7 @@ Before presenting results, verify:
 - [ ] Mismatch severity is clearly rated
 - [ ] Limitations section is present
 
-## Fetching pages (v2.0.0)
+## Fetching pages
 
 Reuse `output_dir/raw/` when provided by the orchestrator. When fetching directly, use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --output <file.html> --json` and pass the local HTML file with `--url <URL>` to `parse_html.py <file.html> --url <URL> --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
 

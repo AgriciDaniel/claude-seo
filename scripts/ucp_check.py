@@ -112,6 +112,10 @@ def _is_version_date(value: object) -> bool:
     return True
 
 
+def _reject_json_constant(token: str) -> None:
+    raise ValueError(f"Invalid JSON constant: {token}")
+
+
 def parse_profile(payload: str) -> dict:
     """Parse a UCP business profile and report structural findings.
 
@@ -132,9 +136,12 @@ def parse_profile(payload: str) -> dict:
         "unknown_capabilities": [],
     }
     try:
-        data = json.loads(payload)
+        data = json.loads(payload, parse_constant=_reject_json_constant)
     except json.JSONDecodeError as exc:
         report["issues"].append(f"invalid-json: {exc.msg} (line {exc.lineno})")
+        return report
+    except ValueError as exc:
+        report["issues"].append(f"invalid-json: {exc}")
         return report
     except RecursionError:
         report["issues"].append("invalid-json: nesting too deep")

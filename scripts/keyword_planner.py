@@ -160,6 +160,10 @@ def generate_keyword_ideas(
         "ideas": [],
         "error": None,
     }
+    if limit <= 0:
+        if limit < 0:
+            result["error"] = "Limit must be zero or greater."
+        return result
 
     try:
         client, customer_id = _build_ads_client()
@@ -288,6 +292,8 @@ def main():
     args = parser.parse_args()
 
     if args.command == "ideas":
+        if args.limit < 0:
+            parser.error("--limit must be zero or greater")
         seeds = [k.strip() for k in args.keywords.split(",")]
         result = generate_keyword_ideas(seeds, language_id=args.language, location_id=args.location, limit=args.limit)
     elif args.command == "volume":

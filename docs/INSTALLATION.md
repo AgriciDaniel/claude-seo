@@ -16,7 +16,7 @@
   - 2.1.323 to 2.1.335: Claude Code does not install, update or load this release, and says that it needs `>=2.1.336`. A release you already have stays in place
   - 2.1.76 to 2.1.322: no message. These versions do not check the range, so the plugin loads without the repairs above
   - 2.0.15 to 2.1.75: the manifest is rejected with `Unrecognized key`, and the plugin does not load
-- **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json` except the approval question (which starts `python3` itself), including the PreToolUse security and DataForSEO budget guard, is started through `node`; without it those hooks do not run, and under Claude Code tool calls go through unguarded (under GitHub Copilot CLI the guarded tool calls are denied instead). Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
+- **Node.js** on your `PATH`. Every plugin hook in `hooks/hooks.json` except the approval question (which starts `python3` itself), including the PreToolUse security and DataForSEO budget guard, is started through `node`. Without `node`, those hooks fail to start: on Claude Code 2.1.336 or newer, the three MCP guard groups (`PostHog`, `DataForSEO`, and `Firecrawl` / `nanobanana-mcp`) set `"onFailure": "block"` so MCP calls fail closed, while the credential-file PreToolUse guard and the PostToolUse hooks set `"onFailure": "continue"` and let calls proceed without their check (under GitHub Copilot CLI, failing PreToolUse hooks deny the guarded calls). Any current Node.js release runs the hooks; extensions that install an MCP server or Unlighthouse require Node.js 22 or newer
 
 Optional:
 - **Playwright Chromium** - install.sh attempts this automatically; failure is non-fatal; needed only for SPA rendering and screenshots
@@ -38,6 +38,22 @@ one-time provisioning step that writes the virtual environment and browser only
 to Claude SEO's own data folder. It downloads about 500 MB and uses about 1.5 GB
 of disk space, which takes a minute or two on a fast connection. Use
 `/seo doctor` for a read-only check.
+
+If you only want raw HTTP fetches, API checks, and report generation without
+downloading Playwright Chromium on a plugin install (or when invoking the
+setup launcher directly), pass `--skip-browser` (`scripts/runtime.py`; manual
+`install.sh` / `install.ps1` already attempt Chromium during initial setup):
+
+```bash
+# Plugin install
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" setup --skip-browser
+
+# Manual install
+~/.claude/skills/seo/scripts/claude-seo setup --skip-browser
+```
+
+Run `/seo setup` (or the same command without `--skip-browser`) later if you
+decide to add headless browser rendering and screenshots.
 
 Setup uses your default Python when it is 3.11 to 3.14, otherwise the newest
 supported one it finds. When there is none, it stops and names the versions it
@@ -185,7 +201,7 @@ After a plugin uninstall these folders stay. Delete them yourself:
 | Python environment and browser, about 1.5 GB | the data folder in the table under [Plugin Install](#plugin-install-claude-code-21336-or-newer) (Linux: `~/.local/share/claude-seo/`), or the one you set in `CLAUDE_SEO_DATA_DIR`. When setup used `CLAUDE_PLUGIN_DATA`, it is `~/.claude/plugins/data/claude-seo-agricidaniel-claude-seo/`, and Claude Code [deletes that folder with the plugin](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps) unless you keep its data |
 | Claude Code's copy of the plugin, about 13 MB | `~/.claude/plugins/cache/agricidaniel-claude-seo/`. Claude Code [deletes it after 14 days](https://code.claude.com/docs/en/plugins/loading) (read 2026-12-24), but only while another plugin is installed |
 
-After either uninstall `~/.cache/claude-seo/` stays, with the drift history and downloaded Common Crawl data. Delete it if you no longer need them. Plans and approvals of paid actions stay in `~/.local/state/skill-approvals/`, which other plugins may use too. On Linux the browser creates a small certificate store in `~/.local/share/pki/nssdb/`; Chrome uses the same one, so leave it. Setup in 4.0.0 or earlier also left about 165 MB in pip's own cache; `python3 -m pip cache purge` empties that cache for all your projects.
+After either uninstall `~/.cache/claude-seo/` stays, with the drift history and downloaded Common Crawl data. Delete it if you no longer need them. Plans and approvals of paid actions stay in `~/.local/state/skill-approvals/`, which other plugins may use too. On Linux the browser creates a small certificate store in `~/.local/share/pki/nssdb/`; Chrome uses the same one, so leave it. Setup in earlier builds without `--no-cache-dir` also left about 165 MB in pip's own cache; `python3 -m pip cache purge` empties that cache for all your projects.
 
 Credentials and DataForSEO spend records in `~/.config/claude-seo/` (or your `CLAUDE_SEO_PROFILE_DIR` directory) and extension MCP server entries in `~/.claude.json` are left in place. Delete that directory yourself, and keep it if you still use Claude Blog, which reads its Google key and sign-in there. Also remove each MCP entry with that extension's own `uninstall.sh` (for example `bash claude-seo/extensions/dataforseo/uninstall.sh`) or with `claude mcp remove <name>`.
 

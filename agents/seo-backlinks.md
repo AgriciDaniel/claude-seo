@@ -114,7 +114,7 @@ If any check fails, fix the report before returning it.
 - Never fail silently, always report what succeeded and what failed
 - If all free sources fail, suggest DataForSEO extension: `./extensions/dataforseo/install.sh`
 
-## Fetching pages (v2.0.0)
+## Fetching pages
 
 Reuse `output_dir/raw/` (`homepage.html` / `homepage.json`) whenever provided by the audit orchestrator for homepage outbound link inspection and platform detection instead of re-fetching. When fetching an uncached page directly, use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
 

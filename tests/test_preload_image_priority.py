@@ -67,3 +67,14 @@ def test_priority_count_excludes_unsupported_elements_in_a_mixed_page():
     ''')
 
     assert result["lcp_resource_hints"]["fetchpriority_high"] == 3
+
+
+def test_template_hints_do_not_affect_preload_counts_or_score():
+    hidden = """<template>
+        <img src="/hero.webp" fetchpriority="high">
+        <link rel="preload" as="image" href="/photo.jpg" fetchpriority="high">
+        <template><link rel="prerender" href="/next"></template>
+    </template>"""
+    assert analyse(hidden) == analyse("")
+    visible = '<img src="/other.jpg" fetchpriority="high">'
+    assert analyse(hidden + visible) == analyse(visible)

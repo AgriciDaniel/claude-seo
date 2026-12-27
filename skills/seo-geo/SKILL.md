@@ -177,6 +177,7 @@ core-update entries first:
 `truncated`). Treat a stale ledger (`freshness.stale`) as incomplete. Judge an update only
 when it is complete and a full week has passed, as in
 `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/google-update-analysis.md`.
+Because AI Overviews and AI Mode draw on the same underlying quality systems as classic Search, major broad core shifts can move both surfaces together; in the UK, CMA conduct requirements also govern publisher AI opt-outs and attribution (`googsrc=ai-uk`).
 
 ## Output
 
@@ -203,6 +204,8 @@ comparison tables with data; then original research, useful tools, and one
 consistent entity across profiles (`sameAs`).
 
 ## DataForSEO Integration (Optional)
+
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 
 If DataForSEO MCP tools are available, use `ai_optimization_chat_gpt_scraper` to check what ChatGPT web search returns for target queries and `ai_opt_llm_ment_search` with `ai_opt_llm_ment_top_domains` for LLM mention tracking.
 

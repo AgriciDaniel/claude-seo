@@ -150,6 +150,14 @@ def compare(old: dict, new: dict) -> dict:
     }
 
 
+def _load_manifest(path: str) -> dict:
+    with open(path, encoding="utf-8-sig") as fh:
+        manifest = json.load(fh)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+        raise ValueError("expected a manifest with a files object")
+    return manifest
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Generate or compare claude-seo release SHA-256 manifests."
@@ -169,10 +177,11 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.compare:
-        with open(args.compare[0]) as fh:
-            old = json.load(fh)
-        with open(args.compare[1]) as fh:
-            new = json.load(fh)
+        try:
+            old, new = map(_load_manifest, args.compare)
+        except (OSError, ValueError) as exc:
+            print(f"Error comparing manifests {args.compare[0]} and {args.compare[1]}: {exc}", file=sys.stderr)
+            return 1
         json.dump(compare(old, new), sys.stdout, indent=args.indent)
         sys.stdout.write("\n")
         return 0

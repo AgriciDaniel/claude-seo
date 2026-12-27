@@ -2,6 +2,8 @@
 
 Step-by-step guide to getting DataForSEO API credentials for the Claude SEO extension.
 
+> **Server version compatibility (2.8.10 vs 3.x):** The installer pins `dataforseo-mcp-server@2.8.10`, which supports 80 tools across 9 API modules (SERP, Keywords Data, OnPage, DataForSEO Labs, Backlinks, Domain Analytics, Business Data listings, Content Analysis, and AI Optimization). It does **not** support `/seo maps` live features (`grid`, live `gbp`, `reviews`, `posts`, `Q&A`), which require DataForSEO MCP server `3.x` (`api_request`).
+
 ## 1. Create Account
 
 1. Go to [app.dataforseo.com/register](https://app.dataforseo.com/register)

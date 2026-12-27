@@ -5,9 +5,160 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [4.0.0] - 2026-12-27
 
-Fixes from the second audit. Facts were read at their source on 2026-12-23.
+Major release with breaking changes. Paid, public and deleting actions now stop until a person
+approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
+before you update. Everything else is fixes and audit updates, and the 140 outside facts in
+`data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-25.
+
+### Breaking changes
+
+- **Approval gate.** Google Natural Language, IndexNow, the Google Indexing API, image generation,
+  `/seo publish`, and the reset and delete commands write a plan, exit with code 3 and do nothing.
+  The DataForSEO merchant script does the same, unless the call fits a daily budget that a person
+  approved. A person approves the plan in Claude Code's prompt or in their own terminal window. An
+  approval counts once, for exactly that plan, and the plan ends 15 minutes after it was written. No
+  flag, variable or chat message replaces it. It stops a mistaken agent, not one that is told to get past
+  it; `SECURITY.md` says what that means for allow lists, bypass mode and auto mode. `--confirm` is gone
+  from the reset and delete commands.
+- **DataForSEO budget.** On a plugin install, calls over MCP ask, unless they fit a daily budget that a
+  person approved with `dataforseo_costs.py config`. A call over the daily limit is blocked, and a call
+  without a known price asks and counts as the dearest call of its size, however its address is written.
+  An address that is not DataForSEO's is blocked. Script installs have no hook that can ask. Existing budgets count
+  as not approved until you do that once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect
+  any more.
+- Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
+  Where nobody can answer a prompt (`claude -p`, bypass mode), calls that would ask are blocked.
+- `/seo publish` starts only when you ask to publish, by name or through the `seo` skill, and pushes
+  only through the new `publish_pr.py`, which takes one post and its images and refuses every other
+  file, such as a CI workflow. It lists the files from the commit that the server names as its default
+  branch, so it stops without a connection or when your local copy is behind. It also stops when
+  your Git settings would replace the address of `origin` once more (`url.*.insteadOf`,
+  `pushInsteadOf`), and when the server names no default branch. The push runs none of your Git hooks,
+  and the plan says so if you have a `pre-push` hook. A post or image that is kept in Git LFS is
+  refused, because LFS uploads through that hook: push that branch by hand. `SECURITY.md` names the Git
+  settings that the script trusts. In a CMS it creates drafts only; you
+  publish them there.
+- **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
+  shut down on 2026-06-25. Run the banana installer once: it moves your key to
+  `~/.config/claude-seo/banana.json` and removes the old entry. `setup_key.py` replaces
+  `setup_mcp.py` and `validate_setup.py`. No Google image model has a free tier.
+- **DataForSEO extension on a plugin install.** Run its installer once. It moves the skill and agent that
+  older releases copied to `~/.claude` into a backup folder there, so the plugin's own are used. Until
+  then the old copies stay active.
+- The Unlighthouse and Matomo installers stop on a plugin install and say that they need a script
+  install. Unlighthouse reported success there before, and its skill could not run.
+- `dataforseo_merchant.py sellers` takes product ids, not a keyword. Amazon needs a language code with
+  a country, such as `en_US`.
+- **Matomo.** `totals.unique_visitors` is the real count for the period, or null with a note. The
+  old sum of daily visitors, which counted people more than once, is `daily_unique_visitors_sum`.
+- Product markup without a price or a currency, with price 0, or with a price or currency Google cannot
+  read (`1,299.00`, `$`, an unfilled template) now fails validation. ClaimReview is a warning instead
+  of a critical error. Related products and vehicles in correct markup no longer fail.
+- `keyword_planner.py` needs the Google Ads permission: sign in again with
+  `google_auth.py --auth --ads --creds <client file>`. It no longer needs a developer token.
+- **Saving results.** `--output` of `fetch_page.py`, `render_page.py` (also `--json-ld-output`),
+  `crawl_site.py`, `keyword_discover.py`, `drift_report.py`, `product_matrix.py`,
+  `content_humanize.py` and `agentic_fix.py` is stricter, because the saved text can come from a
+  stranger's page. These commands worked before and now stop with exit code 2:
+  - a file that exists already, for example `content_humanize.py draft.md -o draft.md` or a repeated
+    job: add `--overwrite`;
+  - a folder outside the current and the temporary folder, for example `-o ~/reports/x.html`: change to
+    that folder first;
+  - a name without a data ending (`.html`, `.json`, `.md` and so on, depending on the script), or one
+    that other tools run or follow, such as `package.json`, `mcp.json`, `settings.json`,
+    `requirements.txt` (also `dev-requirements.txt` and `.txt` files below a `requirements` folder), or
+    `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CODEX.md`, `QWEN.md`, `CRUSH.md`, `WARP.md` and
+    `SKILL.md` with their variants, such as `AGENTS.override.md`;
+  - a folder that tools load from, such as `.git`, `.claude`, `.github` or `~/.bashrc.d`, also when it is
+    the current folder or `TMPDIR`; any other hidden folder below the current one; a link; or an
+    `index.html` that exists already;
+  - a file in the temporary folder when `TMPDIR` names a hidden folder outside `.cache`, `.local`, `.tmp`
+    and `.var`.
+
+  The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
+  the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home
+  directory too. `audit_score.py --write` changes only a `.json` or `.jsonld` file in those places.
+- The plugin needs Claude Code 2.1.336 or newer (raised from 2.1.295). Older versions ignore the
+  setting that blocks a paid call when its guard cannot start or miss later hook fixes.
+
+### Removed
+
+- **seo-cockpit is no longer offered here.** This repository now holds one plugin, because Claude Desktop
+  had trouble with two (#344). If you installed seo-cockpit, Claude Code switches it off after your next
+  marketplace update, without an error. To delete the leftover copy, run
+  `claude plugin uninstall seo-cockpit@agricidaniel-claude-seo`. You lose `/seo-cockpit`, `/seo-spend`,
+  `/seo-doctor`, the live audit line and economy mode. Claude SEO works as before, with its own budget and
+  approval steps for paid calls. For your DataForSEO spend, ask for the summary of `dataforseo_costs.py`.
+- `parasite_risk.py`, `domain_history.py` and `analyze_visual.py`: no command used them, and the first
+  two gave wrong advice.
+- `/seo flow sync` and `sync_flow.py`. The prompts now change only with a release.
+- The DataForSEO field config, which the pinned server refuses.
+- Two internal documents, and the second copy of the image references.
+
+### Added
+
+- `scripts/approval_gate.py` and `scripts/publish_pr.py`.
+- `audit_score.py`: the SEO Health Score counts measured categories only, is labelled partial, and
+  names its coverage. Built on work by Vivek-Chaudhari30 (#526).
+- `geo_grid.py`: grid points, zoom and summary of a map grid come from a script. Reported by
+  haruntekin89 (#321).
+- Search Console clicks from AI features (`gsc_query.py --scope generativeAi`), GA4 by channel, up to
+  40 weeks of CrUX history.
+- `page_checks.py` reports the Bing preferences for AI training and grounding that a page sets, which
+  Microsoft enforces from 2027-02-01.
+- An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
+  back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
+- `data/facts.json`: 140 outside facts, each with its source, the day it was last checked there, and
+  the day to look again. A weekly CI job turns red when that day has come for one of them. It opens no
+  source: a person does that and corrects the files. Facts outside this list carry their own date.
+- `evals/`: eight cases for `claude plugin eval`.
+
+### Changed
+
+- **Google updates.** The ledger has the day a rollout really began (`released`), so the December 2026
+  core update shows December 2 and not only its notice of November 24, and its hashtag. `seo_updates.py`
+  names other updates in the same weeks (`shares_weeks_with`) and the first day with a full week of data
+  (`first_full_week_ends`). One new reference holds the procedure: wait a full week, compare with the
+  week before the start, no quick fixes, deletion last. Also new: the `googsrc=ai-uk` address parameter
+  and a check for outdated facts on YMYL pages.
+- **The plugin needs Claude Code 2.1.336 or newer** (raised from 2.1.295). Later releases repaired
+  hooks that ask before an action, and the plugin relies on those. The install guide names each release.
+  `plugin.json` now states the version as `engines`: Claude Code 2.1.323 to 2.1.335 do not install, update
+  or load this release, and 2.0.15 to 2.1.75 reject its manifest. Run `claude update` first. 2.1.76 to
+  2.1.322 do not check the version.
+- **soupsieve 4.1.6 in the lockfile**, up from 4.1.3, for Python 3.11.5 and newer. Both have the fixes for
+  the three open advisories. Python 3.11.0 to 3.11.4 stays on 2.10, which does not: every fixed release
+  needs 3.11.5. No script here gives a CSS selector to BeautifulSoup, so the advisories do not reach this
+  plugin. You do not need to run `/seo setup` again.
+- **The tests of the PDF page check run in CI.** Two tests were skipped in every run, because no job
+  installed pypdf. One CI job now does, at 7.4.0. The plugin itself does not need it, and nothing changes
+  in your install. That job fails if one of the two is skipped again. A new test fails when a test file
+  names an optional package that no CI job installs for it.
+- **The upgrade from a real release is tested in CI.** The test that installs 2.7.1 and 3.0.0, upgrades and
+  uninstalls was skipped in every CI run, because no job had the release tags. One job (Linux) now fetches
+  these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
+  that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
+  Nothing changes in your install.
+- **More facts with a re-check date.** `data/facts.json`: 140 outside facts, up from 82. Each row has its
+  source, the day it was last checked there and the day to look again.
+- Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
+  you have many skills. `/seo publish` is started through the `seo` skill.
+- An audit runs at most 10 agents at the same time, and works without agents on sites with 10 or fewer
+  pages.
+- `/seo flow` uses one prompt with the stage as input instead of 38 copies.
+- `/seo maps`: the geo-grid, live profile and live reviews need DataForSEO server 3.x, which you
+  install yourself. The server our installer adds has only business listings, and the skill says so.
+- Most prices, limits and other dated facts moved from the skills to reference files with their source.
+- Word counts are planning numbers, not minimums. Text length no longer adds points to the content
+  score.
+- hreflang: an incomplete return mesh is Low and a missing self-reference is High. Both were Critical.
+- Geo-grid maps use a wider zoom. Do not compare them with older grids.
+- `ucp_check.py` no longer follows redirects for the profile.
+- PostHog is registered read-only. Remove and add the server again to change an existing entry.
+- `seo_updates.py` warns after 14 days instead of 30, and whenever an update is still running.
+- AI image labels use the official `http://` identifier. Old labels stay valid.
 
 ### Fixed
 
@@ -100,7 +251,6 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **A quote by John Mueller was not his.** `llmstxt-evidence.md` put "a dead end" in quotation marks as
   his words on llms.txt; they are those of Search Engine Journal. The file now quotes what he said, with
   the article. The quote on Markdown pages has its source too.
-
 - **Setup says what it does and stays in its own folder.** `/seo setup` prints a line before each slow step
   and no longer fills pip's shared cache with about 165 MB. The README now names the download (about
   500 MB), the disk space (about 1.5 GB), the time, and which Python setup picks. It also lists each folder
@@ -131,170 +281,6 @@ Fixes from the second audit. Facts were read at their source on 2026-12-23.
 - **No "within days" in the drift rules.** Google acts after the next crawl; the rules link its pages.
 - **3 to 5 internal links per 1,000 words** is a check to look at, not a target, in `/seo content` and `/seo programmatic`,
   as are the link numbers in `/seo local` and the quality gates.
-
-### Changed
-
-- **Google updates.** The ledger has the day a rollout really began (`released`), so the December 2026
-  core update shows December 2 and not only its notice of November 24, and its hashtag. `seo_updates.py`
-  names other updates in the same weeks (`shares_weeks_with`) and the first day with a full week of data
-  (`first_full_week_ends`). One new reference holds the procedure: wait a full week, compare with the
-  week before the start, no quick fixes, deletion last. Also new: the `googsrc=ai-uk` address parameter
-  and a check for outdated facts on YMYL pages.
-- **The plugin needs Claude Code 2.1.336 or newer** (4.0.0 asked for 2.1.295). Later releases repaired
-  hooks that ask before an action, and the plugin relies on those. The install guide names each release.
-  `plugin.json` now states the version as `engines`: Claude Code 2.1.323 to 2.1.335 do not install, update
-  or load this release, and 2.0.15 to 2.1.75 reject its manifest. Run `claude update` first. 2.1.76 to
-  2.1.322 do not check the version.
-- **soupsieve 4.1.6 in the lockfile**, up from 4.1.3, for Python 3.11.5 and newer. Both have the fixes for
-  the three open advisories. Python 3.11.0 to 3.11.4 stays on 2.10, which does not: every fixed release
-  needs 3.11.5. No script here gives a CSS selector to BeautifulSoup, so the advisories do not reach this
-  plugin. You do not need to run `/seo setup` again.
-- **The tests of the PDF page check run in CI.** Two tests were skipped in every run, because no job
-  installed pypdf. One CI job now does, at 7.4.0. The plugin itself does not need it, and nothing changes
-  in your install. That job fails if one of the two is skipped again. A new test fails when a test file
-  names an optional package that no CI job installs for it.
-- **The upgrade from a real release is tested in CI.** The test that installs 2.7.1 and 3.0.0, upgrades and
-  uninstalls was skipped in every CI run, because no job had the release tags. One job (Linux) now fetches
-  these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
-  that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
-  Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 140 outside facts, up from 82. Each row has its
-  source, the day it was last checked there and the day to look again.
-
-### Removed
-
-- **seo-cockpit is no longer offered here.** This repository now holds one plugin, because Claude Desktop
-  had trouble with two (#344). If you installed seo-cockpit, Claude Code switches it off after your next
-  marketplace update, without an error. To delete the leftover copy, run
-  `claude plugin uninstall seo-cockpit@agricidaniel-claude-seo`. You lose `/seo-cockpit`, `/seo-spend`,
-  `/seo-doctor`, the live audit line and economy mode. Claude SEO works as before, with its own budget and
-  approval steps for paid calls. For your DataForSEO spend, ask for the summary of `dataforseo_costs.py`.
-
-## [4.0.0] - 2026-12-22
-
-Major release with breaking changes. Paid, public and deleting actions now stop until a person
-approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
-before you update. Everything else is fixes, and the 82 facts that this release has in `data/facts.json`
-were checked at their source on 2026-12-22.
-
-### Breaking changes
-
-- **Approval gate.** Google Natural Language, IndexNow, the Google Indexing API, image generation,
-  `/seo publish`, and the reset and delete commands write a plan, exit with code 3 and do nothing.
-  The DataForSEO merchant script does the same, unless the call fits a daily budget that a person
-  approved. A person approves the plan in Claude Code's prompt or in their own terminal window. An
-  approval counts once, for exactly that plan, and the plan ends 15 minutes after it was written. No
-  flag, variable or chat message replaces it. It stops a mistaken agent, not one that is told to get past
-  it; `SECURITY.md` says what that means for allow lists, bypass mode and auto mode. `--confirm` is gone
-  from the reset and delete commands.
-- **DataForSEO budget.** On a plugin install, calls over MCP ask, unless they fit a daily budget that a
-  person approved with `dataforseo_costs.py config`. A call over the daily limit is blocked, and a call
-  without a known price asks and counts as the dearest call of its size, however its address is written.
-  An address that is not DataForSEO's is blocked. Script installs have no hook that can ask. Existing budgets count
-  as not approved until you do that once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect
-  any more.
-- Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
-  Where nobody can answer a prompt (`claude -p`, bypass mode), calls that would ask are blocked.
-- `/seo publish` starts only when you ask to publish, by name or through the `seo` skill, and pushes
-  only through the new `publish_pr.py`, which takes one post and its images and refuses every other
-  file, such as a CI workflow. It lists the files from the commit that the server names as its default
-  branch, so it stops without a connection or when your local copy is behind. It also stops when
-  your Git settings would replace the address of `origin` once more (`url.*.insteadOf`,
-  `pushInsteadOf`), and when the server names no default branch. The push runs none of your Git hooks,
-  and the plan says so if you have a `pre-push` hook. A post or image that is kept in Git LFS is
-  refused, because LFS uploads through that hook: push that branch by hand. `SECURITY.md` names the Git
-  settings that the script trusts. In a CMS it creates drafts only; you
-  publish them there.
-- **Images.** The `nanobanana-mcp` server is retired, because it can only call models that Google
-  shut down on 2026-06-25. Run the banana installer once: it moves your key to
-  `~/.config/claude-seo/banana.json` and removes the old entry. `setup_key.py` replaces
-  `setup_mcp.py` and `validate_setup.py`. No Google image model has a free tier.
-- **DataForSEO extension on a plugin install.** Run its installer once. It moves the skill and agent that
-  older releases copied to `~/.claude` into a backup folder there, so the plugin's own are used. Until
-  then the old copies stay active.
-- The Unlighthouse and Matomo installers stop on a plugin install and say that they need a script
-  install. Unlighthouse reported success there before, and its skill could not run.
-- `dataforseo_merchant.py sellers` takes product ids, not a keyword. Amazon needs a language code with
-  a country, such as `en_US`.
-- **Matomo.** `totals.unique_visitors` is the real count for the period, or null with a note. The
-  old sum of daily visitors, which counted people more than once, is `daily_unique_visitors_sum`.
-- Product markup without a price or a currency, with price 0, or with a price or currency Google cannot
-  read (`1,299.00`, `$`, an unfilled template) now fails validation. ClaimReview is a warning instead
-  of a critical error. Related products and vehicles in correct markup no longer fail.
-- `keyword_planner.py` needs the Google Ads permission: sign in again with
-  `google_auth.py --auth --ads --creds <client file>`. It no longer needs a developer token.
-- **Saving results.** `--output` of `fetch_page.py`, `render_page.py` (also `--json-ld-output`),
-  `crawl_site.py`, `keyword_discover.py`, `drift_report.py`, `product_matrix.py`,
-  `content_humanize.py` and `agentic_fix.py` is stricter, because the saved text can come from a
-  stranger's page. These commands worked before and now stop with exit code 2:
-  - a file that exists already, for example `content_humanize.py draft.md -o draft.md` or a repeated
-    job: add `--overwrite`;
-  - a folder outside the current and the temporary folder, for example `-o ~/reports/x.html`: change to
-    that folder first;
-  - a name without a data ending (`.html`, `.json`, `.md` and so on, depending on the script), or one
-    that other tools run or follow, such as `package.json`, `mcp.json`, `settings.json`,
-    `requirements.txt` (also `dev-requirements.txt` and `.txt` files below a `requirements` folder), or
-    `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CODEX.md`, `QWEN.md`, `CRUSH.md`, `WARP.md` and
-    `SKILL.md` with their variants, such as `AGENTS.override.md`;
-  - a folder that tools load from, such as `.git`, `.claude`, `.github` or `~/.bashrc.d`, also when it is
-    the current folder or `TMPDIR`; any other hidden folder below the current one; a link; or an
-    `index.html` that exists already;
-  - a file in the temporary folder when `TMPDIR` names a hidden folder outside `.cache`, `.local`, `.tmp`
-    and `.var`.
-
-  The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
-  the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home
-  directory too. `audit_score.py --write` changes only a `.json` file in those places.
-- The plugin needs Claude Code 2.1.295 or newer. Older versions ignore the setting that blocks a paid
-  call when its guard cannot start.
-
-### Removed
-
-- `parasite_risk.py`, `domain_history.py` and `analyze_visual.py`: no command used them, and the first
-  two gave wrong advice.
-- `/seo flow sync` and `sync_flow.py`. The prompts now change only with a release.
-- The DataForSEO field config, which the pinned server refuses.
-- Two internal documents, and the second copy of the image references.
-
-### Added
-
-- `scripts/approval_gate.py` and `scripts/publish_pr.py`.
-- `audit_score.py`: the SEO Health Score counts measured categories only, is labelled partial, and
-  names its coverage. Built on work by Vivek-Chaudhari30 (#526).
-- `geo_grid.py`: grid points, zoom and summary of a map grid come from a script. Reported by
-  haruntekin89 (#321).
-- Search Console clicks from AI features (`gsc_query.py --scope generativeAi`), GA4 by channel, up to
-  40 weeks of CrUX history.
-- `page_checks.py` reports the Bing preferences for AI training and grounding that a page sets, which
-  Microsoft enforces from 2027-02-01.
-- An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
-  back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
-- `data/facts.json`: 82 outside facts, each with its source and the day to look again. A weekly CI job
-  turns red when that day has come for one of them. It opens no source: a person does that and corrects
-  the files. Facts outside this list carry their own date.
-- `evals/`: eight cases for `claude plugin eval`.
-
-### Changed
-
-- Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
-  you have many skills. `/seo publish` is started through the `seo` skill.
-- An audit runs at most 10 agents at the same time, and works without agents on sites with 10 or fewer
-  pages.
-- `/seo flow` uses one prompt with the stage as input instead of 38 copies.
-- `/seo maps`: the geo-grid, live profile and live reviews need DataForSEO server 3.x, which you
-  install yourself. The server our installer adds has only business listings, and the skill says so.
-- Most prices, limits and other dated facts moved from the skills to reference files with their source.
-- Word counts are planning numbers, not minimums. Text length no longer adds points to the content
-  score.
-- hreflang: an incomplete return mesh is Low and a missing self-reference is High. Both were Critical.
-- Geo-grid maps use a wider zoom. Do not compare them with older grids.
-- `ucp_check.py` no longer follows redirects for the profile.
-- PostHog is registered read-only. Remove and add the server again to change an existing entry.
-- `seo_updates.py` warns after 14 days instead of 30, and whenever an update is still running.
-- AI image labels use the official `http://` identifier. Old labels stay valid.
-
-### Fixed
-
 - Setup, doctor and all commands ignore another plugin's data folder. If your setup was in one, run
   `/seo setup` once. Other updates from 3.0.0 need no new setup. Reported by agerescue (#578, #579).
 - A refused second setup no longer breaks the first one. Reported by jonxsong (#558).
@@ -349,6 +335,39 @@ were checked at their source on 2026-12-22.
 - Keyword Planner says "no data" instead of 0 when Google sent no number, and accepts a customer id
   written as a number.
 - `seo-cluster` also finds the blog plugin when it is installed as `blog-engine`.
+
+### Reliability, Validation and Hygiene Fixes
+
+- **Geo-grid and drift monitoring.** `geo_grid.py` fixes Top 3 share calculation for shallow-depth
+  null ranks; `drift_baseline.py` rejects final HTTP status codes >= 400; `parse_html.py` and `drift_compare.py`
+  detect Googlebot `noindex`; `drift_report.py` validates input schema and strips UTF-8 BOMs on `--stdin`;
+  `drift_history.py` handles SQLite errors cleanly.
+- **Commerce and merchant normalization.** `shopify_crawl.py` uses an HTML parser for robots,
+  canonical, and exact `alt` extraction; `dataforseo_merchant.py` computes a true median and reports
+  comparison failure status; `dataforseo_normalize.py` parses comma decimals, separates multi-currency
+  stats without phantom buckets for unpriced items, rejects boolean prices, and handles future stock states.
+- **Scoring, validation and reporting.** `audit_score.py` normalizes custom weights and rejects
+  duplicate canonical aliases even alongside custom categories; `validate_audit_data.py` flags canonical
+  alias duplicates and flags coverage outside 0..100; `validate_backlink_report.py` checks summary totals,
+  status unions, and non-boolean counts; `google_report.py` corrects the footer finding total.
+- **Crawling, parsing and schema checks.** `crawl_site.py` preserves URL path parameters;
+  `keyword_discover.py` preserves path case; `agent_ux_check.py` and `preload_check.py` ignore inert
+  `<template>` content; `hooks/validate-schema.py` skips commented scripts and recognizes
+  charset-parameterized JSON-LD MIME types.
+- **Agentic, verification and release scripts.** `agentic_check.py` parses quoted-comma `Link`
+  headers and ignores valueless parameters; `agentic_fix.py` guards blank signals; `content_verify.py`
+  handles JSON citations and sentence-case authority matching; `ucp_check.py` enforces strict JSON
+  parsing; `lcp_subparts.py` handles decode errors; `keyword_planner.py` `ideas` rejects negative limits
+  and returns an empty list for zero without calling Ads; `release_sign.py` supports UTF-8 BOMs;
+  `consistency_check.py` recognizes hyphenated script names.
+- **Docs, frontmatter and domain freshness.** Updated `README.md`, `.gitignore`, `AGENTS.md`,
+  `docs/INSTALLATION.md`, `CITATION.cff`, `extensions/dataforseo/docs/DATAFORSEO-SETUP.md`, extension
+  skill install instructions and frontmatter, SEP-2127 adoption caveats, and Google Discover image
+  guidance. Completed a 33-skill pre-4.0.0 polish pass pointing 12 skills to DataForSEO Cost
+  Guardrails, fixing `seo-google` report workflow examples (`--type cwv-audit` / `gsc-performance` /
+  `indexation` and `--output-dir {domain}-audit/` on `--type full`) plus reference-only `entity`/`safety`
+  notes, aligning frontmatter and compaction-safe Security headers, and removing word-count, Domain
+  Authority, raw `WebFetch` (in three skills and `agents/seo-maps.md`), and stale-version inconsistencies.
 
 ### Security
 

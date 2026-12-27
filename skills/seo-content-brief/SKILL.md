@@ -7,7 +7,7 @@ license: MIT
 metadata:
   author: puneetindersingh
   original_author: puneetindersingh
-  version: "1.0.0"
+  version: "4.0.0"
   category: seo
 ---
 
@@ -43,13 +43,16 @@ Generate research-backed content briefs that help writers produce pages capable 
 
 ### 2. Fetch Context
 
-- Fetch the target URL or homepage to understand the business
-- Fetch the sitemap to discover all existing pages, categories, and services
+- Fetch the target URL or homepage with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <url> --mode auto --json` (or `fetch_page.py <url> --json` for static pages) to understand the business
+- Discover the sitemap with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run sitemap_discovery.py <url> --json` to find existing pages, categories, and services
 - This context is critical for the Website Relevance Rule (see below)
 
 ### 3. Analyse SERPs
 
+WebSearch is a proxy, not a live search results page: it returns titles and URLs, not real positions or Featured Snippets. Without DataForSEO data, label competitor order as a WebSearch proxy and mark Featured Snippet targets as structural recommendations rather than observed live snippets.
+
 - Identify the top 5 ranking pages for the target keyword
+- Fetch real competitor pages via `render_page.py --mode auto` rather than raw fetches
 - Filter out non-competitors (Wikipedia, Reddit, Pinterest, Amazon, YouTube, government sites, SEO tool pages, job boards, directories, news aggregators, social platforms). See `references/excluded-domains.md` for the full list.
 - Score each real competitor: Depth (1-10), Formatting (1-10), SEO (1-10), UX (1-10)
 - Identify three gap types:
@@ -244,6 +247,8 @@ When the user asks for "just an outline" or "content outline" instead of a full 
 ```
 
 ## DataForSEO Integration (Optional)
+
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 
 If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real SERP data and competitor analysis, `kw_data_google_ads_search_volume` for keyword volume, `dataforseo_labs_bulk_keyword_difficulty` for difficulty scores, `dataforseo_labs_search_intent` for intent classification, and `on_page_content_parsing` for competitor content extraction.
 

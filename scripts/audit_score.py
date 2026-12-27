@@ -170,7 +170,7 @@ def compute_score(categories: Any) -> dict[str, Any]:
     measured_share = sum(w for w, _ in measured)
     coverage = measured_share / total
     if not unmeasured:
-        exact: Optional[float] = sum(w * s for w, s in measured)
+        exact: Optional[float] = sum(w * s for w, s in measured) / total
         unmeasured = _respread_from(names, [w * 100.0 for w in shares])
         if unmeasured:
             coverage = 1.0 - sum(DOCUMENTED_WEIGHTS[n] for n in unmeasured) / 100.0
@@ -269,9 +269,10 @@ def apply_score(data: Any) -> dict[str, Any]:
     if not isinstance(categories, list) or not categories or not all(isinstance(c, dict) for c in categories):
         raise ScoreError("categories must be a non-empty list of objects")
     known = [canonical_name(c.get("name")) for c in categories]
+    known_only = [name for name in known if name is not None]
+    if len(set(known_only)) != len(known_only):
+        raise ScoreError("a documented category appears twice")
     if None not in known:
-        if len(set(known)) != len(known):
-            raise ScoreError("a documented category appears twice")
         for cat, name in zip(categories, known):
             cat["weight"] = DOCUMENTED_WEIGHTS[name]
         for name, weight in DOCUMENTED_WEIGHTS.items():

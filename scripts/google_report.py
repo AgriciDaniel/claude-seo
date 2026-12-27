@@ -3843,6 +3843,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
     ]
     total_weight = 0.0
     total_weighted = 0.0
+    total_findings = 0
     any_weight = False
     for idx, cat in enumerate(cats, 1):
         name = str(cat.get("name", f"Category {idx}"))
@@ -3861,6 +3862,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
         cls = "status-pass" if score >= 80 else ("status-warn" if score >= 50 else "status-fail")
         status_label = "Good" if score >= 80 else ("Needs Work" if score >= 50 else "Poor")
         finding_count = len(_coerce_items(cat.get("findings")))
+        total_findings += finding_count
         lines.append(
             f'      <tr><td>{escape(name)}</td><td class="num {cls}">{score:g}/100</td>'
             f'<td class="num">{weight_str}</td><td class="num">{weighted_str}</td>'
@@ -3876,6 +3878,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
         weight = _category_weight_pct(cat, is_fraction_scale=use_fraction) if cat else None
         weight_str = f"{weight:g}%" if weight is not None else "n/a"
         finding_count = len(_coerce_items(cat.get("findings"))) if cat else 0
+        total_findings += finding_count
         lines.append(
             f'      <tr><td>{escape(name)}</td><td class="num">Not measured</td>'
             f'<td class="num">{weight_str}</td><td class="num">n/a</td>'
@@ -3893,7 +3896,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
             f'<td class="num"><strong>{total_weight:g}%</strong></td>'
             f'<td class="num"><strong>{total_weighted:.1f}</strong></td>'
             f'<td class="{overall_cls}"><strong>Summary</strong></td>'
-            f'<td class="num"><strong>{sum(len(_coerce_items(c.get("findings"))) for c in cats)}</strong></td></tr>'
+            f'<td class="num"><strong>{total_findings}</strong></td></tr>'
         )
     lines.append('    </tbody>')
     lines.append('  </table>')

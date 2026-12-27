@@ -255,7 +255,7 @@ def _normalize_url_impl(url: str, *, preserve_trailing_slash: bool) -> Optional[
     kept_params.sort(key=lambda item: (item[0], item[1]))
     query = urlencode(kept_params, doseq=True)
 
-    return urlunparse((scheme, netloc, path, "", query, ""))
+    return urlunparse((scheme, netloc, path, parsed.params, query, ""))
 
 
 def normalize_url(url: str) -> Optional[str]:

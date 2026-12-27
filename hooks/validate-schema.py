@@ -84,14 +84,15 @@ BARE_PLACEHOLDER_RE = re.compile(r"\b(?:REPLACE(?:_[A-Z0-9]+)*|TO\s+CONFIRM)\b")
 # apostrophes and no closing tag would backtrack exponentially, hanging the
 # blocking hook.
 _ATTRS_RE = r'(?:"[^"]*"|\'[^\']*\'|[^"\'>])*'
+# Consume comments alongside whole scripts. Removing comments globally would
+# also erase unsafe comment markers inside active JSON-LD strings.
 SCRIPT_TAG_RE = re.compile(
-    r"<script\b(" + _ATTRS_RE + r")>(.*?)</script(?:[\s/][^>]*)?>",
+    r"<!--.*?(?:-->|\Z)|<script\b(" + _ATTRS_RE + r")>(.*?)</script(?:[\s/][^>]*)?>",
     re.DOTALL | re.IGNORECASE,
 )
 UNSAFE_CLOSE_SCRIPT_RE = re.compile(r"</script", re.IGNORECASE)
-LD_JSON_TYPE_RE = re.compile(
-    r"""(?:^|\s)type\s*=\s*"""
-    r"""(?:"application/ld\+json"|'application/ld\+json'|application/ld\+json(?=\s|$))""",
+SCRIPT_TYPE_RE = re.compile(
+    r"""(?:^|\s)type\s*=\s*("[^"]*"|'[^']*'|[^\s"']+)|"[^"]*"|'[^']*'""",
     re.IGNORECASE,
 )
 
@@ -139,9 +140,17 @@ def _extract_ld_json_blocks(content: str) -> List[str]:
     if "</script" not in content.lower():
         return []
     blocks = []
-    for attributes, body in SCRIPT_TAG_RE.findall(content):
-        if LD_JSON_TYPE_RE.search(attributes):
-            blocks.append(body)
+    for match in SCRIPT_TAG_RE.finditer(content):
+        attributes, body = match.groups()
+        if attributes is None:
+            continue
+        for attr in SCRIPT_TYPE_RE.finditer(attributes):
+            if attr[1] is None:
+                continue  # Quoted value of a different attribute.
+            mime = attr[1].strip("\"'").partition(";")[0].strip().casefold()
+            if mime == "application/ld+json":
+                blocks.append(body)
+            break
     return blocks
 
 

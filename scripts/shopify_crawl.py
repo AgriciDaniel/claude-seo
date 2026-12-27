@@ -57,7 +57,7 @@ import sys
 import threading
 import time
 from collections import Counter, defaultdict
-from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin, urlparse
@@ -409,41 +409,102 @@ def fetch_sitemap_urls(session, origin: Origin, governor: RateLimitGovernor,
     return unique, stats
 
 
-TAG_RE = re.compile(r"<(script|style|noscript|template)[^>]*>.*?</\1>", re.S | re.I)
-STRIP_RE = re.compile(r"<[^>]+>")
+class _PageSignals(HTMLParser):
+    """Collect aggregate page signals without building a full DOM."""
+
+    def __init__(self):
+        super().__init__()
+        self.inert_depth = 0
+        self.in_raw_text = False
+        self.in_schema = False
+        self.in_title = False
+        self.in_h1 = False
+        self.title: list[str] = []
+        self.description = None
+        self.canonical = None
+        self.robots: list[str] = []
+        self.h1_count = 0
+        self.first_h1: list[str] = []
+        self.hreflang: list[str] = []
+        self.schema_types: list[str] = []
+        self.images = self.without_alt = self.words = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("template", "noscript"):
+            self.inert_depth += 1
+        if self.inert_depth:
+            return
+        attributes = dict(attrs)
+        if tag == "meta":
+            name = (attributes.get("name") or "").strip().lower()
+            content = " ".join((attributes.get("content") or "").split())
+            if name in ("robots", "googlebot") and content:
+                self.robots.append(content.lower())
+            elif name == "description" and not self.description:
+                self.description = content
+        elif tag == "link":
+            rels = (attributes.get("rel") or "").lower().split()
+            if "canonical" in rels and not self.canonical:
+                self.canonical = (attributes.get("href") or "").strip()
+            if "alternate" in rels and attributes.get("hreflang"):
+                self.hreflang.append(attributes["hreflang"])
+        elif tag == "img":
+            self.images += 1
+            if "alt" not in attributes:
+                self.without_alt += 1
+        elif tag == "title":
+            self.in_title = not self.title
+        elif tag == "h1":
+            self.h1_count += 1
+            self.in_h1 = self.h1_count == 1
+        elif tag in ("style", "script"):
+            self.in_raw_text = True
+            mime = (attributes.get("type") or "").partition(";")[0]
+            self.in_schema = tag == "script" and mime.strip().lower() == "application/ld+json"
+
+    def handle_endtag(self, tag):
+        if tag in ("template", "noscript"):
+            self.inert_depth = max(0, self.inert_depth - 1)
+        elif not self.inert_depth:
+            if tag == "title":
+                self.in_title = False
+            elif tag == "h1":
+                self.in_h1 = False
+            elif tag in ("style", "script"):
+                self.in_raw_text = False
+                self.in_schema = False
+
+    def handle_data(self, data):
+        if self.inert_depth:
+            return
+        if self.in_schema:
+            self.schema_types.extend(re.findall(r'"@type"\s*:\s*"([^"]+)"', data))
+        if self.in_raw_text:
+            return
+        self.words += len(data.split())
+        if self.in_title:
+            self.title.append(data)
+        if self.in_h1:
+            self.first_h1.append(data)
+
+
+def _robots_restrictions(value: str | None) -> set[str]:
+    return set(re.findall(r"(?:^|[\s,])(noindex|nofollow)(?=[\s,]|$)", (value or "").lower()))
 
 
 def analyze_html(html: str) -> dict:
-    """Regex-level extraction, dependency-free. Aggregate signals only; the
-    per-page subagents still do real DOM analysis on the sample."""
-    def collapse(value: str) -> str:
-        return re.sub(r"\s+", " ", unescape(value)).strip()
-
-    def first(pattern: str):
-        found = re.search(pattern, html, re.I | re.S)
-        return collapse(found.group(1)) if found else None
-
-    title = first(r"<title[^>]*>(.*?)</title>")
-    description = first(r'<meta[^>]+name=["\']description["\'][^>]+content=["\'](.*?)["\']')
-    if not description:
-        description = first(r'<meta[^>]+content=["\'](.*?)["\'][^>]+name=["\']description["\']')
-    canonical = first(r'<link[^>]+rel=["\']canonical["\'][^>]+href=["\'](.*?)["\']')
-    robots_meta = first(r'<meta[^>]+name=["\']robots["\'][^>]+content=["\'](.*?)["\']')
-
-    h1s = re.findall(r"<h1[^>]*>(.*?)</h1>", html, re.I | re.S)
-    hreflang = re.findall(r'<link[^>]+rel=["\']alternate["\'][^>]+hreflang=["\']([^"\']+)', html, re.I)
-
-    schema_types: list[str] = []
-    for block in re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-                            html, re.I | re.S):
-        schema_types += re.findall(r'"@type"\s*:\s*"([^"]+)"', block)
-
-    # Count images on the rendered page only; themes keep <img> inside script
-    # templates and <noscript> fallbacks too.
-    visible = TAG_RE.sub(" ", html)
-    images = re.findall(r"<img\b[^>]*>", visible, re.I)
-    without_alt = [img for img in images if not re.search(r"\balt\s*=", img, re.I)]
-    words = len(STRIP_RE.sub(" ", visible).split())
+    """Extract visible page signals and keep stored strings bounded."""
+    page = _PageSignals()
+    page.feed(html)
+    page.close()
+    title = " ".join("".join(page.title).split()) or None
+    description = page.description
+    robots_meta = ", ".join(page.robots) or None
+    if robots_meta and len(robots_meta) > MAX_FIELD_CHARS:
+        # Keep restrictive directives visible even when the record is capped.
+        restrictions = sorted(_robots_restrictions(robots_meta))
+        # Avoid cutting a longer token into a false match at the boundary.
+        robots_meta = ", ".join([*restrictions, robots_meta])[:MAX_FIELD_CHARS - 3] + "..."
 
     def cap(value: str | None) -> str | None:
         return value[:MAX_FIELD_CHARS] if value else value
@@ -457,15 +518,15 @@ def analyze_html(html: str) -> dict:
         "title_length": len(title) if title else 0,
         "meta_description": cap(description),
         "meta_description_length": len(description) if description else 0,
-        "canonical": cap(canonical),
+        "canonical": cap(page.canonical),
         "robots_meta": cap(robots_meta),
-        "h1_count": len(h1s),
-        "h1_first": collapse(STRIP_RE.sub("", h1s[0]))[:200] if h1s else None,
-        "hreflang": cap_list(hreflang),
-        "schema_types": cap_list(schema_types),
-        "image_count": len(images),
-        "images_without_alt": len(without_alt),
-        "word_count": words,
+        "h1_count": page.h1_count,
+        "h1_first": " ".join("".join(page.first_h1).split())[:200] if page.h1_count else None,
+        "hreflang": cap_list(page.hreflang),
+        "schema_types": cap_list(page.schema_types),
+        "image_count": page.images,
+        "images_without_alt": page.without_alt,
+        "word_count": page.words,
     }
 
 
@@ -548,6 +609,7 @@ def summarize(records: list[dict]) -> dict:
     # Sitemaps list agents.md, feeds and other non-HTML resources too; issue
     # counts only make sense for HTML documents.
     html_pages = [r for r in ok if r.get("html")]
+    directives = Counter(token for r in html_pages for token in _robots_restrictions(r.get("robots_meta")))
     titles = Counter(r.get("title") for r in html_pages if r.get("title"))
 
     def count(predicate) -> int:
@@ -579,7 +641,8 @@ def summarize(records: list[dict]) -> dict:
                 and not 150 <= r.get("meta_description_length", 0) <= 160),
             "duplicate_titles": sum(c for c in titles.values() if c > 1),
             "missing_canonical": count(lambda r: not r.get("canonical")),
-            "noindex": count(lambda r: "noindex" in (r.get("robots_meta") or "")),
+            "noindex": directives["noindex"],
+            "nofollow": directives["nofollow"],
             "h1_missing": count(lambda r: r.get("h1_count") == 0),
             "h1_multiple": count(lambda r: r.get("h1_count", 0) > 1),
             "thin_content_under_250_words": count(lambda r: r.get("word_count", 0) < 250),

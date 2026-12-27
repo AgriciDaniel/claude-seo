@@ -1,8 +1,13 @@
 ---
 name: seo-matomo
-description: Matomo Reporting API extension. Self-hosted or Matomo Cloud analytics as a GA4 alternative or complement. Organic traffic, landing pages, device / country breakdowns, referrers, search keywords. Triggers on "Matomo", "self-hosted analytics", "analytics ohne Google", "GA4 alternative", "Matomo Reporting", "Piwik".
+description: "Read organic traffic, landing pages, devices, countries, referrers and keywords from a self-hosted or Cloud Matomo instance, as a GA4 alternative."
+user-invocable: true
+argument-hint: "[check|organic|top-pages|device|country|referrers|keywords]"
+license: MIT
 metadata:
+  author: AgriciDaniel
   version: "4.0.0"
+  category: seo
 compatibility: "Requires a Matomo instance URL and API token in matomo.json (0600) in the profile directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo/), or MATOMO_URL / MATOMO_API_TOKEN / MATOMO_SITE_ID in the environment. Run extensions/matomo/install.sh to configure."
 ---
 

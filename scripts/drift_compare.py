@@ -27,6 +27,7 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPTS_DIR)
 
 from drift_baseline import (  # noqa: E402
+    effective_robots,
     fetch_cwv_data,
     fetch_page_data,
     hash_content,
@@ -192,12 +193,13 @@ def rule_04_noindex_added(baseline: dict, current: dict) -> dict:
         return set(re.split(r"[,;\s]+", standalone))
 
     old_robots = directives(baseline.get("robots") or "")
-    new_robots = directives(current.get("meta_robots") or "")
+    current_robots = effective_robots(current)
+    new_robots = directives(current_robots or "")
     blocking = {"noindex", "none"}
     triggered = not bool(old_robots & blocking) and bool(new_robots & blocking)
     return _make_finding(
         "noindex_added", "CRITICAL", triggered,
-        baseline.get("robots"), current.get("meta_robots"),
+        baseline.get("robots"), current_robots,
         "A 'noindex' directive has been added. Google can drop the page from search results after the next crawl."
         if triggered else "Robots directives unchanged regarding noindex.",
     )

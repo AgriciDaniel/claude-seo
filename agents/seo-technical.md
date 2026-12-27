@@ -60,7 +60,7 @@ Provide a structured report with:
 8. JavaScript Rendering (CSR vs SSR)
 9. IndexNow Protocol (engines: `seo-bing` skill)
 
-## Fetching pages (v2.0.0)
+## Fetching pages
 
 Reuse `output_dir/raw/` (`homepage.html`, `homepage.json`, `robots.txt`) whenever provided by the audit orchestrator and pass saved HTML to `page_checks.py --file <path> --base-url <URL>`. Only fetch uncached URLs via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --output <file.html> --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
 

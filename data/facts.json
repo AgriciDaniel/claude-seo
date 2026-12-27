@@ -1262,8 +1262,9 @@
     },
     {
       "id": "google-images-discover-rules",
-      "fact": "Formats for Google Images; Discover wants images 1200 px wide and max-image-preview:large",
+      "fact": "Formats for Google Images; Discover large-image guidance covers >=1200 px wide, >300,000 total pixels, 16:9 aspect ratio, max-image-preview:large, and avoiding clickbait/sensationalism",
       "files": [
+        "skills/seo-images/SKILL.md",
         "skills/seo-images/references/formats-and-metadata.md"
       ],
       "sources": [

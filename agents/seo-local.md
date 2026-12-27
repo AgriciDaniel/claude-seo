@@ -89,7 +89,7 @@ Provide a structured report with:
 - Top 10 prioritized actions (Critical > High > Medium > Low)
 - Limitations disclaimer (what could not be assessed without paid tools)
 
-## Fetching pages (v2.0.0)
+## Fetching pages
 
 Use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --json` for page HTML. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. The JSON exposes full `raw_content`, `content`, `extracted_text`, `is_spa`, and `publication_date`; use `--max-text` only when explicit bounded output is needed. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module, never call `requests.get` directly on user-supplied URLs.
 

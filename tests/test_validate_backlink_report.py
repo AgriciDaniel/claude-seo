@@ -50,7 +50,7 @@ def test_verification_summary_mismatch_is_flagged_as_error() -> None:
     verify_data = {
         "data": {
             "results": [{"status": "verified"}, {"status": "verified"}],
-            "summary": {"verified": 1},
+            "summary": {"total": 2, "verified": 1},
         }
     }
 
@@ -69,7 +69,7 @@ def test_social_media_link_removed_with_200_is_flagged_as_error() -> None:
                 "status": "link_removed",
                 "http_status": 200,
             }],
-            "summary": {"link_removed": 1},
+            "summary": {"total": 1, "link_removed": 1},
         }
     }
 
@@ -109,7 +109,7 @@ def test_validate_report_status_is_pass_when_no_issues() -> None:
 def _social_issues(source_url: str) -> list:
     return vbr.validate_verification_results({"data": {
         "results": [{"source_url": source_url, "status": "link_removed", "http_status": 200}],
-        "summary": {"link_removed": 1},
+        "summary": {"total": 1, "link_removed": 1},
     }})
 
 
@@ -166,3 +166,20 @@ def test_report_that_is_not_utf8_gives_a_clean_error(tmp_path) -> None:
     assert result.returncode == 1
     assert b"not UTF-8" in result.stderr
     assert b"Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize("summary, expected", [
+    ({"total": 3, "verified": 1, "lost": 2}, ["lost=2", "total=3"]),
+    ({"total": 1, "verified": 1, "lost": 2}, ["lost=2"]),
+    ({"total": 2, "verified": 1}, ["total=2"]),
+    ({"verified": 1}, ["total="]),
+    ({"total": 1}, ["verified=0"]),
+    ({"total": 1, "verified": 1, "lost": 0}, []),
+])
+def test_verification_counts_match_rows_in_both_directions(summary, expected):
+    issues = vbr.validate_verification_results({
+        "data": {"results": [{"status": "verified"}], "summary": summary},
+    })
+    assert len(issues) == len(expected)
+    for mismatch in expected:
+        assert any(i["severity"] == "error" and mismatch in i["message"] for i in issues)

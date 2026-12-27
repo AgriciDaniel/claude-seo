@@ -372,7 +372,8 @@ def _check_score_label(
         )
     coverage = summary.get("score_coverage_pct")
     if coverage is not None and not (
-        _is_number(coverage) and abs(coverage - result["score_coverage_pct"]) <= 1.0
+        _is_number(coverage) and 0 <= coverage <= 100
+        and abs(coverage - result["score_coverage_pct"]) <= 1.0
     ):
         errors.append(
             f"summary.score_coverage_pct={coverage!r} does not match the measured weight "
@@ -432,6 +433,7 @@ def _check_weighted_scores(
     errors.extend(audit_score.find_unmeasured_numbers(data))
 
     malformed = False
+    seen_categories: set[str] = set()
     parsed_weights: list[float] = []
     any_pct_weight = False
     for idx, item in enumerate(categories):
@@ -442,6 +444,12 @@ def _check_weighted_scores(
             malformed = True
             continue
         cat_label = item.get("name") or f"index {idx}"
+        canonical = audit_score.canonical_name(cat_label)
+        if canonical is not None:
+            if canonical in seen_categories:
+                errors.append(f"Duplicate category '{canonical}' at categories[{idx}] ('{cat_label}').")
+                malformed = True
+            seen_categories.add(canonical)
         w = item.get("weight")
         s = item.get("score")
 

@@ -48,7 +48,7 @@ If missing, read `references/auth-setup.md` and walk the user through setup.
 
 | Tier | Detection | Available Commands |
 |------|-----------|-------------------|
-| **0** (API Key) | `api_key` present | `pagespeed`, `crux`, `crux-history`, `youtube`, `nlp`, `entity` |
+| **0** (API Key) | `api_key` present | `pagespeed`, `crux`, `crux-history`, `youtube`, `nlp`, `entities`, `entity` (ref), `safety` (ref) |
 | **1** (Signed in) | + OAuth token, service account or gcloud sign-in | Tier 0 + `gsc`, `inspect`, `sitemaps`, `index` |
 | **2** (Full) | + `ga4_property_id` configured | Tier 1 + `ga4`, `ga4-pages` |
 
@@ -80,8 +80,9 @@ Tell the user the detected tier, and Keyword Planner's status when it matters, b
 | `/seo google entities <url-or-text>` | Entity analysis only (for E-E-A-T) | 0 |
 | `/seo google keywords <seed>` | Keyword ideas from Google Ads Keyword Planner | Ads |
 | `/seo google volume <keywords>` | Search volume lookup from Keyword Planner | Ads |
-| `/seo google entity <query>` | Knowledge Graph entity check | 0 |
-| `/seo google safety <url>` | Web Risk URL safety check | 0 |
+| `/seo google entity <query>` | Knowledge Graph entity check (reference-only; no bundled CLI script yet) | 0 |
+| `/seo google safety <url>` | Web Risk URL safety check (reference-only; no bundled CLI script yet) | 0 |
+| `/seo google report <type>` | Generate PDF, HTML Workbench, or XLSX report (`cwv-audit`, `gsc-performance`, `indexation`, `full`) | -- |
 | `/seo google quotas` | Show rate limits for all APIs | -- |
 
 ---
@@ -309,14 +310,13 @@ Search volume for specific keywords (comma-separated).
 
 Knowledge Graph entity check. Verifies brand presence.
 
-**Reference:** `references/supplementary-apis.md`
-Uses the Knowledge Graph Search API with the API key. Google sends new users to its Cloud successor.
+**Status:** Reference-only (no bundled CLI script yet). Read `references/supplementary-apis.md`. Never read `~/.config/claude-seo/google-api.json` directly or put an API key in a URL query string; if the user runs the call outside Claude SEO, instruct them to pass the `X-Goog-Api-Key` header and paste the JSON response, or mark the check not measured. Google sends new users to Cloud Enterprise Knowledge Graph.
 
 ### `/seo google safety <url>`
 
 Web Risk API check for malware/social engineering flags.
 
-**Reference:** `references/supplementary-apis.md`
+**Status:** Reference-only (no bundled CLI script yet). Read `references/supplementary-apis.md`. Follow the same credential-isolation rule as `entity` above (pass `X-Goog-Api-Key` outside Claude SEO, never read `google-api.json` or put keys in URLs).
 
 ### `/seo google quotas`
 
@@ -351,7 +351,9 @@ Generate an enterprise A4 PDF, Interactive HTML Workbench, or multi-sheet XLSX w
 **Workflow:**
 1. Run data collection commands (`pagespeed`, `gsc`, `inspect-batch`, or `/seo audit`)
 2. Save JSON output to file: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run pagespeed_check.py <url> --json > data.json`
-3. Generate report: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py --type full --data data.json --domain <domain> --format all`
+3. Generate report matching the input JSON shape:
+   - Single-API data: use `--type cwv-audit --data data.json` for `pagespeed_check.py` output, `--type gsc-performance` for raw `gsc_query.py` JSON, or `--type indexation` for raw `gsc_inspect.py` JSON (for example `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py --type cwv-audit --data data.json --domain <domain> --format all`)
+   - Full audit envelope from `/seo audit`: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py --type full --data {domain}-audit/audit-data.json --domain <domain> --output-dir {domain}-audit/ --format all`
 
 **Convention:** After completing analysis, suggest: "Generate a PDF or Interactive HTML report? Use `/seo google report <type>`"
 

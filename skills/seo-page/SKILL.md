@@ -172,6 +172,8 @@ Ready-to-use JSON-LD code for detected opportunities
 
 ## DataForSEO Integration (Optional)
 
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
+
 If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real SERP positions and `backlinks_summary` for backlink data and spam scores.
 
 ## Error Handling
@@ -180,4 +182,4 @@ If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real
 |----------|--------|
 | URL unreachable (DNS failure, connection refused) | Report the error clearly. Do not guess page content. Suggest the user verify the URL and try again. |
 | Page requires authentication (401/403) | Report that the page is behind authentication. Suggest the user provide the rendered HTML directly or a publicly accessible URL. For a staging site behind an access header the user gives you, fetch it with `fetch_page.py <url> --header 'Name: Value' --output fetched-page.html --overwrite` (raw HTTP only; `--render` refuses headers) and run `page_checks.py --file fetched-page.html --base-url <url>`. Never repeat the header's value in the report. |
-| JavaScript-rendered content (empty body in HTML) | Note that key content may be rendered client-side. Analyze the available HTML and flag that results may be incomplete. Suggest using a browser-rendered snapshot if available. |
+| JavaScript-rendered content (empty body in HTML) | Save the rendered HTML with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run fetch_page.py <url> --render auto --output fetched-page.html --overwrite` and re-run `page_checks.py --file fetched-page.html --base-url <url>`. If Chromium is unavailable, analyze the available HTML and note that client-rendered content was not checked. |

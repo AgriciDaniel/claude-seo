@@ -115,7 +115,7 @@ def summarize(data) -> dict:
         for r in range(size) for c in range(size) if (r, c) not in unchecked
     }
     found = [rank for rank in scored.values() if rank <= depth]
-    top3 = sum(1 for rank in scored.values() if rank <= 3)
+    top3 = sum(1 for rank in found if rank <= 3)
     # The centre row and column belong to no quadrant.
     quadrants = {
         name: _mean([

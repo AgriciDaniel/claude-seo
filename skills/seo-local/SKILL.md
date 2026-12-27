@@ -171,7 +171,7 @@ Citations declining for traditional pack rankings but **3 of top 5 AI visibility
   2. LocalBusiness JSON-LD schema
   3. Any visible GBP data
   - Flag any discrepancies between these three sources
-- Citation presence on Tier 1 directories (check via WebFetch or site: search patterns):
+- Citation presence on Tier 1 directories (check via WebSearch `site:` patterns or bundled `render_page.py --mode auto`; note WebSearch is a proxy, not a complete directory index):
   - Google Business Profile signals on page
   - Yelp: `site:yelp.com "Business Name"`
   - BBB: `site:bbb.org "Business Name"`
@@ -301,6 +301,8 @@ Generate `LOCAL-SEO-ANALYSIS-{domain}.md` in the current directory (`{domain}` w
 ---
 
 ## DataForSEO Integration (Optional)
+
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 
 If DataForSEO MCP tools are available, use `business_data_business_listings_search` for live GBP/business-listing data extraction and citation auditing across directories, and `serp_organic_live_advanced` for real-time local pack positions.
 

@@ -8,7 +8,7 @@ Usage:
     python parse_html.py --url https://example.com --probe-images --json
 
 Output keys (JSON):
-    title, meta_description, meta_robots, canonical
+    title, meta_description, meta_robots, meta_googlebot (when present), canonical
                           canonical is resolved against the document base
                           when available; empty or malformed values are kept
     h1, h2, h3            heading texts per level (plus h1_suspicious and so
@@ -1608,6 +1608,7 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
 
     # Meta tags
     robots_directives = []
+    googlebot_directives = []
     for meta in soup.find_all("meta"):
         name = _attr_text(meta, "name").strip().lower()
         property_attr = _attr_text(meta, "property").strip().lower()
@@ -1621,6 +1622,8 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
                 result["meta_description"] = cleaned_desc
         elif name == "robots":
             robots_directives.append(strip_unsafe_text_chars(content))
+        elif name in ("googlebot", "googlebot-news", "googlebot-image", "googlebot-video"):
+            googlebot_directives.append(strip_unsafe_text_chars(content))
 
         # Open Graph
         if property_attr.startswith("og:"):
@@ -1634,6 +1637,9 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
         # Separate generic robots tags combine. A later permissive or empty
         # tag cannot erase an earlier noindex/nofollow restriction.
         result["meta_robots"] = ", ".join(value for value in robots_directives if value)
+    if googlebot_directives:
+        # Keep crawler-specific restrictions out of generic backlink checks.
+        result["meta_googlebot"] = ", ".join(value for value in googlebot_directives if value)
 
     # Canonical
     canonical = next(

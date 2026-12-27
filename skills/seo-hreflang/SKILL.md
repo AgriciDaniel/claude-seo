@@ -269,7 +269,8 @@ Load `references/content-parity.md` for the full parity matrix and scoring metho
 - Page existence across all declared languages
 - Section structure equivalence (H2/H3 count)
 - SEO element parity (title, meta, schema localization)
-- Word count ratio validation (DE should be 25-35% longer than EN, JA 10-25% shorter)
+- Content length ratio validation (DE is typically 25-35% longer than EN; for JA/ZH, compare tokenized words or character-equivalent length, not whitespace-split word counts)
+- Machine-translation QA: load `references/machine-translation-qa.md` to flag unreviewed bulk machine translation signals
 - Freshness tracking (stale translations detected via timestamps)
 - Cultural marker scanning (foreign brands, wrong legal references, untranslated elements)
 

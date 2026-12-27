@@ -29,6 +29,7 @@ import argparse
 import base64
 import json
 import os
+import statistics
 import sys
 import time
 from typing import Any, Optional
@@ -40,7 +41,7 @@ if SCRIPT_DIR not in sys.path:
 
 import approval_gate  # noqa: E402
 import dataforseo_costs  # noqa: E402
-from dataforseo_normalize import _normalize_availability, normalize_merchant  # noqa: E402
+from dataforseo_normalize import _normalize_availability, _normalize_price, normalize_merchant  # noqa: E402
 
 try:
     import requests
@@ -352,21 +353,6 @@ def _extract_items(response: dict[str, Any]) -> list[dict[str, Any]]:
 # Normalization
 # ---------------------------------------------------------------------------
 
-def _normalize_price(raw_price: Any) -> Optional[float]:
-    """Normalize price to float."""
-    if raw_price is None:
-        return None
-    if isinstance(raw_price, (int, float)):
-        return round(float(raw_price), 2)
-    if isinstance(raw_price, str):
-        cleaned = raw_price.replace("$", "").replace(",", "").replace(" ", "").strip()
-        try:
-            return round(float(cleaned), 2)
-        except ValueError:
-            return None
-    return None
-
-
 def _normalize_product(item: dict[str, Any], marketplace: str) -> dict[str, Any]:
     """Normalize a single product item."""
     normalized = normalize_merchant([item])[0]
@@ -464,7 +450,7 @@ def cmd_search(args):
         "summary": {
             "price_min": min(prices) if prices else None,
             "price_max": max(prices) if prices else None,
-            "price_median": sorted(prices)[len(prices) // 2] if prices else None,
+            "price_median": statistics.median(prices) if prices else None,
             "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
             "avg_reviews": (
                 round(
@@ -548,7 +534,7 @@ def cmd_compare(args):
             "total_results": len(normalized),
             "price_min": min(prices) if prices else None,
             "price_max": max(prices) if prices else None,
-            "price_median": sorted(prices)[len(prices) // 2] if prices else None,
+            "price_median": statistics.median(prices) if prices else None,
             "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
             "avg_reviews": (
                 round(sum(p["reviews_count"] for p in normalized) / len(normalized), 1)
@@ -558,13 +544,16 @@ def cmd_compare(args):
             "products": normalized[:20],  # Top 20 per marketplace for context size
         }
 
+    succeeded = sum("error" not in result for result in results.values())
+    status = "success" if succeeded == len(calls) else "partial" if succeeded else "error"
     output = {
-        "status": "success",
+        "status": status,
         "keyword": args.keyword,
         "location_code": args.location,
         "comparison": results,
     }
     json.dump(output, sys.stdout, indent=2)
+    return 0 if status == "success" else 1
 
 
 # ---------------------------------------------------------------------------
@@ -626,8 +615,8 @@ def main():
         "sellers": cmd_sellers,
         "compare": cmd_compare,
     }
-    dispatch[args.command](args)
+    return dispatch[args.command](args) or 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

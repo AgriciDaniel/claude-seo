@@ -7,7 +7,7 @@
 >
 > Claude Code users: see `.claude/CLAUDE.md` instead.
 
-## Cross-platform portability (v2.0.0)
+## Cross-platform portability
 
 Every skill in `skills/*/SKILL.md` is authored to a portable subset of the
 Claude Code skill spec. Validate compatibility with your harness via:
@@ -72,7 +72,7 @@ integration + 3 extension mirrors), and Python execution scripts.
 | `/seo sitemap <url>` | XML sitemap analysis or generation |
 | `/seo images <url>` | Image SEO: on-page audit, SERP analysis, file optimization |
 | `/seo geo <url>` | AI Overviews / Generative Engine Optimization |
-| `/seo agentic <url>` | Agentic commerce & AI browsing readiness (WebMCP, Lighthouse Agentic) |
+| `/seo agentic <url>` | Agent readiness: Lighthouse Agentic Browsing, accessibility tree, AI agent access, WebMCP |
 | `/seo plan <type>` | Strategic SEO planning |
 | `/seo cluster <keyword>` | SERP-based semantic clustering and content architecture |
 | `/seo sxo <url>` | Search Experience Optimization: page-type analysis, personas |
@@ -131,11 +131,15 @@ DATAFORSEO_USERNAME=user DATAFORSEO_PASSWORD=pass ./scripts/claude-seo run dataf
 ## Using with Google Antigravity
 
 Antigravity discovers this project via `.claude-plugin/plugin.json`.
-Place the repo in `~/.gemini/antigravity/plugins/claude-seo/` or install via:
+Clone or place the repository directly in `~/.gemini/antigravity/plugins/claude-seo/`:
 
 ```bash
-bash install.sh
+git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git ~/.gemini/antigravity/plugins/claude-seo
 ```
+
+Do not use `bash install.sh` for Antigravity; `install.sh` copies skills and agents
+into `~/.claude/` for Claude Code manual installs rather than into
+`~/.gemini/antigravity/plugins/claude-seo/`.
 
 ## Architecture
 

@@ -1,9 +1,14 @@
 ---
 name: seo-shopify
 description: "Crawl a complete Shopify store with its Crawler Access signature (.shopify-env), without rate limits, and audit it."
+user-invocable: true
+argument-hint: "[crawl|check] <url>"
+license: MIT
 metadata:
+  author: AgriciDaniel
   original_author: Nordalux
   version: "4.0.0"
+  category: seo
 compatibility: "Requires a Shopify store the user administers (the signature is minted in the store's admin) and a .shopify-env file in the folder the audit runs from. Without it, seo-audit runs unchanged."
 ---
 

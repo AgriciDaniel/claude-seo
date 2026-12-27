@@ -49,7 +49,7 @@ Each item below is available only for the DataForSEO data the orchestrator passe
 | Geo-Grid Visibility / SoLV | 25% | DataForSEO Maps SERP (Tier 1 only; skip and redistribute if Tier 0) |
 | GBP Profile Completeness | 20% | DataForSEO My Business Info (Tier 1) or manual checklist (Tier 0) |
 | Review Health | 20% | DataForSEO Reviews (Tier 1) or visible review signals (Tier 0) |
-| Cross-Platform Presence | 15% | WebFetch checks for Bing, Apple, OSM listings |
+| Cross-Platform Presence | 15% | Public search / manual verification for Bing, Apple, and OSM listings |
 | Competitor Position | 10% | Overpass competitor count (Tier 0); DataForSEO count and relative rating (Tier 1) |
 | Schema & AI Readiness | 10% | Schema detection + AI citation signal check |
 

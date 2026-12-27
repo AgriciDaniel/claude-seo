@@ -19,8 +19,8 @@ dated 2026-12-01, read 2026-12-23.
 - **Google:** wait until the update is marked complete, then at least a full week more.
   `first_full_week_ends` gives the day. Before it, say "too early to judge".
 - **Google:** compare that week with the week before the update started.
-- **Google:** look at each search type on its own (web, image, video, news).
-- Run the same query for both weeks:
+- **Google:** look at each search type on its own (web, image, video, news). Also compare overall web performance (which includes AI traffic) alongside its `--scope generativeAi` subset: major broad core shifts can move organic pages, AI Overviews, and AI Mode together. For sites serving UK users, check CMA conduct requirement notices and `googsrc=ai-uk` attribution rules where applicable.
+- Run the same query for both weeks (and add `--scope generativeAi` for the AI subset):
   `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --domain <audited-domain> --type web --dimensions page --start-date <yyyy-mm-dd> --end-date <yyyy-mm-dd> --json`
 - Check the known data errors in `${CLAUDE_PLUGIN_ROOT}/skills/seo-google/references/search-console-api.md`
   for those weeks first.

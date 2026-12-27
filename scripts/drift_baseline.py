@@ -92,6 +92,15 @@ def init_db() -> sqlite3.Connection:
     """Initialize the SQLite database and return a connection."""
     os.makedirs(DB_DIR, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
+    try:
+        _init_schema(conn)
+    except sqlite3.Error:
+        conn.close()
+        raise
+    return conn
+
+
+def _init_schema(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS baselines (
@@ -135,7 +144,6 @@ def init_db() -> sqlite3.Connection:
         CREATE INDEX IF NOT EXISTS idx_comp_url_hash ON comparisons(url_hash)
     """)
     conn.commit()
-    return conn
 
 
 # ---------------------------------------------------------------------------
@@ -291,6 +299,15 @@ def hash_content(content: str) -> str:
 # Main baseline capture
 # ---------------------------------------------------------------------------
 
+def effective_robots(parsed: dict) -> str | None:
+    """Combine generic and Googlebot directives for both sides of a comparison."""
+    generic = parsed.get("meta_robots")
+    googlebot = parsed.get("meta_googlebot")
+    if not googlebot:
+        return generic
+    return f"{generic}, {googlebot}" if generic else googlebot
+
+
 def capture_baseline(url: str, skip_cwv: bool = False) -> dict:
     """
     Capture a full SEO baseline for a URL.
@@ -310,6 +327,9 @@ def capture_baseline(url: str, skip_cwv: bool = False) -> dict:
     page_data = fetch_page_data(url)
     if page_data["error"]:
         return {"error": page_data["error"]}
+    status = page_data["status_code"]
+    if status is not None and status >= 400:
+        return {"error": f"Cannot capture a baseline from HTTP {status}", "status_code": status}
 
     parsed = page_data["parsed"]
     if not parsed:
@@ -340,7 +360,7 @@ def capture_baseline(url: str, skip_cwv: bool = False) -> dict:
         "title": parsed.get("title"),
         "meta_description": parsed.get("meta_description"),
         "canonical": parsed.get("canonical"),
-        "robots": parsed.get("meta_robots"),
+        "robots": effective_robots(parsed),
         "h1": h1_text,
         "h2_json": json.dumps(parsed.get("h2", [])),
         "h3_json": json.dumps(parsed.get("h3", [])),

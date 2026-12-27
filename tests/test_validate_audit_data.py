@@ -788,3 +788,26 @@ def test_v270_blocker_regressions_jsonld_csv_and_honesty_gates() -> None:
             strict=False,
         )
         assert res_csv["status"] == "FAIL", f"Expected FAIL for CSV {hostile_csv!r}"
+
+
+def test_category_aliases_cannot_consume_two_weights():
+    categories = [{"name": n, "weight": 50, "score": 80} for n in ("Schema", "Structured Data")]
+    result = vad.validate_audit_data({"categories": categories, "summary": {"health_score": 80}})
+    assert any("duplicate" in error.lower() and "Schema" in error for error in result["errors"])
+
+
+@pytest.mark.parametrize("score, coverage", [(80, 101), (None, -1)])
+def test_coverage_cannot_cross_percentage_bounds_even_with_rounding(score, coverage):
+    result = vad.validate_audit_data({
+        "categories": [{"name": "Custom", "weight": 100, "score": score}],
+        "summary": {"health_score": score, "score_coverage_pct": coverage},
+    })
+    assert any("score_coverage_pct" in error for error in result["errors"])
+
+
+def test_full_category_score_and_coverage_are_valid():
+    result = vad.validate_audit_data({
+        "categories": [{"name": "Custom", "weight": 100, "score": 100}],
+        "summary": {"health_score": 100, "score_coverage_pct": 100},
+    })
+    assert result["errors"] == []

@@ -82,7 +82,7 @@ _CLAIM_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
     (re.compile(r"\b\d+(?:\.\d+)?\s*(?:million|billion|trillion)\b",
                 re.IGNORECASE), "quantity"),
     (re.compile(
-        r"\baccording\s+to\s+(?:a\s+)?(?:[A-Z][a-z]+\s+){1,4}(?:study|report|survey|analysis|paper)\b"),
+        r"\b(?i:according\s+to\s+(?:a\s+)?)(?:[A-Z][a-z]+\s+){1,4}(?:study|report|survey|analysis|paper)\b"),
      "authority"),
     (re.compile(
         r"\b(?:Forrester|Gartner|McKinsey|Pew|Nielsen|Statista|Deloitte|Edelman|MIT|Stanford|Harvard|Wharton)\s+(?:said|reports?|found|noted)",
@@ -105,7 +105,7 @@ _CITATION_PATTERNS: tuple[re.Pattern, ...] = (
     re.compile(r"\[[^\]]+\]\(https?://[^)]+\)"),  # markdown link
     re.compile(r"<a\s+[^>]*href=[\"']https?://[^\"']+[\"']"),  # HTML link
     re.compile(r"\[(?:\^[^\[\]\s]+|\d+)\]"),  # named/numeric footnotes or [1]
-    re.compile(r"@type\s*:\s*[\"']Citation[\"']"),  # schema.org Citation
+    re.compile(r"""(?:"@type"|'@type'|@type)\s*:\s*["']Citation["']"""),  # schema.org Citation
     re.compile(
         # "Source:", "Via:", "See also:", "Cited in", "Cited by" or
         # "According to" followed by any word, or "Per" followed by a

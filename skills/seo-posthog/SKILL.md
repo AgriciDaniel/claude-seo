@@ -1,10 +1,14 @@
 ---
 name: seo-posthog
 description: "Read organic traffic, landing pages and referrers from PostHog, as an alternative to GA4."
+user-invocable: true
+argument-hint: "[check|organic|top-pages|device|country|referrers]"
+license: MIT
 metadata:
   author: AgriciDaniel
   original_author: AlexMili
   version: "4.0.0"
+  category: seo
 compatibility: "Requires the PostHog MCP server (https://mcp.posthog.com/mcp) connected to Claude Code. No local credentials are stored by this extension. The skill and agent ship with the claude-seo plugin; extensions/posthog/install.sh registers the MCP server and, on a manual install, also copies both."
 ---
 
@@ -38,9 +42,13 @@ extension ships no script and stores no token.
 
 ## Prerequisites
 
-- The skill and the `seo-posthog` agent ship with the claude-seo plugin. Run
-  `extensions/posthog/install.sh` (or `install.ps1`) to register the MCP
-  server; on a manual install it also copies the skill and agent.
+- The skill and the `seo-posthog` agent ship with the claude-seo plugin. On a
+  plugin install, register the read-only MCP server directly with
+  `claude mcp add --transport http posthog "https://mcp.posthog.com/mcp?readonly=true"`
+  (no repository checkout needed). From a repository checkout (or for a manual
+  install), run `./extensions/posthog/install.sh` (or
+  `./extensions/posthog/install.ps1` on Windows) to register the MCP server; on
+  a manual install it also copies the skill and agent.
 - The PostHog MCP server connected and authenticated (`/mcp` in Claude Code).
 - The site sends `$pageview` events to PostHog (web snippet or SDK).
 

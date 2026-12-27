@@ -34,3 +34,17 @@ def test_ordinary_brackets_or_invalid_labels_are_not_citations(text):
 def test_named_marker_obeys_the_existing_proximity_window():
     result = verifier.verify("Sales grew 25%. " + "text " * 60 + "[^source]")
     assert result["uncited_count"] == 1
+
+
+@pytest.mark.parametrize("marker", ['"@type":"Citation"', '"@type" : "Citation"', '@type: "Citation"'])
+def test_schema_citation_marker(marker):
+    result = verifier.verify("Sales rose 40%. {" + marker + "}")
+    assert result["claim_count"] == 1
+    assert result["uncited_count"] == 0
+
+
+@pytest.mark.parametrize("prefix", ["according to", "According to", "ACCORDING TO"])
+def test_authority_prefix_keeps_proper_name_requirement(prefix):
+    claims = verifier.extract_claims(f"{prefix} a Stanford study, sales rose.")
+    assert [claim["kind"] for claim in claims] == ["authority"]
+    assert verifier.extract_claims(f"{prefix} a recent study, sales rose.") == []

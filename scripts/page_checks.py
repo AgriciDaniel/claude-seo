@@ -234,7 +234,7 @@ CHECKS: dict[str, tuple[str, str]] = {
     "deep-dom": ("review", f"The DOM is nested more than {DOM_MAX_DEPTH} levels deep, which can point to unnecessary wrapper elements. This is a heuristic of this tool. Depth alone is not a performance problem, so check for slow layout or style work first."),
     "wide-dom-node": ("review", f"One element has more than {DOM_MAX_CHILDREN} direct children, which can be slow to lay out. This is a heuristic of this tool, not a Lighthouse limit, so check for slow layout or style work first."),
     "missing-open-graph": ("review", "The page has neither og:title nor og:image, so shared links show no title or preview image."),
-    "missing-og-image": ("review", "The page has no og:image, so shared links show no preview image. og:image is also one of the sources Google reads to pick the image for text results and Discover; schema.org primaryImageOfPage or an image on the main entity are the others."),
+    "missing-og-image": ("review", "The page has no og:image for link previews. Google can also use schema.org primaryImageOfPage or an image on the main entity for text results and Discover. For large Discover previews, set max-image-preview:large and use an image >=1200 px wide with >300,000 total pixels and a 16:9 aspect ratio."),
     "invalid-jsonld": ("review", "A JSON-LD block is not valid JSON, so search engines cannot read any of it and the page loses the rich result that block was meant to support."),
     "title-not-reflected-in-content": ("review", "Most significant words of the title do not appear in the visible page text."),
     "description-not-reflected-in-content": ("review", "Most significant words of the meta description do not appear in the visible page text."),

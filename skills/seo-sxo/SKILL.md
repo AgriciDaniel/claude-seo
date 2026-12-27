@@ -257,7 +257,7 @@ The SXO score is **separate** from the main SEO Health Score.
 | No keyword provided or detected | Ask user to provide target keyword |
 | WebSearch returns <5 results | Proceed with available data, note limited sample |
 | SERP has no organic results (all ads) | Note highly commercial SERP, analyze ad copy only |
-| Target page is JavaScript-rendered | Note limitation, use available HTML content |
+| Target page is JavaScript-rendered | Step 1 uses `render_page.py --mode auto` (Pass `--mode always` to force Chromium rendering). If Chromium is unavailable, note the limitation and analyze the available HTML. |
 | DataForSEO cost exceeds threshold | Fall back to WebSearch, notify user |
 
 ## Quality Checklist

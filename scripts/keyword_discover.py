@@ -335,7 +335,11 @@ def _extract_onsite_keywords(
         final_url = str(page.get("final_url") or raw_url).strip()
         if not final_url:
             continue
-        dedup_key = final_url.lower()
+        try:
+            parsed = urlparse(final_url)
+            dedup_key = parsed._replace(scheme=parsed.scheme.lower(), netloc=parsed.netloc.lower()).geturl()
+        except ValueError:
+            dedup_key = final_url
         if dedup_key in seen_final_urls:
             continue
         seen_final_urls.add(dedup_key)

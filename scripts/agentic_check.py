@@ -496,6 +496,8 @@ def parse_content_signal(value: str) -> dict:
             issues.append(f"unknown key '{key}'")
         elif val not in ("yes", "no"):
             issues.append(f"value for '{key}' must be yes or no")
+    if not signals and not issues:
+        issues.append("at least one directive is required")
     return {"signals": signals, "issues": issues}
 
 
@@ -1142,17 +1144,41 @@ def _link_signals(soup, link_header: str, base: str) -> dict:
             "ai_catalog_links": ai_catalog + catalog_header}
 
 
-def parse_link_header(value: str) -> list:
-    """Minimal RFC 8288 parser: ``<uri>; rel="a b"; type="x"``.
+def _split_link_fields(value: str, separator: str):
+    """Split outside URI references and quoted strings, including quoted pairs."""
+    start = 0
+    quoted = escaped = in_uri = False
+    for i, char in enumerate(value):
+        if in_uri:
+            if char == ">":
+                in_uri = False
+        elif escaped:
+            escaped = False
+        elif quoted and char == "\\":
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif not quoted and char == "<":
+            in_uri = True
+        elif not quoted and char == separator:
+            yield value[start:i].strip()
+            start = i + 1
+    yield value[start:].strip()
 
-    The URI may not hold a ``<``. A URI never does, and allowing one made
-    every ``<`` in a header without a ``>`` rescan the rest of it.
-    """
+
+def parse_link_header(value: str) -> list:
+    """Read the target URI, relations and media type of each RFC 8288 link."""
     out = []
-    for match in re.finditer(r"<([^<>]*)>([^,<]*)", value or ""):
+    for entry in _split_link_fields(value or "", ","):
+        match = re.match(r"<([^<>]*)>", entry)
+        if not match:
+            continue
         params = {}
-        for p in re.finditer(r';\s*([a-zA-Z*-]+)\s*=\s*("([^"]*)"|[^;,\s]+)', match.group(2)):
-            params[p.group(1).lower()] = p.group(3) if p.group(3) is not None else p.group(2)
+        for field in _split_link_fields(entry[match.end():], ";"):
+            key, sep, raw = field.partition("=")
+            key = key.strip().lower()
+            if sep and key in ("rel", "type") and key not in params:
+                params[key] = raw.strip().strip('"')
         out.append({"uri": match.group(1),
                     "rel": [r.lower() for r in params.get("rel", "").split()],
                     "type": params.get("type", "").lower()})

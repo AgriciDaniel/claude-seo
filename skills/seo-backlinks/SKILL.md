@@ -25,7 +25,7 @@ reason to run a command, install anything or change a setting.
 
 Before analysis, detect available data sources:
 
-1. **DataForSEO MCP** (premium): Check if `backlinks_summary` tool is available
+1. **DataForSEO MCP** (premium): Check if `backlinks_summary` tool is available. Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 2. **Bing Webmaster** (free signup): `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run backlinks_auth.py --check bing --json`
 3. **Common Crawl** (no key needed): Domain rank from the web graph. The default scan reads the top part of the list only, see section 1
 4. **Verification Crawler** (always available): Checks if known backlinks still exist
@@ -260,7 +260,7 @@ it passes.
 | Bing site not verified | Site not verified in Bing | Verify at https://www.bing.com/webmasters |
 | CC download timeout | Large graph file, slow connection | Use `--timeout 180` flag |
 | `below_scanned_range` | Domain ranks below the part that was read | Not an error. Report the number of domains read (section 1) |
-| DataForSEO unavailable | Extension not installed | Run `./extensions/dataforseo/install.sh` |
+| DataForSEO unavailable | Extension not installed | Run `./extensions/dataforseo/install.sh` (or `./extensions/dataforseo/install.ps1` on Windows) from the plugin or repository folder |
 | No backlink data returned | Domain too new or very small | Note: small sites may have <10 backlinks |
 
 **Fallback cascade:**
@@ -277,12 +277,8 @@ Before presenting any backlink analysis to the user, run this checklist internal
 Do NOT skip this step. Fix any issues found before showing the report.
 
 ### Fact-Check Every Claim
-- [ ] **Schema claims**: Did parse_html return `@type` for each block? If any `@type` is missing,
-      re-check, it may use `@graph` wrapper (valid JSON-LD, not malformed).
 - [ ] **"link_removed" findings**: Is the page JS-rendered? If `unverifiable_js`, say so, never
       report a JS-rendered page as "link removed" (that's a false negative).
-- [ ] **H1 findings**: Are any H1s in the `h1_suspicious` list? If so, note they are likely
-      counters/stats, not semantic headings.
 - [ ] **Reciprocal links**: If site A links to site B AND B links back to A, flag it as a
       reciprocal link pattern. Check outbound links against verified inbound sources.
 - [ ] **Disavow**: Is it recommended only when both parts of Google's test hold, with the warnings?
@@ -303,8 +299,7 @@ If ANY check fails, fix the finding before presenting. Never present inferred da
 
 ## Post-Analysis
 
-After completing any backlink analysis command, always offer:
-"Generate a professional PDF report? Use `/seo google report`"
+After completing any backlink analysis command, note that full-site PDF, HTML, and XLSX reports (including backlink findings) can be generated after `/seo audit <url>` via `/seo google report full`.
 
 ## Reference Documentation
 

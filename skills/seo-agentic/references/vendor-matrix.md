@@ -49,7 +49,7 @@ Opera and Comet agent actions is unverified.
 | Web Bot Auth | `draft-ietf-webbotauth-httpsig-protocol-01` (2026-10-29) | P |
 | Shared training preference `__usage_ai-training` | individual draft, expires 2027-05-20; details in `ai-crawlers.md` | P |
 | Content-Signal | Cloudflare policy; the IETF individual draft expired 2026-04-04. Not among the fields Google's robots.txt spec supports | P |
-| MCP Server Card | SEP-2127 is **Final** (2026-10-06, Extensions Track) | P |
+| MCP Server Card | SEP-2127 is **Final** (2026-10-06, Extensions Track), though client adoption remains unproven (`ext-server-card` notes prototyping and feedback) and `agentic_check.py` validates the ARD catalog entry rather than fetching live `<mcp-endpoint>/server-card` payloads or path-scoped RFC 9728 endpoints | P |
 | ARD | spec v1.0 of 2026-12-17 ([spec](https://agenticresourcediscovery.org/spec/), read 2026-12-23); Lighthouse 13.9.1 still checks 0.91; new publishers should use the `ai-catalog` names | P |
 
 ## Evidence of impact (flag vendor numbers)
@@ -80,7 +80,7 @@ Opera and Comet agent actions is unverified.
    feature 5117755740913664, learn.chatgpt.com/docs/webmcp, the group's
    implementation-status.md, Brave's release schedule (Leo, 2027-01-05),
    standards-positions of Mozilla (#1412) and WebKit (#670).
-4. Bots: the source list in `seo-geo/references/ai-crawlers.md`, together with
+4. Bots: the source list in `${CLAUDE_PLUGIN_ROOT}/skills/seo-geo/references/ai-crawlers.md`, together with
    `AI_AGENTS` in `agentic_check.py`.
 5. Drafts: datatracker.ietf.org for webbotauth and aipref.
 6. Update the dates here and the `CHECKED_ON` constant in

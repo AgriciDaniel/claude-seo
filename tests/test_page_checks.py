@@ -1097,3 +1097,14 @@ def test_fetch_page_public_only_ignores_the_local_allowlist(monkeypatch):
     monkeypatch.setattr(_socket.socket, "connect", lambda self, addr: connects.append(addr))
     out = fetch_page.fetch_page("http://127.0.0.1:8765/admin/delete?id=1", timeout=2, public_only=True)
     assert out["error"] and "url_safety" in out["error"] and connects == []
+
+
+def test_two_canonicals_alone_trigger_duplicate_meta_tags():
+    html = '<link rel="canonical" href="/one"><link rel="canonical" href="/two">'
+    assert finding(run(html=html), "duplicate-meta-tags")["evidence"] == "canonical x2"
+
+
+def test_discover_image_guidance_in_existing_og_check():
+    message = page_checks.CHECKS["missing-og-image"][1]
+    for detail in ("max-image-preview:large", ">=1200 px", ">300,000", "16:9"):
+        assert detail in message

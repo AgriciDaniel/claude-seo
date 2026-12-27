@@ -48,6 +48,7 @@ lossless images. Put the smaller file first. Do not report a missing JPEG XL ver
 * The same guide advises against generic images such as a logo, images with text, and extreme aspect ratios.
 * Discover asks for images "At least 1200 px wide" and "Enabled by the max-image-preview:large setting"
   ([Discover guide](https://developers.google.com/search/docs/appearance/google-discover), 2026-12-01).
+* For Discover large-image eligibility and editorial filtering, target images with more than 300,000 total pixels (at least 1200 px wide) in a 16:9 aspect ratio, and avoid clickbait, sensationalized, or misleading thumbnails and titles that trigger Discover editorial filters.
 
 ## IPTC and XMP metadata
 

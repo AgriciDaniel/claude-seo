@@ -2187,21 +2187,6 @@
   ],
   "extensions/matomo/skills/seo-matomo/SKILL.md": [
    {
-    "text": "Triggers on \"Matomo\", \"self-hosted analytics\", \"analytics ohne Google\", \"GA4 alternative\", \"Matomo Reporting\", \"Piwik\".",
-    "kind": "other",
-    "words": "ours"
-   },
-   {
-    "text": "compatibility: \"Requires a Matomo instance URL and API token in matomo.json (0600) in the profile directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo/), or MATOMO_URL / MATOMO_API_TOKEN / MATOMO_SITE_ID in the environment.",
-    "kind": "other",
-    "words": "ours"
-   },
-   {
-    "text": "Run extensions/matomo/install.sh to configure.\"",
-    "kind": "other",
-    "words": "ours"
-   },
-   {
     "text": "- The user explicitly says \"Matomo\", \"self-hosted analytics\", or asks to replace GA4.",
     "kind": "other",
     "words": "ours"

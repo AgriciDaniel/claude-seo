@@ -52,7 +52,7 @@ Select the template that matches the page type. Adapt sections based on the spec
 | Related services CTA | Cross-sell | Link to the relevant service page |
 
 **Schema:** Article (with subject and outcome in description)
-**Primary keyword:** The outcome or matter type, in H1 and title
+**Primary keyword:** The outcome, project, or case type, in H1 and title
 
 ## Category Page
 
@@ -114,7 +114,7 @@ page dated 2026-12-02, checked 2026-12-22).
 | Section | Purpose | Format |
 |---------|---------|--------|
 | What we do in [city] | Local relevance | Overview with city name naturally included |
-| Local areas/courts/landmarks | Hyper-local signals | List of suburbs, jurisdictions, or landmarks served |
+| Local areas/neighborhoods/landmarks | Hyper-local signals | List of suburbs, service areas, or landmarks served |
 | Service areas | Geographic scope | List or embedded map |
 | Why local matters | Justify the page | 1-2 paragraphs on local expertise |
 | Team in [city] | E-E-A-T | Brief bios of local staff |

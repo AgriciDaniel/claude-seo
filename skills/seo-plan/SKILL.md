@@ -33,7 +33,7 @@ metadata:
 - Analyze their content strategy, schema usage, technical setup
 - Identify keyword gaps and content opportunities
 - Assess their E-E-A-T signals
-- Estimate their domain authority
+- Review observable off-site authority signals (or measure via DataForSEO / Common Crawl when available; never estimate numeric Domain Authority)
 
 ### 3. Architecture Design
 - Load industry template from `assets/` directory
@@ -106,7 +106,7 @@ Load from `assets/` directory:
 |--------|----------|---------|---------|----------|
 | Organic Traffic | ... | ... | ... | ... |
 | Keyword Rankings | ... | ... | ... | ... |
-| Domain Authority | ... | ... | ... | ... |
+| Referring Domains / Authority Signals | ... | ... | ... | ... |
 | Indexed Pages | ... | ... | ... | ... |
 | Core Web Vitals | ... | ... | ... | ... |
 
@@ -117,6 +117,8 @@ Load from `assets/` directory:
 - Risk mitigation strategies
 
 ## DataForSEO Integration (Optional)
+
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 
 If DataForSEO MCP tools are available, use `dataforseo_labs_google_competitors_domain` and `dataforseo_labs_google_domain_intersection` for real competitive intelligence, `dataforseo_labs_bulk_traffic_estimation` for traffic estimates, `kw_data_google_ads_search_volume` and `dataforseo_labs_bulk_keyword_difficulty` for keyword research, and `business_data_business_listings_search` for local business data.
 

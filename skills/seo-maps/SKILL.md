@@ -149,7 +149,7 @@ whose tools use notifications: see the end of the checklist file.
 
 ### Tier 0 Workflow
 
-1. Fetch the business website via WebFetch
+1. Fetch the business website via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <url> --mode auto --json` (SSRF-safe, SPA-aware)
 2. Extract any visible GBP signals (Maps embed, place references, review widgets)
 3. Apply static checklist based on detectable signals
 4. Mark undetectable fields as "Unknown (requires DataForSEO for live data)"
@@ -214,7 +214,7 @@ Check business listing consistency across Google, Bing Places, Apple, and OSM.
 
 1. Search for business name on each platform:
    - Google: infer from GBP data or Maps SERP result
-   - Bing: `WebFetch https://www.bing.com/maps?q=BUSINESS+NAME+LOCATION`
+   - Bing: verify manually on Bing Maps or via WebSearch (`site:bing.com/maps "BUSINESS NAME" LOCATION`), or fetch a specific listing URL with `render_page.py --mode auto`
    - Apple: manual check (no public API). Claim the listing in Apple Business, which replaced Apple Business Connect in April 2026
    - OSM: Overpass or Nominatim search
 2. Extract NAP (Name, Address, Phone) from each source
@@ -274,7 +274,7 @@ Load on-demand as needed (do NOT load all at startup):
 Generate `MAPS-ANALYSIS-{domain}.md` in the current directory (`{domain}` with letters, digits, dots and hyphens only) with:
 
 1. **Maps Health Score: XX/100** with dimension breakdown table
-2. **Capability tier detected** (Tier 0 or Tier 1) with explanation of what's available
+2. **Capability tier detected** (Tier 0, Tier 1, or Tier 2) with explanation of what's available
 3. **Geo-grid heatmap** (Tier 1): ASCII grid with SoLV percentage and average rank
 4. **GBP profile audit**: field-by-field scoring with industry-specific weights
 5. **Review intelligence**: velocity chart, rating distribution, response rate, cross-platform comparison

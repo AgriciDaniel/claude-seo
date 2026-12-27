@@ -118,3 +118,28 @@ def test_script_is_allowed_and_runs_from_the_command_line(tmp_path):
     bad = subprocess.run([sys.executable, script, "summary", str(path)],
                          capture_output=True, text=True, timeout=60)
     assert bad.returncode == 1 and bad.stderr.startswith("Error:")
+
+
+@pytest.mark.parametrize("depth", [1, 2, 3, 20])
+def test_checked_misses_never_count_as_top_three(depth):
+    result = geo_grid.summarize({"depth": depth, "ranks": [[None] * 3 for _ in range(3)]})
+    assert result["points_checked"] == result["points_not_found"] == 9
+    assert result["points_found"] == result["points_top3"] == 0
+    assert result["solv"] == 0.0
+    assert result["average_rank"] == depth + 1
+
+
+@pytest.mark.parametrize("depth, top3, solv", [(1, 2, 66.7), (2, 2, 66.7), (3, 2, 66.7), (20, 1, 33.3)])
+def test_only_checked_cells_affect_share_and_average(depth, top3, solv):
+    result = geo_grid.summarize({
+        "depth": depth, "ranks": [[1, depth], [None, None]], "unchecked": [[1, 1]],
+    })
+    assert result["points_checked"] == 3
+    assert result["points_found"] == 2
+    assert result["points_top3"] == top3
+    assert result["solv"] == solv
+    assert result["average_rank"] == round((1 + depth + depth + 1) / 3, 2)
+
+
+def test_last_rank_at_search_depth_is_found():
+    assert geo_grid.summarize({"depth": 20, "ranks": [[20]]})["points_found"] == 1

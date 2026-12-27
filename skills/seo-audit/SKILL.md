@@ -120,7 +120,7 @@ Always:
 Only when the condition holds:
 
 - `seo-local`: local business (storefront, service area or hybrid)
-- `seo-maps`: local business AND DataForSEO MCP available. It has no MCP tools: get the maps data first (next section) and pass it in the brief, or it runs the free tier. The report says which tier was used.
+- `seo-maps`: local business. It has no MCP tools: when DataForSEO MCP is available, get the maps data first (next section) and pass it in the brief; otherwise it runs Tier 0 free. The report says which tier was used.
 - `seo-google`: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check` finds credentials. CrUX field data improves the Performance score most.
 - `seo-matomo`: `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_auth.py --check` finds credentials. Its numbers differ from GA4 because segments and attribution differ.
 - `seo-posthog`: the MCP tool `mcp__posthog__exec`, `mcp__PostHog__exec` or `posthog-exec` (Copilot CLI) is available. Read-only queries.

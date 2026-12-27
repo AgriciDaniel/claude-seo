@@ -100,7 +100,8 @@ Google can use these to choose the image it shows for a page: schema.org `primar
 on the main entity, and `og:image`. `og:image` is therefore not only for social previews. Check that:
 - the page names one, and it is relevant to the page
 - it is not a logo or another generic image, has no text in it, and has no extreme aspect ratio
-- for Discover: at least 1200 px wide, and the page allows `max-image-preview:large`
+- for Discover: at least 1200 px wide, more than 300,000 total pixels, a 16:9 aspect ratio, and the page allows `max-image-preview:large`
+- for Discover editorial quality: avoid clickbait, sensationalized, or misleading thumbnails and headlines that trigger Discover editorial filters
 
 This influences the choice and guarantees nothing. Sources: `references/formats-and-metadata.md`.
 
@@ -249,12 +250,13 @@ When DataForSEO MCP is available, enhance the image audit with competitive data.
 Cross-reference on-page images with the image results visible in the Google SERP.
 
 **Workflow:**
-1. The pinned DataForSEO MCP server (2.8.10) has no Google Images SERP tool.
+1. Before calling DataForSEO, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check serp_organic_live_advanced --items 100` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
+2. The pinned DataForSEO MCP server (2.8.10) has no Google Images SERP tool.
    Use the `images` element of `serp_organic_live_advanced` (depth=100) when the
    SERP has one, and say plainly when no image SERP data is available. The tool also
    sends `max_crawl_pages` (default 1), so it returns about 10 results, not 100
-2. Extract: top domains, image types, alt text patterns
-3. Output competitor image SERP landscape
+3. Extract: top domains, image types, alt text patterns
+4. Output competitor image SERP landscape
 
 **Output:**
 
@@ -284,10 +286,10 @@ metadata, compresses, and generates responsive variants.
 **Tools used (in order of preference):**
 - `exiftool` -- EXIF/IPTC/XMP read/write (install: `sudo apt install libimage-exiftool-perl`)
 - `cwebp` -- WebP conversion (install: `sudo apt install webp`)
-- ImageMagick `convert` -- Format conversion, resizing (pre-installed on most systems)
+- ImageMagick `magick` (IM7; fallback `convert` on IM6) -- Format conversion, resizing
 - FFmpeg -- Fallback for format conversion (pre-installed)
 
-**Before running:** Check which tools are available with `which exiftool cwebp convert ffmpeg`.
+**Before running:** Check which tools are available with `which exiftool cwebp magick convert ffmpeg`.
 
 ### Format Conversion
 
@@ -297,16 +299,16 @@ Convert images to modern formats with metadata preservation:
 # WebP (recommended default) - with metadata preserved
 cwebp -q 82 -metadata all input.jpg -o output.webp
 
-# WebP via ImageMagick (fallback if cwebp not installed)
-convert input.jpg -quality 82 output.webp
+# WebP via ImageMagick (fallback if cwebp not installed; use `convert` on IM6)
+magick input.jpg -quality 82 output.webp
 
 # AVIF via FFmpeg (slower encode, best compression)
 ffmpeg -i input.jpg -c:v libaom-av1 -crf 30 -still-picture 1 output.avif
 
 # Responsive variants (400w, 800w, 1200w)
-convert input.jpg -resize 400x -quality 82 image-400.webp
-convert input.jpg -resize 800x -quality 82 image-800.webp
-convert input.jpg -resize 1200x -quality 82 image-1200.webp
+magick input.jpg -resize 400x -quality 82 image-400.webp
+magick input.jpg -resize 800x -quality 82 image-800.webp
+magick input.jpg -resize 1200x -quality 82 image-1200.webp
 ```
 
 ### Metadata (IPTC and XMP)

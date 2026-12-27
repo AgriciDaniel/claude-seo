@@ -100,7 +100,7 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 | `seo-maps` | Maps Analyst | Sonnet | `/seo maps` |
 | `seo-google` | Google Data Analyst | Sonnet | `/seo google` |
 | `seo-backlinks` | Link Analyst | Sonnet | `/seo backlinks` |
-| Live data (extension) | Live Data Analyst | Sonnet | `/seo audit` |
+| `seo-dataforseo` | Live Data Analyst | Sonnet | `/seo audit` |
 | `seo-image-gen` | Image Producer (extension) | Sonnet | `/seo image-gen` |
 | `seo-posthog` | PostHog Analyst (extension) | Sonnet | `/seo posthog` |
 | `seo-cluster` | Topic Strategist | Sonnet | `/seo cluster` |
@@ -179,10 +179,10 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 Reports are saved as Markdown, and `/seo google report` turns them into a polished PDF, an interactive HTML report or an Excel workbook.
 
 <details>
-<summary><b>See a real report</b>: the start of a schema audit</summary>
+<summary><b>See a sample report</b>: the start of an anonymized schema audit</summary>
 
 ```markdown
-# Schema Markup Report: rankenstein.pro/about
+# Schema Markup Report: example.com/about
 
 | Metric              | Value                                       |
 |---------------------|---------------------------------------------|
@@ -193,8 +193,8 @@ Reports are saved as Markdown, and `/seo google report` turns them into a polish
 | Passed Checks       | 18                                          |
 | Overall Grade       | B+ (solid foundation, actionable gaps)      |
 
-**Critical Issue:** The `founder` property only includes Daniel Agrici.
-Benjamin Samar (Co-Founder and Technical Director) is displayed on the page
+**Critical Issue:** The `founder` property only includes Jordan Lee.
+Alex Rivera (Co-Founder and Technical Director) is displayed on the page
 but absent from the schema. This content-schema mismatch can confuse search engines.
 ```
 
@@ -458,7 +458,7 @@ Optional add-ons that bring in more data. Claude SEO works fully without them.
 
 - **Banana:** AI images for SEO, from social previews to blog heroes ([Claude Banana](https://github.com/AgriciDaniel/banana-claude))
 - **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account
-- **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account
+- **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account (extension-only personal skill copy plus MCP server; not bundled in the root plugin)
 - **Bing Webmaster:** Bing data plus instant IndexNow submission
 - **Unlighthouse:** Lighthouse scores for every page of your site (script install only)
 - **PostHog** and **Matomo:** traffic from your own analytics next to the SEO findings (Matomo: script install only)

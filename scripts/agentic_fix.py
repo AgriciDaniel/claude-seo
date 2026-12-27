@@ -624,7 +624,10 @@ def main() -> None:
                                  "Retry, or pass the current file with --file.")
         else:
             parser.error("robots needs a URL or --file")
-        result = add_content_signal(text, args.signal)
+        try:
+            result = add_content_signal(text, args.signal)
+        except ValueError as exc:
+            parser.error(str(exc))
         result["training_preference_added"] = False
         if args.training_preference:
             added = add_training_preference(result["robots_txt"], args.training_preference)

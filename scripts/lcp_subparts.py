@@ -63,7 +63,12 @@ def _query_crux(url: str, form_factor: str, api_key: str) -> dict:
     )
     try:
         with urllib.request.urlopen(request, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            data = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(data, dict):
+            return {"error": "CrUX response must be a JSON object."}
+        return data
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return {"error": "CrUX response is not valid UTF-8 JSON."}
     except urllib.error.HTTPError as exc:
         return {
             "error": (

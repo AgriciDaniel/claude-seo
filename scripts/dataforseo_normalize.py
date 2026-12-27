@@ -201,21 +201,43 @@ def compute_statistics(values: list[float]) -> dict[str, Optional[float]]:
 # Merchant normalizer
 # ---------------------------------------------------------------------------
 
-def _normalize_price(raw: Any) -> Optional[float]:
-    """Convert various price formats to float."""
+_PRICE_TEXT = re.compile(
+    r"(?P<prefix>[A-Za-z]{3}|[$€£¥])?(?P<amount>[+-]?[\d.,]+)(?P<suffix>[A-Za-z]{3}|[$€£¥])?"
+)
+
+
+def _price_parts(raw: Any) -> tuple[Optional[float], Optional[str]]:
+    """Return the amount and any currency marker embedded in its text."""
     if isinstance(raw, dict):
         raw = raw.get("current")
-    if raw is None:
-        return None
+    if isinstance(raw, bool):
+        return None, None
     if isinstance(raw, (int, float)):
-        return round(float(raw), 2)
-    if isinstance(raw, str):
-        cleaned = raw.replace("$", "").replace(",", "").replace(" ", "").strip()
-        try:
-            return round(float(cleaned), 2)
-        except ValueError:
-            return None
-    return None
+        return round(float(raw), 2), None
+    if not isinstance(raw, str):
+        return None, None
+    match = _PRICE_TEXT.fullmatch("".join(raw.split()))
+    if not match:
+        return None, None
+    amount = match["amount"]
+    # A final comma followed by one or two digits is a decimal separator.
+    # Otherwise commas must delimit groups of three, as in 1,299.99.
+    if re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}", amount):
+        amount = amount.replace(".", "").replace(",", ".")
+    elif "," in amount:
+        if not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", amount):
+            return None, None
+        amount = amount.replace(",", "")
+    try:
+        prefix, suffix = match["prefix"], match["suffix"]
+        currency = suffix if (suffix and len(suffix) == 3) else (prefix or suffix)
+        return round(float(amount), 2), currency
+    except ValueError:
+        return None, None
+
+
+def _normalize_price(raw: Any) -> Optional[float]:
+    return _price_parts(raw)[0]
 
 
 def _normalize_currency(raw: Any) -> str:
@@ -248,10 +270,13 @@ def _normalize_availability(raw: Any) -> str:
     flat = re.sub(r"[\s_\-]+", " ", text)
     if _NEGATIVE_AVAILABILITY_RE.search(flat):
         return "out_of_stock"
-    if "in stock" in flat or "instock" in flat:
-        return "in_stock"
     if "preorder" in flat or "pre order" in flat:
         return "preorder"
+    if re.search(r"\b(?:coming soon|available soon|will be in stock|"
+                 r"in stock (?:soon|tomorrow|next|in \d+|on|by)|back in stock (?:on|by))\b", flat):
+        return "unknown"
+    if "in stock" in flat or "instock" in flat:
+        return "in_stock"
     return "unknown"
 
 
@@ -309,11 +334,12 @@ def normalize_merchant(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         currency = item.get("currency")
         if not currency and isinstance(price, dict):
             currency = price.get("currency")
+        amount, price_currency = _price_parts(price)
 
         product = {
             "title": str(item.get("title", "")),
-            "price": _normalize_price(price),
-            "currency": _normalize_currency(currency),
+            "price": amount,
+            "currency": _normalize_currency(currency or price_currency),
             "seller": str(item.get("seller", item.get("seller_name", ""))),
             "rating": round(rating_val, 1),
             "reviews_count": _safe_int(reviews),
@@ -538,9 +564,20 @@ def main():
             output["truncated_from"] = len(items)
 
         if args.stats and args.module == "merchant":
-            prices = [p["price"] for p in normalized if p.get("price") is not None]
+            prices: dict[str, list[float]] = {}
+            for product in normalized:
+                if product["price"] is not None:
+                    prices.setdefault(product["currency"], []).append(product["price"])
             ratings = [p["rating"] for p in normalized if p.get("rating", 0) > 0]
-            output["price_stats"] = compute_statistics(prices)
+            if len(prices) > 1:
+                output["price_stats"] = {
+                    **compute_statistics([]),
+                    "count": sum(map(len, prices.values())),
+                    "by_currency": {code: compute_statistics(group) for code, group in prices.items()},
+                    "note": "Mixed currencies. Prices are summarized separately without conversion.",
+                }
+            else:
+                output["price_stats"] = compute_statistics(next(iter(prices.values()), []))
             output["rating_stats"] = compute_statistics(ratings)
 
         json.dump(output, sys.stdout, indent=2)

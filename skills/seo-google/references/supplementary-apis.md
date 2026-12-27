@@ -1,5 +1,7 @@
 # Supplementary Google APIs for SEO
 
+> **Reference-only (no bundled CLI script yet).** Do not read `~/.config/claude-seo/google-api.json` directly from an agent turn. When calling these endpoints outside Claude SEO, pass the API key via the `X-Goog-Api-Key` HTTP header rather than in a `?key=` URL query string.
+
 ## Knowledge Graph Search API
 
 Verify brand/entity presence in Google's Knowledge Graph.
@@ -15,7 +17,7 @@ Verify brand/entity presence in Google's Knowledge Graph.
 | `languages` | Language codes (e.g., `en`) |
 | `types` | Schema.org types to filter (e.g., `Organization`, `Person`) |
 | `limit` | Max results (1-500) |
-| `key` | API key (required) |
+| Header `X-Goog-Api-Key` | API key (required; prefer header over query param `key`) |
 
 **Response:**
 ```json
@@ -60,7 +62,7 @@ Check if URLs are flagged as unsafe by Google Safe Browsing.
 |-------|-------------|
 | `threatTypes` | `MALWARE`, `SOCIAL_ENGINEERING`, `UNWANTED_SOFTWARE`, `SOCIAL_ENGINEERING_EXTENDED_COVERAGE` |
 | `uri` | URL to check |
-| `key` | API key (required) |
+| Header `X-Goog-Api-Key` | API key (required; prefer header over query param `key`) |
 
 **Response (clean URL):** Empty threat object.
 
