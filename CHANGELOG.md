@@ -121,7 +121,6 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   rules" before and went on. Now it stops and gives the reason, as Google does with a server error.
 - **A crawl counts as partial when a page answers 401 or 403,** and its orphan pages as
   unverified. The same holds when the robots.txt of a second domain fails (`robots_failed_origins`).
-- Session ids in the path, such as `;jsessionid=`, no longer turn one page into many.
 - `gsc_inspect.py` stops a batch at the first 429. `total` is the number of addresses it inspected.
 - `google_report.py` puts the report type into the name of an Excel file and gives a second file a number
   instead of overwriting the first.
@@ -132,8 +131,9 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   decorative images that have alt text.
 - `verify_backlinks.py` says `error`, not `link_removed`, when a page was too large to read to its end.
 - Image presets with a name outside letters, digits, `_` and `-` are refused. Before, the name was changed.
-- **Faster.** Image checks, backlink checks and PageSpeed run several requests at once, with a pause
-  between two requests for the same site. `google_report.py`, `render_page.py`, `ga4_report.py` and `gsc_query.py` start faster.
+- **Faster.** Image checks, backlink checks and PageSpeed run several requests at once, and the
+  backlink check pauses between two requests for the same site. `google_report.py`, `render_page.py`,
+  `ga4_report.py` and `gsc_query.py` start faster.
 - **"Top 3 share" replaces "SoLV"** in the Maps skill, its agent and `geo_grid.py`. The number is the
   same. The output has it as `top3_share`, and `solv` stays as a second name for your saved files.
 - **Shorter skills.** `seo-publish`, `seo-local`, `seo-google` and `seo-hreflang` name their safety, cost
@@ -372,7 +372,8 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   duplicate canonical aliases even alongside custom categories; `validate_audit_data.py` flags canonical
   alias duplicates and flags coverage outside 0..100; `validate_backlink_report.py` checks summary totals,
   status unions, and non-boolean counts; `google_report.py` corrects the footer finding total.
-- **Crawling, parsing and schema checks.** `crawl_site.py` preserves URL path parameters;
+- **Crawling, parsing and schema checks.** `crawl_site.py` preserves URL path parameters
+  other than session ids;
   `keyword_discover.py` preserves path case; `agent_ux_check.py` and `preload_check.py` ignore inert
   `<template>` content; `hooks/validate-schema.py` skips commented scripts and recognizes
   charset-parameterized JSON-LD MIME types.

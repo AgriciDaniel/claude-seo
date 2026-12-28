@@ -177,15 +177,15 @@ def web(monkeypatch):
 
 
 def test_a_redirect_is_followed_at_once_and_never_blocks_other_hosts(web):
-    web.routes["http://example.com/a"] = {"status": 301, "Location": OTHER + "/a"}
+    web.routes["http://example.com/a"] = {"status": 301, "Location": ROOT + "/a"}
     result = links.verify_single_backlink("http://example.com/a", TARGET)
-    assert result["status"] == "verified" and result["redirect_url"] == OTHER + "/a"
+    assert result["status"] == "verified" and result["redirect_url"] == ROOT + "/a"
     assert [(at, method, url) for at, method, url, _ in web.sent] == [
-        (0, "HEAD", "http://example.com/a"), (0, "HEAD", OTHER + "/a"),
-        (1, "GET", "http://example.com/a"), (1, "GET", OTHER + "/a"),
+        (0, "HEAD", "http://example.com/a"), (0, "HEAD", ROOT + "/a"),
+        (1, "GET", "http://example.com/a"), (1, "GET", ROOT + "/a"),
     ]
     # The next request to the host that a redirect visited waits, outside both locks.
-    links.verify_single_backlink(OTHER + "/b", TARGET, head_only=True)
+    links.verify_single_backlink(ROOT + "/b", TARGET, head_only=True)
     assert web.sent[-1][0] == 2
     assert web.pauses == [(False, False)] * 2
 
