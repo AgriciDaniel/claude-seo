@@ -131,7 +131,7 @@ def load_gate():
     else:  # manual install: ~/.claude/skills/seo-image-gen/scripts beside ~/.claude/skills/seo
         core = here.parents[2] / "seo" / "scripts"
     if not (core / "approval_gate.py").is_file():
-        fail(f"Cannot ask for approval: {core / 'approval_gate.py'} is missing. Install or update Claude SEO 4.0.0 or later. Nothing was done.")
+        fail(f"Cannot ask for approval: {core / 'approval_gate.py'} is missing. Install or update Claude SEO 3.1.0 or later. Nothing was done.")
     if str(core) not in sys.path:
         sys.path.insert(0, str(core))
     import approval_gate

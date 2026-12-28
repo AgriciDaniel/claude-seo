@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.0.0] - 2026-12-27
+## [3.1.0] - 2027-01-02
 
 Major release with breaking changes. Paid, public and deleting actions now stop until a person
 approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
@@ -117,14 +117,25 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
 
 ### Changed
 
-- **Deep-dive reliability, concurrency, lazy CLI loading, and skill compaction hardening.** Fixed
-  54 script and installer issues found in the deep-dive audit, bounded per-host worker concurrency,
-  added lazy dependency loading for heavy CLI entry points (`google_report.py`, `render_page.py`,
-  `ga4_report.py`, `gsc_query.py`), and moved approval, credential-isolation, cost, multi-location,
-  and Core Web Vitals rules into the opening sections of `seo-publish`, `seo-local`, and
-  `seo-google` while extracting large static tables and XML examples to reference files so all four
-  hardened skills (`seo-publish`, `seo-local`, `seo-google`, `seo-hreflang`) stay under their size
-  budgets.
+- **A robots.txt that answers 429 stops the crawl.** `crawl_site.py` read "too many requests" as "no
+  rules" before and went on. Now it stops and gives the reason, as Google does with a server error.
+- **A crawl counts as partial when a page answers 401 or 403,** and its orphan pages as unverified.
+- `gsc_inspect.py` stops a batch at the first 429. `total` is the number of addresses it inspected.
+- `google_report.py` puts the report type into the name of an Excel file and gives a second file a number
+  instead of overwriting the first.
+- `product_matrix.py` refuses a CSV with a broken quote. A unit in the header of one file no longer
+  applies to the others, and a price range with one end stays text ("from 99 EUR").
+- `content_humanize.py` leaves indented Markdown code alone.
+- `image_duplicates.py` counts only pages and images that answer with HTTP 200, and it leaves out
+  decorative images that have alt text.
+- `verify_backlinks.py` says `error`, not `link_removed`, when a page was too large to read to its end.
+- Image presets with a name outside letters, digits, `_` and `-` are refused. Before, the name was changed.
+- **Faster.** Image checks, backlink checks and PageSpeed run several requests at once, with a pause per
+  site. `google_report.py`, `render_page.py`, `ga4_report.py` and `gsc_query.py` start faster.
+- **"Top 3 share" replaces "SoLV"** in the Maps skill, its agent and `geo_grid.py`. The number is the
+  same. The output has it as `top3_share`, and `solv` stays as a second name for your saved files.
+- **Shorter skills.** `seo-publish`, `seo-local`, `seo-google` and `seo-hreflang` name their safety, cost
+  and approval rules first. Long tables and examples are in reference files.
 - **Google updates.** The ledger has the day a rollout really began (`released`), so the December 2026
   core update shows December 2 and not only its notice of November 24, and its hashtag. `seo_updates.py`
   names other updates in the same weeks (`shares_weeks_with`) and the first day with a full week of data
@@ -371,11 +382,15 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
 - **Docs, frontmatter and domain freshness.** Updated `README.md`, `.gitignore`, `AGENTS.md`,
   `docs/INSTALLATION.md`, `CITATION.cff`, `extensions/dataforseo/docs/DATAFORSEO-SETUP.md`, extension
   skill install instructions and frontmatter, SEP-2127 adoption caveats, and Google Discover image
-  guidance. Completed a 33-skill pre-4.0.0 polish pass pointing 12 skills to DataForSEO Cost
-  Guardrails, fixing `seo-google` report workflow examples (`--type cwv-audit` / `gsc-performance` /
+  guidance. Pointed 12 skills to DataForSEO Cost
+  Guardrails, fixed `seo-google` report workflow examples (`--type cwv-audit` / `gsc-performance` /
   `indexation` and `--output-dir {domain}-audit/` on `--type full`) plus reference-only `entity`/`safety`
-  notes, aligning frontmatter and compaction-safe Security headers, and removing word-count, Domain
+  notes, aligned frontmatter and Security headers, and removed word-count, Domain
   Authority, raw `WebFetch` (in three skills and `agents/seo-maps.md`), and stale-version inconsistencies.
+
+- **One malformed link no longer stops the agent check.** `agentic_check.py` skips it and reads the rest.
+  Reported with the decorative images above by paskal (#629).
+- The Firecrawl privacy link in `PRIVACY.md` works again. Reported by RandomNGuy87 (#634).
 
 ### Security
 

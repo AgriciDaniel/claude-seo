@@ -160,11 +160,11 @@ def test_an_updated_3_0_0_install_stays_ready() -> None:
 
     When a dependency really changes, say so under "Breaking changes" and in the release notes.
     """
-    if runtime._plugin_version(ROOT) != "4.0.0":
-        pytest.skip("only the update from 3.0.0 to 4.0.0 promises this")
+    if runtime._plugin_version(ROOT) != "3.1.0":
+        pytest.skip("only the update from 3.0.0 to 3.1.0 promises this")
     content = (ROOT / "requirements.txt").read_bytes()
     assert runtime._requirements_hash(ROOT) == hashlib.sha256(content).hexdigest()
-    # Git for Windows may write other line ends, for 3.0.0 and 4.0.0 alike, so an unchanged file still matches.
+    # Git for Windows may write other line ends, for 3.0.0 and 3.1.0 alike, so an unchanged file still matches.
     # Do not force the line ends in .gitattributes: that alone would make every such install run setup again.
     plain = hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
     assert plain == "e617628e4e1101d589c38a07c7413d355f8e67416bb96f2ec86de891997559f6"

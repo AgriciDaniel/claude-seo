@@ -6,7 +6,7 @@ argument-hint: "<url>"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 compatibility: "Requires Node.js 22+ and the unlighthouse npm package. Run extensions/unlighthouse/install.sh to pre-warm."
 ---

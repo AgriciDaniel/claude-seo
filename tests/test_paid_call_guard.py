@@ -233,7 +233,7 @@ def test_api_request_with_an_unknown_path_asks_even_inside_the_budget(tmp_path, 
     approve_budget(tmp_path, mode="none")
     decision, reason = guard("mcp__dataforseo__api_request", {"method": "POST", **where, "data": []}, tmp_path)
     assert decision == "ask" and "unknown_endpoint" in reason
-    # No price is known, so none is shown: up to 4.0.0 the prompt said "~$0.0500".
+    # No price is known, so none is shown: up to 3.0.1 the prompt said "~$0.0500".
     assert "unknown cost" in reason and "price is not known" in reason and "$" not in reason
 
 

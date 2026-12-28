@@ -6,7 +6,7 @@ argument-hint: "[check|organic|top-pages|device|country|referrers|keywords]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 compatibility: "Requires a Matomo instance URL and API token in matomo.json (0600) in the profile directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo/), or MATOMO_URL / MATOMO_API_TOKEN / MATOMO_SITE_ID in the environment. Run extensions/matomo/install.sh to configure."
 ---

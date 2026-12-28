@@ -258,7 +258,7 @@ The clone is there so you can read `install.sh` first. The script does not insta
 Download, review, then run (curl):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v4.0.0/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v3.1.0/install.sh > install.sh
 cat install.sh        # review before running
 bash install.sh
 rm install.sh
@@ -361,7 +361,7 @@ Besides the sites you audit, the plugin can reach these hosts. [PRIVACY.md](PRIV
 <summary><b>Tested with</b></summary>
 <br />
 
-Version 4.0.0 was tested on 2026-12-22 on Fedora Linux with Claude Code 2.1.355 and Python 3.12. The automatic tests also run on macOS and Windows for each change on GitHub. Not tested by hand for this release: macOS, Windows, Codex, GitHub Copilot CLI, and real paid calls.
+Version 3.1.0 was tested on 2026-12-22 on Fedora Linux with Claude Code 2.1.355 and Python 3.12. The automatic tests also run on macOS and Windows for each change on GitHub. Not tested by hand for this release: macOS, Windows, Codex, GitHub Copilot CLI, and real paid calls.
 
 </details>
 

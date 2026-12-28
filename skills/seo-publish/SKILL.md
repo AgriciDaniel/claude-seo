@@ -8,7 +8,7 @@ license: MIT
 metadata:
   author: AgriciDaniel
   original_author: jeremy665
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -56,7 +56,8 @@ optional companion [Claude Blog](https://github.com/AgriciDaniel/claude-blog)
 | --- | --- |
 | Write a new post | Claude Blog `/blog write <topic>` if installed; else user writes it (no prose drafting here) |
 | Improve or rewrite a post | Claude Blog `/blog rewrite <file>` if installed |
-| Plan or audit | `/seo content-brief <topic>`, `/seo cluster <seed>`, `/seo content <url>`, `/seo page <url>` |
+| Plan what to write | `/seo content-brief <topic>` or `/seo cluster <seed>` |
+| Audit a published page | `/seo content <url>` or `/seo page <url>` |
 | Put an existing file into the site repo as a PR | This skill |
 
 If no article file exists yet, stop and point to the rows above. Claude Blog is optional.
@@ -102,7 +103,7 @@ This avoids schema failures on the PR preview build.
 Apply mechanical fixes (1 to 4) to the repo copy; report check 5 without rewriting prose.
 
 1. **Slug safety:** take the slug from the frontmatter `slug` field, else the article's file name without its extension; if invalid, ask the user. It must be a full match (Python `re.fullmatch`, so a trailing newline fails) of `^[a-z0-9]+(?:-[a-z0-9]+)*$`, at most 80 characters.
-   **Collision check on `origin/<default>`:** run Step 3.3 reference checks now. Stop and ask for another slug if `git -C '<repo>' ls-tree -r --name-only 'origin/<default>' -- '<content-dir>/'` lists a post or Hugo `<slug>/index.md` folder matching the slug (ignoring date prefix and extension), if `git -C '<repo>' ls-tree -r --name-only 'origin/<default>' -- '<target-path>'` prints anything for the post or any Step 3 image, or if `git -C '<repo>' ls-remote --heads origin -- 'refs/heads/seo/<slug>'` prints anything.
+   **Collision check on `origin/<default>`:** run Step 3.3 reference checks now. Stop and ask for another slug if `git -C '<repo>' ls-tree -r --name-only 'origin/<default>' -- '<content-dir>/'` lists a post or a folder (such as a Hugo `<slug>/index.md` bundle) whose name, without date prefix and extension, equals the slug, if `git -C '<repo>' ls-tree -r --name-only 'origin/<default>' -- '<target-path>'` prints anything for the post or any Step 3 image, or if `git -C '<repo>' ls-remote --heads origin -- 'refs/heads/seo/<slug>'` prints anything.
 2. **YAML quoting:** double-quote frontmatter strings with colons, quotes, or special characters; collapse multiline meta descriptions onto one line.
 3. **Avoid double H1:** remove a leading `# <title>` line when the site layout renders frontmatter `title` as `<h1>`.
 4. **MDX safety (`.mdx` targets only):** outside fenced code blocks and inline backticks, escape bare `<` before digits or spaces (`<30%` -> `&lt;30%`) and convert `<!-- comment -->` to `{/* comment */}`.

@@ -334,11 +334,11 @@
     "kind": "other"
    },
    {
-    "text": "\"solv\": null, \"ranks\": [[1, 1, 2, 3, 5, 8, null], \"...\"], \"unchecked\": []}",
+    "text": "\"top3_share\": null, \"ranks\": [[1, 1, 2, 3, 5, 8, null], \"...\"], \"unchecked\": []}",
     "kind": "other"
    },
    {
-    "text": "| `solv` | Share of Local Voice, a metric pioneered by Local Falcon: checked points with rank 1 to 3, divided by all checked points |",
+    "text": "| `top3_share` | Top 3 share in percent: checked points with rank 1 to 3, divided by all checked points. `solv` is the older name of the same number |",
     "kind": "other"
    },
    {
@@ -1707,7 +1707,7 @@
     "kind": "other"
    },
    {
-    "text": "Get the heatmap, SoLV, average rank and weakest quadrant from the script, then add its `solv` value to the file: `\"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run geo_grid.py summary <file>.json`",
+    "text": "Get the heatmap, Top 3 share, average rank and weakest quadrant from the script, then add its `top3_share` value to the file: `\"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run geo_grid.py summary <file>.json`",
     "kind": "other"
    },
    {
@@ -1733,7 +1733,7 @@
     "kind": "other"
    },
    {
-    "text": "**Geo-grid heatmap** (Tier 1): ASCII grid with SoLV percentage and average rank",
+    "text": "**Geo-grid heatmap** (Tier 1): ASCII grid with the Top 3 share and average rank",
     "kind": "other"
    },
    {
@@ -2126,7 +2126,7 @@
     "kind": "other"
    },
    {
-    "text": "Save them as the results file in `maps-geo-grid.md`, then get SoLV, average rank and the heatmap from `\"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run geo_grid.py summary <file>.json`.",
+    "text": "Save them as the results file in `maps-geo-grid.md`, then get the Top 3 share, average rank and the heatmap from `\"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo\" run geo_grid.py summary <file>.json`.",
     "kind": "other"
    },
    {

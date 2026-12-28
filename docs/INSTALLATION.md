@@ -85,7 +85,7 @@ The clone lets you read `install.sh` first. The script does not install from tha
 Review-then-run alternative:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v4.0.0/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v3.1.0/install.sh > install.sh
 cat install.sh        # review
 bash install.sh       # run when satisfied
 rm install.sh
@@ -219,7 +219,7 @@ claude plugin update claude-seo@agricidaniel-claude-seo
 Installed manually: clone the release tag, inspect the scripts, then run the uninstaller and installer locally:
 
 ```bash
-git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v3.1.0 https://github.com/AgriciDaniel/claude-seo.git
 # Inspect claude-seo/uninstall.sh and claude-seo/install.sh before running
 bash claude-seo/uninstall.sh
 bash claude-seo/install.sh

@@ -311,7 +311,7 @@ def test_skill_metadata_versions_match_plugin_json():
     """
     # Community-contributed skills that maintain their own version cadence.
     # Each entry: skill name -> expected literal version string.
-    # seo-content-brief was aligned to plugin.json (4.0.0) in the v4.0.0 polish pass.
+    # seo-content-brief was aligned to plugin.json (3.1.0) in the v3.1.0 polish pass.
     COMMUNITY_OVERRIDES: dict[str, str] = {}
 
     plugin = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))

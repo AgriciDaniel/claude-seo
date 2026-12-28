@@ -7,7 +7,7 @@ license: MIT
 metadata:
   author: AgriciDaniel
   original_author: AlexMili
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 compatibility: "Requires the PostHog MCP server (https://mcp.posthog.com/mcp) connected to Claude Code. No local credentials are stored by this extension. The skill and agent ship with the claude-seo plugin; extensions/posthog/install.sh registers the MCP server and, on a manual install, also copies both."
 ---

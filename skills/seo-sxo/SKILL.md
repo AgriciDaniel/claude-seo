@@ -7,7 +7,7 @@ license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Florian Schmitz (Pro Hub Challenge)"
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 

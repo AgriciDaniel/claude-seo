@@ -20,7 +20,7 @@ results. ``depth`` is the number of results requested (default 20).
 ``unchecked`` lists the [row, column] of points whose search failed.
 
 How misses count:
-    not found   Counts as depth + 1 in average_rank and stays in the SoLV total.
+    not found   Counts as depth + 1 in average_rank and stays in the Top 3 share total.
     unchecked   Left out of every number and reported as points_unchecked, with
                 status "partial". A failed search is not a missing rank.
 """
@@ -107,7 +107,7 @@ def _mean(values: list):
 
 
 def summarize(data) -> dict:
-    """Return average rank, SoLV and quadrant averages for a results object."""
+    """Return average rank, Top 3 share and quadrant averages for a results object."""
     ranks, depth, unchecked = _check_grid(data)
     size, middle = len(ranks), (len(ranks) - 1) / 2
     scored = {
@@ -124,6 +124,7 @@ def summarize(data) -> dict:
         ])
         for name, south, east in (("NW", -1, -1), ("NE", -1, 1), ("SW", 1, -1), ("SE", 1, 1))
     }
+    top3_share = round(100 * top3 / len(scored), 1) if scored else None
     known = {name: value for name, value in quadrants.items() if value is not None}
     worst = max(known.values(), default=None)
     return {
@@ -136,7 +137,8 @@ def summarize(data) -> dict:
         "points_found": len(found),
         "points_not_found": len(scored) - len(found),
         "points_top3": top3,
-        "solv": round(100 * top3 / len(scored), 1) if scored else None,
+        "top3_share": top3_share,
+        "solv": top3_share,  # The name before 3.1.0, kept for saved files and scripts.
         "average_rank": _mean(list(scored.values())),
         "average_rank_found_only": _mean(found),
         "quadrant_average_rank": quadrants,
@@ -206,7 +208,7 @@ def main() -> int:
         if result["status"] == "not_checked":
             print("No point was checked, so there are no numbers.")
             return 0
-        print(f"SoLV: {result['solv']}% ({result['points_top3']}/{result['points_checked']} checked points in top 3)")
+        print(f"Top 3 share: {result['top3_share']}% ({result['points_top3']}/{result['points_checked']} checked points in top 3)")
         print(f"Average rank: {result['average_rank']} (a miss counts as {result['depth'] + 1}; "
               f"{result['points_not_found']} not found) | found points only: {result['average_rank_found_only']}")
         print(f"Weakest quadrant: {', '.join(result['weakest_quadrants']) or 'none'} "

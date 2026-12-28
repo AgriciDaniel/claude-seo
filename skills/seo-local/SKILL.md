@@ -6,7 +6,7 @@ argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -140,7 +140,7 @@ Citations declining for traditional pack rankings but **3 of top 5 AI visibility
   2. LocalBusiness JSON-LD schema
   3. Any visible GBP data
   - Flag any discrepancies between these three sources
-- Citation presence on Tier 1 directories (check via WebSearch `site:` patterns or bundled `render_page.py --mode auto`; note WebSearch is a proxy, not a complete directory index):
+- Citation presence on Tier 1 directories (check via `site:` patterns if you have WebSearch, else the directory page with bundled `render_page.py --mode auto`; WebSearch is a proxy, not a complete directory index, and what you cannot check is "not checked", not missing):
   - Google Business Profile signals on page
   - Yelp: `site:yelp.com "Business Name"`
   - BBB: `site:bbb.org "Business Name"`

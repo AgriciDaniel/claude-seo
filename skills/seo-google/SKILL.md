@@ -6,7 +6,7 @@ argument-hint: "[command] [url|property]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -122,13 +122,13 @@ After any analysis command, offer to generate a PDF, Interactive HTML Workbench,
 | `cwv-audit` | PSI + CrUX + CrUX History data | Core Web Vitals audit with gauges, timelines, distributions |
 | `gsc-performance` | GSC query data | Search Console report with query tables, quick wins |
 | `indexation` | Batch inspection data | Indexation status with coverage donut chart |
-| `full` | Full audit envelope (`audit-data.json`) with or without Google API data | Comprehensive SEO report (A4 PDF, `--format html` Interactive HTML Workbench, `--format xlsx` multi-sheet workbook, embedded ATF screenshots, 2x2 Effort-vs-Impact SVG) |
+| `full` | Full audit envelope (`audit-data.json`) with or without Google API data | Comprehensive SEO report (A4 PDF, `--format html` Interactive HTML Workbench, `--format xlsx` multi-sheet workbook, embedded desktop and mobile ATF screenshots, 2x2 Effort-vs-Impact SVG) |
 
 **Format & Branding Notes:**
-- `--format html`: self-contained Interactive HTML Workbench (Copy buttons, severity filters, checklist). `--format xlsx`: multi-sheet workbook (scores, findings, keywords, PAA, competitors, gaps, action plan, Google API tabs when present).
+- `--format html`: self-contained Interactive HTML Workbench (Copy buttons for Fix Kit snippets, severity filters, checklist). `--format xlsx`: multi-sheet workbook (scores, findings, keywords, PAA, competitors, gaps, action plan, Google API tabs when present).
 - **Non-Google full-audit branding:** `--type full` works without Google API credentials; the Google API badge ("Powered by Google APIs") renders only when Google API sections are actually present in the input JSON.
-- **White-label:** `--prepared-by "<Agency>"` (default `"Claude SEO"`), `--client-name "<Client>"`, `--accent-color "#RRGGBB"` (default `#1e3a5f`).
-- **Validation gate:** `--type full` runs `validate_audit_data.py` (score math, null precision, fix-kit placeholders).
+- **White-label:** `--prepared-by "<Agency>"` (default `"Claude SEO"`), `--client-name "<Client>"`, `--accent-color "#RRGGBB"` (hex only, default `#1e3a5f`); they change cover, footer and accent color.
+- **Validation gate:** `--type full` runs `validate_audit_data.py` (score math, unmeasured keyword fields stay null, fix-kit placeholders).
 
 **Workflow:**
 1. Run data collection (`pagespeed`, `gsc`, `inspect-batch`, or `/seo audit`) and save JSON (e.g. `pagespeed_check.py <url> --json > data.json`).
@@ -149,11 +149,11 @@ References: `references/pagespeed-crux-api.md`, `references/crux-history-api.md`
 Runs mobile + desktop Lighthouse (performance, accessibility, best practices, SEO; Agentic Browsing via `/seo agentic`) plus 28-day CrUX field data (URL-level, fallback to origin). Report the `lighthouse_version` field rather than assuming the latest build.
 
 ### `/seo google crux <url>`
-**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run pagespeed_check.py <url> --crux-only --json`
+**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run pagespeed_check.py <url> --crux-only --json` (no Lighthouse run, faster)
 
 ### `/seo google crux-history <url>`
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run crux_history.py <url> --json`
-Weekly CrUX trends (25 weeks default, `--weeks 40` max). Both CrUX scripts return experimental soft-navigation metrics; for SPAs, show them beside stable values and label them experimental.
+Weekly CrUX trends (25 weeks default, `--weeks 40` max): improving, stable or degrading. Both CrUX scripts return experimental soft-navigation metrics; for SPAs, show them beside stable values and label them experimental.
 
 ---
 
@@ -165,7 +165,7 @@ References: `references/search-console-api.md`; read `references/dma-consent-mod
 - **By property:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --property <property> --json`
 - **By site URL/host (every site audit):** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --domain <audited-domain> --json`
 - **Flag rule:** pass GSC properties (`sc-domain:...` or explicit URL-prefix) to `--property`, site URLs/hosts to `--domain` (never pass a property to `--domain` or leave either empty; with neither, it prints the default property on stderr or exits when the config contains a `sites` mapping; see `references/auth-setup.md`).
-- **Defaults & totals:** 28 days, `query,page`, `type=web`, `--limit 1000` (caps total rows across paged requests); includes position 4-10 quick wins. Treat `totals` as site-wide only when `totals_complete` is true.
+- **Defaults & totals:** 28 days, `query,page`, `type=web`, `--limit 1000` (caps total rows across paged requests); lists quick wins (position 4 to 10 with more than 50 impressions). `totals` comes from a separate query without dimensions, because rows leave out anonymized low-volume queries; treat it as site-wide only when `totals_complete` is true.
 
 **Generative AI performance** (AI Overviews, AI Mode; first-party evidence for `seo-geo`):
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py --domain <audited-domain> --scope generativeAi --json`
@@ -174,7 +174,7 @@ References: `references/search-console-api.md`; read `references/dma-consent-mod
 - Default `overall` already includes generative AI; show side by side, never add.
 - Relay every `warnings` entry (known Google data errors, see `references/search-console-api.md`).
 - `--type webMultimodal` covers Lens, Circle to Search, image uploads; `--dimensions hour` gives ~10 days of preliminary hourly data.
-- **Platform properties:** pass `sc-creator-profile:` values from `gsc_query.py sites` to `--property` (Google Search only).
+- **Platform properties:** verified TikTok, Instagram, X and YouTube accounts are their own properties. Pass their `sc-creator-profile:` value from `gsc_query.py sites` to `--property`. They measure Google Search only and do not replace the platform's own analytics.
 
 ### `/seo google inspect <url>`
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_inspect.py <url> --domain <audited-domain> --json`
@@ -185,7 +185,7 @@ Returns verdict, coverage, robots.txt, indexing, fetch state, canonicals, and ri
 One URL per line; 2,000/day per site.
 
 ### `/seo google sitemaps <property>`
-Sitemap contents report submitted counts only; URL Inspection API is the indexation truth for whether specific URLs are indexed.
+List submitted sitemaps with status, errors and warnings. Sitemap contents report submitted counts only; URL Inspection API is the indexation truth for whether specific URLs are indexed.
 - **By property:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py sitemaps --property <property> --json`
 - **By site URL/host:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gsc_query.py sitemaps --domain <audited-domain> --json`
 
@@ -203,15 +203,28 @@ Reference: `references/indexing-api.md`. Officially for JobPosting and Broadcast
 
 ---
 
+## NLP Content Analysis
+
+Reference: `references/nlp-api.md`. Internal diagnostic only; do not treat as Google E-E-A-T scoring. Auto-detects language (override with BCP-47 `--language <code>`; JSON `language` reports the code used). Free tier: 5,000 units/month, billing enabled; every run writes a plan for user approval first. The script cannot see how many free units are left.
+
+### `/seo google nlp <url-or-text>`
+**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --json` (for text: `--text-file <file>`, never page text in shell args).
+
+### `/seo google entities <url-or-text>`
+**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --features entities --json` (entities only: faster, less quota; same approval).
+
+---
+
 ## GA4 Traffic
 
 Reference: `references/ga4-data-api.md`. Same `--property` (numeric ID) vs `--domain` (site URL/host, or none given in site audits) rule as `gsc`. Default: 28 days, Organic Search channel; `--channel "AI Assistant"` filters to recognized AI assistants (pass on its `note` when empty).
 
 ### `/seo google ga4 [property-id]`
+Daily sessions, users, pageviews, bounce rate and engagement.
 - **By property:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run ga4_report.py --property <property-id> --json`
 - **By domain (site audits):** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run ga4_report.py --domain <audited-domain> --json`
 
-> **GA4 "AI Assistant" channel** (since 2026-05-13): recognized assistants (ChatGPT, Gemini, Claude, Deepseek, Copilot, Grok); excludes AI Overviews/AI Mode, undercounts no-referrer/unknown assistants, no backfill.
+> **GA4 "AI Assistant" channel** (since 2026-05-13): recognized assistants (ChatGPT, Gemini, Claude, Deepseek, Copilot, Grok); excludes AI Overviews/AI Mode, no backfill. It undercounts: visits without a referrer land in Direct, unknown assistants in Referral.
 >
 > **Generative AI pages** is a GA4 report since 2026-12-10: impressions, clicks and CTR per page from AI Overviews and AI Mode. It needs a linked Search Console property ([Google](https://support.google.com/analytics/answer/9164320), read 2026-12-23).
 
@@ -224,25 +237,13 @@ Top organic landing pages ranked by sessions.
 
 ## YouTube (Video SEO)
 
-Reference: `references/youtube-api.md`. Free, API key only. Treat third-party 0.737 YouTube-to-AI-visibility correlation as methodology-dependent.
+Reference: `references/youtube-api.md`. Free, API key only. Some third-party studies report a 0.737 correlation between YouTube mentions and AI visibility; treat it as methodology-dependent.
 
 ### `/seo google youtube <query>`
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run youtube_search.py search "<query>" --json` (100 searches/day quota, separate from the 10,000-unit daily pool).
 
 ### `/seo google youtube-video <video_id>`
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run youtube_search.py video <video_id> --json` (2 units: video details, tags, top 10 comments).
-
----
-
-## NLP Content Analysis
-
-Reference: `references/nlp-api.md`. Internal diagnostic only; do not treat as Google E-E-A-T scoring. Auto-detects language (override with BCP-47 `--language <code>`; JSON `language` reports the code used). Free tier: 5,000 units/month, billing enabled; every run writes a plan for user approval first.
-
-### `/seo google nlp <url-or-text>`
-**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --json` (for text: `--text-file <file>`, never page text in shell args).
-
-### `/seo google entities <url-or-text>`
-**Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --features entities --json` (same approval).
 
 ---
 
@@ -277,7 +278,7 @@ Display rate limits table from `references/rate-limits-quotas.md`.
 
 - **seo-audit**: Spawns `seo-google` agent for live CWV + indexation data (conditional)
 - **seo-technical** / **seo-performance**: `pagespeed_check.py` and CrUX field data supplement lab audits
-- **seo-sitemap**: GSC sitemap counts/errors; URL Inspection API for indexation truth
+- **seo-sitemap**: GSC sitemap counts, errors and warnings; URL Inspection API for indexation truth
 - **seo-content**: GSC query data informs keyword targeting
 - **seo-geo**: `gsc_query.py --scope generativeAi` provides first-party AI visibility evidence; AI Overviews/AI Mode/Discover include/exclude is a Search Console property setting (all sites since 2026-08-31)
 

@@ -6,7 +6,7 @@ argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -183,7 +183,7 @@ Load `references/xml-sitemap-example.md` for the full XML template and rules (`x
 
 Report:
 - **Summary:** total pages scanned, language variants detected, and issue counts (Critical / High / Medium / Low).
-- **Validation table:** Language, URL, Self-Ref, Return Tags, x-default, Status.
+- **Validation table:** Language, URL, Self-Ref, Return Tags, x-default, Status. A missing self-reference or return tag makes the row fail.
 - **Generated tags:** HTML `<link>` tags, HTTP headers, or `hreflang-sitemap.xml` per chosen method.
 - **Recommendations:** missing tags, invalid code fixes, and scale-driven method migrations (e.g., HTML to sitemap).
 
