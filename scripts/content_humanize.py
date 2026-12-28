@@ -333,6 +333,28 @@ def _capitalise_next(match: re.Match) -> str:
     return match["open"] + word
 
 
+_HTML_PAGE = re.compile(r"<(?:!doctype|html|head|body)\b", re.IGNORECASE)
+# Front matter, and HTML whose content is not prose.
+_NOT_MARKUP = re.compile(
+    r"\A---[ \t]*\n.*?^---[ \t]*$|<!--.*?(?:-->|\Z)|<(?P<tag>pre|code|script|style)\b[^>]*>.*?</(?P=tag)>",
+    re.MULTILINE | re.DOTALL | re.IGNORECASE,
+)
+# A block that opens with text instead of a tag, or a heading, list, quote or fence.
+_MARKDOWN_BLOCK = re.compile(
+    r"(?:\A|\n[ \t]*\n|^ {0,3}<(\w+)\b[^\n]*</\1>[ \t]*\n) {0,3}[^\s<]"
+    r"|^ {0,3}(?:#{1,6} |[-+*] |[0-9]{1,9}[.)] |>|`{3}|~{3})",
+    re.MULTILINE,
+)
+
+
+def _is_html(text):
+    """True for an HTML draft, where indentation is layout and never code."""
+    text = _NOT_MARKUP.sub("", text.replace("\r\n", "\n")).lstrip()
+    if _HTML_PAGE.match(text):
+        return True
+    return text.startswith("<") and not _MARKDOWN_BLOCK.search(text)
+
+
 def _indented_code(text):
     """Find code at block boundaries, allowing list markers and continuations."""
     offset = 0
@@ -366,7 +388,7 @@ def _swap(text: str, pattern: re.Pattern, build, accept=None) -> str:
     if not pattern.search(text):
         return text
     protected = [m.span() for m in _PROTECTED.finditer(text)]
-    if re.search(r"^ *(?:\t| {4})", text, re.MULTILINE):
+    if re.search(r"^ *(?:\t| {4})", text, re.MULTILINE) and not _is_html(text):
         protected.extend(_indented_code(text))
         protected.sort()
         # Inline markup can sit inside a code line. Keep its whole extent.

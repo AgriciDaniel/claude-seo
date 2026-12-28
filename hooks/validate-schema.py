@@ -86,8 +86,14 @@ BARE_PLACEHOLDER_RE = re.compile(r"\b(?:REPLACE(?:_[A-Z0-9]+)*|TO\s+CONFIRM)\b")
 _ATTRS_RE = r'(?:"[^"]*"|\'[^\']*\'|[^"\'>])*'
 # Consume comments alongside whole scripts. Removing comments globally would
 # also erase unsafe comment markers inside active JSON-LD strings.
+# "<!--" is plain text in a textarea, title or style, so those are consumed
+# whole too. Such an element must reach its own end tag before another one of
+# its name opens: a self-closing <textarea /> in JSX hides nothing, and each
+# tag is scanned only once.
 SCRIPT_TAG_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)|<script\b(" + _ATTRS_RE + r")>(.*?)</script(?:[\s/][^>]*)?>",
+    r"<!--.*?(?:-->|\Z)|<script\b(" + _ATTRS_RE + r")>(.*?)</script(?:[\s/][^>]*)?>"
+    r"|<(textarea|title|style)(?=[\s>])[^<>]*(?:<(?!/?\3\b)[^<>]*)*>"
+    r"[^<]*(?:<(?!/?\3\b)[^<]*)*</\3\b",
     re.DOTALL | re.IGNORECASE,
 )
 UNSAFE_CLOSE_SCRIPT_RE = re.compile(r"</script", re.IGNORECASE)
@@ -141,7 +147,7 @@ def _extract_ld_json_blocks(content: str) -> List[str]:
         return []
     blocks = []
     for match in SCRIPT_TAG_RE.finditer(content):
-        attributes, body = match.groups()
+        attributes, body = match.group(1, 2)
         if attributes is None:
             continue
         for attr in SCRIPT_TYPE_RE.finditer(attributes):

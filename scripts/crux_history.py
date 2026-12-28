@@ -175,7 +175,8 @@ def query_history(
         p75s = []
         for val in p75s_raw:
             try:
-                value = float(val)
+                # float(False) is 0.0, but a boolean is no measurement.
+                value = math.nan if isinstance(val, bool) else float(val)
                 if not math.isfinite(value):
                     value = None
                 elif "cumulative_layout_shift" not in metric_name and value.is_integer():
@@ -190,7 +191,7 @@ def query_history(
         if len(histogram_ts) >= 3:
             good_densities = histogram_ts[0].get("densities", [])
             for d in good_densities:
-                if d is None or str(d).lower() == "nan":
+                if d is None or isinstance(d, bool) or str(d).lower() == "nan":
                     good_pcts.append(None)
                 else:
                     try:
@@ -206,7 +207,7 @@ def query_history(
             for bin_idx, target_list in [(1, ni_pcts), (2, poor_pcts)]:
                 bin_densities = histogram_ts[bin_idx].get("densities", [])
                 for d in bin_densities:
-                    if d is None or str(d).lower() == "nan":
+                    if d is None or isinstance(d, bool) or str(d).lower() == "nan":
                         target_list.append(None)
                     else:
                         try:

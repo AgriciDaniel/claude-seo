@@ -7628,7 +7628,11 @@ def generate_report(
     # --- INDEXATION report ---
     elif report_type == "indexation":
         inspect = _as_dict(data.get("inspection")) or data
-        inspection_data = {"inspection": inspect}
+        # A full audit keeps its own summary. In raw gsc_inspect.py output
+        # "summary" counts verdicts, so that output is wrapped instead.
+        is_audit = (inspect is not data or bool(data.get("categories"))
+                    or "health_score" in _as_dict(data.get("summary")))
+        inspection_data = data if is_audit else {"inspection": data}
         total_raw = inspect.get("total")
         total_num = _to_number(total_raw)
         total_disp = f"{total_num:g}" if total_num is not None else ("N/A" if total_raw is None else str(total_raw))

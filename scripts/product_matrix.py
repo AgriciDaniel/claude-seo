@@ -135,7 +135,7 @@ import os
 import re
 import sys
 import unicodedata
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
@@ -653,7 +653,7 @@ class _Builder:
     def full(self) -> bool:
         return len(self.products) >= MAX_PRODUCTS
 
-    def column_for(self, label: str, header_unit: Optional[str] = None, plain: bool = False) -> Optional[str]:
+    def column_for(self, label: str, plain: bool = False) -> Optional[str]:
         """Column key for an attribute label, creating the column if needed.
 
         ``plain`` skips the core-column aliases (a qualified header such as
@@ -671,8 +671,6 @@ class _Builder:
             self.attribute_count += 1
             self.columns[key] = {"key": key, "label": clean_text(label), "kind": "attribute",
                                  "header_units": set()}
-        if header_unit:
-            self.columns[key]["header_units"].add(header_unit)
         return key
 
     def classify(self, header: str) -> tuple[str, Any, Optional[str]]:
@@ -707,14 +705,14 @@ class _Builder:
             # ("sale", "incl. VAT", "US$"), "list" for an MSRP, list or former
             # price, else "other" ("2024", "from").
             # Other qualified core headers are plain attributes.
-            target = self.column_for(label, header_unit, plain=True)
+            target = self.column_for(label, plain=True)
             if target is not None and core == "price":
                 column = self.columns[target]
                 column["kind"] = "price"
                 column["price_role"] = _price_role(qualifier)
             result = ("column", target, header_unit)
         else:
-            result = ("column", self.column_for(label, header_unit), header_unit)
+            result = ("column", self.column_for(label), header_unit)
         self._headers[header] = result
         return result
 
@@ -849,6 +847,9 @@ def _record_fields(builder: _Builder, product: dict, fields: list[tuple[str, Any
                     product["identifiers"][target] = text
             continue
         builder.set_cell(product, target, raw, source, explicit_unit or header_unit)
+        # An empty cell says nothing about the unit of the column.
+        if target and header_unit and not isinstance(raw, (dict, list)) and parse_value(raw)[0] is not None:
+            builder.columns[target]["header_units"].add(header_unit)
     if not currency:
         return
     for key, price in product["cells"].items():
@@ -880,6 +881,24 @@ def _has_name_column(headers: list[str]) -> Optional[int]:
     return found
 
 
+def _csv_rows(text: str, delimiter: str) -> Iterator[list[str]]:
+    """Rows of a strict CSV. An error names the lines of the row it is in.
+
+    A wrong quote can swallow the lines after it, so the csv module may notice
+    it far below: the row's first line is where to look.
+    """
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
+    first = 1
+    try:
+        for row in reader:
+            yield row
+            first = reader.line_num + 1
+    except csv.Error as exc:
+        last = reader.line_num
+        where = f"lines {first} to {last}" if last > first else f"line {first}"
+        raise csv.Error(f"{where}: {exc}") from None
+
+
 def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[str, list[str], int]:
     """The delimiter whose header row has a name column: given, sniffed, then , ; tab."""
     candidates: list[str] = []
@@ -891,15 +910,15 @@ def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[st
         except csv.Error:
             pass
         candidates += [d for d in (",", ";", "\t") if d not in candidates]
-    last_error: Optional[csv.Error] = None
+    first_error: Optional[csv.Error] = None
     parsed_any = False
     for candidate in candidates:
         try:
-            header_row = next(csv.reader(io.StringIO(text), delimiter=candidate, strict=True), None)
+            header_row = next(_csv_rows(text, candidate), None)
         except csv.Error as exc:
             if delimiter is not None:
                 raise
-            last_error = exc
+            first_error = first_error or exc
             continue
         parsed_any = True
         if not header_row:
@@ -908,10 +927,11 @@ def _pick_delimiter(text: str, label: str, delimiter: Optional[str]) -> tuple[st
         name_index = _has_name_column(headers)
         if name_index is not None:
             return candidate, headers, name_index
-    if not parsed_any and last_error is not None:
-        raise last_error
+    if not parsed_any and first_error is not None:
+        raise first_error
     tried = " ".join(repr(d) for d in candidates)
-    raise InputError(f"{label}: CSV needs a 'name', 'product' or 'model' column (delimiters tried: {tried})")
+    raise InputError(f"{label}: CSV needs a 'name', 'product' or 'model' column (delimiters tried: {tried})"
+                     + (f"; {first_error}" if first_error else ""))
 
 
 def read_csv(builder: _Builder, text: str, label: str, delimiter: Optional[str] = None) -> tuple[int, str]:
@@ -931,7 +951,7 @@ def read_csv(builder: _Builder, text: str, label: str, delimiter: Optional[str] 
 
 def _read_csv_rows(builder: _Builder, text: str, label: str, delimiter: Optional[str]) -> tuple[int, str]:
     delimiter, headers, name_index = _pick_delimiter(text, label, delimiter)
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
+    reader = _csv_rows(text, delimiter)
     next(reader, None)
     # Classify each header once; fields dropped by the attribute cap are skipped.
     active = [(i, h) for i, h in enumerate(headers)

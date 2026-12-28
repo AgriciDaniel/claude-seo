@@ -17,9 +17,16 @@ Original concept: Matej Marjanovic (Pro Hub Challenge)
 import argparse
 import json
 import math
+import os
 import re
 import sys
 from typing import Any, Optional
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from product_matrix import CURRENCY_CODES  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Generic helpers
@@ -204,6 +211,16 @@ def compute_statistics(values: list[float]) -> dict[str, Optional[float]]:
 _PRICE_TEXT = re.compile(
     r"(?P<prefix>[A-Za-z]{3}|[$€£¥])?(?P<amount>[+-]?[\d.,]+)(?P<suffix>[A-Za-z]{3}|[$€£¥])?"
 )
+# Codes that are also ordinary words: "Top 3" and "2 cup" are not money.
+_WORD_CODES = frozenset({"ALL", "CUP", "GEL", "MOP", "PEN", "TOP", "TRY"})
+
+
+def _is_currency_marker(marker: Optional[str]) -> bool:
+    """True for no marker, a symbol or an ISO 4217 code; False for "Buy" or "pcs"."""
+    if not marker or len(marker) == 1:
+        return True
+    code = marker.upper()
+    return code in CURRENCY_CODES and (marker == code or code not in _WORD_CODES)
 
 
 def _price_parts(raw: Any) -> tuple[Optional[float], Optional[str]]:
@@ -217,15 +234,16 @@ def _price_parts(raw: Any) -> tuple[Optional[float], Optional[str]]:
     if not isinstance(raw, str):
         return None, None
     match = _PRICE_TEXT.fullmatch("".join(raw.split()))
-    if not match:
+    if not match or not all(map(_is_currency_marker, match.group("prefix", "suffix"))):
         return None, None
     amount = match["amount"]
     # A final comma followed by one or two digits is a decimal separator.
-    # Otherwise commas must delimit groups of three, as in 1,299.99.
+    # Otherwise commas must delimit groups of three, as in 1,299.99, or Indian
+    # groups of two before a last group of three, as in 1,29,999.00.
     if re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}", amount):
         amount = amount.replace(".", "").replace(",", ".")
     elif "," in amount:
-        if not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", amount):
+        if not re.fullmatch(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d+)?", amount):
             return None, None
         amount = amount.replace(",", "")
     try:
@@ -258,6 +276,25 @@ _NEGATIVE_AVAILABILITY_RE = re.compile(
     r"|\b(?:not|no longer|never)(?: \w+){0,3} (?:in stock|available)\b"
 )
 
+# "In stock" followed by a date or a delay is not stock now. "on", "by" and
+# "in 3" also introduce places ("on Amazon", "in 3 stores"), so only a time
+# word, a written date or a unit of time after them counts.
+_FUTURE_STOCK_RE = re.compile(
+    r"\b(?:coming soon|available soon|will be in stock)\b"
+    r"|\bin stock (?:soon\b|tomorrow\b|next\b(?! to\b| door\b)"
+    r"|in \d+(?:\W+(?:(?:to|or|and) )?\d+)?\W*(?:(?:business|working|calendar) )?"
+    r"(?:minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|wks?|months?|years?|yrs?)\b"
+    r"|in 20[2-9]\d\b(?! [a-z])"
+    r"|(?:on|by)\W+(?:(?:the|this|next|about|around|or|before|after|early|mid|middle|late|start|beginning|end|of)\W+)*"
+    r"(?:today|tonight|tomorrow|noon|midnight|weekend|week|month|quarter|year"
+    r"|spring|summer|autumn|fall|winter|christmas|easter|black friday|q[1-4]"
+    r"|(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?"
+    r"|(?:\d{1,2}\W+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"|\d{1,2}(?:st|nd|rd|th)|20[2-9]\d(?! [a-z])"
+    r"|\d{1,4}[./]\d{1,2}|\d{1,4} \d{1,2} \d{1,4}|\d{1,2}(?::\d{2}| ?[ap]m))\b)"
+)
+
 
 def _normalize_availability(raw: Any) -> str:
     """Normalize legacy labels while retaining distinct Merchant stock states."""
@@ -272,8 +309,7 @@ def _normalize_availability(raw: Any) -> str:
         return "out_of_stock"
     if "preorder" in flat or "pre order" in flat:
         return "preorder"
-    if re.search(r"\b(?:coming soon|available soon|will be in stock|"
-                 r"in stock (?:soon|tomorrow|next|in \d+|on|by)|back in stock (?:on|by))\b", flat):
+    if _FUTURE_STOCK_RE.search(flat):
         return "unknown"
     if "in stock" in flat or "instock" in flat:
         return "in_stock"
