@@ -434,7 +434,7 @@ def test_windows_installer_uses_the_same_retired_list():
     assert "Left in place (changed since it was installed, no longer used)" in block
 
 
-@pytest.mark.parametrize("tag", ["v2.7.1", "v3.0.0"])
+@pytest.mark.parametrize("tag", ["v2.7.1", "v3.0.0", "v3.0.1"])
 def test_upgrade_over_a_real_release_then_uninstall(sandbox, tmp_path, tag):
     """The released installer and files, not a reconstruction of them. v2.7.1 is
     the last release without a manifest, v3.0.0 the first with one."""
@@ -449,7 +449,7 @@ def test_upgrade_over_a_real_release_then_uninstall(sandbox, tmp_path, tag):
     old = subprocess.run([BASH, str(release / "install.sh")], env={**env, "FAKE_GIT_SOURCE": str(release)},
                          capture_output=True, text=True, timeout=300)
     assert old.returncode == 0, old.stdout + old.stderr
-    assert (claude / "skills" / "seo" / ".claude-seo-manifest").exists() is (tag == "v3.0.0")
+    assert (claude / "skills" / "seo" / ".claude-seo-manifest").exists() is (tag != "v2.7.1")
     _write(claude / "skills" / "seo" / ".venv" / "bin" / "marker", "existing runtime\n")
     _write(claude / "skills" / "seo-custom" / "SKILL.md", "---\nname: seo-custom\n---\nmine\n")
     _write(claude / "agents" / "seo-mine.md", "---\nname: seo-mine\n---\nmine\n")

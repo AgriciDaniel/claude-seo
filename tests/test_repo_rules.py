@@ -466,11 +466,11 @@ def test_ci_fails_when_a_test_of_the_pdf_page_check_is_skipped(tmp_path, corrupt
 
 @pytest.mark.skipif(os.name != "posix", reason="runs the commands in bash, as the Linux job does")
 @pytest.mark.parametrize(("fetch", "wanted", "name", "passes"), [
-    (True, ["v2.7.1", "v3.0.0"], "test_upgrade_over_a_real_release_then_uninstall", True),
-    (False, ["v2.7.1", "v3.0.0"], "test_upgrade_over_a_real_release_then_uninstall", False),
-    (True, ["v2.7.1", "v3.0.0", "newer"], "test_upgrade_over_a_real_release_then_uninstall", False),  # one skips
+    (True, ["v2.7.1", "v3.0.0", "v3.0.1"], "test_upgrade_over_a_real_release_then_uninstall", True),
+    (False, ["v2.7.1", "v3.0.0", "v3.0.1"], "test_upgrade_over_a_real_release_then_uninstall", False),
+    (True, ["v2.7.1", "v3.0.0", "v3.0.1", "newer"], "test_upgrade_over_a_real_release_then_uninstall", False),  # one skips
     (True, ["v2.7.1"], "test_upgrade_over_a_real_release_then_uninstall", False),
-    (True, ["v2.7.1", "v3.0.0"], "test_renamed", False),
+    (True, ["v2.7.1", "v3.0.0", "v3.0.1"], "test_renamed", False),
 ])
 def test_ci_fetches_the_old_releases_and_fails_when_the_upgrade_test_is_skipped(tmp_path, fetch, wanted, name, passes):
     """Runs both steps in a checkout without tags, as actions/checkout makes it, of a repository that has them."""
@@ -489,7 +489,7 @@ def test_ci_fetches_the_old_releases_and_fails_when_the_upgrade_test_is_skipped(
         f"def {name}(tag):\n"
         "    if subprocess.run(['git', 'archive', tag], capture_output=True).returncode:\n"
         "        pytest.skip('no tag')\n").encode()})
-    for tag in ("v2.7.1", "v3.0.0", "newer"):
+    for tag in ("v2.7.1", "v3.0.0", "v3.0.1", "newer"):
         _repo(origin, {"release": tag.encode()})
         subprocess.run(["git", "-C", str(origin), "-c", "tag.gpgSign=false", "tag", tag], check=True)
     _repo(origin, {"release": b"next"})
@@ -498,7 +498,7 @@ def test_ci_fetches_the_old_releases_and_fails_when_the_upgrade_test_is_skipped(
         result = _run_step(get[0], folder)
         assert result.returncode == 0, result.stdout + result.stderr
     tags = subprocess.run(["git", "-C", str(folder), "tag"], check=True, capture_output=True, text=True).stdout.split()
-    assert tags == (["v2.7.1", "v3.0.0"] if fetch else [])
+    assert tags == (["v2.7.1", "v3.0.0", "v3.0.1"] if fetch else [])
     result = _run_step(check[0], folder)
     assert (result.returncode == 0) is passes, result.stdout + result.stderr
 

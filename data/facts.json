@@ -14,20 +14,6 @@
   },
   "facts": [
     {
-      "id": "custom-search-ends",
-      "fact": "The Custom Search JSON API ends on 2027-01-01",
-      "files": [
-        "skills/seo-google/references/supplementary-apis.md"
-      ],
-      "sources": [
-        "https://developers.google.com/custom-search/v1/overview"
-      ],
-      "page_date": "2026-12-16",
-      "checked": "2026-12-22",
-      "recheck": "2027-01-01",
-      "note": "Remove the section once it has ended. Page date taken from the audit"
-    },
-    {
       "id": "google-january-2027-core-update",
       "fact": "January 2027 core update announced on 2026-12-16, no release date",
       "files": [

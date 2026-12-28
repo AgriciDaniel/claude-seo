@@ -46,12 +46,6 @@ Verify brand/entity presence in Google's Knowledge Graph.
 
 ---
 
-## Custom Search JSON API
-
-Ends on 2027-01-01 and is closed to new customers, so no script uses it (https://developers.google.com/custom-search/v1/overview, checked 2026-12-22). For SERP data use DataForSEO (`/seo dataforseo serp`).
-
----
-
 ## Web Risk API
 
 Check if URLs are flagged as unsafe by Google Safe Browsing.

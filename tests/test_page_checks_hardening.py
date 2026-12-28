@@ -222,7 +222,7 @@ def test_ai_directive_text_stays_quiet_on_clean_page_and_preserves_checks_run():
     result = page_checks.run_checks(html, URL, HEADERS)
     assert "ai-directive-text" not in _ids(result)
     assert result["findings"] == []
-    assert result["summary"]["checks_run"] == 49
+    assert result["summary"]["checks_run"] == 50
 
 
 def test_ai_directive_scan_is_linear_on_one_megabyte_hidden_filler():

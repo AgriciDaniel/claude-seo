@@ -298,6 +298,8 @@ def summarize(
     lhr: dict, source: str, *, categories: Optional[list[str]] = None
 ) -> dict:
     """Return the full structured report for one Lighthouse result."""
+    settings, environment = (value if isinstance(value, dict) else {}
+                             for value in (lhr.get("configSettings"), lhr.get("environment")))
     requested_cats = categories or [CATEGORY_ID]
     want_agentic = CATEGORY_ID in requested_cats
     other_cats = [cid for cid in requested_cats if cid != CATEGORY_ID]
@@ -308,8 +310,8 @@ def summarize(
         "final_url": lhr.get("finalDisplayedUrl") or lhr.get("finalUrl"),
         "lighthouse_version": lhr.get("lighthouseVersion"),
         "fetch_time": lhr.get("fetchTime"),
-        "form_factor": (lhr.get("configSettings") or {}).get("formFactor"),
-        "host_user_agent": (lhr.get("environment") or {}).get("hostUserAgent"),
+        "form_factor": settings.get("formFactor"),
+        "host_user_agent": environment.get("hostUserAgent"),
         "fraction": fraction,
         "error": None,
     }

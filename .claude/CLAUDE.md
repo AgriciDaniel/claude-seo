@@ -128,7 +128,7 @@ claude-seo/
     output_file.py               # Rule for --output: data files, no links, no silent overwrite (library)
     parse_html.py                # HTML parser for SEO elements
     image_duplicates.py          # Exact and near-duplicate image groups (SHA-256 and dHash)
-    page_checks.py               # Deterministic single-page on-page checker (49 checks, JSON findings)
+    page_checks.py               # Deterministic single-page on-page checker (50 checks, JSON findings)
     transport_check.py           # TLS certificate, security header and HTTPS redirect checker
     capture_screenshot.py        # Playwright screenshots
     drift_baseline.py            # SEO drift baseline capture (SQLite)

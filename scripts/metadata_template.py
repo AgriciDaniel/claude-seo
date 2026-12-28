@@ -339,6 +339,8 @@ def _load_pairs(path: str) -> list[dict]:
     data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if isinstance(data, dict):
         data = data.get("pages", [data])
+    if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
+        raise ValueError("expected a list of {url, title, description} objects")
     pairs = []
     for row in data:
         pairs.append({
@@ -372,7 +374,11 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.pairs_file:
-        pairs = _load_pairs(args.pairs_file)
+        try:
+            pairs = _load_pairs(args.pairs_file)
+        except (OSError, ValueError) as exc:
+            print(f"Error: could not read {args.pairs_file}: {exc}", file=sys.stderr)
+            return 2
     elif args.title is not None or args.description is not None:
         pairs = [{
             "url": args.url,

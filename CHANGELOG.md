@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This version has breaking changes, although only the second number moves. Paid, public and
 deleting actions now stop until a person approves a plan, so unattended jobs that relied on them
 will stop too. Read "Breaking changes" before you update. Everything else is fixes and audit
-updates, and the 140 outside facts in `data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-25.
+updates, and the 139 outside facts in `data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-25.
 
 ### Breaking changes
 
@@ -111,7 +111,9 @@ updates, and the 140 outside facts in `data/facts.json` were checked at their so
   Microsoft enforces from 2027-02-01.
 - An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
   back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
-- `data/facts.json`: 140 outside facts, each with its source, the day it was last checked there, and
+- `page_checks.py` names an article that does not allow large image previews (`image-preview-not-large`), which
+  Google Discover needs for a large image. That makes 50 checks.
+- `data/facts.json`: 139 outside facts, each with its source, the day it was last checked there, and
   the day to look again. A weekly CI job turns red when that day has come for one of them. It opens no
   source: a person does that and corrects the files. Facts outside this list carry their own date.
 - `evals/`: eight cases for `claude plugin eval`.
@@ -164,7 +166,7 @@ updates, and the 140 outside facts in `data/facts.json` were checked at their so
   these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
   that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
   Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 140 outside facts. Each row has its
+- **More facts with a re-check date.** `data/facts.json`: 139 outside facts. Each row has its
   source, the day it was last checked there and the day to look again.
 - Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
   you have many skills. `/seo publish` is started through the `seo` skill.
@@ -399,6 +401,11 @@ updates, and the 140 outside facts in `data/facts.json` were checked at their so
   Reported with the decorative images above by paskal (#629).
 - `agent_ux_check.py` no longer takes points off for a clickable `div` that has a button role, a place in the
   tab order and a key handler.
+- A broken input file gives a message instead of a Python traceback in `dataforseo_normalize.py`,
+  `metadata_template.py` and `lighthouse_agentic.py`.
+- `render_page.py` no longer reads a canonical or title inside a `<template>`, and a Core Web Vitals value that is
+  exactly 20% worse is not a drift warning.
+- The section on Google's Custom Search JSON API is gone. The API ended on 2027-01-01, and no script used it.
 - The Firecrawl privacy link in `PRIVACY.md` works again. Reported by RandomNGuy87 (#634).
 
 ### Security

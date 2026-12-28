@@ -46,15 +46,23 @@ def extract_items(response: dict[str, Any]) -> list[dict[str, Any]]:
 
     Returns:
         Flat list of item dicts.
+
+    Raises:
+        ValueError: a task, a result or an item is not an object.
     """
+    def objects(rows: Any, name: str) -> list[dict[str, Any]]:
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError(f"unexpected response: {name} must be a list of objects")
+        return rows
+
     items: list[dict[str, Any]] = []
-    for task in response.get("tasks", []):
+    for task in objects(response.get("tasks") or [], "tasks"):
         if task.get("status_code") != 20000:
             continue
-        for result in task.get("result", []) or []:
+        for result in objects(task.get("result") or [], "result"):
             result_items = result.get("items")
             if result_items and isinstance(result_items, list):
-                items.extend(result_items)
+                items.extend(objects(result_items, "items"))
     return items
 
 
@@ -561,7 +569,11 @@ def main():
     errors: list[str] = []
     if isinstance(data, dict) and "tasks" in data:
         data["tasks"] = data["tasks"] or []
-        items = extract_items(data)
+        try:
+            items = extract_items(data)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
         errors = task_errors(data)
         if not data["tasks"]:
             status = f"{data.get('status_code')} {data.get('status_message') or ''}".rstrip()

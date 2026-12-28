@@ -408,6 +408,8 @@ def _gap_signals(html: str) -> tuple[dict, dict]:
     from bs4 import BeautifulSoup
 
     soup = BeautifulSoup(html or "", "html.parser")
+    for tag in soup("template"):  # inert until a script copies it into the page
+        tag.decompose()
 
     # Dicts keep first-seen order and make de-duplication linear, so a page
     # with a huge number of distinct values cannot slow the comparison down.

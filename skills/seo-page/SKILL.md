@@ -43,7 +43,7 @@ The JSON holds `facts` (lengths and counts), `findings` (each with a stable
 `not_checked`, `thresholds`, and a `summary` count per severity. An
 `X-Robots-Tag` rule addressed to a crawler other than Googlebot is not a
 finding; it is listed in `facts.x_robots_other_agents`, so mention it when the
-user cares about that crawler. It covers 49 deterministic on-page checks plus
+user cares about that crawler. It covers 50 deterministic on-page checks plus
 security checks (such as `ai-directive-text` for hidden prompt-injection /
 AI-gaming directives) and the `Info` check `bing-ai-preferences`:
 
@@ -57,7 +57,7 @@ AI-gaming directives) and the `Info` check `bing-ai-preferences`:
 | Links | `links-without-text`, `generic-anchor-text`, `links-to-http`, `mixed-content` |
 | URL | `url-too-long`, `url-has-parameters`, `url-uppercase`, `url-underscores`, `url-non-ascii`, `url-double-slash` |
 | Size | `html-over-2mb`, `deep-dom`, `wide-dom-node` |
-| Social, schema | `missing-open-graph`, `missing-og-image`, `invalid-jsonld` |
+| Social, schema | `missing-open-graph`, `missing-og-image`, `image-preview-not-large`, `invalid-jsonld` |
 | Content | `title-not-reflected-in-content`, `description-not-reflected-in-content`, `thin-content` |
 
 How to use the result:

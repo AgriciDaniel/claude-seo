@@ -329,7 +329,7 @@ def rule_11_cwv_regressed(baseline: dict, current_cwv: dict | None) -> dict:
         else:
             continue
         if old_val is not None and new_val is not None and old_val > 0:
-            pct_change = (new_val - old_val) / old_val
+            pct_change = round((new_val - old_val) / old_val, 9)  # 0.35 to 0.42 is exactly 20%
             if pct_change > 0.20:  # >20% worse (higher is worse for all these)
                 fmt = ".3f" if metric_id == "cumulative_layout_shift" else ".0f"
                 regressions.append(f"{label}: {old_val:{fmt}} -> {new_val:{fmt}} (+{pct_change:.0%})")
