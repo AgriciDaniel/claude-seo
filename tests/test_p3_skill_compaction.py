@@ -26,8 +26,8 @@ REF_PATTERN = re.compile(r"(?:\$\{CLAUDE_PLUGIN_ROOT\}/skills/[^/]+/)?references
 )
 def test_hardened_skills_stay_below_compaction_byte_budget(rel: str, max_bytes: int) -> None:
     path = ROOT / rel
-    raw = path.read_bytes()
-    assert len(raw) < max_bytes, f"{rel} is {len(raw)} bytes (limit < {max_bytes})"
+    size = len(path.read_text(encoding="utf-8").encode("utf-8"))  # a Windows checkout adds a byte per line
+    assert size < max_bytes, f"{rel} is {size} bytes (limit < {max_bytes})"
 
 
 def test_seo_publish_critical_bans_appear_upfront() -> None:

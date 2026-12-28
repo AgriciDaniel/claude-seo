@@ -36,7 +36,7 @@ BANANA = ROOT / "extensions" / "banana" / "scripts"
 
 
 def _write(path, text):
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")  # the same bytes on Windows
     return str(path)
 
 

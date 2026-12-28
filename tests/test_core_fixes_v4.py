@@ -1,6 +1,7 @@
 """Offline regressions for URL identity and report generation."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -115,11 +116,11 @@ def test_crawl_fetches_parameterized_start_and_sibling_separately():
 def test_drift_report_stdin_accepts_utf8_bom():
     run = subprocess.run(
         [sys.executable, "-B", str(SCRIPTS / "drift_report.py"), "--stdin"],
-        input="\ufeff" + json.dumps({"url": URL, "changes": []}),
-        text=True, capture_output=True, timeout=10,
+        input=("\ufeff" + json.dumps({"url": URL, "changes": []})).encode("utf-8"),
+        capture_output=True, timeout=10, env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},  # as scripts/runtime.py
     )
-    assert run.returncode == 0
-    assert "NO CHECK RESULTS" in run.stdout
+    assert run.returncode == 0, run.stderr
+    assert b"NO CHECK RESULTS" in run.stdout
 
 
 def test_audit_score_rejects_duplicate_canonical_with_custom_category():
