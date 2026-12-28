@@ -1025,7 +1025,7 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
     meta_tags: list[tuple[str, str, str]] = []
     for meta in soup.find_all("meta"):
         content = _attr(meta, "content")
-        if content:
+        if content and meta.find_parent("template") is None:  # a template is inert
             meta_tags.append((_attr(meta, "name").lower(), _attr(meta, "property").lower(), content))
     description = next((c for name, _prop, c in meta_tags if name == "description"), "")
     if not description:
@@ -1364,11 +1364,11 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         previews = {setting for value in [content for _name, content in robots_metas] + x_robots_values
                     for agent, name, setting in _robots_parts(value)
                     if name == "max-image-preview" and agent in _ROBOTS_GENERAL_AGENTS}
-        if previews != {"large"}:
-            add("image-preview-not-large",
-                (f"max-image-preview is {', '.join(sorted(str(p) for p in previews))}" if previews
-                 else "og:type is article, max-image-preview is not set")
-                + ("" if headers_available else " (response headers were not checked)"))
+        if not previews and not headers_available:
+            skip("image-preview-not-large", "not set in the HTML, and no response headers were supplied")
+        elif previews != {"large"}:
+            add("image-preview-not-large", f"max-image-preview is {', '.join(sorted(str(p) for p in previews))}"
+                if previews else "og:type is article, max-image-preview is not set")
 
     # --- JSON-LD --------------------------------------------------------
     jsonld_blocks = 0

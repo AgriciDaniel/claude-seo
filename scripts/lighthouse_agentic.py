@@ -173,9 +173,16 @@ def calculate_fraction(lhr: dict) -> dict:
     }
 
 
+def _detail_items(audit: dict) -> list:
+    """The rows of an audit, or none when the saved report holds something else there."""
+    details = audit.get("details")
+    items = details.get("items") if isinstance(details, dict) else None
+    return items if isinstance(items, list) else []
+
+
 def _failed_axe_rules(audit: dict) -> list:
     rules = []
-    for section in (audit.get("details") or {}).get("items", []):
+    for section in _detail_items(audit):
         value = section.get("value") if isinstance(section, dict) else None
         for item in (value or {}).get("items", []) if isinstance(value, dict) else []:
             node = item.get("node") or {}
@@ -189,7 +196,7 @@ def _failed_axe_rules(audit: dict) -> list:
 
 def _registered_tools(audit: dict) -> list:
     tools = []
-    for section in (audit.get("details") or {}).get("items", []):
+    for section in _detail_items(audit):
         if not isinstance(section, dict):
             continue
         kind = "imperative" if "Imperative" in str(section.get("title", "")) else "declarative"
@@ -205,7 +212,7 @@ def _registered_tools(audit: dict) -> list:
 
 def _table_rows(audit: dict, keys: tuple) -> list:
     rows = []
-    for item in (audit.get("details") or {}).get("items", []):
+    for item in _detail_items(audit):
         if not isinstance(item, dict):
             continue
         row = {}

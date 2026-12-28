@@ -62,6 +62,8 @@ AI-gaming directives) and the `Info` check `bing-ai-preferences`:
 
 How to use the result:
 
+- `image-preview-not-large` runs only on pages with `og:type` `article`. For an article without that tag,
+  look for `max-image-preview:large` yourself.
 - Take every length, count and id from the JSON. Do not recount by hand and do
   not re-derive a check the script ran. An id that appears in neither
   `findings` nor `not_checked` passed.

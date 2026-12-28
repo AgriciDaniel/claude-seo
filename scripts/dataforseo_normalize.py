@@ -61,7 +61,7 @@ def extract_items(response: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         for result in objects(task.get("result") or [], "result"):
             result_items = result.get("items")
-            if result_items and isinstance(result_items, list):
+            if result_items:
                 items.extend(objects(result_items, "items"))
     return items
 

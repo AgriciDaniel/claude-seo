@@ -341,6 +341,10 @@ def _load_pairs(path: str) -> list[dict]:
         data = data.get("pages", [data])
     if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
         raise ValueError("expected a list of {url, title, description} objects")
+    for row in data:
+        for key in ("title", "description", "meta_description"):
+            if not isinstance(row.get(key) or "", str):
+                raise ValueError(f"{key} must be text, found {row[key]!r}")
     pairs = []
     for row in data:
         pairs.append({

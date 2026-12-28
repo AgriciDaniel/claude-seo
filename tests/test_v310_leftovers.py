@@ -28,6 +28,10 @@ ARTICLE = '<meta property="og:type" content="article">'
     (["metadata_template.py", "--pairs-file", "FILE"], "{broken", 2),
     (["lighthouse_agentic.py", "--from-json", "FILE", "--json"], '{"categories":{},"configSettings":"mobile"}', 1),
     (["lighthouse_agentic.py", "--from-json", "FILE", "--json"], '{"categories":{},"environment":["x"]}', 1),
+    (["dataforseo_normalize.py", "FILE"], '{"tasks":[{"status_code":20000,"result":[{"items":{"title":"Coffee"}}]}]}', 1),
+    (["metadata_template.py", "--pairs-file", "FILE"], '[{"title":2026,"description":"Year in review"}]', 2),
+    (["lighthouse_agentic.py", "--from-json", "FILE", "--json"], '{"categories":{"agentic-browsing":{"auditRefs":'
+     '[{"id":"llms-txt"}]}},"audits":{"llms-txt":{"score":0,"details":{"items":null}}}}', 0),
 ])
 def test_a_broken_file_gives_a_message_and_no_traceback(tmp_path, args, text, code):
     path = tmp_path / "in.json"
@@ -54,8 +58,8 @@ def test_exactly_twenty_percent_is_not_a_regression(new, worse):
     assert result["triggered"] is worse
 
 
-def _preview(head, headers=None):
-    result = page_checks.run_checks(f"<html><head>{head}</head><body>x</body></html>", URL, headers or {})
+def _preview(head, headers=None, body="x"):
+    result = page_checks.run_checks(f"<html><head>{head}</head><body>{body}</body></html>", URL, headers or {})
     return next((f for f in result["findings"] if f["id"] == "image-preview-not-large"), None)
 
 
@@ -79,3 +83,17 @@ def test_an_article_without_large_previews_is_named(head):
 ])
 def test_other_pages_and_allowed_previews_are_quiet(head, headers):
     assert _preview(head, headers) is None
+
+
+def test_a_permission_inside_a_template_does_not_count():
+    body = '<template><meta name="robots" content="max-image-preview:large"></template>'
+    assert _preview(ARTICLE, body=body)
+
+
+def test_without_headers_the_preview_check_is_open_not_failed():
+    page = f"<html><head>{ARTICLE}</head><body>x</body></html>"
+    result = page_checks.run_checks(page, URL, None)
+    assert "image-preview-not-large" in {row["id"] for row in result["not_checked"]}
+    assert "image-preview-not-large" not in {f["id"] for f in result["findings"]}
+    strict = page.replace(ARTICLE, ARTICLE + '<meta name="robots" content="max-image-preview:none">')
+    assert "image-preview-not-large" in {f["id"] for f in page_checks.run_checks(strict, URL, None)["findings"]}
