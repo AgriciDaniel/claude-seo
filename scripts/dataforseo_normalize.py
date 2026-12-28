@@ -215,15 +215,19 @@ _PRICE_TEXT = re.compile(
 _WORD_CODES = frozenset({"ALL", "CUP", "GEL", "MOP", "PEN", "TOP", "TRY"})
 
 
-def _is_currency_marker(marker: Optional[str]) -> bool:
-    """True for no marker, a symbol or an ISO 4217 code; False for "Buy" or "pcs"."""
+def _is_currency_marker(marker: Optional[str], currency: Any = None) -> bool:
+    """True for no marker, a symbol or an ISO 4217 code; False for "Buy" or "pcs".
+
+    ``currency`` is the currency given beside the price; it settles "199.50 try".
+    """
     if not marker or len(marker) == 1:
         return True
     code = marker.upper()
-    return code in CURRENCY_CODES and (marker == code or code not in _WORD_CODES)
+    return code in CURRENCY_CODES and (
+        marker == code or code not in _WORD_CODES or code == str(currency or "").strip().upper())
 
 
-def _price_parts(raw: Any) -> tuple[Optional[float], Optional[str]]:
+def _price_parts(raw: Any, currency: Any = None) -> tuple[Optional[float], Optional[str]]:
     """Return the amount and any currency marker embedded in its text."""
     if isinstance(raw, dict):
         raw = raw.get("current")
@@ -234,7 +238,8 @@ def _price_parts(raw: Any) -> tuple[Optional[float], Optional[str]]:
     if not isinstance(raw, str):
         return None, None
     match = _PRICE_TEXT.fullmatch("".join(raw.split()))
-    if not match or not all(map(_is_currency_marker, match.group("prefix", "suffix"))):
+    if not match or not all(
+            _is_currency_marker(marker, currency) for marker in match.group("prefix", "suffix")):
         return None, None
     amount = match["amount"]
     # A final comma followed by one or two digits is a decimal separator.
@@ -282,17 +287,18 @@ _NEGATIVE_AVAILABILITY_RE = re.compile(
 _FUTURE_STOCK_RE = re.compile(
     r"\b(?:coming soon|available soon|will be in stock)\b"
     r"|\bin stock (?:soon\b|tomorrow\b|next\b(?! to\b| door\b)"
-    r"|in \d+(?:\W+(?:(?:to|or|and) )?\d+)?\W*(?:(?:business|working|calendar) )?"
+    r"|in (?:(?:about|around|approximately|approx|roughly|under|over|(?:less|more) than|up to|at least|within)\W+)?"
+    r"\d+(?:\W+(?:(?:to|or|and) )?\d+)?\W*(?:(?:more|business|working|calendar) )*"
     r"(?:minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|wks?|months?|years?|yrs?)\b"
     r"|in 20[2-9]\d\b(?! [a-z])"
     r"|(?:on|by)\W+(?:(?:the|this|next|about|around|or|before|after|early|mid|middle|late|start|beginning|end|of)\W+)*"
-    r"(?:today|tonight|tomorrow|noon|midnight|weekend|week|month|quarter|year"
+    r"(?:today|tonight|tomorrow|noon|midnight|day|weekend|week|month|quarter|year"
     r"|spring|summer|autumn|fall|winter|christmas|easter|black friday|q[1-4]"
     r"|(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?"
     r"|(?:\d{1,2}\W+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
     r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
     r"|\d{1,2}(?:st|nd|rd|th)|20[2-9]\d(?! [a-z])"
-    r"|\d{1,4}[./]\d{1,2}|\d{1,4} \d{1,2} \d{1,4}|\d{1,2}(?::\d{2}| ?[ap]m))\b)"
+    r"|\d{1,4}[./]\d{1,4}|\d{1,4} \d{1,2} \d{1,4}|\d{1,2}(?::\d{2}| ?[ap]m))\b)"
 )
 
 
@@ -370,7 +376,7 @@ def normalize_merchant(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         currency = item.get("currency")
         if not currency and isinstance(price, dict):
             currency = price.get("currency")
-        amount, price_currency = _price_parts(price)
+        amount, price_currency = _price_parts(price, currency)
 
         product = {
             "title": str(item.get("title", "")),

@@ -80,7 +80,7 @@ a report (`status: FAIL`) that carries a score in any of these cases. See the
 - **Data:** Binary verification (link exists/lost/moved), anchor text, rel attributes
 - **Command:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run verify_backlinks.py`
 - **Input:** JSON file with `[{"source_url": "..."}]` entries
-- **Polite crawling:** 1-second delay between requests to same domain
+- **Polite crawling:** 1 second before the next request to the same domain. A redirect is followed at once
 - **Best for:** Checking if known backlinks still exist, monitoring link health
 
 ## When to Recommend DataForSEO Upgrade

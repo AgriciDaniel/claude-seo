@@ -636,7 +636,7 @@ class _Builder:
         self.products_over_cap = 0
         self._headers: dict[str, tuple[str, Any, Optional[str]]] = {}
         for key, (label, _aliases) in _CORE_COLUMNS.items():
-            self.columns[key] = {"key": key, "label": label, "kind": "core", "header_units": set()}
+            self.columns[key] = {"key": key, "label": label, "kind": "core", "header_units": {}}
 
     def warn(self, code: str, message: str, source: Optional[str] = None) -> None:
         """Count every warning; keep the first MAX_WARNING_EXAMPLES of each kind."""
@@ -670,7 +670,7 @@ class _Builder:
                 return None
             self.attribute_count += 1
             self.columns[key] = {"key": key, "label": clean_text(label), "kind": "attribute",
-                                 "header_units": set()}
+                                 "header_units": {}}
         return key
 
     def classify(self, header: str) -> tuple[str, Any, Optional[str]]:
@@ -849,7 +849,7 @@ def _record_fields(builder: _Builder, product: dict, fields: list[tuple[str, Any
         builder.set_cell(product, target, raw, source, explicit_unit or header_unit)
         # An empty cell says nothing about the unit of the column.
         if target and header_unit and not isinstance(raw, (dict, list)) and parse_value(raw)[0] is not None:
-            builder.columns[target]["header_units"].add(header_unit)
+            builder.columns[target]["header_units"].setdefault(id(product), header_unit)
     if not currency:
         return
     for key, price in product["cells"].items():
@@ -1688,9 +1688,17 @@ def _finalise(builder: _Builder, wanted: Optional[list[str]]) -> tuple[list[dict
             cells.append(cell)
         known = [c for c in cells if c["status"] == "known"]
         numeric = [c for c in known if isinstance(c["value"], (int, float)) and not isinstance(c["value"], bool)]
-        # Shared labels are display metadata only. Each row uses its own header.
-        stated = column["header_units"]
-        header_unit = next(iter(stated)) if len(stated) == 1 else None
+        # The label may name a unit only when every cell with a figure has it,
+        # from its own value or from the header of its own file.
+        stated = [column["header_units"].get(id(p)) for p in builder.products]
+        pairs = [(c, c["unit"] or s) for c, s in zip(cells, stated) if c["status"] == "known"]
+        figures = [p for p in pairs if re.search(r"\d", str(p[0]["value"]))] or pairs
+        agreed = {unit for _cell, unit in figures}
+        header_unit = next(iter(agreed)) if len(agreed) == 1 else None
+        if len(agreed) > 1:
+            for cell, own in figures:
+                if own and not cell["unit"] and own.casefold() not in str(cell["value"]).casefold():
+                    cell["unit"] = own  # kept as text, "39.990": show the unit in the cell
         units = {c["unit"] for c in numeric}
         unit = None
         if numeric and len(units) == 1 and None not in units:
@@ -1815,7 +1823,7 @@ def cell_text(cell: dict, column: dict) -> str:
         return text
     if column["key"] == "availability" and isinstance(value, str) and value in _SCHEMA_AVAILABILITY:
         return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", value).capitalize()
-    return str(value)
+    return f"{value} {cell['unit']}" if cell["unit"] and cell["unit"] != column["unit"] else str(value)
 
 
 def column_header(column: dict) -> str:

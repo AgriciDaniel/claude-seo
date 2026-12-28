@@ -1710,6 +1710,11 @@ def main() -> int:
         caps = [k for k in cap_fields if meta.get(k)]
         if meta.get("truncated"):
             print(f"PARTIAL CRAWL: {', '.join(caps) or 'page or time limit reached'}")
+        elif not meta.get("crawl_complete", True):
+            reasons = [f"robots.txt could not be read on {origin}" for origin in meta.get("robots_failed_origins", [])]
+            if meta.get("inaccessible_pages"):
+                reasons.append(f"{meta['inaccessible_pages']} page(s) answered 401 or 403")
+            print(f"PARTIAL CRAWL: {', '.join(reasons + caps) or 'some pages or sitemaps could not be read'}")
         if meta.get("sitemap_errors"):
             print(f"SITEMAP NOT FULLY READ ({meta['sitemap_status']}):")
             for item in meta["sitemap_errors"]:

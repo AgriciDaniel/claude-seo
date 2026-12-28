@@ -1230,8 +1230,11 @@ def _webmcp_markup(soup, base: str, data: dict) -> list:
     for tag in soup.find_all("script", src=True):
         if fetched >= MAX_SCRIPTS:
             break
-        src = urljoin(base, tag["src"])
-        if urlparse(src).netloc != origin:
+        try:
+            src = urljoin(base, tag["src"])
+            if urlparse(src).netloc != origin:
+                continue
+        except ValueError:  # an address that cannot be parsed
             continue
         rec = fetch(src)
         fetched += 1
@@ -1674,7 +1677,10 @@ def ard_discovery_signals(root: str, agentmap: list, links: dict) -> dict:
         for value in values or []:
             token = (value or "").split()
             if token:
-                return urljoin(base, token[0])
+                try:
+                    return urljoin(base, token[0])
+                except ValueError:
+                    continue
         return None
 
     return {

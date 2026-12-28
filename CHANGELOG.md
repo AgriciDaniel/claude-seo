@@ -7,10 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.1.0] - 2027-01-02
 
-Major release with breaking changes. Paid, public and deleting actions now stop until a person
-approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
-before you update. Everything else is fixes and audit updates, and the 140 outside facts in
-`data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-25.
+This version has breaking changes, although only the second number moves. Paid, public and
+deleting actions now stop until a person approves a plan, so unattended jobs that relied on them
+will stop too. Read "Breaking changes" before you update. Everything else is fixes and audit
+updates, and the 140 outside facts in `data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-25.
 
 ### Breaking changes
 
@@ -78,9 +78,10 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
     and `.var`.
 
   The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
-  the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home
-  directory too. `audit_score.py --write` changes only a `.json` or `.jsonld` file in those places.
-- The plugin needs Claude Code 2.1.336 or newer (raised from 2.1.295). Older versions ignore the
+  the current or the temporary folder and not hidden; `capture_screenshot.py` takes the
+  current folder and your home directory. `audit_score.py --write` changes only a `.json` or `.jsonld`
+  file in the current or the temporary folder.
+- The plugin needs Claude Code 2.1.336 or newer (3.0.1 asked for 1.0.33). Older versions ignore the
   setting that blocks a paid call when its guard cannot start or miss later hook fixes.
 
 ### Removed
@@ -117,8 +118,8 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
 
 ### Changed
 
-- **A robots.txt that answers 429 stops the crawl.** `crawl_site.py` read "too many requests" as "no
-  rules" before and went on. Now it stops and gives the reason, as Google does with a server error.
+- **A robots.txt that answers 429 stops the crawl of that domain.** `crawl_site.py` read "too many
+  requests" as "no rules" before and went on. Now it stops and gives the reason, as Google does with a server error.
 - **A crawl counts as partial when a page answers 401 or 403,** and its orphan pages as
   unverified. The same holds when the robots.txt of a second domain fails (`robots_failed_origins`).
 - `gsc_inspect.py` stops a batch at the first 429. `total` is the number of addresses it inspected.
@@ -129,11 +130,12 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
 - `content_humanize.py` leaves indented Markdown code alone.
 - `image_duplicates.py` counts only pages and images that answer with HTTP 200, and it leaves out
   decorative images that have alt text.
-- `verify_backlinks.py` says `error`, not `link_removed`, when a page was too large to read to its end.
+- `verify_backlinks.py` says `error`, not `link_removed`, when a page was too large to read to its
+  end and the link was not in the part it read.
 - Image presets with a name outside letters, digits, `_` and `-` are refused. Before, the name was changed.
-- **Faster.** Image checks, backlink checks and PageSpeed run several requests at once, and the
-  backlink check pauses between two requests for the same site. `google_report.py`, `render_page.py`,
-  `ga4_report.py` and `gsc_query.py` start faster.
+- **Faster.** Image checks and PageSpeed run several requests at once. The backlink check waits for
+  several sites at the same time; it follows a redirect at once and pauses before its next
+  request there. `google_report.py`, `render_page.py`, `ga4_report.py` and `gsc_query.py` start faster.
 - **"Top 3 share" replaces "SoLV"** in the Maps skill, its agent and `geo_grid.py`. The number is the
   same. The output has it as `top3_share`, and `solv` stays as a second name for your saved files.
 - **Shorter skills.** `seo-publish`, `seo-local`, `seo-google` and `seo-hreflang` name their safety, cost
@@ -144,7 +146,7 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   (`first_full_week_ends`). One new reference holds the procedure: wait a full week, compare with the
   week before the start, no quick fixes, deletion last. Also new: the `googsrc=ai-uk` address parameter
   and a check for outdated facts on YMYL pages.
-- **The plugin needs Claude Code 2.1.336 or newer** (raised from 2.1.295). Later releases repaired
+- **The plugin needs Claude Code 2.1.336 or newer** (3.0.1 asked for 1.0.33). Later releases repaired
   hooks that ask before an action, and the plugin relies on those. The install guide names each release.
   `plugin.json` now states the version as `engines`: Claude Code 2.1.323 to 2.1.335 do not install, update
   or load this release, and 2.0.15 to 2.1.75 reject its manifest. Run `claude update` first. 2.1.76 to
@@ -162,7 +164,7 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   these two tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
   that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
   Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 140 outside facts, up from 82. Each row has its
+- **More facts with a re-check date.** `data/facts.json`: 140 outside facts. Each row has its
   source, the day it was last checked there and the day to look again.
 - Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
   you have many skills. `/seo publish` is started through the `seo` skill.
@@ -221,7 +223,7 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   categories, the end of ECT, and YouTube's quota error. New: CrUX ad metrics, the GA4 Generative AI
   pages report, YouTube's two changes to view counts.
 - **AI search and agent checks.** `agentic_check.py` now tests Googlebot, Bingbot, Applebot,
-  DuckAssistBot and three more bots, so a blocked Googlebot is reported; it also reports a robots.txt
+  DuckAssistBot and 15 more bots, so a blocked Googlebot is reported; it also reports a robots.txt
   over Google's 500 KiB limit. Its llms.txt notes follow v2.1 of the proposal: subheadings in the top
   section are fine, a `Base URL:` line is used, the notes `heading-in-details` and
   `optional-heading-variant` are gone. `agentic_fix.py --training-preference` warns that Microsoft then
@@ -392,7 +394,8 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   notes, aligned frontmatter and Security headers, and removed word-count, Domain
   Authority, raw `WebFetch` (in three skills and `agents/seo-maps.md`), and stale-version inconsistencies.
 
-- **One malformed link no longer stops the agent check.** `agentic_check.py` skips it and reads the rest.
+- **One malformed link no longer stops the agent check.** `agentic_check.py` skips such a
+  link or script address and reads the rest.
   Reported with the decorative images above by paskal (#629).
 - The Firecrawl privacy link in `PRIVACY.md` works again. Reported by RandomNGuy87 (#634).
 
@@ -489,6 +492,9 @@ remove them by hand if you installed any of them:
   A baseline captured before this release that recorded a relative `href` reports a change on the
   first compare after updating, even when the page did not change. Capture a new baseline with
   `/seo drift baseline <url>` to clear it. (#533)
+- **Drift baselines of pages with a `googlebot` tag.** Older baselines did not save that tag. If it holds
+  `noindex` and the page changes in any way, the first compare can report `noindex_added` although the
+  tag was there before. Capture a new baseline for such a page.
 - **Saved Shopify HTML has new filenames.** With `--save-html`, each page is written as
   `<path slug, up to 48 characters>-<SHA-256 of the full URL>.html` instead of
   `<path slug>.html`, and each page record gains an `html_file` field naming its file inside

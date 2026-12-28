@@ -54,7 +54,7 @@ about 1.5 tiles wide, so half a view covers the radius with 25% to spare. Exampl
   ([docs](https://docs.dataforseo.com/v3/serp/google/maps/live/advanced/),
   checked 2026-12-22), far too close for a grid.
 - **Repeat scans:** compare only scans with the same zoom, size and radius.
-  Scans made before claude-seo 4.0 used the point spacing instead of the radius
+  Scans made before claude-seo 3.1 used the point spacing instead of the radius
   and are usually one or more steps closer. Do not chart them together.
 
 **Credit:** formula from OpenSEO (MIT),

@@ -342,6 +342,8 @@ _NOT_MARKUP = re.compile(
 # A block that opens with text instead of a tag, or a heading, list, quote or fence.
 _MARKDOWN_BLOCK = re.compile(
     r"(?:\A|\n[ \t]*\n|^ {0,3}<(\w+)\b[^\n]*</\1>[ \t]*\n) {0,3}[^\s<]"
+    # Closed element, blank line, indented text: Markdown reads that as code.
+    r"|^ {0,3}<(\w+)\b[^\n]*</\2>[ \t]*\n(?:[ \t]*\n)+(?: {4}| {0,3}\t)[ \t]*[^\s<]"
     r"|^ {0,3}(?:#{1,6} |[-+*] |[0-9]{1,9}[.)] |>|`{3}|~{3})",
     re.MULTILINE,
 )
@@ -349,10 +351,11 @@ _MARKDOWN_BLOCK = re.compile(
 
 def _is_html(text):
     """True for an HTML draft, where indentation is layout and never code."""
-    text = _NOT_MARKUP.sub("", text.replace("\r\n", "\n")).lstrip()
-    if _HTML_PAGE.match(text):
+    text = re.sub(r"\A(?:[ \t]*\n)+", "", _NOT_MARKUP.sub("", text.replace("\r\n", "\n")))
+    if _HTML_PAGE.match(text.lstrip()):
         return True
-    return text.startswith("<") and not _MARKDOWN_BLOCK.search(text)
+    # A tag, not an address such as <https://example.com>, and not an indented example.
+    return re.match(r" {0,3}<[!/]?[A-Za-z][\w-]*[\s/>]", text) is not None and not _MARKDOWN_BLOCK.search(text)
 
 
 def _indented_code(text):
