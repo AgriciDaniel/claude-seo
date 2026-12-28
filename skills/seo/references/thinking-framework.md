@@ -1,5 +1,7 @@
 # The 10-Principle Audit Synthesis Framework
 
+**Contents:** PERCEIVE; ANALYZE; How to invoke the framework; When to escalate to the user
+
 This is the canonical methodology claude-seo uses to assemble raw findings
 into strategically coherent recommendations. Every full-site audit and
 deep-page analysis walks through these ten principles before producing the

@@ -1,6 +1,8 @@
 <!-- Updated: 2026-03-23 -->
 # Local Schema Types & Industry-Specific Patterns (March 2026)
 
+**Contents:** Google-Supported LocalBusiness Subtypes; Required vs Recommended Properties; Industry-Specific Schema Patterns; Industry-Specific Citation Sources
+
 Schema is NOT a direct ranking factor (Confirmed: John Mueller, Gary Illyes). It indirectly impacts visibility through rich results, better entity understanding, and AI search features. One unnamed plumbing company had 43% higher CTR from local searches after adding schema (Webstix blog, no method or period given).
 
 ---

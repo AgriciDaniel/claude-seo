@@ -1,5 +1,7 @@
 # WebMCP: status, API, consumers and safety
 
+**Contents:** Standards status; Who calls WebMCP tools today; API surface; Pattern that serves both entry points; Safety rules for exposed tools; Audit posture; Verification tools
+
 WebMCP lets a page register tools (name, description, JSON Schema input,
 handler) that an in-browser agent can call instead of driving the UI. Treat it
 as a **progressive enhancement**: useful for sites with forms or

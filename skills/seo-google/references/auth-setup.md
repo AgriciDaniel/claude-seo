@@ -1,6 +1,6 @@
 # Google API Authentication Setup
 
-## Overview
+**Contents:** Step 1: Create a Google Cloud Project; Step 2: Enable APIs; Step 3: Create an API Key; Step 4: Create a Service Account; Step 5: Grant Search Console Access; Step 6: Grant GA4 Access; Step 7: Create Config File; Step 8: Verify Setup; Per-Project Profiles; Environment Variable Alternatives; gcloud Sign-In (Search Console Only); OAuth Scopes Used; Troubleshooting
 
 These credential types serve different APIs:
 

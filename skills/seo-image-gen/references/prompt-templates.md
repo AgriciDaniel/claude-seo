@@ -1,5 +1,7 @@
 # Proven Prompt Templates: Claude Banana
 
+**Contents:** The Winning Formula (Weight Distribution); Instagram Ad / Social Media; Product / Commercial Photography; Fashion / Editorial; SaaS / Tech Marketing; Logo / Branding; Key Tactics That Make Prompts Work; Anti-Patterns (What NOT to Do)
+
 > Split from `prompt-engineering.md`. Load it when you need a ready-made template for a use case.
 
 ## Proven Prompt Templates

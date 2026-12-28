@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Core Web Vitals Thresholds (December 2026)
 
+**Contents:** Current Metrics; Key Facts; LCP Subparts (January 2025 CrUX release, published February 11, 2025); Soft Navigations API & CrUX Experimental Metrics (Chrome 151+, Oct-Nov 2026); Measurement Sources; Common Bottlenecks; Optimization Priority; Tools; Performance Tooling Updates (2025-2026)
+
 ## Current Metrics
 
 | Metric | Good | Needs Improvement | Poor |

@@ -1,5 +1,7 @@
 # Content Quality Gates
 
+**Contents:** Planning Word Counts by Page Type; Location Page Thresholds; Safe vs. Risky Programmatic Pages; Title Tag Requirements; Meta Description Requirements; Image Alt Text Requirements; Internal Linking Guidelines; Content Freshness Signals
+
 ## Planning Word Counts by Page Type
 
 This is the one table of word counts in the plugin. The numbers are **this

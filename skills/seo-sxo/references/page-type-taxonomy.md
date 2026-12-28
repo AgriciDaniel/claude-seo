@@ -1,5 +1,7 @@
 # Page Type Taxonomy for SERP Classification
 
+**Contents:** 1. Landing Page; 2. Blog Post; 3. Product Page; 4. Hybrid (Service + Content); 5. Service Page; 6. Comparison Page; 7. Local Page; 8. Tool / Interactive; Classification Priority
+
 Classify every page -- both the target URL and each SERP result -- into exactly one
 of these 8 types. When signals overlap, choose the type with the strongest primary
 signal match.

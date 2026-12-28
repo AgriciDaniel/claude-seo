@@ -1,5 +1,7 @@
 # SEO Image Presets
 
+**Contents:** Preset Templates; Creating Custom Presets; Preset Selection Logic
+
 Pre-configured presets for common SEO image use cases. These map to banana's
 preset format (see `references/presets.md` for schema details).
 

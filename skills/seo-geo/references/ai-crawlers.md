@@ -1,5 +1,7 @@
 # AI crawlers and tokens (the one table)
 
+**Contents:** Training and training controls; Search and citation; User-triggered fetches and agents; Shared training preference: `__usage_ai-training`; Cloudflare settings that also stop search; Sources
+
 This is the only full list of AI user-agent tokens in the plugin. Other skills
 link here. Every row was reopened at its source on **2026-12-22** unless the
 row says otherwise. `AI_AGENTS` in `agentic_check.py` tests the same

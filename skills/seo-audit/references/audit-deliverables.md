@@ -1,9 +1,9 @@
 # Audit Deliverables: Envelope, Fix Kit, and Reports
 
-Single source of truth for full-audit artifacts written under `{domain}-audit/`.
-All keys added beyond the minimal envelope are backward-compatible and optional:
-include every key you have evidence for, and omit or set `null` where data was
-not collected rather than inventing numbers.
+**Contents:** 1. Expanded `audit-data.json` Envelope; 2. Ready-to-Paste Fix Kit (`{domain}-audit/fixes/`); 3. Upgraded Markdown Report Structures
+
+Single source of truth for full-audit artifacts written under `{domain}-audit/`. All keys beyond the minimal envelope are optional:
+include every key you have evidence for, and omit it or set `null` where data was not collected. Never invent numbers.
 
 ## 1. Expanded `audit-data.json` Envelope
 

@@ -1,5 +1,7 @@
 # Google Indexing API v3 Reference
 
+**Contents:** Overview; Endpoints; Authentication; Quotas; Error Codes; Best Practices
+
 ## Overview
 
 The Indexing API allows you to notify Google when pages are added or removed.

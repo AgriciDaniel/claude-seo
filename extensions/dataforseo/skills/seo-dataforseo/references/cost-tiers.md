@@ -1,5 +1,7 @@
 # DataForSEO API Cost Reference
 
+**Contents:** Pricing (USD, live mode unless noted); Budget Presets; Cost Reduction Tips; Approval Flow; Warn Endpoints
+
 ## Pricing (USD, live mode unless noted)
 
 Source: the per-API pages under https://dataforseo.com/pricing, read 2026-11-15 and re-checked 2026-12-12.

@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # GBP Profile Completeness Checklist (Via API)
 
+**Contents:** Sources; Scoring System; Critical Fields (Direct Ranking Impact); Important Fields (Significant Influence); Supplementary Fields (Supporting Signals); Industry-Specific Weight Adjustments; Score Interpretation; Data Mapping (DataForSEO → Checklist); Business Profile API Changes
+
 This checklist scores a Google Business Profile using data retrieved from
 the DataForSEO My Business Info API. It measures profile completeness on
 the maps PLATFORM, not on-page signals (seo-local handles on-page).

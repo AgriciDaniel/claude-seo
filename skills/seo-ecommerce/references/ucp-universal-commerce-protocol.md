@@ -1,5 +1,7 @@
 # UCP: Universal Commerce Protocol
 
+**Contents:** Versions; Where Google uses it; How a shop joins; The profile at `/.well-known/ucp`; What to audit; Related protocols
+
 UCP is an open standard that Google developed with Shopify, Etsy, Wayfair, Target
 and Walmart. AI agents use it to find a shop's capabilities and check out without a
 custom integration. The shop stays merchant of record. UCP works with A2A, AP2 and

@@ -125,13 +125,50 @@ def test_every_update_section_points_to_the_one_procedure(path):
 
 
 def test_the_procedure_has_googles_rules():
-    """https://developers.google.com/search/docs/appearance/core-updates, page dated 2026-12-01."""
+    """https://developers.google.com/search/docs/ranking/core-updates, page dated 2026-12-01."""
     text = _flat(GUIDE)
     for rule in ("at least a full week", "the week before the update started", "each search type on its own",
                  "quick fix", "Deleting content is a last resort", "no need to take drastic action"):
         assert rule in text, rule
     assert "SEOs report" in text and "page 3" in text
-    assert "https://developers.google.com/search/docs/appearance/core-updates" in text
+    assert "https://developers.google.com/search/docs/ranking/core-updates" in text
+    assert "appearance/core-updates" not in text, "the page moved"
+
+
+def test_the_procedure_covers_googles_whole_advice_after_a_drop():
+    """The core updates page (2026-12-01) and the feedback page (2026-12-03), read 2026-12-29."""
+    text = _flat(GUIDE)
+    google = text[:text.index("## 4.")]
+    for rule in ("top pages and queries", "already performing well", "were most impacted", "unaffiliated with the site",
+                 "waiting until the next core update", "smaller core updates", "no guarantee",
+                 "entire section"):
+        assert rule in google, rule
+    for detail in ("performance report", "country and language", "competing", "when and how", "why the results fail searchers",
+                   "UK market", "no manual change"):
+        assert detail in google, detail
+
+
+def test_what_seos_saw_is_kept_apart_from_googles_rules():
+    text = _flat(GUIDE)
+    seos = text[text.index("## 4."):]
+    assert "not Google" in seos and "never as a Google rule" in seos
+    assert "**Google:**" not in seos
+    for point in ("months of data", "new domain", "competitor's logo", "FAQ", "same weeks of the year before",
+                  "not indexed"):
+        assert point in seos, point
+    assert seos.count("read 2026-12-29") == 3
+    for name, point in (("November 2026 core update, Glenn Gabe", "months of data"),
+                        ("November 2026 core update, Marie Haynes", "competitor's logo"),
+                        ("Falling out of the index, Glenn Gabe", "Page indexing report")):
+        part = seos[seos.index(f"**{name}**"):]
+        assert point in part[:part.find(" **", 5) if part.find(" **", 5) > 0 else None], name
+
+
+def test_the_content_check_asks_whether_a_competitor_could_publish_the_page():
+    for path in ("skills/seo-content/SKILL.md", "agents/seo-content.md"):
+        text = _flat(path)
+        after = text[text.index("competitor's logo"):][:420]
+        assert "not from Google" in after or "not a Google rule" in after, path
 
 
 def test_the_uk_ai_parameter_is_explained_where_ai_traffic_is_measured():

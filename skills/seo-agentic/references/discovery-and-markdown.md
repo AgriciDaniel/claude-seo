@@ -1,5 +1,7 @@
 # Discovery files and Markdown delivery
 
+**Contents:** llms.txt; Markdown versions of pages; Agentic Resource Discovery: ai-catalog.json; /.well-known documents (only if you run the service); Agentic commerce (pointer)
+
 What agents and agent registries can fetch without rendering the page. Facts
 checked 2026-12-22, unless a line gives another date. None of these files affects Google Search ranking.
 

@@ -1,5 +1,7 @@
 # Backlink Quality Scoring Methodology
 
+**Contents:** Toxic Link Indicators (30 Patterns); Anchor Text Mix by Industry (internal heuristic); Link Velocity Red Flags; Disavow Recommendations
+
 ## Toxic Link Indicators (30 Patterns)
 
 ### Definite Spam (auto-flag)

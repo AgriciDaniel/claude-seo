@@ -1,5 +1,7 @@
 # Wireframe Templates: IST/SOLL Patterns
 
+**Contents:** Core Principles; IST Generation; SOLL Templates by Page Type; Placeholder Rules
+
 Generate before (IST) and after (SOLL) wireframes showing what the page currently
 looks like vs what it should look like based on SERP expectations.
 

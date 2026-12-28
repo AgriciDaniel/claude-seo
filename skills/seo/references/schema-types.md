@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Schema.org Types: Status & Recommendations (December 2026)
 
+**Contents:** Format Preference; Active: Recommend freely; No Google rich results: FAQPage; Supported outside Google Search rich results; Deprecated: Never recommend; Recent Additions (2024-2026); E-commerce Requirements; Validation Checklist; Testing Tools
+
 **Schema.org Version:** 30.1 (2026-09-16)
 
 ## Format Preference

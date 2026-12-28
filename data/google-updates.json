@@ -6,7 +6,7 @@
     "https://developers.google.com/search/updates",
     "https://blog.google/products/search/"
   ],
-  "last_verified": "2026-12-23",
+  "last_verified": "2026-12-29",
   "policy": "Every entry must cite a Google-owned URL. Third-party-only claims belong in unverified[]. Bump last_verified each time an entry is added or revised.",
   "_schema_doc": {
     "updates[]": {
@@ -623,7 +623,7 @@
       "kind": "core",
       "released": null,
       "source": "https://status.search.google.com/incidents/fU879N8NogSGvAqh2dqp",
-      "notes": "Pre-announced 2026-12-16 for release in January 2027. No release date is given and it had not started on 2026-12-23. Google says it focuses on how its systems evaluate content, including freshness, especially for longer and more complex questions."
+      "notes": "Pre-announced 2026-12-16 for release in January 2027. No release date is given and it had not started on 2026-12-29. Google says it focuses on how its systems evaluate content, including freshness, especially for longer and more complex questions."
     }
   ],
   "unverified": [

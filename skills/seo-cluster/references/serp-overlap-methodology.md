@@ -1,5 +1,7 @@
 # SERP Overlap Methodology
 
+**Contents:** Core Principle; Scoring Algorithm; Optimization Strategy; Scoring Matrix Format; Anti-Patterns; Data Source Priority; Caching
+
 ## Core Principle
 
 Two keywords that return the same Google results should be targeted by the same page.

@@ -1,5 +1,7 @@
 # SEO Drift Comparison Rules
 
+**Contents:** CRITICAL (Immediate Action Required); WARNING (Investigate Within 1 Week); INFO (Awareness Only)
+
 17 rules across 3 severity levels. Each rule compares a specific SEO element
 between the stored baseline and the current page state.
 

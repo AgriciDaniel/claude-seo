@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Geo-Grid Rank Tracking Algorithm
 
+**Contents:** Concept; Grid Points and Zoom; DataForSEO Integration; Summary Numbers; Multi-Keyword Grid; Cost Warning Template
+
 ## Concept
 
 Geo-grid rank tracking simulates Google Maps searches from multiple GPS

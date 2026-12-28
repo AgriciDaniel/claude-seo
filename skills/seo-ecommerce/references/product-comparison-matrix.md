@@ -1,5 +1,7 @@
 # Product Comparison Matrix (GEO)
 
+**Contents:** Data sources (no new API, no network); Rules the script enforces; Output; Using the table for GEO; About the JSON-LD; Limits
+
 AI search engines often answer "X vs Y", "best X for Y" and "which trim"
 questions by comparing options. A product or category page that carries a
 clear side-by-side table of real specs is easier for them to extract and

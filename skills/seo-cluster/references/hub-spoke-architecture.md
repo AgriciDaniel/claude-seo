@@ -1,5 +1,7 @@
 # Hub-and-Spoke Content Architecture
 
+**Contents:** Structure Overview; Pillar Page Specifications; Spoke Page Specifications; Cluster Constraints; Template Auto-Selection by Intent; Internal Link Rules; Cannibalization Prevention; JSON-LD Schema Templates; cluster-plan.json Schema
+
 ## Structure Overview
 
 A hub-and-spoke cluster consists of one pillar page (the hub) connected to multiple

@@ -81,6 +81,11 @@ page type and how to use them, read
 `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`. Never advise
 adding text to reach a number: a page that answers in 500 words is finished.
 
+Ask of every article: could it stand unchanged under a competitor's logo? If yes, name what only
+this business can add: own tests, numbers, cases, photos, a clear verdict. The question comes from an
+SEO's review of the November 2026 core update (`${CLAUDE_PLUGIN_ROOT}/skills/seo/references/google-update-analysis.md`,
+section 4), not from Google. Asking it of every article is our choice, so report it as advice.
+
 ### Readability
 - Flesch Reading Ease: target 60-70 for general audience
 

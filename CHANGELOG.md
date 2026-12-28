@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This version has breaking changes, although only the second number moves. Paid, public and
 deleting actions now stop until a person approves a plan, so unattended jobs that relied on them
 will stop too. Read "Breaking changes" before you update. Everything else is fixes and audit
-updates, and the 139 outside facts in `data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-25.
+updates, and the 143 outside facts in `data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-29.
 
 ### Breaking changes
 
@@ -113,7 +113,7 @@ updates, and the 139 outside facts in `data/facts.json` were checked at their so
   back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
 - `page_checks.py` names an article that does not allow large image previews (`image-preview-not-large`), which
   Google Discover needs for a large image. That makes 50 checks.
-- `data/facts.json`: 139 outside facts, each with its source, the day it was last checked there, and
+- `data/facts.json`: 143 outside facts, each with its source, the day it was last checked there, and
   the day to look again. A weekly CI job turns red when that day has come for one of them. It opens no
   source: a person does that and corrects the files. Facts outside this list carry their own date.
 - `evals/`: eight cases for `claude plugin eval`.
@@ -146,7 +146,9 @@ updates, and the 139 outside facts in `data/facts.json` were checked at their so
   core update shows December 2 and not only its notice of November 24, and its hashtag. `seo_updates.py`
   names other updates in the same weeks (`shares_weeks_with`) and the first day with a full week of data
   (`first_full_week_ends`). One new reference holds the procedure: wait a full week, compare with the
-  week before the start, no quick fixes, deletion last. Also new: the `googsrc=ai-uk` address parameter
+  week before the start, no quick fixes, deletion last, what to do when nothing improves, and what a report to
+  Google needs. A section of its own has what two SEOs saw in 2026, also in the November core update, marked as
+  not from Google. Also new: the `googsrc=ai-uk` address parameter
   and a check for outdated facts on YMYL pages.
 - **The plugin needs Claude Code 2.1.336 or newer** (3.0.1 asked for 1.0.33). Later releases repaired
   hooks that ask before an action, and the plugin relies on those. The install guide names each release.
@@ -166,7 +168,8 @@ updates, and the 139 outside facts in `data/facts.json` were checked at their so
   these three tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
   that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
   Nothing changes in your install.
-- **More facts with a re-check date.** `data/facts.json`: 139 outside facts. Each row has its
+- **Long reference files name their sections at the top,** so an agent that reads only the start knows what follows.
+- **More facts with a re-check date.** `data/facts.json`: 143 outside facts. Each row has its
   source, the day it was last checked there and the day to look again.
 - Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
   you have many skills. `/seo publish` is started through the `seo` skill.

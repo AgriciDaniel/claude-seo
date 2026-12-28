@@ -1,5 +1,7 @@
 # Agent access policy: robots.txt, Content-Signal, WAF, Web Bot Auth
 
+**Contents:** User-agent tokens; RFC 9309 group selection (the most common mistake); Content-Signal; Shared training preference; Illustrative robots.txt (welcomes agents and search, not training); WAF and bot management; Web Bot Auth; Reporting rules
+
 Facts checked 2026-12-22 against vendor documentation unless marked
 secondary. robots.txt is a **preference signal, not access control**: several
 user-triggered agents do not treat it as binding, and TollBit's State of the

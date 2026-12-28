@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Local SEO Ranking Signals & Benchmarks
 
+**Contents:** Source Key; Whitespark 2026 Local Search Ranking Factors; Search Atlas ML Study (August 2025); Review Benchmarks; Citation Source Tiers; GBP Feature Status (checked 2026-12-22); Algorithm Updates Affecting Local
+
 ## Source Key
 
 - **Confirmed**: Google official documentation or employee statements

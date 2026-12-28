@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Free Maps APIs for claude-seo
 
+**Contents:** Source Key; Overpass API (Best Free Option for Competitor Discovery); Nominatim (Geocoding Only); Comparison Table
+
 ## Source Key
 
 - **Docs**: Official API documentation for each service

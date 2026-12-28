@@ -1099,25 +1099,100 @@
     },
     {
       "id": "wait-after-core-update",
-      "fact": "Judge a core update only after it finished plus at least a week",
+      "fact": "Judge a core update only after it finished plus at least a week; what Google advises after a drop",
       "files": [
         "skills/seo/references/google-update-analysis.md",
         "skills/seo-content/SKILL.md"
       ],
       "sources": [
         "https://developers.google.com/search/docs/ranking/stay-informed",
-        "https://developers.google.com/search/docs/appearance/core-updates"
+        "https://developers.google.com/search/docs/ranking/core-updates"
       ],
       "page_date": "2026-12-01",
-      "checked": "2026-12-23",
+      "checked": "2026-12-29",
       "recheck": "2027-06-01",
       "quotes": {
-        "https://developers.google.com/search/docs/appearance/core-updates": [
+        "https://developers.google.com/search/docs/ranking/core-updates": [
           "quick fix",
           "Deleting content is a last resort"
         ],
         "https://developers.google.com/search/docs/ranking/stay-informed": [
           "plus at least a week of post-rollout data"
+        ]
+      }
+    },
+    {
+      "id": "ranking-feedback-details",
+      "fact": "What Google wants in feedback about a ranking update, and that it changes no single URL by hand",
+      "files": [
+        "skills/seo/references/google-update-analysis.md"
+      ],
+      "sources": [
+        "https://developers.google.com/search/docs/ranking/submit-feedback"
+      ],
+      "page_date": "2026-12-03",
+      "checked": "2026-12-29",
+      "recheck": "2027-06-01"
+    },
+    {
+      "id": "november-2026-core-gabe",
+      "fact": "An SEO on the November 2026 core update: months of data count, a new domain is no reliable way out, loaded FAQs are a pattern",
+      "files": [
+        "skills/seo/references/google-update-analysis.md"
+      ],
+      "sources": [
+        "https://www.gsqi.com/marketing-blog/twas-the-core-before-core-google-november-2026-core-update-analysis-case-studies/"
+      ],
+      "page_date": "2026-12-01",
+      "checked": "2026-12-29",
+      "recheck": "2027-06-01",
+      "note": "Observation of one SEO, not a Google statement",
+      "states": {
+        "skills/seo/references/google-update-analysis.md": [
+          "a week or two before one will probably not count in it",
+          "quality problems, relevancy adjustments or intent shifts",
+          "did not help or helped only for a while"
+        ]
+      }
+    },
+    {
+      "id": "november-2026-core-haynes",
+      "fact": "An SEO on the November 2026 core update, over 30 sites: many that lost had commodity articles, core service pages often gained",
+      "files": [
+        "skills/seo/references/google-update-analysis.md",
+        "skills/seo-content/SKILL.md",
+        "agents/seo-content.md"
+      ],
+      "sources": [
+        "https://www.searchenginejournal.com/november-core-update-hit-scaled-and-commodity-content-patterns-from-30-sites/600622/"
+      ],
+      "page_date": "2026-12-09",
+      "checked": "2026-12-29",
+      "recheck": "2027-06-01",
+      "note": "Observation of one SEO, not a Google statement",
+      "states": {
+        "skills/seo/references/google-update-analysis.md": [
+          "2026-12-09, read 2026-12-29), over 30 sites",
+          "Many sites that lost had well-written articles"
+        ]
+      }
+    },
+    {
+      "id": "deindexed-sites-gabe",
+      "fact": "An SEO reports sites that fell out of the Google index, which is another problem than lower positions",
+      "files": [
+        "skills/seo/references/google-update-analysis.md"
+      ],
+      "sources": [
+        "https://www.gsqi.com/marketing-blog/google-algorithmically-deindexed/"
+      ],
+      "page_date": "2026-12-16",
+      "checked": "2026-12-29",
+      "recheck": "2027-06-01",
+      "note": "Observation of one SEO, not a Google statement",
+      "states": {
+        "skills/seo/references/google-update-analysis.md": [
+          "not tied to a core update"
         ]
       }
     },

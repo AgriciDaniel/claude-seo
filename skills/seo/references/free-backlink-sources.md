@@ -1,5 +1,7 @@
 # Free Backlink Data Sources
 
+**Contents:** Source Comparison; Confidence Weighting; Source Details; When to Recommend DataForSEO Upgrade; Data Quality Reality Check; Five Systematic Biases in Free Data
+
 Reference for the seo-backlinks skill. Loaded on demand when analyzing backlinks
 with free sources.
 

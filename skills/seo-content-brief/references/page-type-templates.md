@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Content Brief Templates by Page Type
 
+**Contents:** Service Page; Blog Post; Case Study; Category Page; Landing Page; FAQ Page; Location Page; About Page; Homepage
+
 Select the template that matches the page type. Adapt sections based on the specific business and competitive landscape. Not every section applies to every page.
 
 ## Service Page

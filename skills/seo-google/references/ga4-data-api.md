@@ -1,5 +1,7 @@
 # GA4 Data API v1beta Reference
 
+**Contents:** Overview; Key Methods; runReport Request; SEO-Relevant Dimensions; SEO-Relevant Metrics; Filter Expressions; Date Range Shortcuts; Token-Based Quotas; Python Example; Authentication
+
 ## Overview
 
 The Google Analytics Data API v1beta provides programmatic access to GA4 report data. For SEO, the primary use case is organic traffic analysis.

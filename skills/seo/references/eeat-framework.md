@@ -1,5 +1,7 @@
 # E-E-A-T Evaluation Framework
 
+**Contents:** Overview; YMYL (Your Money or Your Life); Experience (claude-seo internal scoring weight: 20%); Expertise (claude-seo internal scoring weight: 25%); Authoritativeness (claude-seo internal scoring weight: 25%); Trustworthiness (claude-seo internal scoring weight: 30%); Main Content Quality
+
 **Current edition of the Search Quality Rater Guidelines: December 10, 2026**
 (189 pages, [PDF](https://guidelines.raterhub.com/searchqualityevaluatorguidelines.pdf),
 checked 2026-12-22). This file is the one home for the edition and for the

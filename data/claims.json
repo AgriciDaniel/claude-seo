@@ -145,7 +145,7 @@
     "words": "ours"
    },
    {
-    "text": "Rules marked **Google** come from its [core updates page](https://developers.google.com/search/docs/appearance/core-updates) and [stay informed page](https://developers.google.com/search/docs/ranking/stay-informed), both dated 2026-12-01, read 2026-12-23.",
+    "text": "Rules marked **Google** come from its [core updates page](https://developers.google.com/search/docs/ranking/core-updates) and [stay informed page](https://developers.google.com/search/docs/ranking/stay-informed), both dated 2026-12-01, read 2026-12-23 and 2026-12-29.",
     "kind": "other"
    },
    {
@@ -169,8 +169,13 @@
     "fact": "wait-after-core-update"
    },
    {
-    "text": "- To report a problem to Google, use the update's `hashtag` in [submit feedback](https://developers.google.com/search/docs/ranking/submit-feedback).",
+    "text": "- To report a problem to Google, a verified site owner uses `Submit Feedback` in Search Console with the update's `hashtag` ([submit feedback](https://developers.google.com/search/docs/ranking/submit-feedback), page dated 2026-12-03, read 2026-12-29).",
     "kind": "other"
+   },
+   {
+    "text": "That is not a lost ranking: look at the results page before a rewrite.",
+    "kind": "ranking",
+    "fact": "november-2026-core-haynes"
    }
   ],
   "skills/seo/references/local-schema-types.md": [
@@ -226,6 +231,11 @@
     "kind": "other"
    },
    {
+    "text": "**Contents:** Source Key; Whitespark 2026 Local Search Ranking Factors; Search Atlas ML Study (August 2025); Review Benchmarks; Citation Source Tiers; GBP Feature Status (checked 2026-12-22); Algorithm Updates Affecting Local",
+    "kind": "other",
+    "words": "ours"
+   },
+   {
     "text": "## Whitespark 2026 Local Search Ranking Factors",
     "kind": "other"
    },
@@ -238,6 +248,10 @@
     "kind": "other"
    },
    {
+    "text": "XGBoost regression model ([Study](https://searchatlas.com/blog/gbp-ranking-factors-for-local-seo-proximity-reviews-relevance/), read 2026-12-24).",
+    "kind": "other"
+   },
+   {
     "text": "- **Ten reviews**: in a small test reported on 2022-11-07, one listing gained rankings when it passed 10 reviews ([SER](https://www.seroundtable.com/google-local-reviews-number-34367.html), second hand, read 2026-12-23).",
     "kind": "ranking"
    },
@@ -245,10 +259,6 @@
     "text": "- **Review pause**: one dental client with 60+ reviews a month stopped for 18 days and its rankings \"fell off a cliff\" ([Sterling Sky, 2025](https://www.sterlingsky.ca/what-gets-you-ranking-for-near-me-2025/), read 2026-12-23).",
     "kind": "ranking",
     "words": "Sterling Sky"
-   },
-   {
-    "text": "XGBoost regression model ([Study](https://searchatlas.com/blog/gbp-ranking-factors-for-local-seo-proximity-reviews-relevance/), read 2026-12-24).",
-    "kind": "other"
    },
    {
     "text": "| Yelp | Still ranks on page 1 for many local queries |",
@@ -294,6 +304,11 @@
    }
   ],
   "skills/seo/references/maps-gbp-checklist.md": [
+   {
+    "text": "**Contents:** Sources; Scoring System; Critical Fields (Direct Ranking Impact); Important Fields (Significant Influence); Supplementary Fields (Supporting Signals); Industry-Specific Weight Adjustments; Score Interpretation; Data Mapping (DataForSEO → Checklist); Business Profile API Changes",
+    "kind": "other",
+    "words": "ours"
+   },
    {
     "text": "- Whitespark 2026 Local Search Ranking Factors (Study)",
     "kind": "other"

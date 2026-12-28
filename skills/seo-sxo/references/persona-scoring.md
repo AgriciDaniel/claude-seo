@@ -1,5 +1,7 @@
 # Persona-Based Scoring Methodology
 
+**Contents:** Persona Derivation; 4-Dimension Scoring Rubric; Score Interpretation; Aggregation and Prioritization; Validation Rules
+
 Score the target page from the perspective of each derived persona. This reveals
 which audience segments the page serves well and which it fails.
 
