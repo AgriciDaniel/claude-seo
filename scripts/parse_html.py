@@ -1693,7 +1693,7 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
                 result["meta_description"] = cleaned_desc
         elif name == "robots":
             robots_directives.append(strip_unsafe_text_chars(content))
-        elif name in ("googlebot", "googlebot-news", "googlebot-image", "googlebot-video"):
+        elif name == "googlebot":  # googlebot-news, -image and -video do not govern Search
             googlebot_directives.append(strip_unsafe_text_chars(content))
 
         # Open Graph

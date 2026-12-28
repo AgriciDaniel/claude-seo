@@ -74,7 +74,7 @@ def _wait_for_domain(domain: str):
 
 
 def _polite_delay(domain: str):
-    """Reserve a request start, including hops to shared redirect destinations."""
+    """Reserve a request start, after a pause since the last visit to this host."""
     with _domain_guard:
         lock = _domain_locks.setdefault(domain, threading.Lock())
     with lock:
@@ -93,18 +93,22 @@ def _request_slot(url):
         yield
 
 
-def _pace_redirect(response, **kwargs):
+def _note_redirect(response, **kwargs):
+    """Record a visit that a redirect makes, so the next request to that host waits.
+
+    No pause here: this runs inside the transport lock, which every host needs.
+    """
     if response.is_redirect:
         try:
             target = urljoin(response.url, response.headers["Location"])
         except ValueError as exc:
             raise requests.exceptions.InvalidURL("Invalid redirect destination") from exc
-        _polite_delay(_host_key(target))
+        _domain_last_request[_host_key(target)] = time.monotonic()
 
 
 def _get_page(url, timeout):
     with _request_slot(url):
-        return fetch_page(url, timeout=timeout, redirect_hook=_pace_redirect)
+        return fetch_page(url, timeout=timeout, redirect_hook=_note_redirect)
 
 
 def _head_check(url: str, timeout: int = 15) -> dict:
@@ -120,7 +124,7 @@ def _head_check(url: str, timeout: int = 15) -> dict:
             timeout=timeout,
             allow_redirects=True,
             headers={"User-Agent": "ClaudeSEO/1.8.0 BacklinkVerifier"},
-            hooks={"response": _pace_redirect},
+            hooks={"response": _note_redirect},
         )
         return {
             "status_code": resp.status_code,

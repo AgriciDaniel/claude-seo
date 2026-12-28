@@ -175,7 +175,7 @@ def test_http_error_cannot_replace_a_healthy_baseline(handoff, status):
         assert conn.execute("SELECT status_code FROM baselines").fetchall() == [(200,)]
 
 
-@pytest.mark.parametrize("bot", ["GoogleBot", "googlebot-news", "googlebot-image"])
+@pytest.mark.parametrize("bot", ["GoogleBot"])
 def test_bot_noindex_detected_once_and_saved_in_baseline(handoff, bot):
     handoff["html"] += '<meta name="robots" content="index">'
     capture.capture_baseline(URL, skip_cwv=True)

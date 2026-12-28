@@ -143,9 +143,9 @@ def test_normalized_backlink_spacing_includes_redirect_destinations(monkeypatch)
     monkeypatch.setattr(links, "_head_check", head)
     monkeypatch.setattr(links, "time", Mock(monotonic=lambda: now[0], sleep=lambda n: now.__setitem__(0, now[0] + n)))
     links.verify_single_backlink(ROOT, TARGET, head_only=True)
-    links._pace_redirect(Mock(is_redirect=True, url=TARGET, headers={"Location": ROOT + "/next"}))
+    links._note_redirect(Mock(is_redirect=True, url=TARGET, headers={"Location": ROOT + "/next"}))
     links.verify_single_backlink("https://EXAMPLE.COM.:443/page", TARGET, head_only=True)
-    assert starts == [0, 2 * links.DOMAIN_DELAY]
+    assert starts == [0, links.DOMAIN_DELAY]
 
 
 @pytest.mark.parametrize("status", [206, 200])

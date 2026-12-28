@@ -119,7 +119,9 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
 
 - **A robots.txt that answers 429 stops the crawl.** `crawl_site.py` read "too many requests" as "no
   rules" before and went on. Now it stops and gives the reason, as Google does with a server error.
-- **A crawl counts as partial when a page answers 401 or 403,** and its orphan pages as unverified.
+- **A crawl counts as partial when a page answers 401 or 403,** and its orphan pages as
+  unverified. The same holds when the robots.txt of a second domain fails (`robots_failed_origins`).
+- Session ids in the path, such as `;jsessionid=`, no longer turn one page into many.
 - `gsc_inspect.py` stops a batch at the first 429. `total` is the number of addresses it inspected.
 - `google_report.py` puts the report type into the name of an Excel file and gives a second file a number
   instead of overwriting the first.
@@ -130,8 +132,8 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
   decorative images that have alt text.
 - `verify_backlinks.py` says `error`, not `link_removed`, when a page was too large to read to its end.
 - Image presets with a name outside letters, digits, `_` and `-` are refused. Before, the name was changed.
-- **Faster.** Image checks, backlink checks and PageSpeed run several requests at once, with a pause per
-  site. `google_report.py`, `render_page.py`, `ga4_report.py` and `gsc_query.py` start faster.
+- **Faster.** Image checks, backlink checks and PageSpeed run several requests at once, with a pause
+  between two requests for the same site. `google_report.py`, `render_page.py`, `ga4_report.py` and `gsc_query.py` start faster.
 - **"Top 3 share" replaces "SoLV"** in the Maps skill, its agent and `geo_grid.py`. The number is the
   same. The output has it as `top3_share`, and `solv` stays as a second name for your saved files.
 - **Shorter skills.** `seo-publish`, `seo-local`, `seo-google` and `seo-hreflang` name their safety, cost
@@ -359,7 +361,8 @@ before you update. Everything else is fixes and audit updates, and the 140 outsi
 
 - **Geo-grid and drift monitoring.** `geo_grid.py` fixes Top 3 share calculation for shallow-depth
   null ranks; `drift_baseline.py` rejects final HTTP status codes >= 400; `parse_html.py` and `drift_compare.py`
-  detect Googlebot `noindex`; `drift_report.py` validates input schema and strips UTF-8 BOMs on `--stdin`;
+  detect a `noindex` for Googlebot
+  (tags for Google News, Images and Video do not count); `drift_report.py` validates input schema and strips UTF-8 BOMs on `--stdin`;
   `drift_history.py` handles SQLite errors cleanly.
 - **Commerce and merchant normalization.** `shopify_crawl.py` uses an HTML parser for robots,
   canonical, and exact `alt` extraction; `dataforseo_merchant.py` computes a true median and reports

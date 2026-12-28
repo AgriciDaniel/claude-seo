@@ -99,6 +99,11 @@ SITEMAP_NOT_CHECKED = "not_checked"
 
 _UA_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _TRACKING_PARAMS = frozenset({"fbclid", "gclid", "ref", "mc_cid", "mc_eid"})
+# Session ids that servers write into the path for clients without cookies. A
+# short "sid" can name a story or a station, so only a long value counts there.
+_SESSION_PATH_PARAM_RE = re.compile(
+    r";(?:(?:j|php)?sess(?:ion)?[_-]?id|aspsessionid[a-z]*|sid(?==[\w.!:~-]{16}))=[^;/]*", re.IGNORECASE
+)
 _SITEMAP_LINE_RE = re.compile(r"^\s*sitemap\s*:\s*(\S+)\s*$", re.IGNORECASE)
 _SCHEME_PREFIX_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _NON_HTML_EXTENSIONS = frozenset(
@@ -240,7 +245,8 @@ def _normalize_url_impl(url: str, *, preserve_trailing_slash: bool) -> Optional[
     default_port = 443 if scheme == "https" else 80
     netloc = f"{display_host}:{port}" if port and port != default_port else display_host
 
-    path = re.sub(r"/{2,}", "/", parsed.path or "/")
+    params = _SESSION_PATH_PARAM_RE.sub("", f";{parsed.params}")[1:]
+    path = re.sub(r"/{2,}", "/", _SESSION_PATH_PARAM_RE.sub("", parsed.path) or "/")
     if not path.startswith("/"):
         path = "/" + path
     if not preserve_trailing_slash and len(path) > 1 and path.endswith("/"):
@@ -256,15 +262,16 @@ def _normalize_url_impl(url: str, *, preserve_trailing_slash: bool) -> Optional[
     kept_params.sort(key=lambda item: (item[0], item[1]))
     query = urlencode(kept_params, doseq=True)
 
-    return urlunparse((scheme, netloc, path, parsed.params, query, ""))
+    return urlunparse((scheme, netloc, path, params, query, ""))
 
 
 def normalize_url(url: str) -> Optional[str]:
     """Deterministically normalize an HTTP(S) URL for deduplication.
 
     Strips fragments, drops tracking parameters (utm_*, fbclid, gclid, ref,
-    mc_cid, mc_eid), sorts remaining query parameters, collapses repeated path
-    slashes, and strips trailing slashes on non-root paths while preserving '/'.
+    mc_cid, mc_eid) and session ids in the path, sorts remaining query
+    parameters, collapses repeated path slashes, and strips trailing slashes on
+    non-root paths while preserving '/'.
     """
     return _normalize_url_impl(url, preserve_trailing_slash=False)
 
@@ -1454,6 +1461,9 @@ def crawl_site(
     inaccessible_pages = sum(rec["status"] in (401, 403) for rec in pages_by_url.values())
     robots_limit = next((o for _, _, o in gates.values() if o["status"] == ROBOTS_RATE_LIMITED), None)
     rate_limited = rate_limited or robots_limit is not None
+    robots_failed_origins = sorted(
+        origin for origin, (_, _, o) in gates.items() if o["status"] in (ROBOTS_UNREACHABLE, ROBOTS_SERVER_ERROR)
+    )
     has_rate_limit_or_5xx = any(
         rec["status"] is not None and (rec["status"] == 429 or rec["status"] >= 500)
         for rec in pages_by_url.values()
@@ -1473,6 +1483,7 @@ def crawl_site(
         not truncated
         and errors_count == 0
         and not inaccessible_pages
+        and not robots_failed_origins
         and not has_rate_limit_or_5xx
         and html_2xx_count > 0
         and not sitemap_outcome["errors"]
@@ -1556,6 +1567,7 @@ def crawl_site(
             "robots_status": robots_outcome["status"],
             "robots_http_status": robots_outcome["http_status"],
             "robots_retry_after": robots_limit.get("retry_after") if robots_limit else None,
+            "robots_failed_origins": robots_failed_origins,
             "inaccessible_pages": inaccessible_pages,
             "robots_error": robots_outcome["error"],
             "crawl_blocked_reason": crawl_blocked_reason,

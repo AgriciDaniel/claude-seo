@@ -184,8 +184,12 @@ def rule_03_canonical_removed(baseline: dict, current: dict) -> dict:
     )
 
 
-def rule_04_noindex_added(baseline: dict, current: dict) -> dict:
-    """CRITICAL: Noindex directive added."""
+def rule_04_noindex_added(baseline: dict, current: dict, html_unchanged: bool = False) -> dict:
+    """CRITICAL: Noindex directive added.
+
+    Baselines from before 3.1.0 hold no Googlebot directives. When the HTML is
+    the same as then, such a directive was there already and was not added.
+    """
     def directives(value: str) -> set[str]:
         # A parameter value such as max-image-preview: none is not a directive.
         # Directives are separated by commas, semicolons or whitespace.
@@ -196,7 +200,7 @@ def rule_04_noindex_added(baseline: dict, current: dict) -> dict:
     current_robots = effective_robots(current)
     new_robots = directives(current_robots or "")
     blocking = {"noindex", "none"}
-    triggered = not bool(old_robots & blocking) and bool(new_robots & blocking)
+    triggered = not html_unchanged and not bool(old_robots & blocking) and bool(new_robots & blocking)
     return _make_finding(
         "noindex_added", "CRITICAL", triggered,
         baseline.get("robots"), current_robots,
@@ -525,7 +529,9 @@ def run_comparison(url: str, skip_cwv: bool = False, baseline_id: int | None = N
         rule_01_schema_removed(baseline, parsed),
         rule_02_canonical_changed(baseline, parsed),
         rule_03_canonical_removed(baseline, parsed),
-        rule_04_noindex_added(baseline, parsed),
+        rule_04_noindex_added(
+            baseline, parsed, current_html_hash is not None and current_html_hash == baseline.get("html_hash")
+        ),
         rule_05_h1_removed(baseline, parsed),
         rule_06_h1_changed_significantly(baseline, parsed),
         rule_07_title_removed(baseline, parsed),
