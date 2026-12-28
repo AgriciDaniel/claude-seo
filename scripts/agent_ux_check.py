@@ -76,6 +76,15 @@ def _walk_tree(node: Optional[dict]):
         yield from _walk_tree(child)
 
 
+def _works_like_a_control(node) -> bool:
+    """True for a clickable div with a role, a place in the tab order and a key handler."""
+    return (
+        (node.get("role") or "").strip().lower() in ("button", "link")
+        and (node.get("tabindex") or "").strip().isdigit()
+        and any((node.get(name) or "").strip() for name in ("onkeydown", "onkeyup", "onkeypress"))
+    )
+
+
 def analyze_html(html: str) -> dict:
     """Walk raw rendered HTML for the agent-UX checklist."""
     soup = BeautifulSoup(html, "html.parser")
@@ -85,7 +94,7 @@ def analyze_html(html: str) -> dict:
         "real_buttons": len(soup.find_all("button")),
         "real_anchors": len(soup.find_all("a", href=True)),
         "div_onclick_widgets": sum(
-            1 for node in soup.find_all(("div", "span"), onclick=True) if node["onclick"].strip()
+            1 for node in soup.find_all(("div", "span"), onclick=True) if node["onclick"].strip() and not _works_like_a_control(node)
         ),
         "semantic_landmarks": len(soup.find_all(_LANDMARKS)),
         "inputs_without_aria": 0,

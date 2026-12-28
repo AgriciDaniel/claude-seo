@@ -57,3 +57,13 @@ def test_visible_click_handlers_use_exact_attributes():
     assert findings["real_buttons"] == findings["real_anchors"] == 1
     assert findings["div_onclick_widgets"] == 2
     assert agent_ux_check.score(findings, {"tree_present": False})["score"] == 90
+
+
+def test_a_clickable_div_that_works_like_a_button_costs_nothing():
+    findings = agent_ux_check.analyze_html("""
+        <main><div onclick="play()" onkeydown="play()" role="button" tabindex="0" aria-label="Play">x</div>
+        <div onclick="play()" role="button">no keyboard</div>
+        <div onclick="play()" onkeydown="play()" role="button" tabindex="-1">not reachable</div>
+        <div onclick="play()" onkeydown="play()" tabindex="0">no role</div></main>
+    """)
+    assert findings["div_onclick_widgets"] == 3

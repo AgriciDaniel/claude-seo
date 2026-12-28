@@ -397,6 +397,8 @@ updates, and the 140 outside facts in `data/facts.json` were checked at their so
 - **One malformed link no longer stops the agent check.** `agentic_check.py` skips such a
   link or script address and reads the rest.
   Reported with the decorative images above by paskal (#629).
+- `agent_ux_check.py` no longer takes points off for a clickable `div` that has a button role, a place in the
+  tab order and a key handler.
 - The Firecrawl privacy link in `PRIVACY.md` works again. Reported by RandomNGuy87 (#634).
 
 ### Security
