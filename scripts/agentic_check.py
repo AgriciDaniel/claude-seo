@@ -1117,29 +1117,37 @@ def _link_signals(soup, link_header: str, base: str) -> dict:
     """Markdown alternates and ARD locations from ``<link>`` tags and the Link header.
 
     Every ``rel="ard"`` and ``rel="ai-catalog"`` link is listed in document
-    order; ``audit_ard`` uses only the first of each, as Lighthouse does.
+    order; ``audit_ard`` uses only the first of each, as Lighthouse does. A link
+    whose address cannot be parsed is left out.
     """
     md_alt, ard, ai_catalog = [], [], []
+
+    def add(target: list, href: str) -> None:
+        try:
+            target.append(urljoin(base, href))
+        except ValueError:
+            pass
+
     for tag in soup.find_all("link"):
         href = tag.get("href")
         if not href:
             continue
         rels = [r.lower() for r in (tag.get("rel") or [])]
         if "alternate" in rels and "text/markdown" in (tag.get("type") or "").lower():
-            md_alt.append(urljoin(base, href))
+            add(md_alt, href)
         if "ard" in rels:
-            ard.append(urljoin(base, href))
+            add(ard, href)
         if "ai-catalog" in rels:
-            ai_catalog.append(urljoin(base, href))
+            add(ai_catalog, href)
     ard_header, catalog_header = [], []
     for entry in parse_link_header(link_header):
         rels = entry["rel"]
         if "alternate" in rels and "text/markdown" in entry.get("type", ""):
-            md_alt.append(urljoin(base, entry["uri"]))
+            add(md_alt, entry["uri"])
         if "ard" in rels:
-            ard_header.append(urljoin(base, entry["uri"]))
+            add(ard_header, entry["uri"])
         if "ai-catalog" in rels:
-            catalog_header.append(urljoin(base, entry["uri"]))
+            add(catalog_header, entry["uri"])
     return {"markdown_alternates": sorted(set(md_alt)),
             "ard_links": ard, "ard_header_links": ard_header,
             "ai_catalog_html": ai_catalog, "ai_catalog_header_links": catalog_header,

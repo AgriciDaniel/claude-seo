@@ -18,7 +18,7 @@ Usage:
 
 ``--images`` is a JSON list, or an object with an ``images`` list, in the
 shape ``parse_html.py`` writes (``resolved_src``, ``src``, ``decorative``,
-``width``, ``height``).
+``image_class``, ``width``, ``height``).
 
 Every image fetch goes through ``url_safety.safe_requests_get``. A body
 over 8 MiB is not hashed. A partial body is never treated as the file. An
@@ -92,7 +92,7 @@ def image_url(image: dict) -> str:
 
 def skip_reason(image: dict) -> str | None:
     """Why this tag is not a content image, or None when it should be fetched."""
-    if image.get("decorative") is True:
+    if image.get("decorative") is True or image.get("image_class") == "decorative":
         return "decorative"
     width = _dimension(image.get("width"))
     height = _dimension(image.get("height"))
