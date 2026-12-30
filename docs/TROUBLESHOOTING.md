@@ -2,6 +2,19 @@
 
 ## Common Issues
 
+### Marketplace Add Fails: Not a Valid owner/repo
+
+**Symptom:** `/plugin marketplace add` fails with
+`is not a valid GitHub owner/repo shorthand`, and the error text also contains
+`/plugin install` and `/seo setup`.
+
+**Cause:** The install commands were pasted together, so Claude Code read all of
+them as the marketplace name. Nothing was installed.
+
+**Solution:** Run the commands one at a time, and wait for each to finish.
+
+---
+
 ### Skill Not Loading
 
 **Symptom:** `/seo` command not recognized
@@ -63,6 +76,19 @@ For a manual install, run:
 ```
 
 Do not install individual packages, use `pip --user`, or create a PATH shim.
+
+### PDF Report Fails: Could Not Load System Libraries
+
+**Symptom:** The PDF report fails with `WeasyPrint is installed but could not load
+its system libraries (Pango, GObject)`, while `/seo doctor` reports the runtime as ready.
+
+**Cause:** Pango is a system library, so `/seo setup` does not install it.
+
+**Solution:** On macOS run `brew install pango`. On Debian or Ubuntu run
+`sudo apt install libpango-1.0-0 libpangoft2-1.0-0`. Then run the report again, or use
+`--format html`, which does not need Pango.
+
+---
 
 ### requirements.txt Not Found
 
