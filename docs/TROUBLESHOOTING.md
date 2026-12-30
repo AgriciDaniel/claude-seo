@@ -4,7 +4,8 @@
 
 ### Marketplace Add Fails: Not a Valid owner/repo
 
-**Symptom:** `/plugin marketplace add` fails with
+**Symptom:** After pasting the install commands, `/plugin` prints nothing and the
+marketplace is not added. In a terminal, `claude plugin marketplace add` fails with
 `is not a valid GitHub owner/repo shorthand`, and the error text also contains
 `/plugin install` and `/seo setup`.
 
