@@ -6,7 +6,7 @@ Live SEO data via the [DataForSEO MCP server](https://github.com/dataforseo/mcp-
 
 - [Claude SEO](https://github.com/AgriciDaniel/claude-seo) installed
 - Node.js 22+
-- [DataForSEO account](https://app.dataforseo.com/register) with API credentials
+- [DataForSEO account](https://l.dataforseo.com/4wk8EMo) with API credentials (paid partnership)
 
 ## Installation
 
