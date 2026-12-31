@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = (
     ROOT / "skills/seo-dataforseo/SKILL.md",
