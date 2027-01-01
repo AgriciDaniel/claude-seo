@@ -87,6 +87,11 @@ before finishing, so a turn-budget stop never loses completed work:
   Tokens. Never log the token
 - If `result=error` from Matomo (e.g. invalid `idSite`), surface the
   message verbatim; do not guess
+- `unique_visitors: null` means Matomo has no distinct count for the period (the
+  default for date ranges). Report it as unavailable and quote
+  `unique_visitors_note`. Never add up the daily values, and never present
+  `sum_daily_unique_visitors` as unique visitors: it counts a returning visitor
+  once per day.
 - If `anonymized_share_pct > 80%` for keywords, flag that organic keyword
   visibility is privacy-limited (normal on modern browsers) and
   recommend topical landing-page analysis as the substitute signal

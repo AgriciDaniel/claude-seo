@@ -51,8 +51,12 @@ def test_limited_landing_report_ranks_and_counts_entrances(monkeypatch, reporter
     assert page["actions"] == 300
 
 
-@pytest.mark.parametrize("visitor_key", ["entry_nb_uniq_visitors", "sum_daily_entry_nb_uniq_visitors"])
-def test_entry_only_response_keeps_its_visit_count(monkeypatch, visitor_key):
+@pytest.mark.parametrize("visitor_key,visitors", [
+    ("entry_nb_uniq_visitors", {"unique_visitors": 60}),
+    ("sum_daily_entry_nb_uniq_visitors",
+     {"unique_visitors": None, "sum_daily_unique_visitors": 60}),
+])
+def test_entry_only_response_keeps_its_visit_count(monkeypatch, visitor_key, visitors):
     def request(url, token, params, **kwargs):
         data = {} if params["method"] == "API.get" else [{
             "label": "/landing", "entry_nb_visits": 80, "entry_bounce_count": 8,
@@ -64,6 +68,7 @@ def test_entry_only_response_keeps_its_visit_count(monkeypatch, visitor_key):
 
     result = matomo_report.top_pages_report("1", "https://analytics.example.com/", "fixture-token")
 
-    assert result["data"]["pages"][0]["visits"] == 80
-    assert result["data"]["pages"][0]["unique_visitors"] == 60
-    assert result["data"]["pages"][0]["bounce_rate"] == 10.0
+    page = result["data"]["pages"][0]
+    assert page["visits"] == 80
+    assert {key: page[key] for key in page if "unique" in key} == visitors
+    assert page["bounce_rate"] == 10.0

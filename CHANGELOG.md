@@ -22,6 +22,15 @@ seo-cockpit 0.3.5. No command or setup step changes.
 - seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
   claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
 
+### Fixed
+
+- **Matomo reports no longer add up daily unique visitors.** A visitor who came back on seven days
+  was reported as seven unique visitors. The organic total now comes from a `period=range` query.
+  Matomo does not count unique visitors for date ranges by default; the total is then `null` with
+  an explanation in `unique_visitors_note`. Landing-page, device, country and channel rows do the
+  same and keep Matomo's daily sum as `sum_daily_unique_visitors`. `avg_daily_visits` now divides by
+  all requested days, including days without visits.
+
 ## [3.0.0] - 2026-12-15
 
 Major release with breaking changes. It removes the Ahrefs, SE Ranking and Profound extensions

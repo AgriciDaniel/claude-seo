@@ -47,7 +47,9 @@ def test_organic_report_uses_authoritative_pageviews(monkeypatch):
     assert data["totals"]["pageviews"] == 165
     assert data["totals"]["actions"] == 210
     assert [row["pageviews"] for row in data["daily_data"]] == [120, 45]
-    assert len(calls) == 2
+    assert [(call["method"], call["period"]) for call in calls] == [
+        ("API.get", "day"), ("API.get", "range"), ("Actions.getEntryPageUrls", "range"),
+    ]
     assert calls[0]["idSite"] == "7"
     assert calls[0]["period"] == "day"
     assert calls[0]["segment"] == "referrerType==search"
