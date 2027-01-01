@@ -424,6 +424,18 @@ def test_webmcp_markup_detects_legacy_entry_point():
     assert data["webmcp"]["registerTool_call_sites"] == 1
 
 
+def test_webmcp_markup_detects_optional_chaining_and_in_guard():
+    html = ('<html><body><script>'
+            'if ("modelContext" in document) { document?.modelContext?.registerTool({name:"a"}); }'
+            '</script></body></html>')
+    data: dict = {}
+    checks = ac._webmcp_markup(ac._soup(html), "https://example.com/", data)
+    ids = {c["id"]: c for c in checks}
+    assert ids["webmcp-tools"]["status"] == "pass"
+    assert ids["webmcp-entry-point"]["status"] == "pass"
+    assert data["webmcp"]["document_modelContext"] is True
+
+
 def test_js_shell_detection():
     shell = '<html><body><div id="root"></div><script src="/app.js"></script></body></html>'
     assert ac.visible_words(shell) == 0 and ac.JS_SHELL.search(shell)
