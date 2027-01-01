@@ -66,6 +66,8 @@ main() {
         cp "${SOURCE_DIR}/scripts/"*.py "${SKILL_DIR}/scripts/"
         # A manual install has no ${CLAUDE_PLUGIN_ROOT}, so the launcher token
         # becomes the installed path. "$" is literal inside a basic regex.
+        # References become absolute paths; \, # and & are special in a replacement.
+        skills_root_esc="$(printf '%s' "${HOME}/.claude/skills/" | sed -e 's/[\\&#]/\\&/g')"
         for source_doc in "${SOURCE_DIR}/skills/seo-image-gen/SKILL.md" "${REFERENCES_DIR}/"*.md \
             "${SOURCE_DIR}/agents/seo-image-gen.md"; do
             case "${source_doc}" in
@@ -74,6 +76,7 @@ main() {
                 *) target="${SKILL_DIR}/SKILL.md" ;;
             esac
             sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+                -e "s#\${CLAUDE_PLUGIN_ROOT}/skills/#${skills_root_esc}#g" \
                 "${source_doc}" > "${target}"
         done
         ext_record "seo-image-gen" "skills/seo-image-gen" "agents/seo-image-gen.md"

@@ -6,7 +6,7 @@ argument-hint: "[url or plan]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -72,7 +72,7 @@ Design templates that produce unique, valuable pages:
 - **Breadcrumbs**: Generate BreadcrumbList schema from URL hierarchy
 - **Cross-linking**: Link between programmatic pages sharing attributes (same category, same city, same feature)
 - **Anchor text**: Use descriptive, varied anchor text. Avoid exact-match keyword repetition
-- Link density: 3-5 internal links per 1000 words (match seo-content guidelines)
+- Link density: 3-5 internal links per 1000 words is a check to look at, not a target (see seo-content)
 
 ## Thin Content Safeguards
 
@@ -84,7 +84,8 @@ The thresholds in this section are this plugin's own. Google publishes none.
 |--------|-----------|--------|
 | Pages without content review | 100+ | ⚠️ WARNING: require content audit before publishing |
 | Pages without justification | 500+ | 🛑 HARD STOP: require explicit user approval and thin content audit |
-| Unique content per page | <40% | ❌ Flag as thin content (likely penalty risk) |
+| Unique content per page | <40% | ⚠️ WARNING: flag as thin content (penalty risk) |
+| Unique content per page | <30% | 🛑 HARD STOP: halt rollout and require explicit user approval |
 | Words per page | <300 | ⚠️ Look at the page: does it answer its question? Short alone is not a fault, and adding text is not the fix |
 
 ### Scaled Content Abuse: Policy and Enforcement
@@ -112,13 +113,14 @@ Third-party reports from 2025, not confirmed by Google:
 - **Progressive rollout:** Publish in batches of 50-100 pages. Monitor indexing and rankings for 2-4 weeks before expanding. Never publish 500+ programmatic pages simultaneously without explicit quality review.
 - **Standalone value test:** Each page should pass: "Would this page be worth publishing even if no other similar pages existed?"
 - **Site reputation abuse:** Google clarified site reputation abuse language on 2024-11-19; treat third-party/hosted programmatic content as a policy risk. Since 2026-08-30 (announced 2026-08-28) enforcement depends on the searcher: manual actions apply outside the EEA, while for EEA users the third-party section may be categorized separately from the main domain. Report the risk for both audiences.
+- **Algorithmic deindexing risk:** Beyond manual actions, heavily programmatic sites with thin or repetitive templates can experience rapid site-wide drops into `Crawled - currently not indexed` or `Discovered - currently not indexed` in Search Console. Monitor indexation ratios in batches before scaling.
 
-> **Recommendation:** The WARNING gate at `<40% unique content` remains appropriate. Consider a HARD STOP at `<30%` unique content to prevent scaled content abuse risk.
+> **Enforcement gate:** Flag `<40%` unique content as a WARNING and enforce a HARD STOP at `<30%` unique content (matching Error Handling below) to prevent scaled content abuse risk.
 
 ### Safe Programmatic Pages (OK at scale)
 ✅ Integration pages (with real setup docs, API details, screenshots)
 ✅ Template/tool pages (with downloadable content, usage instructions)
-✅ Glossary pages (200+ word definitions with examples, related terms)
+✅ Glossary pages (own examples, data or a tool beside each definition; length does not make them safe)
 ✅ Product pages (unique specs, reviews, comparison data)
 ✅ Data-driven pages (unique statistics, charts, analysis per record)
 

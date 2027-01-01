@@ -1,6 +1,6 @@
 # Google API Authentication Setup
 
-## Overview
+**Contents:** Step 1: Create a Google Cloud Project; Step 2: Enable APIs; Step 3: Create an API Key; Step 4: Create a Service Account; Step 5: Grant Search Console Access; Step 6: Grant GA4 Access; Step 7: Create Config File; Step 8: Verify Setup; Per-Project Profiles; Environment Variable Alternatives; gcloud Sign-In (Search Console Only); OAuth Scopes Used; Troubleshooting
 
 These credential types serve different APIs:
 
@@ -185,7 +185,7 @@ scopes are granted only when you ask for them.
 ```
 
 A new sign-in replaces the saved token, so pass every optional flag you need each time. A token saved
-by an earlier version keeps its scopes. A service account asks only for the scope of the API it calls.
+by an earlier version keeps its scopes. A service account asks only for the scope of the API it calls. While the consent screen of your Google Cloud project is "External" with the publishing status "Testing", the sign-in ends after 7 days and you sign in again ([Google](https://developers.google.com/identity/protocols/oauth2), read 2026-12-23). Google names this limit only for that status. A service account has no such limit.
 
 ## Troubleshooting
 

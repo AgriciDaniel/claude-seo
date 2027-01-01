@@ -7,7 +7,7 @@ license: MIT
 compatibility: "Requires DataForSEO MCP server"
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -25,15 +25,12 @@ Live search data through the DataForSEO MCP server: 9 API modules, 80 tools on t
 
 ## Prerequisites
 
-This skill requires the DataForSEO extension to be installed:
+Install the DataForSEO extension once from the plugin or repository folder:
 ```bash
-./extensions/dataforseo/install.sh
+./extensions/dataforseo/install.sh   # macOS / Linux (or extensions/dataforseo/install.ps1 on Windows)
 ```
 
-**Check availability:** Before using any DataForSEO tool, verify the MCP server
-is connected by checking if `serp_organic_live_advanced` or any DataForSEO tool
-is available. If tools are not available, inform the user the extension is not
-installed and provide install instructions.
+**Check availability:** Verify `serp_organic_live_advanced` (or any DataForSEO tool) is available before calling it; otherwise tell the user to install the extension.
 
 ## API Credit Awareness
 
@@ -47,7 +44,7 @@ DataForSEO charges per API call. Be efficient:
 
 **Before every DataForSEO MCP call**, run cost estimation:
 ```
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N]
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]
 ```
 
 - If `"status": "approved"` → proceed with the API call
@@ -119,7 +116,9 @@ Fetch live Google organic search results.
 
 **MCP tools:** `serp_organic_live_advanced`
 
-**Parameters:** `keyword`, `location_name`, `language_code`, `device` ("desktop"), `depth` (use 100; the tool's default is 10, and DataForSEO allows 200), `search_engine` ("google"; "bing" and "yahoo" also work)
+**Parameters:** `keyword`, `location_name`, `language_code`, `device` ("desktop"), `depth` (keep the default of 10; a higher depth costs more and only brings more results together with `max_crawl_pages`), `search_engine` ("google"; "bing" and "yahoo" also work)
+
+Server 2.8.10 also sends `max_crawl_pages` (default 1, maximum 7), so depth 100 alone returns about 10 results, not 100 ([DataForSEO](https://dataforseo.com/help-center/what-is-max-crawl-pages-and-how-does-it-work), read 2026-12-23; no paid test). Say how many came back; never write "not in the top 100".
 
 Search operators such as `site:` in the keyword multiply the price by 5 per operator. Tell the user first.
 
@@ -131,7 +130,7 @@ Fetch YouTube search results.
 
 **MCP tools:** `serp_youtube_organic_live_advanced`
 
-**Parameters:** `keyword`, `location_name`, `language_code`, `block_depth` (20)
+**Parameters:** `keyword`, `location_name`, `language_code`, `block_depth` (20; each further 20 results cost another $0.002)
 
 **Output:** Video title, channel, views, upload date, description, URL.
 
@@ -158,7 +157,7 @@ so say that a full Images SERP is not available and never call a tool by that na
 **Analysis to provide:**
 - Domain dominance: which sites own the most image positions (top 10 domains by count)
 - Alt text patterns: common title/alt text patterns in top-ranking images
-- Format distribution: WebP vs JPEG vs PNG in top results (infer from image_url extension)
+- Format distribution: URL-extension hints only (unverified; use `parse_html.py --probe-images` for served format)
 - Opportunity identification: keywords where user has organic rankings but no image presence
 
 ---
@@ -405,17 +404,14 @@ Other claude-seo skills use these tools when they are available. The paid calls 
 
 ## Error Handling
 
-- **MCP server not connected**: Report that DataForSEO extension is not installed or MCP server is unreachable. Suggest running `./extensions/dataforseo/install.sh`
-- **API authentication failed**: Report invalid credentials. Suggest checking DataForSEO API login/password in MCP config
-- **Rate limit exceeded**: Report the limit hit and suggest waiting before retrying
-- **No results returned**: Report "no data found" for the query rather than guessing. Suggest broadening the query or checking location and language
+- **MCP server not connected**: Tell the user the extension is missing or unreachable; run `./extensions/dataforseo/install.sh` (or `./extensions/dataforseo/install.ps1` on Windows) from the plugin or repository folder
+- **API authentication failed**: Report invalid credentials; check login/password in MCP config
+- **Rate limit exceeded**: Report the limit and wait before retrying
+- **No results returned**: Report "no data found" rather than guessing; broaden the query or check location/language
 - **Invalid location**: Report the error and look up the full name with the locations tool
 
 ## Output Formatting
 
-Match existing claude-seo output patterns:
-- Use tables for comparative data
-- Prioritize issues as Critical > High > Medium > Low
-- Include specific, actionable recommendations
-- Show scores as XX/100 where applicable
-- Note data source as "DataForSEO (live)" to distinguish from static analysis
+- Use tables for comparative data; prioritize Critical > High > Medium > Low
+- Give actionable recommendations and XX/100 scores where applicable
+- Label the data source "DataForSEO (live)"

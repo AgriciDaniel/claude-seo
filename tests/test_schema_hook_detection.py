@@ -247,3 +247,31 @@ def test_blocking_message_goes_to_stderr_not_stdout(tmp_path: Path) -> None:
     assert result.returncode == 2
     assert "[Business Name]" in result.stderr
     assert result.stdout == ""
+
+
+def test_mime_parameters_are_accepted_only_on_jsonld(tmp_path: Path) -> None:
+    for mime in ('"application/ld+json; charset=utf-8"', "' Application/LD+JSON ; profile=x '",
+                 'application/ld+json;charset=utf-8'):
+        head = f'<script nonce="a>b" type={mime}>{{broken}}</script>'
+        result = _run(tmp_path, "page.html", head)
+        assert result.returncode == 2
+        assert "Invalid JSON" in result.stderr
+    head = '<script type="application/ld+jsonx; charset=utf-8">{broken}</script>'
+    assert _clean(_run(tmp_path, "page.html", head))
+
+
+def test_comment_examples_are_skipped_but_visible_blocks_are_checked(tmp_path: Path) -> None:
+    example = f'<!--\n<script type="application/ld+json">{RETIRED}</script>\n-->'
+    assert _clean(_run(tmp_path, "page.html", example))
+    head = example + f'<script type="application/ld+json">{PLACEHOLDER}</script>'
+    result = _run(tmp_path, "page.html", head)
+    assert result.returncode == 2
+    assert "Block 1" in result.stderr and "[Business Name]" in result.stderr
+    assert "VehicleListing" not in result.stderr
+
+
+def test_comment_inside_active_jsonld_still_triggers_unsafe_html_check(tmp_path: Path) -> None:
+    head = '<script type="application/ld+json">' + VALID.replace("Example", "<!--example-->") + "</script>"
+    result = _run(tmp_path, "page.html", head)
+    assert result.returncode == 2
+    assert "Unsafe HTML sequence" in result.stderr

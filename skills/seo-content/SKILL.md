@@ -6,7 +6,7 @@ argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -27,7 +27,7 @@ own three-question heuristic from the helpful-content guide:
 
 | Question | What to look for |
 |---|---|
-| **Who** created it? | Visible byline, author bio page, professional credentials. Required where readers expect it; non-negotiable for YMYL. |
+| **Who** created it? | Visible byline, author bio page, professional credentials. Google "strongly encourage[s]" them "where readers might expect it". On YMYL pages always ask for them: that is our advice, not a Google rule. |
 | **How** was it created? | Process disclosure where readers would reasonably ask, especially for AI-assisted content. Original research / first-hand evidence / lived experience. |
 | **Why** does it exist? | "To help people" rather than "to attract search clicks." Watch for niche entry without expertise, content churn for freshness signals, content written to a word-count target. |
 
@@ -81,6 +81,11 @@ page type and how to use them, read
 `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`. Never advise
 adding text to reach a number: a page that answers in 500 words is finished.
 
+Ask of every article: could it stand unchanged under a competitor's logo? If yes, name what only
+this business can add: own tests, numbers, cases, photos, a clear verdict. The question comes from an
+SEO's review of the November 2026 core update (`${CLAUDE_PLUGIN_ROOT}/skills/seo/references/google-update-analysis.md`,
+section 4), not from Google. Asking it of every article is our choice, so report it as advice.
+
 ### Readability
 - Flesch Reading Ease: target 60-70 for general audience
 
@@ -108,7 +113,8 @@ adding text to reach a number: a page that answers in 500 words is finished.
 - Charts/graphs for statistics
 
 ### Internal Linking
-- 3-5 relevant internal links per 1000 words
+- Relevant internal links where they help the reader. 3-5 internal links per 1000 words is a check to look at, not a target
+- Google: "There's no magical ideal number of links a given page should contain" ([link best practices](https://developers.google.com/search/docs/crawling-indexing/links-crawlable), page dated 2025-12-10, checked 2026-12-25)
 - Descriptive anchor text
 - Links to related content
 - No orphan pages
@@ -205,8 +211,8 @@ Optimize for AI search engines (ChatGPT, Perplexity, Google AI Overviews):
 
 **Key optimization strategies for AI citation:**
 - **Structured answers:** Clear question-answer formats, definition patterns, and step-by-step instructions that AI systems can extract and cite
-- **First-party data:** Original research, statistics, case studies, and unique datasets are highly cited by AI systems
-- **Topical authority:** AI systems preferentially cite sources that demonstrate deep expertise. Build content clusters, not isolated pages
+- **First-party data:** Publish original research, statistics, case studies and datasets. They give an engine something that no other page has; how often they are cited is not measured here
+- **Topical authority:** Cover a topic in linked pages, each with its own user need. This is our advice, not a documented citation factor
 - **Entity clarity:** Ensure brand, authors, and key concepts are clearly named and described in the visible text
 - **Multi-platform tracking:** Monitor visibility across Google AI Overviews, AI Mode, ChatGPT, Perplexity, and Bing Copilot, not just traditional rankings. Treat AI citation as a standalone KPI alongside organic rankings and traffic.
 
@@ -222,6 +228,7 @@ Per Google's AI optimization guide, "optimizing for generative AI search is opti
 - Flag content older than 12 months without update for fast-changing topics
 - Flag a changed date without changed content: rater guidelines section 9.4 rates fake dates Low or Lowest
 - Do not flag an old page that is clearly dated and not meant to be updated (archive, event report)
+- On YMYL pages compare rates, prices, limits, laws and medical advice in the text with the current official source. A wrong old value is an accuracy finding, High or above; a page with correct old text is not
 
 ## Google Update Correlation (content and spam updates)
 
@@ -239,11 +246,12 @@ ledger may miss recent updates and check status.search.google.com before
 drawing conclusions. A date overlap is a hypothesis, never proof of cause.
 An entry with `end_date_unknown` may have ended before the window: say so.
 
+Follow `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/google-update-analysis.md`.
 Do not evaluate an update that is still rolling out. Google says to wait until it
 is marked complete on the Search Status Dashboard, "plus at least a week of
 post-rollout data"
 ([stay informed](https://developers.google.com/search/docs/ranking/stay-informed),
-page dated 2026-12-01, checked 2026-12-22). To report a problem to Google, use the
+page dated 2026-12-01, checked 2026-12-23), so a full week. To report a problem to Google, use the
 hashtag of that update as described in
 [submit feedback](https://developers.google.com/search/docs/ranking/submit-feedback).
 
@@ -272,6 +280,8 @@ hashtag of that update as described in
 ### Recommendations
 
 ## DataForSEO Integration (Optional)
+
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
 
 If DataForSEO MCP tools are available, use `kw_data_google_ads_search_volume` for real keyword volume data, `dataforseo_labs_bulk_keyword_difficulty` for difficulty scores, `dataforseo_labs_search_intent` for intent classification, and `content_analysis_summary` for content quality analysis.
 

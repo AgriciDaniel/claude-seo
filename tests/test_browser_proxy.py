@@ -1597,7 +1597,11 @@ def test_many_abandoned_requests_leave_no_handler_behind(monkeypatch, handlers):
 
     def script(conn):
         conn.sendall(b"HTTP/1.1 200 OK\r\n")
-        if conn.recv(1) == b"":
+        try:
+            ended = conn.recv(1) == b""
+        except ConnectionResetError:  # closed before our bytes were read
+            ended = True
+        if ended:
             released.append(conn)
 
     server = _RawOrigin(script)
@@ -1611,10 +1615,11 @@ def test_many_abandoned_requests_leave_no_handler_behind(monkeypatch, handlers):
                 client = socket.create_connection(("127.0.0.1", port), timeout=5)
                 client.sendall(request.encode())
                 clients.append(client)
-            assert _wait_until(lambda: len(server.heads) == 30 and len(handlers) == 30)
+            assert _wait_until(lambda: len(server.heads) == 30 and len(handlers) == 30, timeout=4)
             for client in clients:
                 client.close()
-            assert _wait_until(lambda: len(released) == 30 and not handlers)
+            # Sixty threads on a busy machine; the limits of the guard itself are 30 seconds.
+            assert _wait_until(lambda: len(released) == 30 and not handlers, timeout=10)
     finally:
         server.close()
 

@@ -34,12 +34,13 @@ then comparing that against the target page.
 
 ### 2. SERP Analysis & Question Signals
 
-- Search Google for the target keyword using WebSearch.
+- Use Google results from your prompt (DataForSEO or the user) when they are there. Otherwise search with WebSearch.
+- WebSearch is a proxy, not Google's results page: it returns titles and URLs. Without Google results write "not measured" for ads, People Also Ask, related searches, featured snippet, packs and AI Overview, and never guess them.
 - Analyze the top 10 organic results:
   - Classify each result's page type using `${CLAUDE_PLUGIN_ROOT}/skills/seo-sxo/references/page-type-taxonomy.md`
   - Record content format, estimated depth, schema signals, media presence
-- Output a structured **SERP Features & Question Signals** table covering: AI Overview, Featured Snippet, People Also Ask (PAA), Video/Image packs, Local Pack, Discussions/Forums, and Related Searches.
-  - **Question-mining fallback:** When WebSearch snippets hide live Google PAA boxes, run 1-2 targeted question-mining searches (`"<topic>" how OR what OR vs OR review`) and label those questions explicitly as `"Question-mining fallback (live Google PAA box hidden in WebSearch)"`.
+- Output a structured **SERP Features & Question Signals** table covering, measured or marked "not measured": AI Overview, Featured Snippet, People Also Ask (PAA), Video/Image packs, Local Pack, Discussions/Forums, and Related Searches.
+  - **Question-mining fallback:** WebSearch shows no PAA boxes. Run 1-2 targeted question-mining searches (`"<topic>" how OR what OR vs OR review`) and label those questions explicitly as `"Question-mining fallback (live Google PAA box hidden in WebSearch)"`.
 - Calculate SERP consensus: dominant page type and confidence percentage.
 
 ### 3. Page-Type Mismatch Detection
@@ -91,21 +92,21 @@ Score the target page across 7 dimensions (100 points total):
 - Lead with mismatch finding if one exists (this is the key insight)
 - Include the structured SERP Features & Question Signals table
 - Include limitations section (what could not be assessed)
-- **Standalone mode only** (when `output_dir` is NOT provided by an audit orchestrator): offer `"Generate a PDF report? Use /seo google report"`. Do not emit this prompt when running as an audit subagent.
+- **Standalone mode only** (when `output_dir` is NOT provided by an audit orchestrator): note that a full-site PDF/HTML/XLSX report including SXO findings can be generated after `/seo audit <url>` via `/seo google report full`. Do not emit this note when running as an audit subagent.
 
 ## Pre-Delivery Checklist
 
 Before presenting results, verify:
 - [ ] Cached `output_dir/raw/` HTML was reused, or URL was fetched once via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py --mode auto` (no double-fetch, no raw curl)
 - [ ] At least 5 SERP results were analyzed
-- [ ] SERP Features & Question Signals table is populated (with fallback labeled if live PAA boxes were hidden)
+- [ ] SERP Features & Question Signals table is populated (each feature measured from Google data or marked "not measured", fallback labeled)
 - [ ] Page type classification uses the taxonomy reference
 - [ ] User stories cite specific SERP signals
 - [ ] Persona scores include concrete improvement suggestions
 - [ ] Mismatch severity is clearly rated
 - [ ] Limitations section is present
 
-## Fetching pages (v2.0.0)
+## Fetching pages
 
 Reuse `output_dir/raw/` when provided by the orchestrator. When fetching directly, use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --output <file.html> --json` and pass the local HTML file with `--url <URL>` to `parse_html.py <file.html> --url <URL> --json`. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
 

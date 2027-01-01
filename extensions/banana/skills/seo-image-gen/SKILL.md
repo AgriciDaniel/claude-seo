@@ -7,7 +7,7 @@ license: MIT
 compatibility: "Requires a Google AI API key whose project has billing enabled"
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 

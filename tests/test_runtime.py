@@ -160,11 +160,11 @@ def test_an_updated_3_0_0_install_stays_ready() -> None:
 
     When a dependency really changes, say so under "Breaking changes" and in the release notes.
     """
-    if runtime._plugin_version(ROOT) != "4.0.0":
-        pytest.skip("only the update from 3.0.0 to 4.0.0 promises this")
+    if runtime._plugin_version(ROOT) != "3.1.0":
+        pytest.skip("only the update from 3.0.0 to 3.1.0 promises this")
     content = (ROOT / "requirements.txt").read_bytes()
     assert runtime._requirements_hash(ROOT) == hashlib.sha256(content).hexdigest()
-    # Git for Windows may write other line ends, for 3.0.0 and 4.0.0 alike, so an unchanged file still matches.
+    # Git for Windows may write other line ends, for 3.0.0 and 3.1.0 alike, so an unchanged file still matches.
     # Do not force the line ends in .gitattributes: that alone would make every such install run setup again.
     plain = hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
     assert plain == "e617628e4e1101d589c38a07c7413d355f8e67416bb96f2ec86de891997559f6"
@@ -322,6 +322,30 @@ def test_setup_rollback_retries_a_denied_restore_of_the_previous_venv(
     assert restore_denied
     assert (final / "old-sentinel").read_text(encoding="utf-8") == "keep"
     assert not (data / ".venv.previous").exists()
+
+
+@pytest.mark.parametrize("skip_browser", [False, True])
+def test_setup_names_each_slow_step_and_leaves_the_users_pip_cache_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], skip_browser: bool
+) -> None:
+    _setup_with_previous_environment(tmp_path, monkeypatch)
+    fake_checked = runtime._run_checked
+    printed: dict[str, str] = {}
+    commands: dict[str, list[str]] = {}
+
+    def recording(argv: list[str], *, env: dict[str, str], stage: str) -> subprocess.CompletedProcess[str]:
+        printed[stage] = capsys.readouterr().out  # what the user reads before this step starts
+        commands[stage] = argv
+        return fake_checked(argv, env=env, stage=stage)
+
+    monkeypatch.setattr(runtime, "_run_checked", recording)
+    assert runtime.command_setup(SimpleNamespace(skip_browser=skip_browser)) == 0
+    assert "Python packages" in printed["dependency installation"]
+    assert "--no-cache-dir" in commands["dependency installation"]
+    if skip_browser:
+        assert not any("browser" in text for text in printed.values())
+    else:
+        assert "browser" in printed["Chromium installation"]
 
 
 def test_run_propagates_child_signal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

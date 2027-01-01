@@ -6,7 +6,7 @@ argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -43,7 +43,7 @@ The JSON holds `facts` (lengths and counts), `findings` (each with a stable
 `not_checked`, `thresholds`, and a `summary` count per severity. An
 `X-Robots-Tag` rule addressed to a crawler other than Googlebot is not a
 finding; it is listed in `facts.x_robots_other_agents`, so mention it when the
-user cares about that crawler. It covers 49 deterministic on-page checks plus
+user cares about that crawler. It covers 50 deterministic on-page checks plus
 security checks (such as `ai-directive-text` for hidden prompt-injection /
 AI-gaming directives) and the `Info` check `bing-ai-preferences`:
 
@@ -57,11 +57,13 @@ AI-gaming directives) and the `Info` check `bing-ai-preferences`:
 | Links | `links-without-text`, `generic-anchor-text`, `links-to-http`, `mixed-content` |
 | URL | `url-too-long`, `url-has-parameters`, `url-uppercase`, `url-underscores`, `url-non-ascii`, `url-double-slash` |
 | Size | `html-over-2mb`, `deep-dom`, `wide-dom-node` |
-| Social, schema | `missing-open-graph`, `missing-og-image`, `invalid-jsonld` |
+| Social, schema | `missing-open-graph`, `missing-og-image`, `image-preview-not-large`, `invalid-jsonld` |
 | Content | `title-not-reflected-in-content`, `description-not-reflected-in-content`, `thin-content` |
 
 How to use the result:
 
+- `image-preview-not-large` runs only on pages with `og:type` `article`. For an article without that tag,
+  look for `max-image-preview:large` yourself.
 - Take every length, count and id from the JSON. Do not recount by hand and do
   not re-derive a check the script ran. An id that appears in neither
   `findings` nor `not_checked` passed.
@@ -72,7 +74,8 @@ How to use the result:
 - `severity` is the script's default (Critical, High, Medium, Low, as in
   Issues Found below). Raise or lower it when the page context justifies it,
   and say why.
-- The length thresholds (`thresholds`, from quality-gates.md) are
+- The length thresholds (`thresholds`, from
+  `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`) are
   display-truncation heuristics. Google publishes no title or description
   length limit: say "may be truncated in results", never "too long for Google".
 - `not_checked` lists checks that could not run (no response headers with
@@ -172,6 +175,8 @@ Ready-to-use JSON-LD code for detected opportunities
 
 ## DataForSEO Integration (Optional)
 
+Before any DataForSEO MCP call, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]` and follow "Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`. The user approves in Claude Code's own prompt or through an approved budget; a yes in the chat is not an approval.
+
 If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real SERP positions and `backlinks_summary` for backlink data and spam scores.
 
 ## Error Handling
@@ -179,5 +184,5 @@ If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real
 | Scenario | Action |
 |----------|--------|
 | URL unreachable (DNS failure, connection refused) | Report the error clearly. Do not guess page content. Suggest the user verify the URL and try again. |
-| Page requires authentication (401/403) | Report that the page is behind authentication. Suggest the user provide the rendered HTML directly or a publicly accessible URL. For a staging site behind an access header the user gives you, fetch it with `fetch_page.py <url> --header 'Name: Value' --output fetched-page.html --overwrite` (raw HTTP only; `--render` refuses headers) and run `page_checks.py --file`. Never repeat the header's value in the report. |
-| JavaScript-rendered content (empty body in HTML) | Note that key content may be rendered client-side. Analyze the available HTML and flag that results may be incomplete. Suggest using a browser-rendered snapshot if available. |
+| Page requires authentication (401/403) | Report that the page is behind authentication. Suggest the user provide the rendered HTML directly or a publicly accessible URL. For a staging site behind an access header the user gives you, fetch it with `fetch_page.py <url> --header 'Name: Value' --output fetched-page.html --overwrite` (raw HTTP only; `--render` refuses headers) and run `page_checks.py --file fetched-page.html --base-url <url>`. Never repeat the header's value in the report. |
+| JavaScript-rendered content (empty body in HTML) | Save the rendered HTML with `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run fetch_page.py <url> --render auto --output fetched-page.html --overwrite` and re-run `page_checks.py --file fetched-page.html --base-url <url>`. If Chromium is unavailable, analyze the available HTML and note that client-rendered content was not checked. |

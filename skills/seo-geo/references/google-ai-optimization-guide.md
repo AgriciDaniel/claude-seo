@@ -1,5 +1,7 @@
 # Google AI Optimization Guide: primary-source synthesis (checked 2026-12-22)
 
+**Contents:** TL;DR; The myth-busting section (most important); Added to the guide by 2026-12-02; The "creating helpful content" companion guide; AI content policy; Forward-looking: agent-friendly pages and WebMCP; How claude-seo treats this guide; Last verified
+
 Google published a dedicated **AI optimization guide** under Search Central
 docs (under the new "Generative AI fundamentals" section; announced via the
 Search Central blog 2026-05-15, doc last updated 2026-12-02). Its position is
@@ -63,7 +65,7 @@ Their example contrasts "7 Tips for First-Time Homebuyers" (commodity) with
 (lived experience).
 
 > **Cross-reference:** the llms.txt myth is independently confirmed by
-> [[llmstxt-evidence]] (Mueller, Illyes, SE Ranking 300k-domain study,
+> `llmstxt-evidence.md` (Mueller, Illyes, SE Ranking 300k-domain study,
 > OtterlyAI server-log audit). Both files must stay aligned.
 
 ## Added to the guide by 2026-12-02
@@ -85,8 +87,10 @@ https://developers.google.com/search/docs/fundamentals/creating-helpful-content
 
 Key actionable test: **Who / How / Why**:
 
-- **Who** created it: bylines expected where readers expect them; author
-  background pages required for YMYL.
+- **Who** created it: Google "strongly encourage[s]" bylines "where readers
+  might expect it", and asks whether they lead to background about the author.
+  An author page on every YMYL page is our advice, not a Google rule (page read
+  2026-12-23).
 - **How** it was created: especially for AI-assisted content; disclose
   process where readers would reasonably ask.
 - **Why** it exists: "to help people," not "to attract search clicks."

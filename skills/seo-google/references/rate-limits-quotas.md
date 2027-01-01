@@ -4,18 +4,19 @@
 
 | API | Per-Minute | Per-Day | Cost | Auth Type | Scope |
 |-----|-----------|---------|------|-----------|-------|
-| GSC Search Analytics | 1,200 QPM/user, 1,200 QPM/site | 30M QPD/project | Free | Service Account | Per user + per site |
-| GSC URL Inspection | 600 QPM/site | 2,000 QPD/site | Free | Service Account | Per site |
-| GSC Sitemaps | Standard | Standard | Free | Service Account | Per site |
+| GSC Search Analytics | 1,200 QPM/user, 1,200 QPM/site | 30M QPD/project | Free | OAuth / Service Account / gcloud | Per user + per site |
+| GSC URL Inspection | 600 QPM/site | 2,000 QPD/site | Free | OAuth / Service Account / gcloud | Per site |
+| GSC Sitemaps | Standard | Standard | Free | OAuth / Service Account / gcloud | Per site |
 | PageSpeed Insights v5 | 240 QPM | 25,000 QPD | Free | API Key | Per project |
 | CrUX API | 150 QPM (shared) | Unlimited | Free | API Key | Per project |
 | CrUX History API | 150 QPM (shared with CrUX) | Unlimited | Free | API Key | Per project |
-| Indexing API | 380 RPM total, 180 read/min | 200 publish/day | Free | Service Account | Per project |
-| GA4 Data API | 10 concurrent | 200,000 tokens per property (see `ga4-data-api.md`) | Free | Service Account | Per property |
+| Indexing API | 380 RPM total, 180 read/min | 200 publish/day | Free | OAuth (`--indexing`) / Service Account | Per project |
+| GA4 Data API | 10 concurrent | 200,000 tokens per property (see `ga4-data-api.md`) | Free | OAuth / Service Account | Per property |
+| Cloud Natural Language | 600 RPM | Per-feature monthly free tier (5K entities/sentiment, 30K classify, 50K moderation; see `nlp-api.md`) | Paid above free tier (billing required) | API Key | Per project |
 | Knowledge Graph | -- | 100,000 QPD (unverified) | Free | API Key | Per project |
 | YouTube Data API | -- | 100 searches, plus 10,000 units for other calls | Free | API Key | Per project |
-| Google Ads Keyword Planner | 60 (1 per second) | 15,000 operations (Basic access) | Free | OAuth | Per customer ID / per project |
-| Web Risk | 6,000 QPM | 100K/month | Free tier | API Key | Per project |
+| Google Ads Keyword Planner | 60 (1 per second) | 15,000 operations (Basic access) | Free | OAuth (`--ads`) | Per customer ID / per project |
+| Web Risk | 6,000 QPM | 100K/month | Free tier (billing required) | API Key | Per project |
 
 **Key distinction:** "Per site" quotas are scoped to a specific GSC property. "Per project" quotas are shared across all properties in a GCP project. "Per user" quotas are per authenticated user (service account).
 
@@ -42,7 +43,7 @@ Add random jitter (0-500ms) to each wait to avoid thundering herd.
 | 401 | Unauthorized | Service Account APIs | Refresh credentials |
 | 403 | Forbidden | GSC, GA4, Indexing | Check permissions (service account access) |
 | 404 | Not found | CrUX, GSC | Insufficient traffic (CrUX) or invalid property (GSC) |
-| 429 | Rate limited | All | Backoff and retry. Check Retry-After header. |
+| 429 | Rate limited | All but YouTube | Backoff and retry. Check Retry-After header. YouTube answers 403 `quotaExceeded` when the daily quota is spent: do not retry before midnight Pacific Time |
 | 500 | Server error | All | Retry with backoff |
 | 503 | Service unavailable | All | Retry with backoff |
 
@@ -64,10 +65,10 @@ The CrUX API and CrUX History API share the same 150 QPM quota per project. Plan
 ## Cost Summary
 
 **The APIs used by seo-google are free** at normal usage levels. No billing is required for:
-- PSI, CrUX, CrUX History (API key, unlimited free)
-- GSC (service account, 30M QPD)
-- Indexing API (service account, 200 publish/day)
-- GA4 Data API (service account)
+- PSI (API key, 25,000 QPD free) and CrUX / CrUX History (API key, 150 QPM shared)
+- GSC (OAuth, Service Account, or gcloud; 30M QPD)
+- Indexing API (OAuth `--indexing` or Service Account; 200 publish/day)
+- GA4 Data API (OAuth or Service Account)
 - Knowledge Graph (API key)
 - YouTube Data API (API key)
 

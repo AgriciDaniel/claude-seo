@@ -8,7 +8,7 @@ Usage:
     python parse_html.py --url https://example.com --probe-images --json
 
 Output keys (JSON):
-    title, meta_description, meta_robots, canonical
+    title, meta_description, meta_robots, meta_googlebot (when present), canonical
                           canonical is resolved against the document base
                           when available; empty or malformed values are kept
     h1, h2, h3            heading texts per level (plus h1_suspicious and so
@@ -87,9 +87,13 @@ import os
 import re
 import stat
 import sys
+import threading
 import time
+from collections import defaultdict, deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Any, Optional
 from urllib.parse import urldefrag, urljoin, urlparse
+from weakref import WeakValueDictionary
 
 try:
     from bs4 import BeautifulSoup, Comment, Tag
@@ -312,6 +316,61 @@ def _origin_key(url: Optional[str]) -> tuple:
     return (scheme, (parts.hostname or "").lower().rstrip("."), port)
 
 
+# url_safety pins DNS by replacing the process-wide resolver and rejects
+# overlapping pins. Serialize through response headers, then stream in parallel.
+_pinned_transport = threading.Lock()
+
+
+def _host_key(url: str) -> str:
+    try:
+        parsed = urlparse(url if "://" in url else "//" + url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        return host.encode("idna").decode("ascii")
+    except ValueError:
+        return ""
+
+
+_host_locks = WeakValueDictionary()
+_host_lock_guard = threading.Lock()
+
+
+def _host_job(host, work, url):
+    # Separate batches in this process can share a host. Keep only active locks.
+    with _host_lock_guard:
+        lock = _host_locks.setdefault(host, threading.Lock())
+    with lock:
+        return work(url)
+
+
+def _map_by_host(urls, work, workers, finish=None):
+    """Dispatch one URL per host at a time and collect by original position.
+
+    Keep at most one pending result per worker. The coordinator can consume
+    a body in finish() before the next download takes its place.
+    """
+    groups = defaultdict(deque)
+    for index, url in enumerate(urls):
+        groups[_host_key(url)].append((index, url))
+    ready = deque(groups)
+    results = [None] * len(urls)
+    pending = {}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while ready or pending:
+            while ready and len(pending) < workers:
+                host = ready.popleft()
+                index, url = groups[host].popleft()
+                pending[pool.submit(_host_job, host, work, url)] = host, index
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            while done:
+                future = done.pop()
+                host, index = pending.pop(future)
+                results[index] = finish(future.result()) if finish else future.result()
+                del future
+                if groups[host]:
+                    ready.append(host)
+    return results
+
+
 def probe_image_format(
     src: str, timeout: int = 15, base_url: Optional[str] = None
 ) -> dict:
@@ -351,19 +410,25 @@ def probe_image_format(
     )
 
     try:
-        resp = safe_requests_get(
-            src,
-            timeout=timeout,
-            allow_redirects=True,
-            stream=True,
-            headers={"Accept": IMAGE_ACCEPT, "Accept-Encoding": "identity"},
-            public_only=not same_origin,
-        )
+        with _pinned_transport:
+            deadline = time.monotonic() + timeout
+            resp = safe_requests_get(
+                src,
+                timeout=timeout,
+                allow_redirects=True,
+                stream=True,
+                headers={"Accept": IMAGE_ACCEPT, "Accept-Encoding": "identity"},
+                public_only=not same_origin,
+            )
         try:
             if resp.status_code >= 400:
                 result["probe_error"] = f"HTTP {resp.status_code}"
                 return result
-            head = next(resp.iter_content(_SNIFF_BYTES), b"")
+            head = b""
+            for chunk in resp.iter_content(_SNIFF_BYTES):
+                head += chunk[:_SNIFF_BYTES - len(head)]
+                if len(head) >= _SNIFF_BYTES or _sniff_image_format(head) or time.monotonic() >= deadline:
+                    break
             content_type = resp.headers.get("Content-Type", "").split(";")[0].strip().lower()
             result["served_format"] = (
                 _sniff_image_format(head) or _CONTENT_TYPE_FORMATS.get(content_type)
@@ -398,7 +463,13 @@ def probe_images(
     is only a placeholder. ``probed_src`` records the URL that was asked for.
     """
     cache: dict = {}
-    probes = 0
+    probes = []
+
+    def probe(src):
+        if base_url is not None:
+            return probe_image_format(src, timeout=timeout, base_url=base_url)
+        return probe_image_format(src, timeout=timeout)
+
     for image in images:
         src = image.get("resolved_src") or image.get("src", "")
         if src not in cache:
@@ -406,22 +477,22 @@ def probe_images(
                 is_web_url = urlparse(src).scheme in ("http", "https") if src else False
             except ValueError:
                 is_web_url = False
-            if is_web_url and probes >= limit:
+            if is_web_url and len(probes) >= limit:
                 cache[src] = {
                     "served_format": None,
                     "served_bytes": None,
                     "negotiated": False,
                     "probe_error": f"skipped: probe limit of {limit} images reached",
                 }
+            elif is_web_url:
+                probes.append(src)
+                cache[src] = None
             else:
-                # Count web probes on both paths: the CLI always passes base_url,
-                # so skipping the count there would leave the limit unenforced.
-                if is_web_url:
-                    probes += 1
-                if base_url is not None:
-                    cache[src] = probe_image_format(src, timeout=timeout, base_url=base_url)
-                else:
-                    cache[src] = probe_image_format(src, timeout=timeout)
+                cache[src] = probe(src)
+
+    cache.update(zip(probes, _map_by_host(probes, probe, 6)))
+    for image in images:
+        src = image.get("resolved_src") or image.get("src", "")
         image.update(cache[src])
         image["probed_src"] = src
     return images
@@ -1608,6 +1679,7 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
 
     # Meta tags
     robots_directives = []
+    googlebot_directives = []
     for meta in soup.find_all("meta"):
         name = _attr_text(meta, "name").strip().lower()
         property_attr = _attr_text(meta, "property").strip().lower()
@@ -1621,6 +1693,8 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
                 result["meta_description"] = cleaned_desc
         elif name == "robots":
             robots_directives.append(strip_unsafe_text_chars(content))
+        elif name == "googlebot":  # googlebot-news, -image and -video do not govern Search
+            googlebot_directives.append(strip_unsafe_text_chars(content))
 
         # Open Graph
         if property_attr.startswith("og:"):
@@ -1634,6 +1708,9 @@ def parse_html(html: str, base_url: Optional[str] = None) -> dict:
         # Separate generic robots tags combine. A later permissive or empty
         # tag cannot erase an earlier noindex/nofollow restriction.
         result["meta_robots"] = ", ".join(value for value in robots_directives if value)
+    if googlebot_directives:
+        # Keep crawler-specific restrictions out of generic backlink checks.
+        result["meta_googlebot"] = ", ".join(value for value in googlebot_directives if value)
 
     # Canonical
     canonical = next(

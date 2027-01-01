@@ -13,7 +13,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -587,7 +587,8 @@ def test_seo_updates_schema_and_order_are_enforced() -> None:
 
     verified = date.fromisoformat(data["last_verified"])
     assert verified >= date.fromisoformat(dates[-1])
-    assert verified <= date.today()
+    # Where the day begins first it is up to 14 hours ahead of UTC, the clock of the CI machines.
+    assert verified <= (datetime.now(timezone.utc) + timedelta(hours=14)).date()
 
 
 def test_seo_updates_primary_ledger_does_not_embed_third_party_sources() -> None:

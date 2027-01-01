@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Core Web Vitals Thresholds (December 2026)
 
+**Contents:** Current Metrics; Key Facts; LCP Subparts (January 2025 CrUX release, published February 11, 2025); Soft Navigations API & CrUX Experimental Metrics (Chrome 151+, Oct-Nov 2026); Measurement Sources; Common Bottlenecks; Optimization Priority; Tools; Performance Tooling Updates (2025-2026)
+
 ## Current Metrics
 
 | Metric | Good | Needs Improvement | Poor |
@@ -102,7 +104,7 @@ October 2026 dataset (published 2026-11-11)
 
 # Raw PageSpeed Insights API call (replace YOUR_API_KEY with your key)
 curl -H "X-Goog-Api-Key: YOUR_API_KEY" \
-  "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=URL"
+  "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=URL&strategy=mobile"
 
 # Local Lighthouse (guarded bundled wrapper: runs a pinned Lighthouse and routes Chromium through url_safety.py + browser_proxy.py)
 "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run lighthouse_agentic.py URL --local --categories performance,seo,accessibility,best-practices

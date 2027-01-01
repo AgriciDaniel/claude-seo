@@ -24,6 +24,7 @@ import re
 import sys
 import warnings
 from datetime import datetime
+from functools import lru_cache
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -57,6 +58,7 @@ _audit_score = getattr(_validate_audit_mod, "audit_score", None)
 _is_live_assistant_visibility_source = getattr(
     _validate_audit_mod, "is_live_assistant_visibility_source", None
 )
+_measured_ranking = getattr(_validate_audit_mod, "measured_ranking", None)
 FIX_KIT_LIST_KEYS = tuple(
     getattr(_validate_audit_mod, "FIX_KIT_LIST_KEYS", _DEFAULT_FIX_KIT_LIST_KEYS)
 )
@@ -64,37 +66,61 @@ FIX_KIT_PATH_KEYS = tuple(
     getattr(_validate_audit_mod, "FIX_KIT_PATH_KEYS", _DEFAULT_FIX_KIT_PATH_KEYS)
 )
 
-try:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.patches as mpatches
-    import matplotlib.pyplot as plt
-    import numpy as np
-    _CHART_IMPORT_ERROR = None
-except (ImportError, OSError, RuntimeError) as exc:
-    matplotlib = plt = mpatches = np = None
-    _CHART_IMPORT_ERROR = exc
 
-# WeasyPrint prints a multi-line install banner to sys.stdout before raising
-# OSError when native Pango/GObject libraries are missing (for example on fresh
-# macOS/Windows runners). Redirect stdout during import so `--json` CLI output
-# is never corrupted when generating HTML or XLSX reports without WeasyPrint.
-try:
-    with contextlib.redirect_stdout(sys.stderr):
-        from weasyprint import HTML
-    _PDF_IMPORT_ERROR = None
-except (ImportError, OSError) as exc:
-    HTML = None
-    _PDF_IMPORT_ERROR = exc
+@lru_cache(maxsize=1)
+def _chart_dependencies():
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.patches as mpatches
+        import matplotlib.pyplot as plt
+        import numpy as np
+        _setup_matplotlib(plt)
+        error = None
+    except (ImportError, OSError, RuntimeError) as exc:
+        matplotlib = plt = mpatches = np = None
+        error = exc
+    return {"matplotlib": matplotlib, "plt": plt, "mpatches": mpatches,
+            "np": np, "_CHART_IMPORT_ERROR": error}
 
-if HTML is not None:
+
+@lru_cache(maxsize=1)
+def _pdf_dependencies():
+    # WeasyPrint may print a native-library diagnostic before raising.
+    # Keep CLI JSON clean, including on releases without the fetcher classes.
+    URLFetcher = URLFetcherResponse = None
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            from weasyprint.urls import URLFetcher, URLFetcherResponse
-    except (ImportError, OSError):
-        URLFetcher = URLFetcherResponse = None
-else:
-    URLFetcher = URLFetcherResponse = None
+            from weasyprint import HTML
+            try:
+                from weasyprint.urls import URLFetcher, URLFetcherResponse
+            except (ImportError, OSError):
+                URLFetcher = URLFetcherResponse = None
+        error = None
+    except (ImportError, OSError) as exc:
+        HTML = None
+        error = exc
+    return {"HTML": HTML, "URLFetcher": URLFetcher, "URLFetcherResponse": URLFetcherResponse,
+            "_PDF_IMPORT_ERROR": error}
+
+
+_groups = {
+    **dict.fromkeys(("matplotlib", "plt", "mpatches", "np", "_CHART_IMPORT_ERROR"), _chart_dependencies),
+    **dict.fromkeys(("HTML", "URLFetcher", "URLFetcherResponse", "_PDF_IMPORT_ERROR"), _pdf_dependencies),
+}
+
+
+def __getattr__(name):
+    if name not in _groups:
+        raise AttributeError(name)
+    return _groups[name]()[name]
+
+
+def _dep(name):
+    """Internal lookups must respect explicit overrides, including None."""
+    if name in globals():
+        return globals()[name]
+    return __getattr__(name)
 
 
 # ─── Brand Colors ────────────────────────────────────────────────────────────
@@ -239,7 +265,24 @@ def _gsc_row_query(row, key_index: int = 0) -> str:
     keys = _as_list(row.get("keys"))
     if key_index < len(keys) and keys[key_index] is not None and str(keys[key_index]) != "":
         return str(keys[key_index])
+    for name, value in row.items():
+        if name in _GSC_ROW_NOUNS and value is not None and str(value):
+            return str(value)
     return "?"
+
+
+def _gsc_clicks(totals):
+    clicks = _to_number(totals.get("clicks"))
+    return f"{round(clicks):,}" if clicks is not None else "N/A"
+
+
+def _gsc_ctr(gsc, row):
+    """Raw API CTR is a fraction. Script exports use percentage points."""
+    ctr = row.get("ctr")
+    if not isinstance(ctr, (int, float)) or isinstance(ctr, bool) or not _xlsx_number_ok(ctr):
+        return str(ctr) if ctr is not None else ""
+    normalized = "row_count" in gsc or any(name in row for name in _GSC_ROW_NOUNS)
+    return f"{ctr:.2f}%" if normalized else f"{ctr:.2%}"
 
 
 # Search Console dimension -> (one, many) as a reader would name the rows.
@@ -298,6 +341,24 @@ def _mobile_pagespeed(data):
         return {}
     mobile = data.get("mobile", data)
     return mobile if isinstance(mobile, dict) else {}
+
+
+def _lighthouse_scores(mobile):
+    """Convert unmarked legacy fractions to points without changing native scores."""
+    scores = _as_dict(mobile.get("lighthouse_scores"))
+    native_scores = mobile.get("strategy") in ("mobile", "desktop")
+    if native_scores:
+        return scores
+    result = {}
+    for name, value in scores.items():
+        number = _to_number(value)
+        result[name] = round(number * 100) if number is not None and 0 <= number <= 1 else value
+    return result
+
+
+def _crux_values(metric):
+    return (metric.get("p75", metric.get("percentile_p75")),
+            metric.get("rating", metric.get("category")))
 
 
 def _score_color(score):
@@ -458,7 +519,7 @@ def _has_report_metrics(data) -> bool:
     """Return True when the payload contains at least one concrete metric or audit finding."""
     data = _as_dict(data)
     mobile = _mobile_pagespeed(data)
-    scores = _as_dict(mobile.get("lighthouse_scores"))
+    scores = _lighthouse_scores(mobile)
     if any(_to_number(v) is not None for v in scores.values()):
         return True
     if any(mobile.get(k) for k in ("lab_metrics", "failed_audits", "seo_audits",
@@ -498,13 +559,13 @@ def _date_range_overlaps(start_date: str, end_date: str, overlap_start: str, ove
 
 
 def _gsc_anomaly_warning(gsc_data: dict) -> str:
-    """The data errors gsc_query.py found for this report and period, joined.
+    """The data errors and unfinished days gsc_query.py found for this report, joined.
 
     Older exports have no ``warnings``; for them the one error known then is
     checked against the dates.
     """
     warnings = [w for w in _as_list(_as_dict(gsc_data).get("warnings"))
-                if isinstance(w, str) and "logging error" in w]
+                if isinstance(w, str) and ("logging error" in w or "still being collected" in w)]
     if warnings:
         return " ".join(warnings)
     dr = _as_dict(_as_dict(gsc_data).get("date_range"))
@@ -524,7 +585,7 @@ def _gsc_totals_incomplete(gsc_data: dict) -> bool:
 
 # ─── Chart Setup ─────────────────────────────────────────────────────────────
 
-def _setup_matplotlib():
+def _setup_matplotlib(plt):
     """Configure matplotlib for professional chart output."""
     plt.rcParams.update({
         "font.family": "serif",
@@ -541,17 +602,15 @@ def _setup_matplotlib():
     })
 
 
-if plt is not None:
-    _setup_matplotlib()
-
-
-def _require_chart_dependencies() -> None:
+def _require_chart_dependencies():
     """Raise a runtime error only when a requested report needs charts."""
+    plt, np = _dep("plt"), _dep("np")
     if plt is None or np is None:
         raise RuntimeError(
             "matplotlib and numpy are required for chart generation. "
             "Install the report dependencies from requirements.txt."
-        ) from _CHART_IMPORT_ERROR
+        ) from _dep("_CHART_IMPORT_ERROR")
+    return plt, np
 
 
 # ─── Chart Functions ─────────────────────────────────────────────────────────
@@ -596,6 +655,7 @@ def _draw_chart(chart_func, data, output_dir, skipped=None):
     try:
         return chart_func(data, output_dir)
     except Exception as exc:
+        plt, np = _dep("plt"), _dep("np")
         if plt is None or np is None:
             raise
         plt.close("all")
@@ -611,7 +671,7 @@ def _draw_chart(chart_func, data, output_dir, skipped=None):
 
 def chart_lighthouse_gauges(data: dict, output_dir: Path) -> str:
     """Generate 2x2 Lighthouse score semi-circle gauges."""
-    scores = _as_dict(_as_dict(data).get("lighthouse_scores"))
+    scores = _lighthouse_scores(_as_dict(data))
     if not scores:
         return ""
     categories = [
@@ -623,7 +683,7 @@ def chart_lighthouse_gauges(data: dict, output_dir: Path) -> str:
     parsed = [(key, label, _to_number(scores.get(key))) for key, label in categories]
     if not any(val is not None for _, _, val in parsed):
         return ""
-    _require_chart_dependencies()
+    plt, np = _require_chart_dependencies()
 
     fig, axes = plt.subplots(2, 2, figsize=(8, 4.2), subplot_kw={"projection": "polar"})
 
@@ -682,7 +742,7 @@ def chart_cwv_distributions(data: dict, output_dir: Path) -> str:
 
     if not labels:
         return ""
-    _require_chart_dependencies()
+    plt, _ = _require_chart_dependencies()
 
     fig, ax = plt.subplots(figsize=(8, max(2.5, len(labels) * 0.7)))
     y = range(len(labels))
@@ -733,7 +793,7 @@ def chart_cwv_timeline(data: dict, output_dir: Path) -> str:
     available = [m for m in cwv_metrics if isinstance(metrics.get(m), dict)]
     if not available:
         return ""
-    _require_chart_dependencies()
+    plt, _ = _require_chart_dependencies()
 
     fig, axes = plt.subplots(len(available), 1, figsize=(10, 3 * len(available)), sharex=True)
     if len(available) == 1:
@@ -800,7 +860,7 @@ def chart_top_queries(data: dict, output_dir: Path) -> str:
     max_imp = max(impressions) if impressions else 0.0
     if max_imp < 3:
         return ""
-    _require_chart_dependencies()
+    plt, _ = _require_chart_dependencies()
 
     fig, ax = plt.subplots(figsize=(7.5, max(2.2, len(labels) * 0.34)))
     y = range(len(labels))
@@ -856,7 +916,7 @@ def chart_index_status(data: dict, output_dir: Path) -> str:
 
     if not sizes:
         return ""
-    _require_chart_dependencies()
+    plt, _ = _require_chart_dependencies()
 
     fig, ax = plt.subplots(figsize=(4.5, 3.5))
     ax.pie(
@@ -2923,7 +2983,7 @@ def _build_cover_fallback_panel(data, categories, meta_items, accent_color="#1e3
 
     if not bars:
         mobile = _mobile_pagespeed(data)
-        lh = _as_dict(mobile.get("lighthouse_scores"))
+        lh = _lighthouse_scores(mobile)
         for key, lbl in (
             ("performance", "Performance"),
             ("accessibility", "Accessibility"),
@@ -3842,6 +3902,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
     ]
     total_weight = 0.0
     total_weighted = 0.0
+    total_findings = 0
     any_weight = False
     for idx, cat in enumerate(cats, 1):
         name = str(cat.get("name", f"Category {idx}"))
@@ -3860,6 +3921,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
         cls = "status-pass" if score >= 80 else ("status-warn" if score >= 50 else "status-fail")
         status_label = "Good" if score >= 80 else ("Needs Work" if score >= 50 else "Poor")
         finding_count = len(_coerce_items(cat.get("findings")))
+        total_findings += finding_count
         lines.append(
             f'      <tr><td>{escape(name)}</td><td class="num {cls}">{score:g}/100</td>'
             f'<td class="num">{weight_str}</td><td class="num">{weighted_str}</td>'
@@ -3875,6 +3937,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
         weight = _category_weight_pct(cat, is_fraction_scale=use_fraction) if cat else None
         weight_str = f"{weight:g}%" if weight is not None else "n/a"
         finding_count = len(_coerce_items(cat.get("findings"))) if cat else 0
+        total_findings += finding_count
         lines.append(
             f'      <tr><td>{escape(name)}</td><td class="num">Not measured</td>'
             f'<td class="num">{weight_str}</td><td class="num">n/a</td>'
@@ -3892,7 +3955,7 @@ def _build_weighted_score_table(categories, summary=None) -> str:
             f'<td class="num"><strong>{total_weight:g}%</strong></td>'
             f'<td class="num"><strong>{total_weighted:.1f}</strong></td>'
             f'<td class="{overall_cls}"><strong>Summary</strong></td>'
-            f'<td class="num"><strong>{sum(len(_coerce_items(c.get("findings"))) for c in cats)}</strong></td></tr>'
+            f'<td class="num"><strong>{total_findings}</strong></td></tr>'
         )
     lines.append('    </tbody>')
     lines.append('  </table>')
@@ -4209,7 +4272,7 @@ def _build_executive_summary(
         cards.append(("health", health_disp, health_label, _audit_score_color(health_num)))
 
     mobile = _mobile_pagespeed(data)
-    mobile_scores = _as_dict(mobile.get("lighthouse_scores"))
+    mobile_scores = _lighthouse_scores(mobile)
     perf_score = mobile_scores.get("performance")
     if perf_score is not None:
         perf_num = _to_number(perf_score)
@@ -4227,10 +4290,10 @@ def _build_executive_summary(
     if gsc_totals:
         accent = _sanitize_hex_color(accent_color, default=BRAND["primary"])
         partial_totals = _gsc_totals_incomplete(gsc)
-        clicks = int(round(_to_number(gsc_totals.get("clicks"), 0.0)))
+        clicks = _gsc_clicks(gsc_totals)
         clicks_label = "Clicks in Returned Rows" if partial_totals else "Total Clicks"
         ai_suffix = _gsc_ai_suffix(gsc)
-        cards.append(("clicks", f"{clicks:,}", clicks_label + ai_suffix, accent))
+        cards.append(("clicks", clicks, clicks_label + ai_suffix, accent))
         impr = int(round(_to_number(gsc_totals.get("impressions"), 0.0)))
         impr_label = "Impressions in Returned Rows" if partial_totals else "Impressions"
         cards.append(("impr", f"{impr:,}", impr_label + ai_suffix, BRAND["secondary"]))
@@ -4376,7 +4439,7 @@ def _build_cwv_section(psi_data, crux_data, chart_paths, history_data=None, sect
     lines.append(f'      <div class="section-header-title"><h2>{section_num}. Core Web Vitals &amp; Performance</h2></div>')
 
     mobile = _mobile_pagespeed(psi_data)
-    scores = _as_dict(mobile.get("lighthouse_scores"))
+    scores = _lighthouse_scores(mobile)
     perf = scores.get("performance")
     if perf is not None:
         perf_num = _to_number(perf)
@@ -4495,10 +4558,10 @@ def _build_cwv_section(psi_data, crux_data, chart_paths, history_data=None, sect
         lines.append('    <tbody>')
         for name, m in crux_metrics.items():
             m = _as_dict(m)
-            rating = m.get("rating", "?")
+            p75_raw, rating = _crux_values(m)
+            rating = rating or "?"
             dist = _as_dict(m.get("distribution"))
             unit = m.get("unit", "")
-            p75_raw = m.get("p75")
             p75_num = _to_number(p75_raw)
             if p75_raw is None:
                 display_val = "N/A"
@@ -4716,8 +4779,7 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
                          f'with <strong>{impr_total:,}</strong> total impressions during this period.</p>')
         lines.append('')
 
-        clicks_num = int(round(_to_number(totals.get("clicks"), 0.0)))
-        clicks_val = f'{clicks_num:,}'
+        clicks_val = _gsc_clicks(totals)
         impr_val = f'{impr_total:,}'
         ctr_val = f'{totals.get("ctr", 0)}%'
         rows_val = str(gsc_data.get("row_count", 0))
@@ -4770,12 +4832,11 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
             imp_disp = f"{int(round(imp_num)):,}" if imp_num is not None else "N/A"
             clk_raw = r.get("clicks")
             clk_disp = "0" if clk_raw is None else str(clk_raw)
-            ctr_raw = r.get("ctr")
-            ctr_disp = "0" if ctr_raw is None else str(ctr_raw)
+            ctr_disp = _gsc_ctr(gsc_data, r) or "N/A"
             lines.append(f'      <tr><td class="num">{i}</td><td>{escape(query)}</td>'
                          f'<td class="num">{escape(clk_disp)}</td>'
                          f'<td class="num">{imp_disp}</td>')
-            lines.append(f'      <td class="num">{escape(ctr_disp)}%</td>'
+            lines.append(f'      <td class="num">{escape(ctr_disp)}</td>'
                          f'<td class="num {pos_cls}">{pos_disp}</td></tr>')
         lines.append('    </tbody>')
         lines.append('  </table>')
@@ -4832,6 +4893,20 @@ def _build_gsc_section(gsc_data, chart_paths, section_num=3, fig_start=1):
                  'Data available for ~16 months.</p>')
     lines.append('</div>')
     return "\n".join(lines), fig_counter[0]
+
+
+def _inspection_row(item):
+    """Read one normalized inspection or a raw URL Inspection response."""
+    result = _as_dict(item.get("inspectionResult")) or item
+    idx = _as_dict(item.get("index_status")) or _as_dict(result.get("indexStatusResult"))
+    return (
+        item.get("url", result.get("inspectedUrl", "")),
+        item.get("verdict") or idx.get("verdict") or ("ERROR" if item.get("error") else ""),
+        idx.get("coverage_state", idx.get("coverageState", item.get("error", ""))),
+        idx.get("indexing_state", idx.get("indexingState", "")),
+        idx.get("crawled_as", idx.get("crawledAs", "")),
+        idx.get("last_crawl_time", idx.get("lastCrawlTime", "")),
+    )
 
 
 def _build_indexation_section(inspect_data, chart_paths, section_num=4, fig_start=1):
@@ -4911,15 +4986,13 @@ def _build_indexation_section(inspect_data, chart_paths, section_num=4, fig_star
         lines.append('    </thead>')
         lines.append('    <tbody>')
         for r in results:
-            verdict = r.get("verdict") or ("ERROR" if r.get("error") else "?")
+            url_display, verdict, cov, _, _, crawl = _inspection_row(r)
+            url_display = url_display or "?"
+            verdict = verdict or "?"
+            cov = cov or "N/A"
             cls = ("status-pass" if verdict == "PASS"
                    else ("status-fail" if verdict == "FAIL" else ""))
-            idx = _as_dict(r.get("index_status"))
-            cov = idx.get("coverage_state", r.get("error", "N/A"))
-            crawl = idx.get("last_crawl_time", "N/A")
-            if crawl and crawl != "N/A":
-                crawl = str(crawl)[:10]
-            url_display = r.get("url", "?")
+            crawl = str(crawl)[:10] if crawl else "N/A"
             lines.append(f'      <tr><td style="font-size:8pt;">'
                          f'{escape(str(url_display))}</td>')
             lines.append(f'      <td class="{cls}">{escape(str(verdict))}</td>'
@@ -4969,7 +5042,7 @@ def _build_recommendations(data, section_num=5, report_type="full"):
     item_num = 0
     critical_items = []
     mobile = _mobile_pagespeed(data)
-    mobile_scores = _as_dict(mobile.get("lighthouse_scores"))
+    mobile_scores = _lighthouse_scores(mobile)
 
     perf_num = _to_number(mobile_scores.get("performance"))
     if perf_num is not None and perf_num < 50:
@@ -5389,6 +5462,28 @@ def _build_paa_coverage_svg(items, accent_color="#1e3a5f") -> str:
     return "\n".join(parts)
 
 
+def _ranking_text(item, section):
+    """Measured Google ranking of a keyword row. Any other value comes with its source or the reason it is left out.
+
+    Must work without validate_audit_data.py, because --skip-validation does.
+    """
+    section_source = section.get("data_source") or section.get("source")
+    rank = _measured_ranking(item, section_source) if callable(_measured_ranking) else None
+    if rank is not None:
+        return rank
+    value = next((item[f] for f in ("current_ranking", "current_position", "position", "rank")
+                  if str(item.get(f, "")).strip().lower() not in ("", "none", "not measured")), None)
+    if value is None:
+        return "Not measured"
+    source = str(item.get("data_source") or item.get("source") or section_source or "none named").strip()
+    if re.search(r"(?i)web[\s_-]*search", f"{value} {source} {item.get('source_type')}"):
+        return "Not measured (value left out: a WebSearch position is not a Google ranking)"
+    for label in (source, str(item.get("source_type") or "")):
+        if re.search(r"(?i)estimat|unmeasured|autocomplete|inferred|onsite_ngram", label):
+            return f"Not measured (value left out: {label} does not measure rankings)"
+    return f"{value} (source not verified: {source})"
+
+
 def _build_keyword_opportunities_section(data, section_num, accent_color="#1e3a5f"):
     """Build Keyword Opportunities section with data-source banner and table."""
     raw = _as_dict(data).get("keyword_opportunities")
@@ -5439,9 +5534,7 @@ def _build_keyword_opportunities_section(data, section_num, accent_color="#1e3a5
             )
             opp = (it.get("opportunity") if it.get("opportunity") is not None
                    else it.get("priority") or it.get("opportunity_score") or it.get("volume") or "-")
-            rank = it.get("current_ranking")
-            if rank is None:
-                rank = it.get("position") if it.get("position") is not None else it.get("rank", "Not ranking")
+            rank = _ranking_text(it, meta)
             action = it.get("recommended_action") or it.get("action") or it.get("recommendation") or "-"
             target_url = it.get("target_url") or it.get("url") or ""
             action_html = escape(str(action))
@@ -7190,6 +7283,8 @@ def _make_report_url_fetcher(allowed_files):
         with open(real, "rb") as fh:
             return fh.read(), _REPORT_RESOURCE_TYPES[Path(real).suffix.lower()]
 
+    URLFetcher = _dep("URLFetcher")
+    URLFetcherResponse = _dep("URLFetcherResponse")
     if URLFetcher is None or URLFetcherResponse is None:
         # Older WeasyPrint releases take a plain function that returns a dict.
         def _legacy_fetcher(url, *args, **kwargs):
@@ -7431,7 +7526,7 @@ def generate_report(
     # --- CWV-AUDIT report ---
     if report_type == "cwv-audit":
         mobile = _mobile_pagespeed(data)
-        perf_score = _as_dict(mobile.get("lighthouse_scores")).get("performance")
+        perf_score = _lighthouse_scores(mobile).get("performance")
 
         sections.append(_build_title_page(
             domain, "Core Web Vitals Audit",
@@ -7483,13 +7578,12 @@ def generate_report(
     # --- GSC-PERFORMANCE report ---
     elif report_type == "gsc-performance":
         gsc = _as_dict(data.get("gsc")) or data
-        clicks = int(round(_to_number(_as_dict(gsc.get("totals")).get("clicks"), 0.0)))
         gsc_one, gsc_many, _ = _gsc_row_nouns(gsc)
 
         sections.append(_build_title_page(
             domain, "Search Console Performance",
             "Google Search Analytics Report",
-            score=f"{clicks:,}",
+            score=_gsc_clicks(_as_dict(gsc.get("totals"))),
             score_label=("Clicks in Returned Rows" if _gsc_totals_incomplete(gsc)
                          else "Total Clicks") + _gsc_ai_suffix(gsc),
             meta_items=[cover_date, "Google Search Console API"],
@@ -7533,7 +7627,14 @@ def generate_report(
 
     # --- INDEXATION report ---
     elif report_type == "indexation":
-        inspect = _as_dict(data.get("inspection")) or data
+        inspect = _as_dict(data.get("inspection"))
+        # A full audit keeps its own summary. In raw gsc_inspect.py output
+        # "summary" counts verdicts, so that output is wrapped instead.
+        is_audit = (bool(inspect) or bool(data.get("categories"))
+                    or "health_score" in _as_dict(data.get("summary")))
+        if not is_audit:
+            inspect = data
+        inspection_data = data if is_audit else {"inspection": data}
         total_raw = inspect.get("total")
         total_num = _to_number(total_raw)
         total_disp = f"{total_num:g}" if total_num is not None else ("N/A" if total_raw is None else str(total_raw))
@@ -7569,13 +7670,13 @@ def generate_report(
         ]
         sections.append(_build_toc(toc_sections))
         sections.append(_build_executive_summary(
-            domain, timestamp, data, report_type,
+            domain, timestamp, inspection_data, report_type,
             accent_color=resolved_accent, skip_validation=skip_validation,
         ))
 
         idx_html, fig_num = _build_indexation_section(inspect, chart_paths, section_num=2)
         sections.append(idx_html)
-        sections.append(_build_recommendations(data, section_num=3, report_type=report_type))
+        sections.append(_build_recommendations(inspection_data, section_num=3, report_type=report_type))
         sections.append(_build_methodology_footer(
             domain, timestamp, section_num=4, prepared_by=resolved_prepared_by
         ))
@@ -7583,7 +7684,7 @@ def generate_report(
     # --- FULL report ---
     elif report_type == "full":
         mobile = _mobile_pagespeed(data)
-        perf_score = _as_dict(mobile.get("lighthouse_scores")).get("performance")
+        perf_score = _lighthouse_scores(mobile).get("performance")
         summary = _as_dict(data.get("summary"))
         health_score = summary.get("health_score")
         display_score = health_score if health_score is not None else perf_score
@@ -7861,24 +7962,6 @@ def generate_report(
     toolbar_html = _build_workbench_toolbar(domain, _as_list(data.get("categories")), storage_key=storage_key)
     script_html = _build_workbench_script()
 
-    _start_tag = "<script>"
-    _end_tag = "</script>"
-    _i0 = script_html.find(_start_tag)
-    _i1 = script_html.find(_end_tag, _i0 + len(_start_tag)) if _i0 != -1 else -1
-    if _i0 != -1 and _i1 != -1:
-        script_body = script_html[_i0 + len(_start_tag) : _i1]
-    else:
-        script_body = ""
-    script_sha256 = base64.b64encode(
-        hashlib.sha256(script_body.encode("utf-8")).digest()
-    ).decode("ascii")
-
-    csp_meta = (
-        '<meta http-equiv="Content-Security-Policy" '
-        f'content="default-src \'none\'; style-src \'unsafe-inline\'; '
-        f'script-src \'sha256-{script_sha256}\'; img-src data:;">\n'
-    )
-
     allowed_files = [(p, charts_dir) for p in chart_paths.values()]
     allowed_files.append((GOOGLE_LOGO_PATH, GOOGLE_LOGO_PATH.parent))
     screenshots_dir = output_dir / "screenshots"
@@ -7919,9 +8002,8 @@ def generate_report(
             '</div>\n'
         )
 
-    def _assemble_document(body_parts, include_csp: bool) -> str:
+    def _assemble_document(body_parts, csp_line="") -> str:
         body = "\n".join(body_parts)
-        csp_line = csp_meta if include_csp else ""
         doc = (
             f'<!DOCTYPE html>\n'
             f'<html lang="en">\n'
@@ -7947,14 +8029,6 @@ def generate_report(
         # A lone surrogate from the input JSON cannot be written as UTF-8.
         return doc.encode("utf-8", "replace").decode("utf-8")
 
-    html_pdf_content = _assemble_document(sections, include_csp=False)
-    html_standalone_content = _inline_verified_png_assets(
-        _assemble_document(
-            standalone_sections if standalone_sections is not None else sections,
-            include_csp=True,
-        )
-    )
-
     # --- Write Output Files ---
 
     safe_domain = _safe_filename_part(domain)
@@ -7963,6 +8037,31 @@ def generate_report(
 
     html_review = None
     if output_format in ("html", "both", "all"):
+        _start_tag = "<script>"
+        _end_tag = "</script>"
+        _i0 = script_html.find(_start_tag)
+        _i1 = script_html.find(_end_tag, _i0 + len(_start_tag)) if _i0 != -1 else -1
+        if _i0 != -1 and _i1 != -1:
+            script_body = script_html[_i0 + len(_start_tag) : _i1]
+        else:
+            script_body = ""
+        script_sha256 = base64.b64encode(
+            hashlib.sha256(script_body.encode("utf-8")).digest()
+        ).decode("ascii")
+
+        csp_meta = (
+            '<meta http-equiv="Content-Security-Policy" '
+            f'content="default-src \'none\'; style-src \'unsafe-inline\'; '
+            f'script-src \'sha256-{script_sha256}\'; img-src data:;">\n'
+        )
+
+        html_standalone_content = _inline_verified_png_assets(
+            _assemble_document(
+                standalone_sections if standalone_sections is not None else sections,
+                csp_line=csp_meta,
+            )
+        )
+
         html_path = output_dir / f"{base_name}.html"
         try:
             with open(html_path, "w", encoding="utf-8") as f:
@@ -7975,12 +8074,14 @@ def generate_report(
             result["error"] = f"HTML report could not be written: {e}"
 
     if output_format in ("pdf", "both", "all"):
+        HTML = _dep("HTML")
         if HTML is None:
             pdf_error = _pdf_dependency_error()
             result["error"] = f'{result["error"]}; {pdf_error}' if result["error"] else pdf_error
         else:
             pdf_path = output_dir / f"{base_name}.pdf"
             try:
+                html_pdf_content = _assemble_document(sections)
                 HTML(
                     string=html_pdf_content,
                     url_fetcher=_make_report_url_fetcher(allowed_files),
@@ -8025,7 +8126,8 @@ def _pdf_dependency_error() -> str:
     names the cause instead of only pointing at requirements.txt.
     """
     message = "weasyprint is required for PDF generation."
-    if isinstance(_PDF_IMPORT_ERROR, OSError):
+    error = _dep("_PDF_IMPORT_ERROR")
+    if isinstance(error, OSError):
         if sys.platform == "darwin":
             hint = "Install them with `brew install pango`."
         elif sys.platform == "win32":
@@ -8034,7 +8136,7 @@ def _pdf_dependency_error() -> str:
             hint = "Install them with `sudo apt install libpango-1.0-0 libpangoft2-1.0-0` (or your distro's pango package)."
         message += (
             " WeasyPrint is installed but could not load its system libraries "
-            f"(Pango, GObject). {hint} Details: {_PDF_IMPORT_ERROR}"
+            f"(Pango, GObject). {hint} Details: {error}"
         )
     else:
         message += " Install the report dependencies from requirements.txt."
@@ -8231,7 +8333,7 @@ def _xlsx_append_row(ws, values):
 
     Numbers, booleans and None are written unchanged. Every string is stored
     as a text cell: openpyxl would turn a value starting with "=" into a
-    formula, so the cell type is forced back to string after the append. A
+    formula, so the cell type is forced back to string before the append. A
     string that starts with a formula trigger also gets the quote-prefix
     style flag, which is what a spreadsheet sets for text typed with a
     leading apostrophe, so the text stays inert when the cell is edited and
@@ -8239,7 +8341,11 @@ def _xlsx_append_row(ws, values):
     A number a numeric cell cannot hold (NaN, infinity, an integer beyond
     float range) is written as text.
     """
-    cleaned = []
+    from openpyxl.cell import Cell
+
+    # Worksheet.append assigns the actual row to each supplied Cell, even
+    # after blank rows. Track it directly instead of scanning the worksheet.
+    cells = []
     for value in values:
         if value is not None and not isinstance(value, (str, int, float)):
             value = str(value)
@@ -8247,17 +8353,14 @@ def _xlsx_append_row(ws, values):
             value = str(value)
         if isinstance(value, str):
             value = _XLSX_ILLEGAL_CHARS.sub("", value)[:_XLSX_MAX_CELL_CHARS]
-        cleaned.append(value)
-    ws.append(cleaned)
-    if not cleaned:
-        return
-    row = ws.max_row
-    for column, value in enumerate(cleaned, 1):
+        cell = Cell(ws, value=value)
         if isinstance(value, str):
-            cell = ws.cell(row=row, column=column)
             cell.data_type = "s"
             if value.startswith(_XLSX_FORMULA_TRIGGERS) or value.lstrip().startswith(("=", "+", "-", "@")):
                 cell.quotePrefix = True
+        cells.append(cell)
+    ws.append(cells)
+    return cells[0].row if cells else None
 
 
 def generate_xlsx(
@@ -8388,9 +8491,8 @@ def generate_xlsx(
     # Add Lighthouse scores if available
     if report_type in ("cwv-audit", "full"):
         mobile = _mobile_pagespeed(data)
-        scores = _as_dict(mobile.get("lighthouse_scores"))
+        scores = _lighthouse_scores(mobile)
         if scores:
-            native_scores = mobile.get("strategy") in ("mobile", "desktop")
             ws.append(["Lighthouse Scores", ""])
             ws.append(["Category", "Score"])
             _style_header(ws, ws.max_row)
@@ -8399,9 +8501,7 @@ def generate_xlsx(
                 if val is not None:
                     val_num = _to_number(val)
                     if val_num is not None:
-                        if not native_scores and val_num <= 1:
-                            score = int(val_num * 100)
-                        elif isinstance(val, (int, float)):
+                        if isinstance(val, (int, float)):
                             score = val
                         else:
                             score = int(val_num) if val_num == int(val_num) else val_num
@@ -8413,8 +8513,7 @@ def generate_xlsx(
                     else:
                         score = str(val)
                         fill = cream_fill
-                    row_num = ws.max_row + 1
-                    _xlsx_append_row(ws, [cat.replace("-", " ").title(), score])
+                    row_num = _xlsx_append_row(ws, [cat.replace("-", " ").title(), score])
                     ws.cell(row=row_num, column=2).fill = fill
             ws.append([])
 
@@ -8428,12 +8527,9 @@ def generate_xlsx(
             _style_header(ws, ws.max_row)
             for metric_name, metric_data in metrics.items():
                 if isinstance(metric_data, dict):
-                    p75 = metric_data.get("percentile_p75", metric_data.get("p75", ""))
-                    rating = metric_data.get("rating", metric_data.get("category", ""))
+                    p75, rating = _crux_values(metric_data)
                     _xlsx_append_row(ws, [metric_name, p75, rating])
             ws.append([])
-
-    _auto_width(ws)
 
     # --- Full-Audit Workbook Sheets (only when audit data is present) ---
     categories = [c for c in _as_list(data.get("categories")) if isinstance(c, dict)]
@@ -8447,8 +8543,7 @@ def generate_xlsx(
             sc_num = _to_number(cat.get("score"))
             weight = _category_weight_pct(cat, is_fraction_scale=use_fraction)
             w_pts = round((sc_num * weight) / 100.0, 2) if (sc_num is not None and weight is not None) else ""
-            row_num = ws_scores.max_row + 1
-            _xlsx_append_row(ws_scores, [
+            row_num = _xlsx_append_row(ws_scores, [
                 name,
                 sc_num if sc_num is not None
                 else ("Not measured" if cat.get("score") is None else cat.get("score")),
@@ -8494,15 +8589,14 @@ def generate_xlsx(
             )
             _style_header(ws_find)
             for row_vals in flat_findings:
-                row_num = ws_find.max_row + 1
-                _xlsx_append_row(ws_find, row_vals)
+                row_num = _xlsx_append_row(ws_find, row_vals)
                 if row_vals[1]:
                     ws_find.cell(row=row_num, column=2).fill = _severity_fill(row_vals[1])
             ws_find.auto_filter.ref = f"A1:G{ws_find.max_row}"
             ws_find.freeze_panes = "A2"
             _auto_width(ws_find)
 
-    _, kw_items = _extract_section_items(data.get("keyword_opportunities"))
+    kw_section, kw_items = _extract_section_items(data.get("keyword_opportunities"))
     kw_items = [it for it in kw_items if isinstance(it, dict)]
     if kw_items:
         ws_kw = wb.create_sheet("Keyword Opportunities")
@@ -8526,7 +8620,7 @@ def generate_xlsx(
                 it.get("intent") or it.get("search_intent") or "",
                 kw_diff,
                 it.get("opportunity") if it.get("opportunity") is not None else (it.get("priority") or it.get("opportunity_score") or it.get("volume") or ""),
-                it.get("current_ranking") if it.get("current_ranking") is not None else (it.get("position") if it.get("position") is not None else ""),
+                _ranking_text(it, kw_section),
                 it.get("recommended_action") or it.get("action") or it.get("recommendation") or "",
                 it.get("target_url") or it.get("url") or "",
             ])
@@ -8634,8 +8728,7 @@ def generate_xlsx(
             else:
                 status_val = site_status or gap_type or ""
             prio = str(g.get("priority") or g.get("severity") or "")
-            row_num = ws_gap.max_row + 1
-            _xlsx_append_row(ws_gap, [
+            row_num = _xlsx_append_row(ws_gap, [
                 g.get("topic") or g.get("gap") or g.get("title") or "",
                 g.get("intent") or "",
                 g.get("funnel_stage") or g.get("stage") or "",
@@ -8905,15 +8998,15 @@ def generate_xlsx(
         ws_lim.freeze_panes = "A2"
         _auto_width(ws_lim)
 
+    def _export_rows(rows, sheet):
+        if len(rows) > 500:
+            _xlsx_append_row(ws, [
+                f"{sheet.title} truncated", f"First 500 of {len(rows):,} returned rows"
+            ])
+        return rows[:500]
+
     # --- GSC Queries Sheet ---
     gsc = _as_dict(data.get("gsc")) if report_type != "gsc-performance" else (_as_dict(data.get("gsc")) or data)
-
-    def _xlsx_ctr(row):
-        ctr = row.get("ctr", "")
-        if not isinstance(ctr, (int, float)) or isinstance(ctr, bool) or not _xlsx_number_ok(ctr):
-            return str(ctr) if ctr is not None else ""
-        normalized = "row_count" in gsc or "query" in row or "page" in row
-        return f"{ctr:.2f}%" if normalized else f"{ctr:.2%}"
 
     queries = gsc.get("queries", gsc.get("rows", []))
     if queries and isinstance(queries, list):
@@ -8921,17 +9014,16 @@ def generate_xlsx(
         ws2 = wb.create_sheet(many.capitalize())
         ws2.append([one.capitalize(), "Clicks", "Impressions", "CTR", "Position"])
         _style_header(ws2)
-        for row_data in queries[:500]:
+        for row_data in _export_rows(queries, ws2):
             if isinstance(row_data, dict):
-                keys = _as_list(row_data.get("keys"))
-                query = row_data.get("query", keys[0] if keys else "")
+                query = _gsc_row_query(row_data)
                 pos = row_data.get("position", "")
                 pos_out = round(pos, 1) if isinstance(pos, (int, float)) and not isinstance(pos, bool) and _xlsx_number_ok(pos) else ("" if pos is None else pos)
                 _xlsx_append_row(ws2, [
                     query,
                     row_data.get("clicks", 0),
                     row_data.get("impressions", 0),
-                    _xlsx_ctr(row_data),
+                    _gsc_ctr(gsc, row_data),
                     pos_out,
                 ])
         ws2.auto_filter.ref = f"A1:E{ws2.max_row}"
@@ -8944,17 +9036,16 @@ def generate_xlsx(
         ws3 = wb.create_sheet("Pages")
         ws3.append(["Page", "Clicks", "Impressions", "CTR", "Position"])
         _style_header(ws3)
-        for row_data in pages[:500]:
+        for row_data in _export_rows(pages, ws3):
             if isinstance(row_data, dict):
-                keys = _as_list(row_data.get("keys"))
-                page = row_data.get("page", keys[0] if keys else "")
+                page = row_data.get("page") or _gsc_row_query(row_data)
                 pos = row_data.get("position", "")
                 pos_out = round(pos, 1) if isinstance(pos, (int, float)) and not isinstance(pos, bool) and _xlsx_number_ok(pos) else ("" if pos is None else pos)
                 _xlsx_append_row(ws3, [
                     page,
                     row_data.get("clicks", 0),
                     row_data.get("impressions", 0),
-                    _xlsx_ctr(row_data),
+                    _gsc_ctr(gsc, row_data),
                     pos_out,
                 ])
         ws3.auto_filter.ref = f"A1:E{ws3.max_row}"
@@ -8968,29 +9059,32 @@ def generate_xlsx(
         ws4 = wb.create_sheet("Indexation")
         ws4.append(["URL", "Verdict", "Coverage State", "Indexing State", "Crawled As", "Last Crawl"])
         _style_header(ws4)
-        for item in results[:500]:
+        for item in _export_rows(results, ws4):
             if isinstance(item, dict):
-                result_data = _as_dict(item.get("inspectionResult")) or item
-                idx = _as_dict(item.get("index_status")) or _as_dict(result_data.get("indexStatusResult"))
-                _xlsx_append_row(ws4, [
-                    item.get("url", result_data.get("inspectedUrl", "")),
-                    item.get("verdict") or idx.get("verdict") or ("ERROR" if item.get("error") else ""),
-                    idx.get("coverage_state", idx.get("coverageState", item.get("error", ""))),
-                    idx.get("indexing_state", idx.get("indexingState", "")),
-                    idx.get("crawled_as", idx.get("crawledAs", "")),
-                    idx.get("last_crawl_time", idx.get("lastCrawlTime", "")),
-                ])
+                _xlsx_append_row(ws4, _inspection_row(item))
         ws4.auto_filter.ref = f"A1:F{ws4.max_row}"
         ws4.freeze_panes = "A2"
         _auto_width(ws4)
 
+    _auto_width(ws)
+
     # --- Save ---
     ts_str = now.strftime("%Y%m%d-%H%M")
     prefix = "SEO-Audit-Report" if is_audit else "Google-SEO-Report"
-    filename = f"{prefix}-{_safe_filename_part(domain)}-{ts_str}.xlsx"
-    filepath = output_dir / filename
-    wb.save(filepath)
-    return str(filepath)
+    kind = "" if is_audit else f"-{_safe_filename_part(report_type)}"
+    stem = f"{prefix}-{_safe_filename_part(domain)}{kind}-{ts_str}"
+    filepath = output_dir / f"{stem}.xlsx"
+    counter = 1
+    while True:
+        try:
+            stream = filepath.open("xb")
+        except FileExistsError:
+            counter += 1
+            filepath = output_dir / f"{stem}-{counter}.xlsx"
+            continue
+        with stream:
+            wb.save(stream)
+        return str(filepath)
 
 
 # --- CLI ---
@@ -9091,6 +9185,12 @@ def main():
 
     if result.get("error") and not result.get("files"):
         sys.exit(1)
+
+
+# runpy.run_path returns a plain namespace with no module attribute hook.
+if __spec__ is None and __name__ != "__main__":
+    for _key in _groups:
+        globals()[_key] = __getattr__(_key)
 
 
 if __name__ == "__main__":

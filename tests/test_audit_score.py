@@ -270,3 +270,17 @@ def test_the_runtime_launcher_may_run_the_script() -> None:
     import runtime
 
     assert "audit_score.py" in runtime.ALLOWED_CORE_SCRIPTS
+
+
+@pytest.mark.parametrize("weights", [(30, 30, 30), (35, 35, 35)])
+def test_custom_weights_outside_rounding_tolerance_are_rejected(weights):
+    categories = [{"name": n, "weight": w, "score": 100} for n, w in zip("ABC", weights)]
+    with pytest.raises(audit_score.ScoreError, match="weights sum"):
+        audit_score.compute_score(categories)
+
+
+def test_rounded_custom_weights_are_normalized_for_complete_scores():
+    categories = [{"name": n, "weight": w, "score": 100} for n, w in zip("ABC", (34, 34, 33))]
+    result = audit_score.compute_score(categories)
+    assert result["health_score"] == result["exact_score"] == 100
+    assert result["score_status"] == "complete"

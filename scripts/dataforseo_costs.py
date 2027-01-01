@@ -13,8 +13,8 @@ Ledger: ~/.config/claude-seo/dataforseo-ledger.json
 Set CLAUDE_SEO_CONFIG_DIR to point both somewhere else (used by the tests).
 
 Usage:
-    python dataforseo_costs.py estimate <endpoint> [--count N] [--items N]
-    python dataforseo_costs.py check <endpoint> [--count N] [--items N]
+    python dataforseo_costs.py estimate <endpoint> [--count N] [--items N] [--no-ai-mode]
+    python dataforseo_costs.py check <endpoint> [--count N] [--items N] [--no-ai-mode]
     python dataforseo_costs.py log <endpoint> <cost> [--note TEXT]
     python dataforseo_costs.py summary [--days N]
     python dataforseo_costs.py today
@@ -39,6 +39,7 @@ import hmac
 import json
 import math
 import os
+import re
 import shlex
 import sys
 import tempfile
@@ -89,6 +90,9 @@ LOCK_FILE = CONFIG_DIR / "dataforseo-ledger.lock"
 #   {"task": T, "block": N}   T per started block of N results (SERP-style;
 #                             depth is rounded up to the next block)
 # A price that is per task only is {"task": T, "item": 0}.
+# Without a size, a "block" call is priced as one block: on each of these paths the
+# documented default `depth` (`block_depth` on YouTube organic) is exactly one
+# block. Read 2026-12-24 at https://docs.dataforseo.com/v3 + path.
 #
 # Paid parameters are not modelled: search operators (x5), pixel rankings or
 # AI Overview (+1 base) and people_also_ask_click_depth (extra per click) on
@@ -112,7 +116,7 @@ COST_TABLE = {
     # takes up to 1,000 keywords, the Trends endpoints up to 5)
     "/v3/keywords_data/google_ads/locations": {"task": 0.0, "item": 0},
     "/v3/keywords_data/google_ads/search_volume/live": {"task": 0.09, "item": 0},
-    "/v3/keywords_data/google_trends/categories/live": {"task": 0.0, "item": 0},
+    "/v3/keywords_data/google_trends/categories": {"task": 0.0, "item": 0},
     "/v3/keywords_data/google_trends/explore/live": {"task": 0.011, "item": 0},
     "/v3/keywords_data/dataforseo_trends/demography/live": {"task": 0.0024, "item": 0},
     "/v3/keywords_data/dataforseo_trends/explore/live": {"task": 0.0012, "item": 0},
@@ -213,6 +217,24 @@ COST_TABLE = {
     "/v3/ai_optimization/llm_mentions/top_pages/live": {"task": 0.1, "item": 0.001},
     "/v3/ai_optimization/llm_mentions/aggregated_metrics/live": {"task": 0.1, "item": 0.001},
     "/v3/ai_optimization/llm_mentions/cross_aggregated_metrics/live": {"task": 0.1, "item": 0.001},
+    # The paths above are those of server 2.8.10. The docs list these instead; "Lite" costs
+    # the same. Read 2026-12-25 at https://dataforseo.com/pricing/ai-optimization/llm-mentions
+    # and https://docs.dataforseo.com/v3 + path.
+    "/v3/ai_optimization/llm_mentions/search_mentions/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/target_metrics/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/target_metrics_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/multi_target_metrics/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories_lite/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/historical/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/timeseries_delta/live": {"task": 0.1, "item": 0.001},
+    "/v3/ai_optimization/llm_mentions/timeseries_new_lost/live": {"task": 0.1, "item": 0.001},
     "/v3/ai_optimization/chat_gpt/llm_responses/models": {"task": 0.0, "item": 0},
     "/v3/ai_optimization/chat_gpt/llm_responses/live": {"task": 0.05, "item": 0},
     "/v3/ai_optimization/claude/llm_responses/models": {"task": 0.0, "item": 0},
@@ -246,7 +268,7 @@ V2_ALIASES = {
     "serp_youtube_video_subtitles_live_advanced": "/v3/serp/youtube/video_subtitles/live/advanced",
     "kw_data_google_ads_locations": "/v3/keywords_data/google_ads/locations",
     "kw_data_google_ads_search_volume": "/v3/keywords_data/google_ads/search_volume/live",
-    "kw_data_google_trends_categories": "/v3/keywords_data/google_trends/categories/live",
+    "kw_data_google_trends_categories": "/v3/keywords_data/google_trends/categories",
     "kw_data_google_trends_explore": "/v3/keywords_data/google_trends/explore/live",
     "kw_data_dfs_trends_demography": "/v3/keywords_data/dataforseo_trends/demography/live",
     "kw_data_dfs_trends_explore": "/v3/keywords_data/dataforseo_trends/explore/live",
@@ -323,13 +345,78 @@ V2_ALIASES = {
 }
 
 # Items assumed per call for per-item endpoints when the caller does not pass
-# --items. 100 is the default `limit` of the Labs, Backlinks and Content
+# --items. 100 is the default `limit` of most Labs, Backlinks and Content
 # Analysis endpoints; pass the real limit for larger requests, or on bulk
 # endpoints the number of keywords or targets submitted (one row each).
 DEFAULT_ITEMS = 100
 
-# Conservative per-call estimate for endpoints missing from COST_TABLE
-UNKNOWN_ENDPOINT_ESTIMATE_USD = 0.05
+# Endpoints whose documented default `limit` is higher. It applies to the full
+# answer (`noAiMode` on server 3.x); the short `.ai` answer defaults to 10 rows.
+# Every row-billed path in COST_TABLE was read on 2026-12-24 at
+# https://docs.dataforseo.com/v3 + path; the others say 100 or name no default.
+FULL_RESPONSE_DEFAULT_ITEMS = {
+    "/v3/dataforseo_labs/google/keyword_ideas/live": 700,
+    "/v3/dataforseo_labs/google/top_searches/live": 1000,
+}
+
+# The one field of a task that is an object itself, on the endpoints that have one. Its values are plain.
+# hooks/pretool-guard.py takes any other object inside a task object for a task.
+# Read 2026-12-24 for every path in COST_TABLE, at https://docs.dataforseo.com/v3 + path.
+TASK_OBJECT_FIELDS = {
+    "/v3/dataforseo_labs/google/page_intersection/live": "pages",
+    "/v3/backlinks/backlinks/live": "custom_mode",
+    "/v3/backlinks/domain_intersection/live": "targets",
+    "/v3/backlinks/page_intersection/live": "targets",
+    "/v3/content_analysis/search/live": "keyword_fields",
+    "/v3/content_analysis/summary/live": "keyword_fields",
+    "/v3/content_analysis/phrase_trends/live": "keyword_fields",
+    "/v3/merchant/google/sellers/task_post": "additional_specifications",
+}
+
+# The one field of a task that is a list of objects, on the endpoints that have one (read as above).
+TASK_LIST_FIELDS = {
+    "/v3/ai_optimization/llm_mentions/search/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_domains/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_pages/live": "target",
+    "/v3/ai_optimization/llm_mentions/aggregated_metrics/live": "target",
+    "/v3/ai_optimization/llm_mentions/cross_aggregated_metrics/live": "targets",
+    "/v3/ai_optimization/llm_mentions/search_mentions/live": "target",
+    "/v3/ai_optimization/llm_mentions/target_metrics/live": "target",
+    "/v3/ai_optimization/llm_mentions/target_metrics_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/multi_target_metrics/live": "targets",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_domains_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_pages_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brands_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories/live": "target",
+    "/v3/ai_optimization/llm_mentions/top_mentioned_brand_categories_lite/live": "target",
+    "/v3/ai_optimization/llm_mentions/historical/live": "target",
+    "/v3/ai_optimization/llm_mentions/timeseries_delta/live": "target",
+    "/v3/ai_optimization/llm_mentions/timeseries_new_lost/live": "target",
+    "/v3/ai_optimization/chat_gpt/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/claude/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/gemini/llm_responses/live": "message_chain",
+    "/v3/ai_optimization/perplexity/llm_responses/live": "message_chain",
+}
+
+
+def unknown_price_message(endpoint, blocked=False):
+    """What a person sees about a call whose price is not known."""
+    endpoint = canonical_endpoint(endpoint)
+    why = endpoint.why or f"'{endpoint}' is not in the price table"
+    if blocked:
+        return (f"The price is not known: {why}, so this call counts as the most expensive one of its size and could "
+                "pass the daily limit. It is blocked because it would go over the daily limit.")
+    return f"The price is not known: {why}, so this call can cost more than expected. Ask the user before making it."
+
+
+def other_host_message(endpoint):
+    """What a person sees about an address that is not DataForSEO's."""
+    return (f"This is not a call to DataForSEO: the address goes to {endpoint}. This tool is only for "
+            f"{API_HOST}, so the call is blocked. Give the path of a DataForSEO endpoint instead.")
+
 
 # Endpoints whose COST_TABLE price is a guess, not a published figure: LLM
 # Responses bills the LLM provider's own charge on top of DataForSEO's fee, and
@@ -340,56 +427,206 @@ UNVERIFIED_PRICE_ENDPOINTS = frozenset({
     "/v3/ai_optimization/claude/llm_responses/live",
     "/v3/ai_optimization/gemini/llm_responses/live",
     "/v3/ai_optimization/perplexity/llm_responses/live",
+    # The price per row is published, but not whether every period of the
+    # answer is a row. Until a bill shows it, these two always ask.
+    "/v3/ai_optimization/llm_mentions/timeseries_delta/live",
+    "/v3/ai_optimization/llm_mentions/timeseries_new_lost/live",
 })
 
-# Endpoints that always require confirmation regardless of mode
+# Endpoints that always require confirmation, in every mode. A saved config's
+# warn_endpoints can add to these, never remove one: see _always_ask().
 WARN_ENDPOINTS = {
     "/v3/backlinks/backlinks/live",
     "/v3/backlinks/domain_intersection/live",
     "/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced",
     "/v3/ai_optimization/llm_mentions/search/live",
+    "/v3/ai_optimization/llm_mentions/search_mentions/live",
     "/v3/merchant/amazon/products/task_post",
     *UNVERIFIED_PRICE_ENDPOINTS,
 }
 
 
-def canonical_endpoint(name):
-    """Map a v2 tool name or any spelling of a v3 path to the COST_TABLE key.
-
-    Accepts "serp_organic_live_advanced", "/v3/serp/...", "v3/serp/...",
-    "serp/google/...", a trailing slash, and the ".ai" suffix that the 3.x MCP
-    server appends in its default mode. Unknown names are returned unchanged.
-    """
-    name = (name or "").strip()
-    if name in V2_ALIASES:
-        return V2_ALIASES[name]
-    path = name.rstrip("/")
-    if path.endswith(".ai"):
-        path = path[:-3]
-    path = "/" + path.lstrip("/")
-    if not path.startswith("/v3/"):
-        path = "/v3" + path
-    return path if path in COST_TABLE else name
-
-
+API_HOST = "api.dataforseo.com"
 API_REQUEST_TOOL = "api_request"
-API_ORIGIN = "https://api.dataforseo.com"
+
+# What is known about the address of a call. PLAIN: a path in COST_TABLE. UNCLEAR: the same
+# after rewriting that a server could do in another way, so it counts at that price and asks.
+# UNKNOWN: DataForSEO, but without a price. OTHER_HOST: not a DataForSEO address.
+PLAIN, UNCLEAR, UNKNOWN, OTHER_HOST = "plain", "unclear", "unknown", "other_host"
+
+
+class Endpoint(str):
+    """A COST_TABLE key, or else a text that is safe to show: no user info, no query, not long."""
+
+    state = UNKNOWN
+    why = ""
+
+    @property
+    def priced(self):
+        return self.state in (PLAIN, UNCLEAR)
+
+
+def _endpoint(text, state, why=""):
+    endpoint = Endpoint(text)
+    endpoint.state, endpoint.why = state, why
+    return endpoint
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_SCHEME = re.compile(r"([a-z][a-z0-9+-]*):([/\\]*)", re.IGNORECASE)
+_UNRESERVED = re.compile(r"%(2[de]|3[0-9]|[46][1-9a-f]|[57][0-9a]|5f|7e)", re.IGNORECASE)
+_SHOWN_CHARS = 200
+
+
+def _decode_unreserved(text):
+    """Decode %41 and the like once. Encoded slashes and other reserved characters stay (RFC 3986, 2.3)."""
+    return _UNRESERVED.sub(lambda match: chr(int(match[1], 16)), text)
+
+
+def _safe_text(address):
+    """An address without user info, query, fragment and control characters, cut to a length to read."""
+    text = address.partition("#")[0]
+    head, query, _ = text.partition("?")
+    parts = re.split("@|%40", head, flags=re.IGNORECASE)
+    if len(parts) > 1:
+        head = "...@" + parts[-1]
+    elif "@" in address or "%40" in address:
+        head = "an address with user info"  # a password with ? or # in it: no part is safe to show
+    head = _CONTROL.sub("?", head)
+    return (head[:_SHOWN_CHARS] + "..." if len(head) > _SHOWN_CHARS else head) + ("?..." if query else "")
+
+
+def _split_host(address):
+    """(scheme, slashes, host, port, rest) of an address that names a host, else None.
+
+    A client drops tabs and line ends and can read a backslash as a slash; so does this.
+    """
+    text = _CONTROL.sub("", address).strip()
+    match = _SCHEME.match(text)
+    if match:
+        scheme, slashes, rest = match[1].lower(), match[2], text[match.end():]
+    else:
+        # "//host/path" names a host too; "//v3/serp" is a path with a slash too many.
+        rest = text.lstrip("/\\")
+        first = re.split(r"[/\\?#]", rest, maxsplit=1)[0]
+        if len(text) - len(rest) < 2 or first in (".", "..") or not re.search(r"[.:@\[]", first):
+            return None
+        scheme, slashes = "https", "//"
+    authority = re.match(r"[^/\\?#]*", rest)[0]
+    rest = rest[len(authority):]
+    found = re.fullmatch(r"(\[[^\]]*\]|[^:]*)(?::(.*))?", authority.rpartition("@")[2])
+    host = _decode_unreserved(found[1]).lower() if found else ""
+    port = (found[2] or "").lstrip("0") if found else ""
+    return scheme, slashes, host[:-1] if host.endswith(".") else host, port, rest
+
+
+def _other_host(host, rest):
+    """The Endpoint of a foreign address. Only a plain host name is shown, and none that can be user info."""
+    readable = re.fullmatch(r"[a-z0-9._-]{1,253}|\[[0-9a-f:.]{2,45}\]", host) and not re.search("@|%40", rest)
+    return _endpoint(f"another host ({host})" if readable else "a host that cannot be read", OTHER_HOST)
+
+
+def _without_dot_segments(path):
+    kept = []
+    for part in path.split("/")[1:]:
+        if part == "..":
+            del kept[-1:]
+        elif part != ".":
+            kept.append(part)
+    return "/" + "/".join(kept)
+
+
+def _fold(path):
+    return re.sub("/{2,}", "/", path)
+
+
+def canonical_endpoint(name):
+    """The one place that maps a call to its price: any spelling to an Endpoint.
+
+    Accepts a v2 tool name, a v3 path (with or without "/v3", a trailing slash or the ".ai"
+    suffix of the 3.x MCP server) and a full URL. An address is read as a server would: scheme
+    and host in lower case, without the default port, a trailing dot of the host, user info and
+    the fragment, which reach the same endpoint. Encoded unreserved characters are decoded, dot
+    segments resolved and repeated slashes folded, and the result is then UNCLEAR, not PLAIN. A
+    control character, a backslash, a query, another scheme or another port has no known price.
+    An Endpoint is returned as it is. Other unknown names keep their text, see _safe_text.
+    """
+    if isinstance(name, Endpoint):
+        return name
+    if not isinstance(name, str):
+        return _endpoint("" if name is None else "an address that is not text", UNKNOWN)
+    unknown = _endpoint(_safe_text(name.strip(" ")), UNKNOWN)
+    sent = path = name.partition("#")[0].strip(" ")
+    parts = _split_host(name)
+    if parts:
+        scheme, slashes, host, port, rest = parts
+        # Clients read a backslash in two ways, which can give two hosts; both must be DataForSEO's.
+        literal = _split_host(name.replace("\\", "%5C"))
+        for found in (host, literal[2] if literal else host):
+            if not ("." + found).endswith(".dataforseo.com"):
+                return _other_host(found, rest)
+        if host != API_HOST or scheme != "https" or slashes != "//" or port not in ("", "443"):
+            return unknown
+        path = rest.partition("#")[0]
+    if _CONTROL.search(sent) or "\\" in sent or "?" in sent or not path:
+        return unknown
+    if path in V2_ALIASES:
+        return _endpoint(V2_ALIASES[path], PLAIN)
+    plain = "/" + path.strip("/")
+    decoded = _decode_unreserved(path if path.startswith("/") else "/" + path)
+    # A client resolves dot segments first, a server can fold slashes first. Both must agree.
+    resolved = _fold(_without_dot_segments(decoded))
+    if resolved.rstrip("/") != _without_dot_segments(_fold(decoded)).rstrip("/"):
+        return unknown
+    key = resolved.rstrip("/")
+    unclear = key != plain or path.startswith("//")
+    if key.endswith(".ai"):
+        key = key[:-3]
+    if not key.startswith("/v3/"):
+        key = "/v3" + key
+    if key not in COST_TABLE:
+        return unknown
+    if unclear:
+        return _endpoint(key, UNCLEAR, "the address is not written in its plain form, and a server can read it as a "
+                                       f"different endpoint than '{key}'")
+    return _endpoint(key, PLAIN)
+
+
+def _always_ask(cfg):
+    """Endpoints that ask in every mode: the built-in ones and those the saved config adds.
+
+    Saved configs may still list v2 names, so canonical forms are compared.
+    """
+    return WARN_ENDPOINTS | {canonical_endpoint(e) for e in cfg["warn_endpoints"]}
+
+
+def default_items(name, full_response=False):
+    """Rows returned without a `limit` where that is not DEFAULT_ITEMS, else None.
+
+    `full_response` is `noAiMode` of server 3.x. Shared by the commands here and by
+    hooks/pretool-guard.py, so both show the same price.
+    """
+    return FULL_RESPONSE_DEFAULT_ITEMS.get(canonical_endpoint(name)) if full_response else None
 
 
 def api_request_endpoint(path=None, url=None):
-    """Endpoint name for an `api_request` call of dataforseo-mcp-server 3.x.
+    """The Endpoint of an `api_request` call of dataforseo-mcp-server 3.x.
 
-    The server sends `url` when both are given. Only an exact, plain path
-    counts: a query string, another host or an encoded character stays an
-    unknown endpoint, and an unknown endpoint always asks.
+    `url` counts when it is a text that is not blank, else `path`. When both are given they must
+    name the same endpoint: a call that says two things has no known price. A name without a slash
+    is no address, so a tool name in `path` gets no price either.
     """
-    target = path if url is None else url
-    if not isinstance(target, str) or "/" not in target:
-        return API_REQUEST_TOOL
-    if target.startswith(API_ORIGIN + "/"):
-        target = target[len(API_ORIGIN):]
-    endpoint = canonical_endpoint(target)
-    return endpoint if endpoint in COST_TABLE else target
+    given = [value for value in (url, path) if isinstance(value, str) and value.strip()]
+    found = [canonical_endpoint(value) for value in given]
+    for endpoint in found:
+        if endpoint.state == OTHER_HOST:
+            return endpoint
+    found = [endpoint if "/" in value else _endpoint(API_REQUEST_TOOL, UNKNOWN) for value, endpoint in zip(given, found)]
+    if not found:
+        return _endpoint(API_REQUEST_TOOL, UNKNOWN)
+    if any(endpoint != found[0] for endpoint in found):
+        return _endpoint(API_REQUEST_TOOL, UNKNOWN, "`url` and `path` name different endpoints")
+    return next((endpoint for endpoint in found if endpoint.state != PLAIN), found[0])
 
 
 def _effective_price(endpoint, as_of=None, resolve_poisoned_results=None):
@@ -423,6 +660,14 @@ def _cost_for_items(price, items):
     return price["task"], items
 
 
+def unknown_call_cost(count=1, items=None, *, as_of=None):
+    """What `count` calls without a known price count as: the dearest call in COST_TABLE of that size.
+
+    Only for the daily limit and the spend log. It is not a price and is never shown as one.
+    """
+    return count * max(call_cost(endpoint, items, as_of=as_of)[0] for endpoint in COST_TABLE)
+
+
 def estimate_cost(name, count=1, items=None, *, as_of=None, resolve_poisoned_results=None):
     """Return (canonical endpoint, estimated USD for `count` calls).
 
@@ -430,7 +675,7 @@ def estimate_cost(name, count=1, items=None, *, as_of=None, resolve_poisoned_res
     hooks/pretool-guard.py, which passes the MCP tool name it saw.
     """
     endpoint = canonical_endpoint(name)
-    if endpoint not in COST_TABLE:
+    if not endpoint.priced:
         return endpoint, None
     unit_cost, _ = call_cost(endpoint, items, as_of=as_of,
                              resolve_poisoned_results=resolve_poisoned_results)
@@ -696,12 +941,22 @@ def _today_spend(ledger):
     )
 
 
+def _items(args):
+    """Items per call: what the caller gave, else the endpoint's own default."""
+    items = getattr(args, "items", None)
+    return default_items(args.endpoint, getattr(args, "no_ai_mode", False)) if items is None else items
+
+
 def cmd_estimate(args):
     """Estimate cost for an API call."""
     endpoint = canonical_endpoint(args.endpoint)
     count = _validate_positive_count(1 if args.count is None else args.count)
 
-    if endpoint not in COST_TABLE:
+    if endpoint.state == OTHER_HOST:
+        json.dump(_not_dataforseo(endpoint), sys.stdout, indent=2)
+        return
+
+    if not endpoint.priced:
         # Try fuzzy match over paths and v2 names
         matches = [k for k in [*COST_TABLE, *V2_ALIASES] if endpoint and endpoint in k]
         if matches:
@@ -721,7 +976,7 @@ def cmd_estimate(args):
         return
 
     price = _effective_price(endpoint)
-    unit_cost, items = _cost_for_items(price, getattr(args, "items", None))
+    unit_cost, items = _cost_for_items(price, _items(args))
     total = unit_cost * count
     result = {
         "status": "estimated",
@@ -739,9 +994,15 @@ def _credentials_in_env():
     return bool(os.environ.get("DATAFORSEO_USERNAME") and os.environ.get("DATAFORSEO_PASSWORD"))
 
 
+def _not_dataforseo(endpoint):
+    return {"status": "blocked", "reason": OTHER_HOST, "endpoint": endpoint, "message": other_host_message(endpoint)}
+
+
 def _blocked(cfg, today_total, cost, endpoint, unknown=False):
     daily_limit = cfg["daily_limit"]
-    where = f" for unknown endpoint '{endpoint}'" if unknown else ""
+    this_call = f"this call: ${cost:.2f}."
+    if unknown:
+        this_call = f"this call counts as ${cost:.2f}. {unknown_price_message(endpoint, blocked=True)}"
     return {
         "status": "blocked",
         "reason": "daily_limit_exceeded",
@@ -751,49 +1012,46 @@ def _blocked(cfg, today_total, cost, endpoint, unknown=False):
         "daily_limit_usd": daily_limit,
         "credentials_in_env": _credentials_in_env(),
         "message": (
-            f"Daily limit ${daily_limit:.2f} would be exceeded{where}. "
-            f"Today's spend: ${today_total:.2f}, this call: ${cost:.2f}."
+            f"Daily limit ${daily_limit:.2f} would be exceeded. "
+            f"Today's spend: ${today_total:.2f}, {this_call}"
         ),
     }
 
 
 def check_call(endpoint, count=1, items=None):
     """Decide about one kind of call: approved, needs_approval or blocked."""
+    endpoint = canonical_endpoint(endpoint)
+    if endpoint.state == OTHER_HOST:
+        return _not_dataforseo(endpoint)
     cfg = _load_config()
     ledger = _ledger_snapshot()
-    endpoint = canonical_endpoint(endpoint)
     count = _validate_positive_count(1 if count is None else count)
     today_total = _today_spend(ledger)
     daily_limit = cfg["daily_limit"]
     has_budget = budget_approved(cfg)
-    if endpoint not in COST_TABLE:
-        estimated_cost = UNKNOWN_ENDPOINT_ESTIMATE_USD * count
-        if today_total >= daily_limit or today_total + estimated_cost > daily_limit:
-            return _blocked(cfg, today_total, estimated_cost, endpoint, unknown=True)
+    if endpoint.priced:
+        unit_cost, items = call_cost(endpoint, items)
+    else:
+        unit_cost = unknown_call_cost(1, items)
+    total = unit_cost * count
+    if today_total + total > daily_limit or (not endpoint.priced and today_total >= daily_limit):
+        return _blocked(cfg, today_total, total, endpoint, unknown=not endpoint.priced)
+    if endpoint.state != PLAIN:
         return {
             "status": "needs_approval",
             "endpoint": endpoint,
             "approval_reason": "unknown_endpoint",
             "budget_approved": has_budget,
-            "message": f"Unknown endpoint '{endpoint}': cost not in database. Requires explicit approval.",
-            "estimated_cost_usd": round(estimated_cost, 4),
+            "message": unknown_price_message(endpoint),
             "today_spend_usd": round(today_total, 4),
             "daily_remaining_usd": round(daily_limit - today_total, 4),
             "credentials_in_env": _credentials_in_env(),
         }
-    unit_cost, items = call_cost(endpoint, items)
-    total = unit_cost * count
     mode = cfg["mode"]
-
-    if today_total + total > daily_limit:
-        return _blocked(cfg, today_total, total, endpoint)
-
-    # Saved configs may still list v2 names; compare canonical forms.
-    warn = {canonical_endpoint(e) for e in cfg["warn_endpoints"]}
     approval_reason = None
     if endpoint in UNVERIFIED_PRICE_ENDPOINTS:
         approval_reason = "unverified_price"
-    elif endpoint in warn:
+    elif endpoint in _always_ask(cfg):
         approval_reason = "warn_endpoint"
     elif mode == "always":
         approval_reason = "mode_always"
@@ -833,18 +1091,21 @@ def check_call(endpoint, count=1, items=None):
 
 def cmd_check(args):
     """Check if an API call should proceed (cost + approval logic)."""
-    result = check_call(args.endpoint, args.count, getattr(args, "items", None))
+    result = check_call(args.endpoint, args.count, _items(args))
     json.dump(result, sys.stdout, indent=2)
 
 
 def log_spend(endpoint, cost, note=None):
     """Add one completed call to the ledger. Returns (entry, today's total)."""
     cost = _validate_nonnegative_finite(cost, "cost")
+    endpoint = canonical_endpoint(endpoint)
+    if endpoint.state == OTHER_HOST:
+        raise LedgerError(f"Not logged: the address goes to {endpoint}, not to DataForSEO.")
     entry = {
         "timestamp": datetime.now().isoformat(),
         # v2 names and path spellings are stored as the v3 path, so `today`
         # groups the same endpoint under one key.
-        "endpoint": canonical_endpoint(endpoint),
+        "endpoint": endpoint,
         "cost": cost,
     }
     if note:
@@ -930,6 +1191,7 @@ def cmd_today(args):
 
 def _public_config(cfg):
     shown = {k: v for k, v in cfg.items() if k != "approval"}
+    shown["warn_endpoints"] = sorted(_always_ask(cfg))
     shown["budget_approved"] = budget_approved(cfg)
     if shown["budget_approved"]:
         shown["budget_approved_on"] = cfg["approval"]["day"]
@@ -981,7 +1243,7 @@ def cmd_config(args):
         rule = "no call asks because of its price"
     else:
         rule = f"a call under ${threshold} runs without asking, a call of ${threshold} or more asks"
-    ask_list = sorted({canonical_endpoint(e) for e in new["warn_endpoints"]} | UNVERIFIED_PRICE_ENDPOINTS)
+    ask_list = sorted(_always_ask(new))
     approval_gate.gate_or_exit(
         args.plan,
         app="claude-seo",
@@ -1069,18 +1331,26 @@ def main():
     p_est = sub.add_parser("estimate", help="Estimate cost for an API call")
     endpoint_help = "v3 path (/v3/serp/google/organic/live/advanced) or 2.8.10 tool name"
     items_help = (
-        "Items/results per call: the request's limit or depth. "
+        "Items/results per call, the largest of these in the request: limit, depth, block_depth (YouTube), "
+        "max_crawl_pages times the results per page (10 on Google Organic), and on bulk endpoints the number "
+        "of keywords or targets. "
         f"Default: one block for SERP-style endpoints, {DEFAULT_ITEMS} for per-item endpoints"
+    )
+    full_help = (
+        "The request sets noAiMode (server 3.x). Without --items, "
+        + " and ".join(f"{path.split('/')[-2]} then counts {rows} rows" for path, rows in FULL_RESPONSE_DEFAULT_ITEMS.items())
     )
     p_est.add_argument("endpoint", help=endpoint_help)
     p_est.add_argument("--count", type=int, default=1, help="Number of calls")
     p_est.add_argument("--items", type=_non_negative_int, help=items_help)
+    p_est.add_argument("--no-ai-mode", action="store_true", help=full_help)
 
     # check
     p_chk = sub.add_parser("check", help="Check if call should proceed")
     p_chk.add_argument("endpoint", help=endpoint_help)
     p_chk.add_argument("--count", type=int, default=1, help="Number of calls")
     p_chk.add_argument("--items", type=_non_negative_int, help=items_help)
+    p_chk.add_argument("--no-ai-mode", action="store_true", help=full_help)
 
     # log
     p_log = sub.add_parser("log", help="Log a completed API call cost")

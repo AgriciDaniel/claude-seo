@@ -28,7 +28,7 @@ agreement, untranslated names) is the pattern to flag.
 |---|---|---|
 | Multiple `hreflang` alternates point to URLs whose content is identical except for header chrome | Critical | Indicates the body wasn't translated; just template wrapped. |
 | `lang="xx"` attribute on `<html>` doesn't match the body language | High | Translation pipeline output without a final QA step. |
-| Auto-translated `<meta name="description">` longer than 160 chars (untrimmed) | Medium | The translator overran the snippet limit; no human reviewer caught it. |
+| Auto-translated `<meta name="description">` exceeding display heuristics (~160 Latin chars, ~70-80 CJK chars) | Medium | Likely truncated in results (display heuristic, not a hard limit); no human reviewer trimmed the translated snippet. |
 | `lang` attribute is `auto` or missing entirely | Medium | Pages that don't declare their language confuse hreflang + AI crawlers. |
 | Untranslated proper nouns or product names sprinkled in body | Low (heuristic) | Common MT failure mode; hard to detect automatically. |
 | Schema.org `inLanguage` field absent or wrong | Medium | Multi-language audits should cross-check `inLanguage` vs. body. |

@@ -25,7 +25,7 @@ unsupported language returns an API error for that feature.
 |---------|-------------|---------|
 | `extractEntities` | Extract people, orgs, places, events with salience scores | Topic coverage depth, entity optimization |
 | `extractDocumentSentiment` | Document + sentence-level sentiment score/magnitude | Content tone assessment |
-| `classifyText` | Map content to 700+ Google categories | Topic relevance verification |
+| `classifyText` | Map content to 1,091 Google categories (v2 model, 11 languages; [release notes](https://docs.cloud.google.com/natural-language/docs/release-notes), read 2026-12-23) | Topic relevance verification |
 | `moderateText` | Content safety/moderation categories | Content quality flags |
 
 ## Entity Types
@@ -36,7 +36,7 @@ Each entity includes:
 - `name`: Entity text
 - `type`: Entity type
 - `salience`: Importance score (0-1, higher = more relevant)
-- `sentiment`: Per-entity sentiment (score + magnitude)
+- `sentiment`: only from `analyzeEntitySentiment`, which the script does not call, so it is `null`
 - `metadata`: Wikipedia URL, MID (Knowledge Graph ID)
 - `mentions`: Occurrences in the text
 
@@ -56,7 +56,7 @@ Each entity includes:
 | Content Classification | 30,000 units | 1,000 characters |
 | Text Moderation | 50,000 units | **100 characters** |
 
-Each request is rounded up to a full unit, per feature. Prices above the free tier: https://cloud.google.com/products/natural-language/pricing (checked 2026-12-22).
+Each request is rounded up to a full unit, per feature. Prices above the free tier: https://cloud.google.com/products/natural-language/pricing (checked 2026-12-23). The page prints $1.00 under "Price per 1,000-character unit". The script takes that as the price of 1,000 units, because the same table had $0.0010 in [April 2026](https://web.archive.org/web/20260411060652/https://cloud.google.com/natural-language/pricing). Name this doubt when you give a price.
 
 **Text size:** the API accepts 1,000,000 bytes per request and ignores tokens above 100,000 (https://docs.cloud.google.com/natural-language/quotas, checked 2026-12-22). `nlp_analyze.py` sends only the first 100,000 characters to limit cost. That is the script's own cap, so say that a longer page was analyzed in part.
 

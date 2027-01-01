@@ -7,7 +7,7 @@
 >
 > Claude Code users: see `.claude/CLAUDE.md` instead.
 
-## Cross-platform portability (v2.0.0)
+## Cross-platform portability
 
 Every skill in `skills/*/SKILL.md` is authored to a portable subset of the
 Claude Code skill spec. Validate compatibility with your harness via:
@@ -62,6 +62,8 @@ integration + 3 extension mirrors), and Python execution scripts.
 
 | Command | What it does |
 |---------|-------------|
+| `/seo setup` | Prepare the Python runtime and the browser, once after the install |
+| `/seo doctor` | Check the runtime, the browser and the tools |
 | `/seo audit <url>` | Full website audit with parallel subagent delegation |
 | `/seo page <url>` | Deep single-page analysis |
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
@@ -72,7 +74,7 @@ integration + 3 extension mirrors), and Python execution scripts.
 | `/seo sitemap <url>` | XML sitemap analysis or generation |
 | `/seo images <url>` | Image SEO: on-page audit, SERP analysis, file optimization |
 | `/seo geo <url>` | AI Overviews / Generative Engine Optimization |
-| `/seo agentic <url>` | Agentic commerce & AI browsing readiness (WebMCP, Lighthouse Agentic) |
+| `/seo agentic <url>` | Agent readiness: Lighthouse Agentic Browsing, accessibility tree, AI agent access, WebMCP |
 | `/seo plan <type>` | Strategic SEO planning |
 | `/seo cluster <keyword>` | SERP-based semantic clustering and content architecture |
 | `/seo sxo <url>` | Search Experience Optimization: page-type analysis, personas |
@@ -126,16 +128,20 @@ DATAFORSEO_USERNAME=user DATAFORSEO_PASSWORD=pass ./scripts/claude-seo run dataf
 **Cursor Cloud gotchas:**
 - SSL certificates may not resolve for some domains. Investigate the certificate issue rather than disabling verification.
 - Run bundled tools through `claude-seo`; never call the venv interpreter directly.
-- Screenshots save to `/tmp/` not CWD. Check absolute paths.
+- Screenshots go to `./screenshots` in the working directory. `capture_screenshot.py` writes only in the working directory or in your home directory, not in `/tmp/`.
 
 ## Using with Google Antigravity
 
 Antigravity discovers this project via `.claude-plugin/plugin.json`.
-Place the repo in `~/.gemini/antigravity/plugins/claude-seo/` or install via:
+Clone or place the repository directly in `~/.gemini/antigravity/plugins/claude-seo/`:
 
 ```bash
-bash install.sh
+git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git ~/.gemini/antigravity/plugins/claude-seo
 ```
+
+Do not use `bash install.sh` for Antigravity; `install.sh` copies skills and agents
+into `~/.claude/` for Claude Code manual installs rather than into
+`~/.gemini/antigravity/plugins/claude-seo/`.
 
 ## Architecture
 

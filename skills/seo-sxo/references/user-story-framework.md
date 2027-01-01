@@ -1,5 +1,7 @@
 # User Story Framework: SERP Signals to User Intent
 
+**Contents:** Signal Sources; User Story Format; Example Derivation; Story Quality Checklist
+
 Derive user stories from observable SERP signals. Every story must cite the
 specific signal that generated it -- no guessing.
 

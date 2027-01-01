@@ -65,3 +65,12 @@ def test_site_audit_reports_zero_structural_issues_for_minimal_profile(monkeypat
     assert report["profile_present"] is True
     assert report["parse"]["issues"] == []
     assert "0 structural issues" in report["summary"]
+
+
+@pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
+def test_non_json_numbers_rejected_even_in_extra_fields(token):
+    payload = json.dumps(minimal_profile())[:-1] + ', "extra": ' + token + '}'
+    report = ucp.parse_profile(payload)
+    assert report["valid_json"] is False
+    assert report["issues"][0].startswith("invalid-json:")
+    assert ucp.parse_profile(payload.replace(token, json.dumps(token)))["valid_json"] is True

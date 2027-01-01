@@ -1,5 +1,7 @@
 # SERP Overlap Methodology
 
+**Contents:** Core Principle; Scoring Algorithm; Optimization Strategy; Scoring Matrix Format; Anti-Patterns; Data Source Priority; Caching
+
 ## Core Principle
 
 Two keywords that return the same Google results should be targeted by the same page.
@@ -12,7 +14,8 @@ content architecture rather than relying on keyword text similarity or stemming.
 ### Step 1: Collect SERP Data
 
 For each keyword in the candidate set, retrieve the top 10 organic results:
-- Use WebSearch or DataForSEO `serp_organic_live_advanced`
+- Use DataForSEO `serp_organic_live_advanced`, or WebSearch as a proxy. WebSearch results are not
+  Google rankings: use one source for all keywords and name it in the plan
 - Extract only organic result URLs (ignore ads, featured snippets, PAA, knowledge panels)
 - Keep URLs in organic ranking order and save them once per keyword.
 - Page one often shows fewer than 10 organic results because SERP features take

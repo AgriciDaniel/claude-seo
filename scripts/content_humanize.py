@@ -333,17 +333,77 @@ def _capitalise_next(match: re.Match) -> str:
     return match["open"] + word
 
 
+_HTML_PAGE = re.compile(r"<(?:!doctype|html|head|body)\b", re.IGNORECASE)
+# Front matter, and HTML whose content is not prose.
+_NOT_MARKUP = re.compile(
+    r"\A---[ \t]*\n.*?^---[ \t]*$|<!--.*?(?:-->|\Z)|<(?P<tag>pre|code|script|style)\b[^>]*>.*?</(?P=tag)>",
+    re.MULTILINE | re.DOTALL | re.IGNORECASE,
+)
+# A block that opens with text instead of a tag, or a heading, list, quote or fence.
+_MARKDOWN_BLOCK = re.compile(
+    r"(?:\A|\n[ \t]*\n|^ {0,3}<(\w+)\b[^\n]*</\1>[ \t]*\n) {0,3}[^\s<]"
+    # Closed element, blank line, indented text: Markdown reads that as code.
+    r"|^ {0,3}<(\w+)\b[^\n]*</\2>[ \t]*\n(?:[ \t]*\n)+(?: {4}| {0,3}\t)[ \t]*[^\s<]"
+    r"|^ {0,3}(?:#{1,6} |[-+*] |[0-9]{1,9}[.)] |>|`{3}|~{3})",
+    re.MULTILINE,
+)
+
+
+def _is_html(text):
+    """True for an HTML draft, where indentation is layout and never code."""
+    text = re.sub(r"\A(?:[ \t]*\n)+", "", _NOT_MARKUP.sub("", text.replace("\r\n", "\n")))
+    if _HTML_PAGE.match(text.lstrip()):
+        return True
+    # A tag, not an address such as <https://example.com>, and not an indented example.
+    return re.match(r" {0,3}<[!/]?[A-Za-z][\w-]*[\s/>]", text) is not None and not _MARKDOWN_BLOCK.search(text)
+
+
+def _indented_code(text):
+    """Find code at block boundaries, allowing list markers and continuations."""
+    offset = 0
+    can_start = True
+    list_indents = [0]
+    for line in text.splitlines(keepends=True):
+        start = offset
+        offset += len(line)
+        if not line.strip():
+            can_start = True
+            continue
+        expanded = line.expandtabs(4)
+        indent = len(expanded) - len(expanded.lstrip(" "))
+        while indent < list_indents[-1]:
+            list_indents.pop()
+        # Indentation is relative to the current list's content column.
+        # A marker inside an existing code block is literal code too.
+        if can_start and indent >= list_indents[-1] + 4:
+            yield start, offset
+            continue
+        marker = re.match(r" *(?:[-+*]|[0-9]{1,9}[.)]) +", expanded)
+        if marker:
+            list_indents.append(marker.end())
+        # Indented code cannot interrupt a paragraph. Headings and closing
+        # fences can be followed by code without a blank line.
+        can_start = bool(re.match(r" *(?:#{1,6}(?: |$)|(?:~{3,}|`{3,}) *$)", expanded.rstrip("\r\n")))
+
+
 def _swap(text: str, pattern: re.Pattern, build, accept=None) -> str:
     """Apply one pattern to the prose in ``text``, skipping code and links."""
     if not pattern.search(text):
         return text
     protected = [m.span() for m in _PROTECTED.finditer(text)]
+    if re.search(r"^ *(?:\t| {4})", text, re.MULTILINE) and not _is_html(text):
+        protected.extend(_indented_code(text))
+        protected.sort()
+        # Inline markup can sit inside a code line. Keep its whole extent.
+        end = 0
+        for i, (low, high) in enumerate(protected):
+            end = max(end, high)
+            protected[i] = (low, end)
     starts = [low for low, _high in protected]
 
     def _replace(match):
         start, end = match.span()
-        # Protected spans are ordered and separate, so only the last one that
-        # begins before the end of this match can touch it.
+        # The last span starting before this match ends has the furthest end.
         i = bisect_left(starts, end) - 1
         if i >= 0 and protected[i][1] > start:
             return match.group(0)

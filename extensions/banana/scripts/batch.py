@@ -58,7 +58,7 @@ def read_rows(csv_path, default_model):
     try:
         # utf-8-sig: Excel writes a byte order mark, which would hide the first column (#619).
         with open(csv_path, "r", newline="", encoding="utf-8-sig") as f:
-            reader = csv.DictReader(f)
+            reader = csv.DictReader(f, strict=True)
             if not reader.fieldnames or "prompt" not in reader.fieldnames:
                 banana.fail("CSV must have a 'prompt' column header")
             for i, row in enumerate(reader, start=2):  # Line 2+ (1 is header)

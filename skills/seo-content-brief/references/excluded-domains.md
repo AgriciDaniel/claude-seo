@@ -37,7 +37,7 @@ When analysing SERPs for competitor scoring, filter out these domains. They are 
 - seek.com.au, indeed.com, glassdoor.com, jora.com, linkedin.com/jobs
 
 ## SEO and Marketing Tool Pages
-- semrush.com, ahrefs.com, moz.com, neilpatel.com, backlinko.com, searchengineland.com, searchenginejournal.com, yoast.com, screaming frog.co.uk, majestic.com
+- semrush.com, ahrefs.com, moz.com, neilpatel.com, backlinko.com, searchengineland.com, searchenginejournal.com, yoast.com, screamingfrog.co.uk, majestic.com
 
 ## AI Platforms
 - chat.openai.com, chatgpt.com, claude.ai, perplexity.ai, gemini.google.com, copilot.microsoft.com
@@ -60,6 +60,7 @@ Even on otherwise valid competitor domains, exclude URLs containing:
 ## How to Use This List
 
 1. After fetching SERP results, check each URL against these domains
-2. Remove any matches before scoring competitors
-3. If fewer than 3 real competitors remain, note the thin competitive landscape
-4. Never count a filtered domain in the competitor analysis table
+2. Keep any domain that is a direct business competitor in the user's own industry (for example, keep health publishers when briefing a health site or SEO tool vendors when briefing an SEO product)
+3. Remove remaining non-competitor matches before scoring competitors
+4. If fewer than 3 real competitors remain, note the thin competitive landscape
+5. Never count a filtered domain in the competitor analysis table

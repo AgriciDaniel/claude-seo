@@ -264,7 +264,7 @@ def test_unknown_endpoint_cannot_bypass_daily_budget_limit(tmp_path) -> None:
     assert under["status"] == "needs_approval"
     assert under["approval_reason"] == "unknown_endpoint"
 
-    # Spend $0.98: estimated $0.05 pushes total ($1.03) past $1.00 limit -> blocked.
+    # Spend $0.98: the $0.24 it counts as pushes the total ($1.22) past $1.00 limit -> blocked.
     _run(tmp_path, "log", "serp_organic_live_advanced", "0.98")
     over_est = json.loads(_run(tmp_path, "check", "unlisted_future_tool").stdout)
     assert over_est["status"] == "blocked"

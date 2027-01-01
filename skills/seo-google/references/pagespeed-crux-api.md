@@ -17,8 +17,8 @@
 | Param | Type | Description |
 |-------|------|-------------|
 | `url` | string | Required. URL to analyze. |
-| `category` | string | `ACCESSIBILITY`, `BEST_PRACTICES`, `PERFORMANCE`, `SEO`. Can specify multiple. |
-| `strategy` | string | `DESKTOP` or `MOBILE` (default). |
+| `category` | string | `ACCESSIBILITY`, `BEST_PRACTICES`, `PERFORMANCE`, `SEO`, `AGENTIC_BROWSING`. Can specify multiple. The script asks for the first four; `lighthouse_agentic.py` reads the last. |
+| `strategy` | string | `DESKTOP` (default) or `MOBILE` ([discovery document](https://pagespeedonline.googleapis.com/$discovery/rest?version=v5), read 2026-12-23). Always send it. |
 | `locale` | string | Locale for text (e.g., `en`). |
 | `key` | string | API key. Optional but recommended for quota. |
 
@@ -112,7 +112,8 @@ Send the API key in the `X-Goog-Api-Key` header, not in the URL.
 | `experimental_cumulative_layout_shift_with_softnavs` | **string** | Experimental, soft navigations included |
 | `experimental_first_contentful_paint_with_softnavs` | int (ms) | Experimental, soft navigations included |
 | `experimental_navigation_types_with_softnavs` | fractions | Experimental; not returned by the scripts |
-| `round_trip_time` | int (ms) | Replaced effectiveConnectionType (Feb 2025) |
+| `round_trip_time` | int (ms) | Replaced effectiveConnectionType (September 2024) |
+| `experimental_ad_count`, `experimental_ad_density`, `experimental_ad_cpu`, `experimental_ad_kilobytes` | see docs | Experimental ad metrics, added 2026-09-15. "Not part of Core Web Vitals" and without targets ([Chrome](https://developer.chrome.com/blog/crux-ad-metrics), read 2026-12-23) |
 | `navigation_types` | fractions | navigate, navigate_cache, reload, etc. |
 | `form_factors` | fractions | desktop/phone/tablet distribution |
 

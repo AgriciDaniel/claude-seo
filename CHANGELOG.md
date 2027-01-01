@@ -5,14 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.1.0] - 2027-01-02
 
-## [4.0.0] - 2026-12-22
-
-Major release with breaking changes. Paid, public and deleting actions now stop until a person
-approves a plan, so unattended jobs that relied on them will stop too. Read "Breaking changes"
-before you update. Everything else is fixes, and the facts in `data/facts.json` were checked at their
-source on 2026-12-22.
+This version has breaking changes, although only the second number moves. Paid, public and
+deleting actions now stop until a person approves a plan, so unattended jobs that relied on them
+will stop too. Read "Breaking changes" before you update. Everything else is fixes and audit
+updates, and the 143 outside facts in `data/facts.json` were checked at their sources on 2026-12-22 to 2026-12-29.
 
 ### Breaking changes
 
@@ -26,7 +24,8 @@ source on 2026-12-22.
   from the reset and delete commands.
 - **DataForSEO budget.** On a plugin install, calls over MCP ask, unless they fit a daily budget that a
   person approved with `dataforseo_costs.py config`. A call over the daily limit is blocked, and a call
-  without a known price always asks. Script installs have no hook that can ask. Existing budgets count
+  without a known price asks and counts as the dearest call of its size, however its address is written.
+  An address that is not DataForSEO's is blocked. Script installs have no hook that can ask. Existing budgets count
   as not approved until you do that once. The variable `CLAUDE_SEO_DATAFORSEO_APPROVED` has no effect
   any more.
 - Firecrawl calls that use credits ask, for a server named `firecrawl` or `firecrawl-mcp`.
@@ -79,13 +78,20 @@ source on 2026-12-22.
     and `.var`.
 
   The output folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` must also be in
-  the current or the temporary folder and not hidden; `capture_screenshot.py` still takes your home
-  directory too. `audit_score.py --write` changes only a `.json` file in those places.
-- The plugin needs Claude Code 2.1.295 or newer. Older versions ignore the setting that blocks a paid
-  call when its guard cannot start.
+  the current or the temporary folder and not hidden; `capture_screenshot.py` takes the
+  current folder and your home directory. `audit_score.py --write` changes only a `.json` or `.jsonld`
+  file in the current or the temporary folder.
+- The plugin needs Claude Code 2.1.336 or newer (3.0.1 asked for 1.0.33). Older versions ignore the
+  setting that blocks a paid call when its guard cannot start or miss later hook fixes.
 
 ### Removed
 
+- **seo-cockpit is no longer offered here.** This repository now holds one plugin, because Claude Desktop
+  had trouble with two (#344). If you installed seo-cockpit, Claude Code switches it off after your next
+  marketplace update, without an error. To delete the leftover copy, run
+  `claude plugin uninstall seo-cockpit@agricidaniel-claude-seo`. You lose `/seo-cockpit`, `/seo-spend`,
+  `/seo-doctor`, the live audit line and economy mode. Claude SEO works as before, with its own budget and
+  approval steps for paid calls. For your DataForSEO spend, ask for the summary of `dataforseo_costs.py`.
 - `parasite_risk.py`, `domain_history.py` and `analyze_visual.py`: no command used them, and the first
   two gave wrong advice.
 - `/seo flow sync` and `sync_flow.py`. The prompts now change only with a release.
@@ -105,12 +111,66 @@ source on 2026-12-22.
   Microsoft enforces from 2027-02-01.
 - An opt-in `--user-agent` for the crawler, for sites you may audit, and a warning when pages come
   back as empty shells. Reported by gregory-symf-debug (#571) and SanderYaz (#575).
-- `data/facts.json`: 82 outside facts, each with its source and the day to look again, checked weekly.
-  Facts outside this list carry their own date.
+- `page_checks.py` names an article that does not allow large image previews (`image-preview-not-large`), which
+  Google Discover needs for a large image. That makes 50 checks.
+- `data/facts.json`: 143 outside facts, each with its source, the day it was last checked there, and
+  the day to look again. A weekly CI job turns red when that day has come for one of them. It opens no
+  source: a person does that and corrects the files. Facts outside this list carry their own date.
 - `evals/`: eight cases for `claude plugin eval`.
 
 ### Changed
 
+- **A robots.txt that answers 429 stops the crawl of that domain.** `crawl_site.py` read "too many
+  requests" as "no rules" before and went on. Now it stops and gives the reason, as Google does with a server error.
+- **A crawl counts as partial when a page answers 401 or 403,** and its orphan pages as
+  unverified. The same holds when the robots.txt of a second domain fails (`robots_failed_origins`).
+- `gsc_inspect.py` stops a batch at the first 429. `total` is the number of addresses it inspected.
+- `google_report.py` puts the report type into the name of an Excel file and gives a second file a number
+  instead of overwriting the first.
+- `product_matrix.py` refuses a CSV with a broken quote. A unit in the header of one file no longer
+  applies to the others, and a price range with one end stays text ("from 99 EUR").
+- `content_humanize.py` leaves indented Markdown code alone.
+- `image_duplicates.py` counts only pages and images that answer with HTTP 200, and it leaves out
+  decorative images that have alt text.
+- `verify_backlinks.py` says `error`, not `link_removed`, when a page was too large to read to its
+  end and the link was not in the part it read.
+- Image presets with a name outside letters, digits, `_` and `-` are refused. Before, the name was changed.
+- **Faster.** Image checks and PageSpeed run several requests at once. The backlink check waits for
+  several sites at the same time; it follows a redirect at once and pauses before its next
+  request there. `google_report.py`, `render_page.py`, `ga4_report.py` and `gsc_query.py` start faster.
+- **"Top 3 share" replaces "SoLV"** in the Maps skill, its agent and `geo_grid.py`. The number is the
+  same. The output has it as `top3_share`, and `solv` stays as a second name for your saved files.
+- **Shorter skills.** `seo-publish`, `seo-local`, `seo-google` and `seo-hreflang` name their safety, cost
+  and approval rules first. Long tables and examples are in reference files.
+- **Google updates.** The ledger has the day a rollout really began (`released`), so the December 2026
+  core update shows December 2 and not only its notice of November 24, and its hashtag. `seo_updates.py`
+  names other updates in the same weeks (`shares_weeks_with`) and the first day with a full week of data
+  (`first_full_week_ends`). One new reference holds the procedure: wait a full week, compare with the
+  week before the start, no quick fixes, deletion last, what to do when nothing improves, and what a report to
+  Google needs. A section of its own has what two SEOs saw in 2026, also in the November core update, marked as
+  not from Google. Also new: the `googsrc=ai-uk` address parameter
+  and a check for outdated facts on YMYL pages.
+- **The plugin needs Claude Code 2.1.336 or newer** (3.0.1 asked for 1.0.33). Later releases repaired
+  hooks that ask before an action, and the plugin relies on those. The install guide names each release.
+  `plugin.json` now states the version as `engines`: Claude Code 2.1.323 to 2.1.335 do not install, update
+  or load this release, and 2.0.15 to 2.1.75 reject its manifest. Run `claude update` first. 2.1.76 to
+  2.1.322 do not check the version.
+- **soupsieve 4.1.6 in the lockfile**, up from 4.1.3, for Python 3.11.5 and newer. Both have the fixes for
+  the three open advisories. Python 3.11.0 to 3.11.4 stays on 2.10, which does not: every fixed release
+  needs 3.11.5. No script here gives a CSS selector to BeautifulSoup, so the advisories do not reach this
+  plugin. You do not need to run `/seo setup` again.
+- **The tests of the PDF page check run in CI.** Two tests were skipped in every run, because no job
+  installed pypdf. One CI job now does, at 7.4.0. The plugin itself does not need it, and nothing changes
+  in your install. That job fails if one of the two is skipped again. A new test fails when a test file
+  names an optional package that no CI job installs for it.
+- **The upgrade from a real release is tested in CI.** The test that installs 2.7.1, 3.0.0 and 3.0.1, upgrades and
+  uninstalls was skipped in every CI run, because no job had the release tags. One job (Linux) now fetches
+  these three tags and fails if the test is skipped. A new test fails when a test can skip on a release tag
+  that no CI job fetches for it, and a step that can be skipped or whose failure is ignored does not count.
+  Nothing changes in your install.
+- **Long reference files name their sections at the top,** so an agent that reads only the start knows what follows.
+- **More facts with a re-check date.** `data/facts.json`: 143 outside facts. Each row has its
+  source, the day it was last checked there and the day to look again.
 - Skill descriptions are less than 40% of their old length, so Claude Code drops fewer of them when
   you have many skills. `/seo publish` is started through the `seo` skill.
 - An audit runs at most 10 agents at the same time, and works without agents on sites with 10 or fewer
@@ -127,13 +187,128 @@ source on 2026-12-22.
 - PostHog is registered read-only. Remove and add the server again to change an existing entry.
 - `seo_updates.py` warns after 14 days instead of 30, and whenever an update is still running.
 - AI image labels use the official `http://` identifier. Old labels stay valid.
-- DataForSEO estimates follow two announced price changes by date (UTC): one extra results page for
-  Google Organic from 2026-12-21, and AI Keyword Search Volume from 2027-01-13. The documented rate
-  limit is 10,000 calls per minute.
-- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin.
 
 ### Fixed
 
+- **Keyword Planner months.** `keyword_planner.py ideas` gave every month of `monthly_volumes` one number too
+  high, so December came out as 13. Months are now 1 to 12, and `null` when Google names none. Results saved
+  earlier are off by one.
+- **Full audit.** The brief for the specialists let them write two files only, although three must also
+  save schema, a CSV or screenshots. It now allows the files each agent names, gives the finding shape
+  and says to fetch one request at a time. `/seo shopify` named step numbers of the audit that skipped
+  the specialist checks. A signed Shopify crawl now has one place, `raw/shopify/`, and
+  `keyword_discover.py` reads its `pages.jsonl`; a crawl file without a page list is an error now, not
+  zero keywords. The audit saves 3 to 5 sample pages once for all agents.
+- **WebSearch is not Google's results page.** `/seo sxo` and `/seo cluster` asked it for ads, People Also
+  Ask, related searches and AI Overviews, which it does not return. Those are now "not measured" unless
+  DataForSEO or the user gives them, and a plan names its source.
+- **Retired markup.** `VehicleListing`, `EstimatedSalary`, `LearningVideo` and `CourseInfo` are names of
+  Google features, not schema.org types, so the check never found real pages. The messages say so now,
+  the reference names the markup those features read, and `OccupationAggregationByEmployer` is found. Car
+  dealers are no longer told that `Car` with `Offer` replaces it. Dates of certification, Education Q&A,
+  PerformingArtsEvent and forum markup are corrected.
+- **Lines that said "Google says".** Author pages on YMYL pages are our advice, not a Google rule.
+  Google's page experience page does not call HTTPS a ranking signal. The site reputation policy is about
+  using the host's ranking signals, not about low quality, and first-party staff does not clear it.
+  Doorway abuse is a spam policy, not an algorithm. File names are a light clue for images. The generic
+  plan no longer proposes `llms.txt`.
+- **Local SEO facts.** The Whitespark table has the real shares of all eight factor groups. Corrected:
+  links 24% of local organic, 80% of consumers for businesses that answer reviews, about 32% as many
+  businesses in the new local packs (not 32% fewer), three Google Post types, `Physician` for doctor
+  markup, owners of FindLaw and Redfin. Own ratings are no longer a recommended LocalBusiness property.
+  The "18-Day Rule" and "Magic 10" are single cases now. Numbers without a source are removed or marked.
+- **Seven third-party numbers say what their page says.** Read again on 2026-12-24: Search Atlas' 55.2% is a
+  weight in its model, not a share of variance. Bruce Clay's 50% and Webstix' 43% are not studies. The client
+  with the 18-day gap is not part of Sterling Sky's study. Ahrefs' 0.664 against 0.218 is for AI Overviews
+  only, and its 86% is an average similarity. Seer's 35% is not local and no proof of a cause.
+- **Google API output and references.** `pagespeed_check.py` prints only LCP, INP and CLS under Core Web
+  Vitals; ad, connection and other metrics have their own heading. `gsc_query.py` warns when device is
+  asked for the Discover AI report, which has none. Corrected: PageSpeed's default strategy (desktop),
+  `countryId` for ISO codes, Indexing API error 403 against 429, entity sentiment, 1,091 content
+  categories, the end of ECT, and YouTube's quota error. New: CrUX ad metrics, the GA4 Generative AI
+  pages report, YouTube's two changes to view counts.
+- **AI search and agent checks.** `agentic_check.py` now tests Googlebot, Bingbot, Applebot,
+  DuckAssistBot and 15 more bots, so a blocked Googlebot is reported; it also reports a robots.txt
+  over Google's 500 KiB limit. Its llms.txt notes follow v2.1 of the proposal: subheadings in the top
+  section are fine, a `Base URL:` line is used, the notes `heading-in-details` and
+  `optional-heading-variant` are gone. `agentic_fix.py --training-preference` warns that Microsoft then
+  disregards `noarchive` and `nocache`. `indexnow_submit.py` refuses keys with characters that IndexNow
+  does not allow. Corrected study figures, the Favorites button, Google-Extended's scope and the ARD
+  version.
+- **PHP, Matomo and Gmail facts.** The PHP table lists all 14 critical advisories of October to December
+  2026 (one is rated 9.3) and says that PHP 8.2 support ends on 2026-12-31. The Matomo setup no longer
+  leads to a token with admin rights. `schema_generate.py` names the fields that Gmail requires for
+  flights, events and trains, which it had listed as unknown or incomplete.
+- **No fixed update clocks and no safe word count.** Eight files told the user to review pages quarterly or
+  yearly, or called glossary pages safe with 200 words. They now say what has to change before a page
+  needs an update, as the rater guidelines and the rest of the plugin do.
+- **Docs promise what the skills do.** Corrected in `docs/COMMANDS.md`: rating markup on comparison
+  pages, the size of a keyword cluster, review sources, and what drift monitoring compares. Install
+  requirements stand beside the install commands, and troubleshooting covers plugin installs. A stopped
+  audit agent is resumed once before its result counts as partial.
+- **UCP entry versions and missing schema types.** `ucp_check.py` reports a `dev.ucp.*` entry whose
+  version differs from its profile (UCP 2026-08-25 and later). The schema lists now have Recipe, Movie,
+  VacationRental, EmployerAggregateRating, MathSolver and paywalled content, with Google's conditions.
+- **DataForSEO's real limits are stated.** With the pinned server 2.8.10 a SERP call with depth 100
+  returns about 10 results, because the tool also sends `max_crawl_pages` 1. The cost table no longer
+  lists three merchant tools that this server does not have. Requests and prices are unchanged.
+- **The docs name the state of the DataForSEO server.** The extension README and the MCP guide say that the
+  skills use 2.8.10, that DataForSEO marks 2.x as deprecated, and that the move to 3.x comes later
+  (vendor pages read 2026-12-24). The pinned version is unchanged.
+- **A WebSearch position is never shown as a ranking.** WebSearch does not return Google's results. The
+  audit data check now rejects values such as "Observed #4 (WebSearch)", which it accepted and suggested
+  before, in ranking fields and in any text. The PDF, HTML and Excel reports print "Not measured" for it and
+  say why. With `--skip-validation` a rank from a source the check does not know, such as Ahrefs, is shown
+  with "source not verified" and its name. A row without data used to say "Not ranking". Older `audit-data.json` files with such a value need it set to `null` before a new report.
+- **Two Google quotes are complete again.** The scaled content policy and the announcement of broad core
+  updates were quoted with words missing and no mark for it. The text also no longer calls that
+  announcement Google's only description of core updates.
+- **Hidden YouTube numbers are no longer shown as 0.** A like, comment or subscriber count that YouTube
+  does not send is now `null` in the JSON and "not given" in the text output. A script that adds these
+  numbers must expect `null`.
+- **Reports say when Google's data is unfinished or cut.** `gsc_query.py` names the first day or hour
+  that is still being collected, and the PDF report repeats it. `ga4_report.py` warns when Google
+  Analytics put rows together as "(other)", withheld rows with few users, or cut the data.
+- **The Natural Language plan names a doubt about its price.** Google's page prints $1.00 under "Price
+  per 1,000-character unit". The plan you approve now says that this can be read as 1,000 times its
+  limit, and why the script does not.
+- **Three reference pages are complete.** The setup guide says that a Google sign-in in status "Testing"
+  ends after 7 days. The list of Search Console data errors has the missing job listing, bulk export and
+  FAQ entries. The Cloudflare notes say that "Disallow AI Training" writes robots.txt rules only with Bot
+  Preference Sync on.
+- **A quote by John Mueller was not his.** `llmstxt-evidence.md` put "a dead end" in quotation marks as
+  his words on llms.txt; they are those of Search Engine Journal. The file now quotes what he said, with
+  the article. The quote on Markdown pages has its source too.
+- **Setup says what it does and stays in its own folder.** `/seo setup` prints a line before each slow step
+  and no longer fills pip's shared cache with about 165 MB. The README now names the download (about
+  500 MB), the disk space (about 1.5 GB), the time, and which Python setup picks. It also lists each folder
+  that stays after an uninstall; before, it left out the largest one. The audit and page skills now give
+  `page_checks.py --file` the `--base-url` it needs.
+- **The DataForSEO price shown before your yes was too low in three cases.** The budget guard did not read
+  `block_depth`, so 200 YouTube results showed $0.002 and cost $0.02. It did not read `max_crawl_pages`, so
+  7 Google pages showed $0.004 and cost up to $0.016. On server 3.x, `noAiMode: true` without `limit`
+  returns up to 700 rows from `keyword_ideas` and 1,000 from `top_searches`; the guard counted 100. All three
+  are in the price now, for server 2.8.10 and 3.x where the field exists, and in the spend log. A size the
+  guard cannot read counts as the highest value. In a request with several tasks, a task without `limit` is
+  no longer counted at the smaller `limit` of another task. No paid call was made to test this.
+- **The DataForSEO price counts every task of a request.** Tasks written as an object with ids, as in the
+  vendor's Python examples, counted as one task without a size: two YouTube tasks with 200 results each
+  showed $0.002, now $0.04. Tasks in a `tasks` list of a 2.x tool counted without their sizes. Options that
+  raise the price are found in each task too, also when lists and objects hold each other. A request nested
+  more than 20 levels deep is refused. Prices of single tasks as documented and of plain lists sent to
+  server 3.x are the same. `dataforseo_costs.py check` and `estimate` have `--no-ai-mode` for requests with
+  `noAiMode`, and their help names every size field.
+- **DataForSEO's new LLM Mentions paths have a price.** The 15 paths that the vendor's docs list now, such as
+  `search_mentions`, cost $0.10 plus $0.001 per row; before, they were unknown to the price table.
+  An older saved configuration no longer switches off a built-in ask.
+- **A DataForSEO call without a known price no longer shows one.** It always asked, but with "~$0.0500", a
+  placeholder. It now says that the price is not known. A URL with a capital host or `:443` has its price now.
+- **The free Google Trends category list has its documented path**, `google_trends/categories` without `/live`.
+- **Hreflang and canonical URLs.** Hreflang on canonical URLs only is a recommendation now, not a Google rule.
+- **Drift runs only when you start it.** `/seo drift` says that it has no scheduler.
+- **No "within days" in the drift rules.** Google acts after the next crawl; the rules link its pages.
+- **3 to 5 internal links per 1,000 words** is a check to look at, not a target, in `/seo content` and `/seo programmatic`,
+  as are the link numbers in `/seo local` and the quality gates.
 - Setup, doctor and all commands ignore another plugin's data folder. If your setup was in one, run
   `/seo setup` once. Other updates from 3.0.0 need no new setup. Reported by agerescue (#578, #579).
 - A refused second setup no longer breaks the first one. Reported by jonxsong (#558).
@@ -189,6 +364,53 @@ source on 2026-12-22.
   written as a number.
 - `seo-cluster` also finds the blog plugin when it is installed as `blog-engine`.
 
+### Reliability, Validation and Hygiene Fixes
+
+- **Geo-grid and drift monitoring.** `geo_grid.py` fixes Top 3 share calculation for shallow-depth
+  null ranks; `drift_baseline.py` rejects final HTTP status codes >= 400; `parse_html.py` and `drift_compare.py`
+  detect a `noindex` for Googlebot
+  (tags for Google News, Images and Video do not count); `drift_report.py` validates input schema and strips UTF-8 BOMs on `--stdin`;
+  `drift_history.py` handles SQLite errors cleanly.
+- **Commerce and merchant normalization.** `shopify_crawl.py` uses an HTML parser for robots,
+  canonical, and exact `alt` extraction; `dataforseo_merchant.py` computes a true median and reports
+  comparison failure status; `dataforseo_normalize.py` parses comma decimals, separates multi-currency
+  stats without phantom buckets for unpriced items, rejects boolean prices, and handles future stock states.
+- **Scoring, validation and reporting.** `audit_score.py` normalizes custom weights and rejects
+  duplicate canonical aliases even alongside custom categories; `validate_audit_data.py` flags canonical
+  alias duplicates and flags coverage outside 0..100; `validate_backlink_report.py` checks summary totals,
+  status unions, and non-boolean counts; `google_report.py` corrects the footer finding total.
+- **Crawling, parsing and schema checks.** `crawl_site.py` preserves URL path parameters
+  other than session ids;
+  `keyword_discover.py` preserves path case; `agent_ux_check.py` and `preload_check.py` ignore inert
+  `<template>` content; `hooks/validate-schema.py` skips commented scripts and recognizes
+  charset-parameterized JSON-LD MIME types.
+- **Agentic, verification and release scripts.** `agentic_check.py` parses quoted-comma `Link`
+  headers and ignores valueless parameters; `agentic_fix.py` guards blank signals; `content_verify.py`
+  handles JSON citations and sentence-case authority matching; `ucp_check.py` enforces strict JSON
+  parsing; `lcp_subparts.py` handles decode errors; `keyword_planner.py` `ideas` rejects negative limits
+  and returns an empty list for zero without calling Ads; `release_sign.py` supports UTF-8 BOMs;
+  `consistency_check.py` recognizes hyphenated script names.
+- **Docs, frontmatter and domain freshness.** Updated `README.md`, `.gitignore`, `AGENTS.md`,
+  `docs/INSTALLATION.md`, `CITATION.cff`, `extensions/dataforseo/docs/DATAFORSEO-SETUP.md`, extension
+  skill install instructions and frontmatter, SEP-2127 adoption caveats, and Google Discover image
+  guidance. Pointed 12 skills to DataForSEO Cost
+  Guardrails, fixed `seo-google` report workflow examples (`--type cwv-audit` / `gsc-performance` /
+  `indexation` and `--output-dir {domain}-audit/` on `--type full`) plus reference-only `entity`/`safety`
+  notes, aligned frontmatter and Security headers, and removed word-count, Domain
+  Authority, raw `WebFetch` (in three skills and `agents/seo-maps.md`), and stale-version inconsistencies.
+
+- **One malformed link no longer stops the agent check.** `agentic_check.py` skips such a
+  link or script address and reads the rest.
+  Reported with the decorative images above by paskal (#629).
+- `agent_ux_check.py` no longer takes points off for a clickable `div` that has a button role, a place in the
+  tab order and a key handler.
+- A broken input file gives a message instead of a Python traceback in `dataforseo_normalize.py`,
+  `metadata_template.py` and `lighthouse_agentic.py`.
+- `render_page.py` no longer reads a canonical or title inside a `<template>`, and a Core Web Vitals value that is
+  exactly 20% worse is not a drift warning.
+- The section on Google's Custom Search JSON API is gone. The API ended on 2027-01-01, and no script used it.
+- The Firecrawl privacy link in `PRIVACY.md` works again. Reported by RandomNGuy87 (#634).
+
 ### Security
 
 - Setup, installers and hooks no longer load Python code from your project folder, and the Lighthouse
@@ -210,6 +432,21 @@ source on 2026-12-22.
   `CLAUDE_SEO_CONFIG_DIR` points into a project, a `Grep` over that whole project is blocked too.
 - New checks for each pull request: hidden Unicode, a renamed copy through `claude plugin validate`,
   the gate tests, and a list of new hosts, dependencies, hooks, scripts and instructions to review.
+
+## [3.0.1] - 2026-12-24
+
+Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
+numbers shown before a paid call match what DataForSEO charges from 21 December 2026, and pins
+seo-cockpit 0.3.5. No command or setup step changes.
+
+### Changed
+
+- DataForSEO cost estimates follow two announced price changes by date (UTC). From 2026-12-21
+  every Google Organic task includes one extra results page (10 results: $0.002 to $0.004 Live).
+  From 2027-01-13 AI Keyword Search Volume costs $0.02 plus $0.0002 per keyword.
+- The documented DataForSEO rate limit is now 10,000 calls per minute instead of 2,000.
+- seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
+  claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
 
 ## [3.0.0] - 2026-12-15
 
@@ -267,6 +504,9 @@ remove them by hand if you installed any of them:
   A baseline captured before this release that recorded a relative `href` reports a change on the
   first compare after updating, even when the page did not change. Capture a new baseline with
   `/seo drift baseline <url>` to clear it. (#533)
+- **Drift baselines of pages with a `googlebot` tag.** Older baselines did not save that tag. If it holds
+  `noindex` and the page changes in any way, the first compare can report `noindex_added` although the
+  tag was there before. Capture a new baseline for such a page.
 - **Saved Shopify HTML has new filenames.** With `--save-html`, each page is written as
   `<path slug, up to 48 characters>-<SHA-256 of the full URL>.html` instead of
   `<path slug>.html`, and each page record gains an `html_file` field naming its file inside

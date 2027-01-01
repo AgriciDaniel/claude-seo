@@ -8,7 +8,7 @@ indexing signal.
 
 Setup
 =====
-1. Generate a 32+ character host key. Any random string works.
+1. Generate a host key: 8 to 128 characters, only letters, digits and dashes.
 2. Place the key in a file named ``<key>.txt`` at the root of your
    site, served at ``https://example.com/<key>.txt``; the file body
    is the key itself. IndexNow crawls this once to prove host ownership.
@@ -46,6 +46,7 @@ import argparse
 import json
 import os
 import posixpath
+import re
 import sys
 from pathlib import Path
 from typing import Iterable
@@ -62,7 +63,7 @@ BING_CONFIG_PATH = str(profile_dir_or_exit() / "bing-webmaster.json")
 
 # The umbrella endpoint forwards to every participating engine. Individual
 # engine endpoints exist, but api.indexnow.org dispatches automatically.
-# One POST covers all six listed IndexNow participants.
+# One POST covers all seven listed IndexNow participants.
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
 # https://www.indexnow.org/searchengines.json, checked 2026-12-22
 ENGINES = ("Amazon", "Bing", "Internet Archive", "Naver", "Seznam.cz", "Yandex", "Yep")
@@ -154,8 +155,8 @@ def submit(
         return {"ok": False, "error": "empty url list", "submitted": 0}
     if len(url_list) > 10000:
         return {"ok": False, "error": "IndexNow spec caps batch at 10000 URLs", "submitted": 0}
-    if len(key) < 8 or len(key) > 128:
-        return {"ok": False, "error": "key must be 8-128 chars per IndexNow spec",
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key):
+        return {"ok": False, "error": "key must be 8-128 letters, digits or dashes per IndexNow spec",
                 "submitted": 0}
 
     # Every submitted URL must belong to the declared host. IndexNow rejects

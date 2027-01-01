@@ -1,5 +1,7 @@
 # Post-Processing Pipeline Reference
 
+**Contents:** Prerequisites; Common Operations; Animation (GIF/Video from Multiple Frames); Note on 4K Output; Green Screen Transparency Pipeline; Quality Assessment
+
 > Load this on-demand when the user needs image manipulation after generation.
 > `input.png` stands for the path the script printed, which can end in `.jpg`.
 > Add the AI label after the last conversion (checklist step 3 in the skill).

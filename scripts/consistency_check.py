@@ -110,14 +110,18 @@ def check_script_refs(files, texts):
     ``research/`` notes, ``CHANGELOG.md``, and ``.github/`` templates are
     historical/example carriers.
     """
-    pat = re.compile(r'(?<![\w/])scripts/([A-Za-z0-9_]+\.py)\b')
+    pat = re.compile(r'(?<![\w/])scripts/([A-Za-z0-9_-]+\.py)\b')
     errors = []
     mentioned = set()
     for f in texts:
         if f.startswith(("research/", ".github/")) or f == "CHANGELOG.md" or f in SELF_DOC:
             continue
         ext_root = extension_root(f)
-        for m in sorted(set(pat.findall(read(f)))):
+        text = read(f)
+        # This credits the original test in an external repository.
+        if f == "tests/test_render_js_gap.py":
+            text = text.replace("ported from web-obs (scripts/verify-browser-audit.py)", "")
+        for m in sorted(set(pat.findall(text))):
             mentioned.add(m)
             candidates = [f"scripts/{m}"]
             if ext_root:
@@ -144,7 +148,7 @@ def check_skill_dir_script_refs(files, texts):
     source tree those scripts live at ``extensions/<name>/scripts``. Core skills
     must carry scripts inside their own skill directory before using this form.
     """
-    pat = re.compile(r'\$\{CLAUDE_SKILL_DIR\}/scripts/([A-Za-z0-9_]+\.py)\b')
+    pat = re.compile(r'\$\{CLAUDE_SKILL_DIR\}/scripts/([A-Za-z0-9_-]+\.py)\b')
     errors = []
     for f in texts:
         for script in sorted(set(pat.findall(read(f)))):

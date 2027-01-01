@@ -45,7 +45,7 @@ Original concept: Chris Muller (Pro Hub Challenge)
 | Humor | Warm and relational. Self-deprecating humor accepted. |
 | CTA Style | Warm, personal. "Empieza tu viaje" over "Comprar ahora". |
 | Trust Signals | Community proof, family/relationship themes, celebrity endorsements popular. |
-| Legal | LOPD (Spain data protection). Each LATAM country has own regulations. |
+| Legal | Spain: GDPR and LOPDGDD ([Ley Organica 3/2018](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673), read 2026-12-23). Each LATAM country has own regulations. |
 | Number Format | Spain: 1.000,00 / LATAM: varies by country |
 | Date Format | DD/MM/YYYY (most), DD-MM-YYYY (some LATAM) |
 | Currency | EUR (ES), regional currencies (MXN, ARS, COP, CLP, PEN) |

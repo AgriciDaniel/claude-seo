@@ -7,7 +7,7 @@ license: MIT
 compatibility: "DataForSEO MCP for Tier 1+, Google Maps API for Tier 2"
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -98,15 +98,15 @@ variation across a geographic area. Requires the `api_request` tool of DataForSE
 3. Show the cost (below) and get the paid calls approved by the cost rules at the top
 4. Send one `api_request` per point to the Maps SERP path with its `location_coordinate`
 5. Find the target business rank at each point (match by `cid` or `place_id`)
-6. Save one file per keyword, for later comparison and for the seo-cockpit Maps view:
+6. Save one file per keyword, for later comparison:
    `{business-slug}-maps/geo-grid-{keyword-slug}-{YYYY-MM-DD}.json` with
    `{"business", "keyword", "location", "date", "size", "radius_km", "zoom", "depth",
-   "solv", "ranks": [[...], ...], "unchecked": [[row, col], ...]}`. `ranks` is
+   "top3_share", "ranks": [[...], ...], "unchecked": [[row, col], ...]}`. `ranks` is
    row-major from north-west to south-east; each cell is the rank (an integer), or
    `null` when the business is not in the results. List points whose call failed in
    `unchecked`: a failed call is not a missing rank
-7. Get the heatmap, SoLV, average rank and weakest quadrant from the script, then
-   add its `solv` value to the file:
+7. Get the heatmap, Top 3 share, average rank and weakest quadrant from the script, then
+   add its `top3_share` value to the file:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run geo_grid.py summary <file>.json`
 8. When the status is `partial`, state how many points were not checked
 
@@ -149,7 +149,7 @@ whose tools use notifications: see the end of the checklist file.
 
 ### Tier 0 Workflow
 
-1. Fetch the business website via WebFetch
+1. Fetch the business website via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <url> --mode auto --json` (SSRF-safe, SPA-aware)
 2. Extract any visible GBP signals (Maps embed, place references, review widgets)
 3. Apply static checklist based on detectable signals
 4. Mark undetectable fields as "Unknown (requires DataForSEO for live data)"
@@ -214,7 +214,7 @@ Check business listing consistency across Google, Bing Places, Apple, and OSM.
 
 1. Search for business name on each platform:
    - Google: infer from GBP data or Maps SERP result
-   - Bing: `WebFetch https://www.bing.com/maps?q=BUSINESS+NAME+LOCATION`
+   - Bing: verify manually on Bing Maps or via WebSearch (`site:bing.com/maps "BUSINESS NAME" LOCATION`), or fetch a specific listing URL with `render_page.py --mode auto`
    - Apple: manual check (no public API). Claim the listing in Apple Business, which replaced Apple Business Connect in April 2026
    - OSM: Overpass or Nominatim search
 2. Extract NAP (Name, Address, Phone) from each source
@@ -261,7 +261,7 @@ Generate LocalBusiness JSON-LD markup from collected data.
 Load on-demand as needed (do NOT load all at startup):
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-api-endpoints.md`: DataForSEO endpoint details, params, call counts
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass and Nominatim query templates
-- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-geo-grid.md`: Grid sizes, zoom, results file, SoLV meaning
+- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-geo-grid.md`: Grid sizes, zoom, results file, Top 3 share meaning
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-gbp-checklist.md`: 25-field GBP audit with industry weights
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`: Ranking factors, review benchmarks (shared)
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`: LocalBusiness subtypes by industry (shared)
@@ -274,8 +274,8 @@ Load on-demand as needed (do NOT load all at startup):
 Generate `MAPS-ANALYSIS-{domain}.md` in the current directory (`{domain}` with letters, digits, dots and hyphens only) with:
 
 1. **Maps Health Score: XX/100** with dimension breakdown table
-2. **Capability tier detected** (Tier 0 or Tier 1) with explanation of what's available
-3. **Geo-grid heatmap** (Tier 1): ASCII grid with SoLV percentage and average rank
+2. **Capability tier detected** (Tier 0, Tier 1, or Tier 2) with explanation of what's available
+3. **Geo-grid heatmap** (Tier 1): ASCII grid with the Top 3 share and average rank
 4. **GBP profile audit**: field-by-field scoring with industry-specific weights
 5. **Review intelligence**: velocity chart, rating distribution, response rate, cross-platform comparison
 6. **Competitor landscape**: count in radius, top 5 by rating/reviews, competitive density

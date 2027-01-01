@@ -14,6 +14,7 @@ Usage:
 
 import argparse
 import json
+import math
 import sys
 from typing import Optional
 from urllib.parse import urlparse
@@ -173,21 +174,16 @@ def query_history(
         # Parse p75 values (CLS is string-encoded)
         p75s = []
         for val in p75s_raw:
-            if val is None:
-                p75s.append(None)
-            elif "cumulative_layout_shift" in metric_name:
-                try:
-                    p75s.append(float(str(val)))
-                except (ValueError, TypeError):
-                    p75s.append(None)
-            else:
-                try:
-                    p75s.append(int(val))
-                except (ValueError, TypeError):
-                    try:
-                        p75s.append(float(val))
-                    except (ValueError, TypeError):
-                        p75s.append(None)
+            try:
+                # float(False) is 0.0, but a boolean is no measurement.
+                value = math.nan if isinstance(val, bool) else float(val)
+                if not math.isfinite(value):
+                    value = None
+                elif "cumulative_layout_shift" not in metric_name and value.is_integer():
+                    value = int(value)
+            except (ValueError, TypeError, OverflowError):
+                value = None
+            p75s.append(value)
 
         # Distributions timeseries
         histogram_ts = metric_data.get("histogramTimeseries", [])
@@ -195,12 +191,13 @@ def query_history(
         if len(histogram_ts) >= 3:
             good_densities = histogram_ts[0].get("densities", [])
             for d in good_densities:
-                if d is None or str(d) == "NaN":
+                if d is None or isinstance(d, bool) or str(d).lower() == "nan":
                     good_pcts.append(None)
                 else:
                     try:
-                        good_pcts.append(round(float(d) * 100, 1))
-                    except (ValueError, TypeError):
+                        val = float(d)
+                        good_pcts.append(round(val * 100, 1) if math.isfinite(val) else None)
+                    except (ValueError, TypeError, OverflowError):
                         good_pcts.append(None)
 
         # Extract needs_improvement (bin 1) and poor (bin 2) percentages
@@ -210,12 +207,13 @@ def query_history(
             for bin_idx, target_list in [(1, ni_pcts), (2, poor_pcts)]:
                 bin_densities = histogram_ts[bin_idx].get("densities", [])
                 for d in bin_densities:
-                    if d is None or str(d) == "NaN":
+                    if d is None or isinstance(d, bool) or str(d).lower() == "nan":
                         target_list.append(None)
                     else:
                         try:
-                            target_list.append(round(float(d) * 100, 1))
-                        except (ValueError, TypeError):
+                            val = float(d)
+                            target_list.append(round(val * 100, 1) if math.isfinite(val) else None)
+                        except (ValueError, TypeError, OverflowError):
                             target_list.append(None)
 
         target[metric_name] = {

@@ -16,6 +16,7 @@ approved it.
 
 import argparse
 import json
+import math
 import os
 import sys
 import tempfile
@@ -87,6 +88,14 @@ def _unlock(handle):
         msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
+def _add_cost(ledger, day, cost):
+    ledger["total_cost"] = round(ledger["total_cost"] + cost, 4)
+    ledger["total_images"] += 1
+    bucket = ledger["daily"].setdefault(day, {"count": 0, "cost": 0.0})
+    bucket["count"] += 1
+    bucket["cost"] = round(bucket["cost"] + cost, 4)
+
+
 def _read_ledger():
     """Read the ledger. Caller must hold the lock."""
     if not LEDGER_PATH.exists():
@@ -105,10 +114,22 @@ def _read_ledger():
             f"Cost ledger {LEDGER_PATH} has an unexpected shape (no 'entries' "
             "list). Inspect the file, then repair or remove it."
         )
-    # Tolerate ledgers written before a field existed.
-    ledger.setdefault("total_cost", 0.0)
-    ledger.setdefault("total_images", 0)
-    ledger.setdefault("daily", {})
+    missing = {"total_cost", "total_images", "daily"} - ledger.keys()
+    if missing:
+        rebuilt = _empty_ledger()
+        for index, entry in enumerate(ledger["entries"]):
+            try:
+                day = datetime.fromisoformat(entry["ts"]).date().isoformat()
+                cost = entry["cost"]
+                if isinstance(cost, bool) or not math.isfinite(cost) or cost < 0:
+                    raise ValueError("invalid cost")
+                _add_cost(rebuilt, day, cost)
+                if not math.isfinite(rebuilt["total_cost"]):
+                    raise ValueError("invalid total")
+            except (KeyError, TypeError, ValueError, OverflowError) as exc:
+                raise LedgerError(f"Cannot reconstruct {LEDGER_PATH} from entry {index}") from exc
+        for key in missing:
+            ledger[key] = rebuilt[key]
     return ledger
 
 
@@ -226,13 +247,7 @@ def cmd_log(args):
     # entry (and its aggregate increments) with a ledger it read beforehand.
     with _locked_ledger(write=True) as ledger:
         ledger["entries"].append(entry)
-        ledger["total_cost"] = round(ledger["total_cost"] + cost, 4)
-        ledger["total_images"] += 1
-
-        if today not in ledger["daily"]:
-            ledger["daily"][today] = {"count": 0, "cost": 0.0}
-        ledger["daily"][today]["count"] += 1
-        ledger["daily"][today]["cost"] = round(ledger["daily"][today]["cost"] + cost, 4)
+        _add_cost(ledger, today, cost)
 
         total_cost = ledger["total_cost"]
         total_images = ledger["total_images"]

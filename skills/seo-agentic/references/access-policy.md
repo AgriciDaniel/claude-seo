@@ -1,5 +1,7 @@
 # Agent access policy: robots.txt, Content-Signal, WAF, Web Bot Auth
 
+**Contents:** User-agent tokens; RFC 9309 group selection (the most common mistake); Content-Signal; Shared training preference; Illustrative robots.txt (welcomes agents and search, not training); WAF and bot management; Web Bot Auth; Reporting rules
+
 Facts checked 2026-12-22 against vendor documentation unless marked
 secondary. robots.txt is a **preference signal, not access control**: several
 user-triggered agents do not treat it as binding, and TollBit's State of the
@@ -113,7 +115,8 @@ line because it generally ignores robots.txt; put `/checkout/` and
   pages with ads" also stop Applebot, Bingbot and Googlebot, search included.
   Treat either as a search visibility risk and ask the owner to check it.
   "Disallow AI Training" keeps search. The old managed robots.txt is being
-  replaced by Bot Preference Sync.
+  replaced by Bot Preference Sync: Cloudflare writes its rules into robots.txt
+  only when Bot Preference Sync is on too.
 - A WAF that challenges an unverified request carrying `GPTBot` is behaving
   correctly. `agentic_check.py --ua-matrix` shows how unverified traffic is
   treated; confirm real-agent behaviour in WAF logs.

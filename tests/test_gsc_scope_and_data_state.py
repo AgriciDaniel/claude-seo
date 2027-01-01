@@ -114,6 +114,16 @@ def test_dates_before_the_generative_ai_data_are_named(api) -> None:
     assert any("2026-05-18" in w for w in result["warnings"])
 
 
+def test_the_query_passes_its_dimensions_to_the_data_warnings(api) -> None:
+    """Only the inner function was tested, so the query could forget to pass them on."""
+    def device_notes(dimensions):
+        result = gsc_query.query_search_analytics(
+            PROPERTY, scope="generativeAi", search_type="discover", dimensions=dimensions, **OLD)
+        return [w for w in result["warnings"] if "device" in w.lower()]
+
+    assert len(device_notes(["device"])) == 1 and device_notes(["page"]) == []
+
+
 def test_a_reached_row_limit_is_reported(api) -> None:
     assert gsc_query.query_search_analytics(PROPERTY, row_limit=1, **OLD)["row_limit_reached"] is True
     assert gsc_query.query_search_analytics(PROPERTY, row_limit=5, **OLD)["row_limit_reached"] is False

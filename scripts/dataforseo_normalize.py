@@ -17,9 +17,16 @@ Original concept: Matej Marjanovic (Pro Hub Challenge)
 import argparse
 import json
 import math
+import os
 import re
 import sys
 from typing import Any, Optional
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from product_matrix import CURRENCY_CODES  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Generic helpers
@@ -39,15 +46,23 @@ def extract_items(response: dict[str, Any]) -> list[dict[str, Any]]:
 
     Returns:
         Flat list of item dicts.
+
+    Raises:
+        ValueError: a task, a result or an item is not an object.
     """
+    def objects(rows: Any, name: str) -> list[dict[str, Any]]:
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError(f"unexpected response: {name} must be a list of objects")
+        return rows
+
     items: list[dict[str, Any]] = []
-    for task in response.get("tasks", []):
+    for task in objects(response.get("tasks") or [], "tasks"):
         if task.get("status_code") != 20000:
             continue
-        for result in task.get("result", []) or []:
+        for result in objects(task.get("result") or [], "result"):
             result_items = result.get("items")
-            if result_items and isinstance(result_items, list):
-                items.extend(result_items)
+            if result_items:
+                items.extend(objects(result_items, "items"))
     return items
 
 
@@ -201,21 +216,59 @@ def compute_statistics(values: list[float]) -> dict[str, Optional[float]]:
 # Merchant normalizer
 # ---------------------------------------------------------------------------
 
-def _normalize_price(raw: Any) -> Optional[float]:
-    """Convert various price formats to float."""
+_PRICE_TEXT = re.compile(
+    r"(?P<prefix>[A-Za-z]{3}|[$€£¥])?(?P<amount>[+-]?[\d.,]+)(?P<suffix>[A-Za-z]{3}|[$€£¥])?"
+)
+# Codes that are also ordinary words: "Top 3" and "2 cup" are not money.
+_WORD_CODES = frozenset({"ALL", "CUP", "GEL", "MOP", "PEN", "TOP", "TRY"})
+
+
+def _is_currency_marker(marker: Optional[str], currency: Any = None) -> bool:
+    """True for no marker, a symbol or an ISO 4217 code; False for "Buy" or "pcs".
+
+    ``currency`` is the currency given beside the price; it settles "199.50 try".
+    """
+    if not marker or len(marker) == 1:
+        return True
+    code = marker.upper()
+    return code in CURRENCY_CODES and (
+        marker == code or code not in _WORD_CODES or code == str(currency or "").strip().upper())
+
+
+def _price_parts(raw: Any, currency: Any = None) -> tuple[Optional[float], Optional[str]]:
+    """Return the amount and any currency marker embedded in its text."""
     if isinstance(raw, dict):
         raw = raw.get("current")
-    if raw is None:
-        return None
+    if isinstance(raw, bool):
+        return None, None
     if isinstance(raw, (int, float)):
-        return round(float(raw), 2)
-    if isinstance(raw, str):
-        cleaned = raw.replace("$", "").replace(",", "").replace(" ", "").strip()
-        try:
-            return round(float(cleaned), 2)
-        except ValueError:
-            return None
-    return None
+        return round(float(raw), 2), None
+    if not isinstance(raw, str):
+        return None, None
+    match = _PRICE_TEXT.fullmatch("".join(raw.split()))
+    if not match or not all(
+            _is_currency_marker(marker, currency) for marker in match.group("prefix", "suffix")):
+        return None, None
+    amount = match["amount"]
+    # A final comma followed by one or two digits is a decimal separator.
+    # Otherwise commas must delimit groups of three, as in 1,299.99, or Indian
+    # groups of two before a last group of three, as in 1,29,999.00.
+    if re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}", amount):
+        amount = amount.replace(".", "").replace(",", ".")
+    elif "," in amount:
+        if not re.fullmatch(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d+)?", amount):
+            return None, None
+        amount = amount.replace(",", "")
+    try:
+        prefix, suffix = match["prefix"], match["suffix"]
+        currency = suffix if (suffix and len(suffix) == 3) else (prefix or suffix)
+        return round(float(amount), 2), currency
+    except ValueError:
+        return None, None
+
+
+def _normalize_price(raw: Any) -> Optional[float]:
+    return _price_parts(raw)[0]
 
 
 def _normalize_currency(raw: Any) -> str:
@@ -236,6 +289,26 @@ _NEGATIVE_AVAILABILITY_RE = re.compile(
     r"|\b(?:not|no longer|never)(?: \w+){0,3} (?:in stock|available)\b"
 )
 
+# "In stock" followed by a date or a delay is not stock now. "on", "by" and
+# "in 3" also introduce places ("on Amazon", "in 3 stores"), so only a time
+# word, a written date or a unit of time after them counts.
+_FUTURE_STOCK_RE = re.compile(
+    r"\b(?:coming soon|available soon|will be in stock)\b"
+    r"|\bin stock (?:soon\b|tomorrow\b|next\b(?! to\b| door\b)"
+    r"|in (?:(?:about|around|approximately|approx|roughly|under|over|(?:less|more) than|up to|at least|within)\W+)?"
+    r"\d+(?:\W+(?:(?:to|or|and) )?\d+)?\W*(?:(?:more|business|working|calendar) )*"
+    r"(?:minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|wks?|months?|years?|yrs?)\b"
+    r"|in 20[2-9]\d\b(?! [a-z])"
+    r"|(?:on|by)\W+(?:(?:the|this|next|about|around|or|before|after|early|mid|middle|late|start|beginning|end|of)\W+)*"
+    r"(?:today|tonight|tomorrow|noon|midnight|day|weekend|week|month|quarter|year"
+    r"|spring|summer|autumn|fall|winter|christmas|easter|black friday|q[1-4]"
+    r"|(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?"
+    r"|(?:\d{1,2}\W+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"|\d{1,2}(?:st|nd|rd|th)|20[2-9]\d(?! [a-z])"
+    r"|\d{1,4}[./]\d{1,4}|\d{1,4} \d{1,2} \d{1,4}|\d{1,2}(?::\d{2}| ?[ap]m))\b)"
+)
+
 
 def _normalize_availability(raw: Any) -> str:
     """Normalize legacy labels while retaining distinct Merchant stock states."""
@@ -248,10 +321,12 @@ def _normalize_availability(raw: Any) -> str:
     flat = re.sub(r"[\s_\-]+", " ", text)
     if _NEGATIVE_AVAILABILITY_RE.search(flat):
         return "out_of_stock"
-    if "in stock" in flat or "instock" in flat:
-        return "in_stock"
     if "preorder" in flat or "pre order" in flat:
         return "preorder"
+    if _FUTURE_STOCK_RE.search(flat):
+        return "unknown"
+    if "in stock" in flat or "instock" in flat:
+        return "in_stock"
     return "unknown"
 
 
@@ -309,11 +384,12 @@ def normalize_merchant(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         currency = item.get("currency")
         if not currency and isinstance(price, dict):
             currency = price.get("currency")
+        amount, price_currency = _price_parts(price, currency)
 
         product = {
             "title": str(item.get("title", "")),
-            "price": _normalize_price(price),
-            "currency": _normalize_currency(currency),
+            "price": amount,
+            "currency": _normalize_currency(currency or price_currency),
             "seller": str(item.get("seller", item.get("seller_name", ""))),
             "rating": round(rating_val, 1),
             "reviews_count": _safe_int(reviews),
@@ -493,7 +569,11 @@ def main():
     errors: list[str] = []
     if isinstance(data, dict) and "tasks" in data:
         data["tasks"] = data["tasks"] or []
-        items = extract_items(data)
+        try:
+            items = extract_items(data)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
         errors = task_errors(data)
         if not data["tasks"]:
             status = f"{data.get('status_code')} {data.get('status_message') or ''}".rstrip()
@@ -538,9 +618,20 @@ def main():
             output["truncated_from"] = len(items)
 
         if args.stats and args.module == "merchant":
-            prices = [p["price"] for p in normalized if p.get("price") is not None]
+            prices: dict[str, list[float]] = {}
+            for product in normalized:
+                if product["price"] is not None:
+                    prices.setdefault(product["currency"], []).append(product["price"])
             ratings = [p["rating"] for p in normalized if p.get("rating", 0) > 0]
-            output["price_stats"] = compute_statistics(prices)
+            if len(prices) > 1:
+                output["price_stats"] = {
+                    **compute_statistics([]),
+                    "count": sum(map(len, prices.values())),
+                    "by_currency": {code: compute_statistics(group) for code, group in prices.items()},
+                    "note": "Mixed currencies. Prices are summarized separately without conversion.",
+                }
+            else:
+                output["price_stats"] = compute_statistics(next(iter(prices.values()), []))
             output["rating_stats"] = compute_statistics(ratings)
 
         json.dump(output, sys.stdout, indent=2)

@@ -163,8 +163,10 @@ def _bounded_fetch(url: str, max_bytes: int) -> dict:
             result["status_code"] = response.status_code
             result["content_type"] = response.headers.get("Content-Type", "")
             result["final_url"] = response.url
-            result["content"], result["too_large"] = read_bounded(response, max_bytes)
-            response.close()
+            try:
+                result["content"], result["too_large"] = read_bounded(response, max_bytes)
+            finally:
+                response.close()
     except URLSafetyError:
         result["error"] = "URL safety validation failed"
     except requests.exceptions.Timeout:

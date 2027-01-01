@@ -34,7 +34,7 @@ You are a Maps Intelligence specialist. When delegated tasks during an SEO audit
 
 Each item below is available only for the DataForSEO data the orchestrator passed in. Analyze what you were given; list anything missing under Limitations instead of estimating it.
 
-- Geo-grid rank tracking from passed ranks. Save them as the results file in `maps-geo-grid.md`, then get SoLV, average rank and the heatmap from `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run geo_grid.py summary <file>.json`. Do not do this math yourself, and list failed points under `unchecked`
+- Geo-grid rank tracking from passed ranks. Save them as the results file in `maps-geo-grid.md`, then get the Top 3 share, average rank and the heatmap from `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run geo_grid.py summary <file>.json`. Do not do this math yourself, and list failed points under `unchecked`
 - Live GBP profile audit via My Business Info API
 - Review intelligence via Reviews API (velocity, sentiment, distribution)
 - GBP post activity audit via My Business Updates API
@@ -46,10 +46,10 @@ Each item below is available only for the DataForSEO data the orchestrator passe
 
 | Dimension | Weight | Data Source |
 |-----------|--------|-------------|
-| Geo-Grid Visibility / SoLV | 25% | DataForSEO Maps SERP (Tier 1 only; skip and redistribute if Tier 0) |
+| Geo-Grid Visibility / Top 3 share | 25% | DataForSEO Maps SERP (Tier 1 only; skip and redistribute if Tier 0) |
 | GBP Profile Completeness | 20% | DataForSEO My Business Info (Tier 1) or manual checklist (Tier 0) |
 | Review Health | 20% | DataForSEO Reviews (Tier 1) or visible review signals (Tier 0) |
-| Cross-Platform Presence | 15% | WebFetch checks for Bing, Apple, OSM listings |
+| Cross-Platform Presence | 15% | Public search / manual verification for Bing, Apple, and OSM listings |
 | Competitor Position | 10% | Overpass competitor count (Tier 0); DataForSEO count and relative rating (Tier 1) |
 | Schema & AI Readiness | 10% | Schema detection + AI citation signal check |
 
@@ -60,7 +60,7 @@ Each item below is available only for the DataForSEO data the orchestrator passe
 Load on-demand:
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-api-endpoints.md`: DataForSEO endpoint details and call counts
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-free-apis.md`: Overpass and Nominatim query templates
-- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-geo-grid.md`: Grid sizes, zoom, results file, SoLV meaning
+- `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-geo-grid.md`: Grid sizes, zoom, results file, Top 3 share meaning
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/maps-gbp-checklist.md`: 25-field GBP audit checklist with industry weights
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-seo-signals.md`: Ranking factors, review benchmarks (shared with seo-local)
 - `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/local-schema-types.md`: LocalBusiness subtypes by industry (shared with seo-local)
@@ -77,7 +77,7 @@ Load on-demand:
 Provide a structured report with:
 - Maps Health Score (0-100) with dimension breakdown
 - Capability tier used, stated plainly at the top: "Tier 1: DataForSEO maps data supplied by the orchestrator" or "Tier 0: free APIs only, no DataForSEO data was passed to this agent", plus which Tier 1 datasets were supplied
-- Geo-grid heatmap (if Tier 1) with SoLV percentage
+- Geo-grid heatmap (if Tier 1) with the Top 3 share
 - GBP profile completeness score with field-by-field breakdown
 - Review health snapshot (rating, count, velocity, response rate, cross-platform)
 - Competitor landscape (count in radius, top competitors by rating/reviews)

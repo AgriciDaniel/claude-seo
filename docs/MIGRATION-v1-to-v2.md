@@ -133,7 +133,9 @@ If your generated JSON-LD includes `@type: VehicleListing`,
 `EstimatedSalary`, `LearningVideo` or `SpecialAnnouncement`, the new
 `scripts/schema_ecommerce_validate.py` will emit a `Critical` finding.
 Since v2.6.3 `Course` is not flagged: Google retired Course Info, which
-has no type of its own, and Course list is still live. Since v4.0.0
+has no type of its own, and Course list is still live. `VehicleListing`,
+`EstimatedSalary` and `LearningVideo` are flagged because they are names of
+Google features and not schema.org types. Since v3.1.0
 `Vehicle` is not flagged, because it is a valid type for a product, and
 `ClaimReview` is a Medium warning, because Google's Fact Check Explorer still reads it.
 
@@ -163,7 +165,7 @@ Clone the release tag, inspect `install.sh`, and run it locally:
 
 ```bash
 # Clone the pinned release tag, review install.sh, then run
-git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v3.1.0 https://github.com/AgriciDaniel/claude-seo.git
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 

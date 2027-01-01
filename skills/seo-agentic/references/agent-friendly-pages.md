@@ -1,5 +1,7 @@
 # Agent-friendly pages: page-level audit reference
 
+**Contents:** Audit checklist; Tools; Quick manual check; Last verified
+
 Agents act for people: they search, compare, fill forms and buy. They read a
 page through three channels, and most combine all three:
 

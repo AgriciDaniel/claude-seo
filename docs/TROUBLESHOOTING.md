@@ -36,7 +36,7 @@ claude
 4. Re-run the installer from a pinned release tag after inspecting `install.sh`:
 
 ```bash
-git clone --depth 1 --branch v4.0.0 https://github.com/AgriciDaniel/claude-seo.git
+git clone --depth 1 --branch v3.1.0 https://github.com/AgriciDaniel/claude-seo.git
 cat claude-seo/install.sh
 bash claude-seo/install.sh
 ```
@@ -106,7 +106,7 @@ ls ~/.claude/skills/seo/requirements.txt
 
 If missing, download it directly:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v4.0.0/requirements.txt \
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v3.1.0/requirements.txt \
   -o ~/.claude/skills/seo/requirements.txt
 ```
 
@@ -222,10 +222,8 @@ See "Trusting a local proxy" in SECURITY.md for what the proxy is trusted with.
 
 **Solution:**
 ```bash
-chmod +x ~/.claude/skills/seo/scripts/*.py
+chmod +x ~/.claude/skills/seo/scripts/claude-seo
 ```
-
----
 
 ---
 
@@ -275,7 +273,7 @@ hand: the installer also sets the path to the bundled tools in them.
 
 1. Ensure placeholders are replaced
 2. Verify @context is `https://schema.org`
-3. Check for deprecated/retired types: HowTo and SpecialAnnouncement, plus the June 2025 retirements (ClaimReview, VehicleListing, EstimatedSalary, LearningVideo, and the CourseInfo carousel)
+3. Check for deprecated/retired types: the hook stops at `HowTo`, `SpecialAnnouncement`, `OccupationAggregationByEmployer` and at feature names used as a type (`CourseInfo`, `EstimatedSalary`, `LearningVideo`, `VehicleListing`). `ClaimReview` only gives a warning
 4. FAQPage rich results were retired for all sites on 2026-05-07. The hook does not block it because it remains a valid Schema.org type, but no AI or ranking benefit is confirmed.
 5. Validate at [Google's Rich Results Test](https://search.google.com/test/rich-results)
 
@@ -287,7 +285,7 @@ hand: the installer also sets the path to the bundled tools in them.
 
 **Solutions:**
 
-1. Audit crawls up to 500 pages: large sites take time
+1. An audit crawls 100 pages by default and 500 at most: large sites take time
 2. Subagents run in parallel to speed up analysis
 3. For faster checks, use `/seo page` on specific URLs
 4. Check if site has slow response times

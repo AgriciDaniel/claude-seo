@@ -126,8 +126,12 @@ def test_summary_position():
 
 
 def test_only_h2_may_split_the_file():
-    found = notes("# Name\n\n> S\n\n### Details\n\nText.\n\n## Docs\n- [A](https://a.test/): a\n")
-    assert [(note["id"], note["line"]) for note in found] == [("heading-in-details", 5)]
+    # Until v2 any heading here was outside the format. v2.1 (November 2026) "permits H3 and
+    # deeper subheadings": https://llmstxt.org/changes.html, read 2026-12-23.
+    text = "# Name\n\n> S\n\n### Details\n\nText.\n\n## Docs\n- [A](https://a.test/): a\n"
+    assert notes(text) == []
+    # The H3 opened no section: a list below it is still no file list.
+    assert ids(text.replace("Text.", "- [B](/b) no colon")) == []
 
 
 def test_headings_inside_code_blocks_are_ignored():
@@ -183,9 +187,8 @@ def test_duplicates_ignore_host_case_and_fragment():
 
 def test_sections_optional_and_guidance():
     assert "empty-section" in ids("# Name\n\n> S\n\n## Empty\n\n## Docs\n- [A](https://a.test/): a\n")
-    assert "optional-heading-variant" in ids("# Name\n\n> S\n\n## optional links\n- [A](https://a.test/): a\n")
-    assert "optional-heading-variant" not in ids(SPEC_SHAPED)
-    assert "optional-heading-variant" not in ids("# Name\n\n> S\n\n## Optionality\n- [A](https://a.test/): a\n")
+    # v2.1: "The Optional section convention has been dropped from the specification".
+    assert ids("# Name\n\n> S\n\n## optional links\n- [A](https://a.test/): a\n") == []
     without = notes("# Name\n\n> S\n\n## Docs\n- [A](https://a.test/a)\n- [B](https://a.test/b)\n")
     assert [(note["id"], note["detail"]) for note in without] == [("links-without-notes", "2 of 2 links")]
     assert "oversize" in ids("# Name\n\n> S\n\n" + ("Words. " * 20000))
@@ -355,11 +358,12 @@ def test_malformed_file_keeps_the_lighthouse_pass_and_lists_the_format_notes():
     found = {(note["id"], note["line"]) for note in result["format_notes"]}
     assert found >= {
         ("missing-h1-title", 1), ("multiple-h1", 4), ("summary-not-after-title", 8),
-        ("heading-in-details", 10), ("bullet-not-dash", 13), ("notes-without-colon", 14),
+        ("bullet-not-dash", 13), ("notes-without-colon", 14),
         ("link-not-at-start", 15), ("item-without-link", 16), ("malformed-link", 17),
         ("malformed-link", 18), ("invalid-url", 19), ("duplicate-link", 20),
-        ("relative-url", 21), ("optional-heading-variant", 23), ("empty-section", 23),
+        ("relative-url", 21), ("empty-section", 23),
         ("empty-section", 25), ("content-type", None)}
+    assert not {line for _, line in found} & {10}, "an H3 before the first H2 is allowed since v2.1"
     assert len(result["format_note_counts"]) >= 10
     assert "proposal" in result["format_basis"] and "not a ratified standard" in result["format_basis"]
     assert all(isinstance(note, str) for note in result["notes"]), "the old notes list is unchanged"

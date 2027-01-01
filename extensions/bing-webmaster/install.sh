@@ -16,14 +16,16 @@ set -euo pipefail
 
 main() {
     SKILL_DIR="${HOME}/.claude/skills"
-    CONFIG_DIR="${CLAUDE_SEO_PROFILE_DIR:-${HOME}/.config/claude-seo}"
-    CONFIG_JSON="${CONFIG_DIR}/bing-webmaster.json"
 
     echo "════════════════════════════════════════"
     echo "║ Claude SEO: Bing Webmaster + IndexNow ║"
     echo "════════════════════════════════════════"
 
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+
+    CONFIG_DIR="${CLAUDE_SEO_PROFILE_DIR:-${HOME}/.config/claude-seo}"
+    CONFIG_DIR="$(python3 -I -c 'import os, sys; print(os.path.expanduser(sys.argv[1]))' "$CONFIG_DIR")"
+    CONFIG_JSON="${CONFIG_DIR}/bing-webmaster.json"
 
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
 
@@ -62,7 +64,7 @@ main() {
 
     read -rsp "Bing Webmaster Tools API key (https://www.bing.com/webmasters/api): " BING_KEY
     echo
-    read -rp  "IndexNow host key (32+ chars, you'll publish this at /<key>.txt): " INDEXNOW_KEY
+    read -rp  "IndexNow host key (8 to 128 letters, digits or dashes; you'll publish this at /<key>.txt): " INDEXNOW_KEY
     read -rp  "IndexNow keyLocation URL (https://example.com/<key>.txt): " INDEXNOW_LOC
 
     [ -z "${BING_KEY}" ] && [ -z "${INDEXNOW_KEY}" ] && {

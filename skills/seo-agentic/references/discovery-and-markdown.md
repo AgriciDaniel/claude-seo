@@ -1,19 +1,24 @@
 # Discovery files and Markdown delivery
 
+**Contents:** llms.txt; Markdown versions of pages; Agentic Resource Discovery: ai-catalog.json; /.well-known documents (only if you run the service); Agentic commerce (pointer)
+
 What agents and agent registries can fetch without rendering the page. Facts
 checked 2026-12-22, unless a line gives another date. None of these files affects Google Search ranking.
 
 ## llms.txt
 
 Community spec (llmstxt.org). Lighthouse counts it in the Agentic Browsing
-fraction; Google Search ignores it (see `seo-geo`,
-`references/llmstxt-evidence.md`, for the citation evidence).
+fraction; Google Search ignores it (see
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-geo/references/llmstxt-evidence.md` for the citation evidence).
 
-Structure, in order: optional BOM; an **H1 with the site or project name**
-(the only required part); an optional `>` blockquote summary; optional prose;
-H2 sections that each hold a list of `[name](url)` links with optional
-`: notes`. An `## Optional` section marks links an agent may skip. The file
-may live at `/llms.txt` or on a subpath.
+Structure in v2.1 (November 2026, llmstxt.org/changes.html, read 2026-12-23), in
+order: optional BOM; an **H1 with the site or project name** (the only required
+part); an optional `>` blockquote summary; an optional `Base URL: https://.../`
+line that relative links resolve against; optional prose, which may have H3 and
+deeper subheadings; H2 sections, each with an optional short summary and a list
+of `[name](url)` links with optional `: notes`. The special `## Optional` section
+is no longer part of the proposal. The file may live at `/llms.txt` or on a
+subpath.
 
 Lighthouse `llms-txt` rules (13.9.1): 4xx other than 429 is N/A; 429, 5xx or
 fetch error fails; an HTML page fails (a soft 404 or a bot challenge: a body
@@ -23,7 +28,7 @@ matched within one line. `agentic_check.py` mirrors these rules. Draft one with
 `agentic_fix.py llms <url>`, then edit the TODOs.
 
 The `llms-txt` evidence also carries `format_notes`: line-level checks against
-the llmstxt.org proposal (read 2026-11-10), each with `id`, `level`, `line`
+the llmstxt.org proposal (v2.1, read 2026-12-23), each with `id`, `level`, `line`
 and `message`; `format_note_counts` has the totals (five notes listed per id).
 `error` is only a missing H1, `warn` is a line a parser may misread, `info`
 is optional or guidance. Present them under the Lighthouse verdict as format
@@ -46,8 +51,10 @@ send `Accept: text/markdown`, so present this as optional.
    (`content-type: text/markdown; charset=utf-8`, `vary: accept`,
    `x-markdown-tokens`, `x-original-tokens`, and a `content-signal` header).
 
-Keep Markdown content-equivalent to the HTML. Google's John Mueller has
-questioned serving pages "that no user sees", and Bing warned that separate
+Keep Markdown content-equivalent to the HTML. Google's John Mueller asked why
+LLMs would want "to see a page that no user sees"
+([SEJ](https://www.searchenginejournal.com/googles-mueller-questions-need-for-llm-only-markdown-pages/561830/),
+read 2026-12-23), and Bing warned that separate
 Markdown URLs add crawl load. Negotiation keyed on `Accept` (not user agent)
 avoids cloaking concerns and extra URLs.
 
@@ -89,7 +96,8 @@ curl -sI https://example.com/pricing | grep -i vary
 
 ARD (agenticresourcediscovery.org/spec; ards-project/ard-spec) lists a
 site's agent-facing resources: MCP server cards, A2A agent cards, agent skills,
-nested catalogs. Lighthouse 13.9.1 validates it against ARD 0.91 (`ard-schema`).
+nested catalogs. The spec is v1.0 since 2026-12-17. Lighthouse 13.9.1 still validates
+against ARD 0.91 (`ard-schema`).
 
 - **New publishers:** serve `/.well-known/ai-catalog.json` and link it with
   `rel="ai-catalog"` (a `<link>` or an HTTP `Link` header). robots.txt
@@ -134,10 +142,13 @@ the user.
 | `/.well-known/agent-card.json` | A2A protocol | JSON | You run an A2A agent |
 | `/.well-known/ucp` | UCP (Google + Shopify) | JSON | Agentic checkout; audit with `ucp_check.py` via `seo-ecommerce` |
 
-MCP Server Cards (SEP-2127, Final since 2026-10-06): a card at
-`<mcp-endpoint>/server-card`, discovered through `ai-catalog.json`. The older
-`/.well-known/mcp.json` proposal (SEP-1649) was closed. Do not recommend a
-`/.well-known/mcp/...` path as a standard.
+MCP Server Cards (SEP-2127, Final on the Extensions Track since 2026-10-06): a
+card at `<mcp-endpoint>/server-card`, discovered through `ai-catalog.json`.
+Client adoption remains unproven (`ext-server-card` notes prototyping and
+feedback), and `agentic_check.py` validates the ARD catalog entry rather than
+fetching live `<mcp-endpoint>/server-card` payloads or path-scoped RFC 9728
+endpoints. The older `/.well-known/mcp.json` proposal (SEP-1649) was closed.
+Do not recommend a `/.well-known/mcp/...` path as a standard.
 
 A `/.well-known` URL that returns HTML with 200 is a soft 404. It misleads
 discovery clients; return a real 404.

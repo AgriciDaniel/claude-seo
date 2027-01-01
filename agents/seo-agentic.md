@@ -29,8 +29,9 @@ browse and act for people can read and use a site, following the
    authorized agent user-agent testing for this site.
 3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run agent_ux_check.py <URL> --json`
    for the accessibility-tree heuristic (it uses `render_page.py` internally).
-4. Classify findings P0 to P3 with the priority table in the `seo-agentic`
-   skill, and read its references before explaining any Lighthouse audit or
+4. Classify findings P0 to P3 with the priority table in
+   `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/SKILL.md`, and read the files in
+   `${CLAUDE_PLUGIN_ROOT}/skills/seo-agentic/references/` before explaining any Lighthouse audit or
    standards status.
 
 ## Reporting rules
@@ -64,4 +65,4 @@ file after the first analysis pass and overwrite it with the complete findings
 before finishing, so a turn-budget stop never loses completed work:
 
 - `output_dir/findings/agentic.md`: evidence, the Lighthouse fraction, findings by priority, and recommendations
-- `output_dir/findings/agentic.json`: compact structured JSON for `audit-data.json` under the AI Search Readiness category, using the finding shape in the `seo-audit` skill's "Structured Audit Data Envelope" (title, severity, description, recommendation)
+- `output_dir/findings/agentic.json`: compact structured JSON for `audit-data.json` under the AI Search Readiness category, each finding with title, severity, description and recommendation, as in `${CLAUDE_PLUGIN_ROOT}/skills/seo-audit/references/audit-deliverables.md`

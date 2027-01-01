@@ -84,14 +84,21 @@ BARE_PLACEHOLDER_RE = re.compile(r"\b(?:REPLACE(?:_[A-Z0-9]+)*|TO\s+CONFIRM)\b")
 # apostrophes and no closing tag would backtrack exponentially, hanging the
 # blocking hook.
 _ATTRS_RE = r'(?:"[^"]*"|\'[^\']*\'|[^"\'>])*'
+# Consume comments alongside whole scripts. Removing comments globally would
+# also erase unsafe comment markers inside active JSON-LD strings.
+# "<!--" is plain text in a textarea, title or style, so those are consumed
+# whole too. Such an element must reach its own end tag before another one of
+# its name opens: a self-closing <textarea /> in JSX hides nothing, and each
+# tag is scanned only once.
 SCRIPT_TAG_RE = re.compile(
-    r"<script\b(" + _ATTRS_RE + r")>(.*?)</script(?:[\s/][^>]*)?>",
+    r"<!--.*?(?:-->|\Z)|<script\b(" + _ATTRS_RE + r")>(.*?)</script(?:[\s/][^>]*)?>"
+    r"|<(textarea|title|style)(?=[\s>])[^<>]*(?:<(?!/?\3\b)[^<>]*)*>"
+    r"[^<]*(?:<(?!/?\3\b)[^<]*)*</\3\b",
     re.DOTALL | re.IGNORECASE,
 )
 UNSAFE_CLOSE_SCRIPT_RE = re.compile(r"</script", re.IGNORECASE)
-LD_JSON_TYPE_RE = re.compile(
-    r"""(?:^|\s)type\s*=\s*"""
-    r"""(?:"application/ld\+json"|'application/ld\+json'|application/ld\+json(?=\s|$))""",
+SCRIPT_TYPE_RE = re.compile(
+    r"""(?:^|\s)type\s*=\s*("[^"]*"|'[^']*'|[^\s"']+)|"[^"]*"|'[^']*'""",
     re.IGNORECASE,
 )
 
@@ -139,9 +146,17 @@ def _extract_ld_json_blocks(content: str) -> List[str]:
     if "</script" not in content.lower():
         return []
     blocks = []
-    for attributes, body in SCRIPT_TAG_RE.findall(content):
-        if LD_JSON_TYPE_RE.search(attributes):
-            blocks.append(body)
+    for match in SCRIPT_TAG_RE.finditer(content):
+        attributes, body = match.group(1, 2)
+        if attributes is None:
+            continue
+        for attr in SCRIPT_TYPE_RE.finditer(attributes):
+            if attr[1] is None:
+                continue  # Quoted value of a different attribute.
+            mime = attr[1].strip("\"'").partition(";")[0].strip().casefold()
+            if mime == "application/ld+json":
+                blocks.append(body)
+            break
     return blocks
 
 
@@ -306,10 +321,12 @@ def _validate_schema_object(
     deprecated = {
         "HowTo": "deprecated September 2023",
         "SpecialAnnouncement": "deprecated July 31, 2025",
-        "CourseInfo": "retired June 2025",
-        "EstimatedSalary": "retired June 2025",
-        "LearningVideo": "retired June 2025",
-        "VehicleListing": "retired June 2025; vehicle listing structured data discontinued",
+        # The next four are names of Google features, not types. Pages used other markup.
+        "CourseInfo": "not a schema.org type; Google's Course Info result was retired June 2025",
+        "EstimatedSalary": "not a schema.org type; Google's Estimated Salary result was retired June 2025",
+        "LearningVideo": "not a schema.org type; Google's Learning Video result was retired June 2025",
+        "VehicleListing": "not a schema.org type; Google's Vehicle Listing result was retired June 2025",
+        "OccupationAggregationByEmployer": "the markup of Google's Estimated Salary result, retired June 2025",
     }
     for schema_type in schema_types:
         if schema_type in deprecated:

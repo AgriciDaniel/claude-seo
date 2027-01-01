@@ -169,6 +169,7 @@ POSITIVE: dict[str, dict] = {
     "wide-dom-node": {"body": main_content("<ul>" + "<li>bean</li>" * 61 + "</ul>")},
     "missing-open-graph": {"og": ""},
     "missing-og-image": {"og": f'<meta property="og:title" content="{TITLE}">'},
+    "image-preview-not-large": {"head": '<meta property="og:type" content="article">'},
     "invalid-jsonld": {"head": '<script type="application/ld+json">{"@type": "Article",}</script>'},
     "title-not-reflected-in-content": {"title": "Quarterly Pension Statement Download Portal"},
     "description-not-reflected-in-content": {"description": "Download quarterly pension statements through our secure portal."},
@@ -239,6 +240,8 @@ NEAR_MISS: dict[str, dict] = {
     "wide-dom-node": {"body": main_content("<ul>" + "<li>bean</li>" * 60 + "</ul>")},
     "missing-open-graph": {"og": '<meta property="og:image" content="https://example.com/roaster.webp">'},
     "missing-og-image": {"og": '<meta name="og:image" content="https://example.com/roaster.webp">'},
+    "image-preview-not-large": {"head": '<meta property="og:type" content="article">'
+                                        '<meta name="robots" content="max-image-preview:large">'},
     "invalid-jsonld": {"head": '<script type="application/ld+json">{"@type": "Article"}</script>'
                                '<script type="application/ld+json">  </script>'},
     "title-not-reflected-in-content": {"title": "Home Coffee Roasting: A Practical Guide"},
@@ -255,14 +258,14 @@ NEAR_MISS: dict[str, dict] = {
 def test_every_check_id_has_a_positive_and_a_near_miss_case():
     assert set(POSITIVE) == set(page_checks.CHECKS)
     assert set(NEAR_MISS) == set(page_checks.CHECKS)
-    assert len(page_checks.CHECKS) == 49
+    assert len(page_checks.CHECKS) == 50
 
 
 def test_clean_page_raises_nothing():
     result = run()
     assert result["findings"] == []
     assert result["not_checked"] == []
-    assert result["summary"] == {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Info": 0, "total": 0, "checks_run": 49}
+    assert result["summary"] == {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Info": 0, "total": 0, "checks_run": 50}
     assert result["facts"]["title_length"] == len(TITLE)
     assert result["facts"]["canonical_status"] == "self"
     assert result["facts"]["word_count"] >= 200
@@ -334,7 +337,7 @@ def test_header_checks_are_listed_as_not_checked_without_headers():
     result = run(headers=None)
     assert result["headers_available"] is False
     assert {"noindex-header", "charset-mismatch"} == {row["id"] for row in result["not_checked"]}
-    assert result["summary"]["checks_run"] == 47
+    assert result["summary"]["checks_run"] == 48
     assert result["findings"] == []
     no_meta = finding(run(headers=None, charset=""), "missing-charset")
     assert "headers were not supplied" in no_meta["evidence"]
@@ -1097,3 +1100,14 @@ def test_fetch_page_public_only_ignores_the_local_allowlist(monkeypatch):
     monkeypatch.setattr(_socket.socket, "connect", lambda self, addr: connects.append(addr))
     out = fetch_page.fetch_page("http://127.0.0.1:8765/admin/delete?id=1", timeout=2, public_only=True)
     assert out["error"] and "url_safety" in out["error"] and connects == []
+
+
+def test_two_canonicals_alone_trigger_duplicate_meta_tags():
+    html = '<link rel="canonical" href="/one"><link rel="canonical" href="/two">'
+    assert finding(run(html=html), "duplicate-meta-tags")["evidence"] == "canonical x2"
+
+
+def test_discover_image_guidance_in_existing_og_check():
+    message = page_checks.CHECKS["missing-og-image"][1]
+    for detail in ("max-image-preview:large", ">=1200 px", ">300,000", "16:9"):
+        assert detail in message

@@ -7,7 +7,7 @@ license: MIT
 compatibility: "Requires Firecrawl MCP server"
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -80,7 +80,7 @@ If the answer is a job ID, poll it with `firecrawl_check_crawl_status` (`id`). S
 2. **Section-focused crawl**: Use `includePaths` to audit only `blog/.*` or `products/.*`
 3. **Broken link detection**: Crawl with `["links"]` format, check all hrefs for 404s
 4. **Content inventory**: Extract all page titles, meta descriptions, H1s at scale
-5. **SPA/JS-rendered sites**: Firecrawl renders JavaScript, solving the Issue #11 problem
+5. **SPA/JS-rendered sites**: Firecrawl renders JavaScript remotely when local Playwright rendering is unavailable or blocked
 
 **Example orchestration for `/seo audit`:**
 ```
@@ -142,14 +142,15 @@ Scrape a single page with full JavaScript rendering. More thorough than
 4. **Main content extraction**: Use `onlyMainContent` for clean E-E-A-T analysis
 5. **Screenshot capture**: Use `screenshot` format for visual analysis
 
-**When to use scrape vs fetch_page.py:**
+**When to use scrape vs bundled local fetchers:**
 | Scenario | Use |
 |----------|-----|
-| Static HTML page | `fetch_page.py` (no API cost) |
-| JS-rendered SPA | `firecrawl_scrape` (renders JS) |
+| Static HTML page | `fetch_page.py` (no API cost, SSRF-safe) |
+| JS-rendered SPA (local browser available) | `render_page.py --mode auto` (no API cost, SSRF-safe) |
+| JS-rendered SPA (no local Chromium / remote needed) | `firecrawl_scrape` (paid credits) |
 | Need response headers | `fetch_page.py` (returns headers) |
-| Need clean markdown | `firecrawl_scrape` (better extraction) |
-| Rate-limited/blocked | `firecrawl_scrape` (handles anti-bot) |
+| Need clean markdown | `firecrawl_scrape` (or `render_page.py` `extracted_text` as a plain-text fallback) |
+| Rate-limited/blocked | `firecrawl_scrape` (respect robots.txt and authorization) |
 
 ### search -- Site-Scoped Search
 
@@ -195,7 +196,7 @@ When Firecrawl is available during `/seo audit`:
 
 ### With seo-content
 - Content extraction: feed clean markdown to E-E-A-T analysis
-- Thin content detection: identify pages with < 300 words at scale
+- Thin content screening: flag pages under 300 words for manual topic-coverage review (short alone is not a fault; there is no word-count threshold)
 - Duplicate content: compare content across pages for near-duplicates
 
 ### With seo-schema
@@ -214,6 +215,6 @@ When Firecrawl is available during `/seo audit`:
 | `403 Forbidden` | Site blocks crawling | Check robots.txt, may need to skip this site |
 
 **Graceful fallback:** If Firecrawl is unavailable, inform the user and suggest:
-1. Use `fetch_page.py` for single-page analysis (no API cost)
-2. Use `WebFetch` tool for basic HTML retrieval
+1. Use `fetch_page.py` for single-page analysis (no API cost) or `render_page.py --mode auto` for SPA/JS-rendered pages
+2. Use `crawl_site.py` for bounded multi-page crawls (SSRF-safe, no API cost)
 3. Install Firecrawl: `./extensions/firecrawl/install.sh`

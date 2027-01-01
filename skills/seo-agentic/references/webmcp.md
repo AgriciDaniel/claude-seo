@@ -1,5 +1,7 @@
 # WebMCP: status, API, consumers and safety
 
+**Contents:** Standards status; Who calls WebMCP tools today; API surface; Pattern that serves both entry points; Safety rules for exposed tools; Audit posture; Verification tools
+
 WebMCP lets a page register tools (name, description, JSON Schema input,
 handler) that an in-browser agent can call instead of driving the UI. Treat it
 as a **progressive enhancement**: useful for sites with forms or
@@ -10,7 +12,7 @@ checked 2026-12-22.
 
 | Item | Status |
 |---|---|
-| Spec | W3C Web Machine Learning Community Group draft of 2026-12-18 ("not a W3C Standard nor on the Standards Track"). Editors from Microsoft and Google. |
+| Spec | W3C Web Machine Learning Community Group draft of 2026-12-22 ("not a W3C Standard nor on the Standards Track"). Editors from Microsoft and Google. |
 | Chrome, Edge | Origin trials. Milestones and the shipping plan: `vendor-matrix.md`. |
 | WebKit | Position `oppose` (standards-positions #670). |
 | Mozilla | Position `positive` since 2026-12-16 (#1412). Not shipped in Firefox. |

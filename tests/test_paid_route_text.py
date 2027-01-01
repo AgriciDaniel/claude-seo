@@ -32,7 +32,20 @@ def test_no_text_takes_a_chat_answer_as_approval_for_a_paid_call() -> None:
     assert [(str(p.relative_to(ROOT)), m.group(0)) for p in TEXTS for m in bad.finditer(_text(p))] == []
 
 
-@pytest.mark.parametrize("skill", ["seo-maps", "seo-cluster", "seo-sxo"])
+@pytest.mark.parametrize("skill", [
+    "seo-maps",
+    "seo-cluster",
+    "seo-sxo",
+    "seo-backlinks",
+    "seo-content-brief",
+    "seo-plan",
+    "seo-page",
+    "seo-content",
+    "seo-technical",
+    "seo-images",
+    "seo-geo",
+    "seo-local",
+])
 def test_the_skills_point_to_the_cost_rules(skill: str) -> None:
     text = _text(ROOT / "skills" / skill / "SKILL.md")
     assert '"Cost Guardrails" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`' in text

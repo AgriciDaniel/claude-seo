@@ -288,6 +288,8 @@ def _extract_speculation_actions(body: str) -> list[str]:
 def analyse(html: str, headers: Optional[dict] = None) -> dict:
     headers = headers or {}
     soup = BeautifulSoup(html, "html.parser")
+    for template in soup.find_all("template"):
+        template.decompose()
     speculation_blocks = [
         script for script in soup.find_all("script")
         if (script.get("type") or "").lower() == "speculationrules"

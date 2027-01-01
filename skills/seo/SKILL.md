@@ -6,7 +6,7 @@ argument-hint: "[command] [url]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -41,8 +41,8 @@ with a bare Python interpreter.
 
 Comprehensive SEO analysis across all industries (SaaS, local services,
 e-commerce, publishers, agencies). Orchestrates 29 sub-skills (23 core + 1 framework
-integration + 5 extension mirrors) and 20 sub-agents. A separate optional Firecrawl
-extension is also installable (see "Optional Extensions" below).
+integration + 5 extension mirrors) and 20 sub-agents. Firecrawl, Matomo and
+Unlighthouse are optional extensions (see "Optional Extensions" below).
 
 ## Quick Reference
 
@@ -86,13 +86,15 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo doctor` | Check runtime readiness without changing the system |
 
 A staging or beta site behind an access header the user gave you: pass it on to
-the sub-skill (`--header 'Name: Value'`, raw HTTP only, see seo-technical,
-"Behind an Access Header"). Never repeat the header's value.
+the sub-skill (`--header 'Name: Value'`, raw HTTP only, see
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-technical/references/local-and-gated-hosts.md`). Never repeat the header's value.
 
 ## Runtime Setup
 
 Run setup only when the user explicitly invokes `/seo setup` or explicitly asks
-to repair dependencies. Execute
+to repair dependencies. Tell the user first that it downloads about 500 MB, uses
+about 1.5 GB of disk space and can take several minutes. With a timeout of 10
+minutes, execute
 `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" setup`, report core and Chromium
 status separately, and do not fall back to global or user package installation.
 For diagnosis, execute
@@ -121,8 +123,7 @@ the DataForSEO budget check, scoring, validation and the report files. In short:
 1. Fetch once, crawl, and detect the business type.
 2. Run the core specialists, plus the conditional ones listed under Subagents.
    `seo-maps` has no MCP tools, so first fetch paid maps data through the seo-dataforseo agent or your own DataForSEO MCP tools within cost guardrails (list the approved calls, counts and limits in its brief, or it makes none) and pass that data in the seo-maps prompt; without it `seo-maps` runs Tier 0 free and must say which tier was used.
-3. If Firecrawl MCP is available, use `firecrawl_map` to discover all site URLs first.
-4. Build the Fix Kit, synthesize (below), score, validate, and write the reports.
+3. Build the Fix Kit, synthesize (below), score, validate, and write the reports.
 
 For individual commands, load the relevant sub-skill directly.
 After any analysis command completes, offer a PDF, interactive HTML or XLSX report via `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_report.py`.
@@ -130,9 +131,9 @@ After any analysis command completes, offer a PDF, interactive HTML or XLSX repo
 **Google update history questions** (core, spam, policy, product changes; "is the
 spam update finished?"): answer from the bundled primary-source ledger, not from
 memory or other copies on disk. Run
-`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --kind spam --limit 500 --json`
+`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --kind spam --limit 0 --json`
 (or `--since <yyyy-mm>`; add `--unverified` for third-party claims that are not
-confirmed). The default `--limit` is 10, so keep the explicit `--limit 500`
+confirmed). The default `--limit` is 10, so keep the explicit `--limit 0`
 whenever the answer needs every matching update; if the JSON reports
 `truncated: true`, `total_matching` is the full count and the list is partial.
 If the output reports the ledger as stale, check
@@ -198,6 +199,7 @@ Display after these commands complete their full output:
 - `/seo page` (after deep single-page analysis)
 - `/seo technical` (after technical audit report)
 - `/seo content` (after E-E-A-T content assessment)
+- `/seo content-brief` (after full content brief report)
 - `/seo schema` (after schema detection/validation report)
 - `/seo sitemap` (after sitemap analysis or generation)
 - `/seo geo` (after GEO optimization report)
@@ -211,6 +213,9 @@ Display after these commands complete their full output:
 - `/seo sxo` (after SXO analysis report)
 - `/seo drift compare` (after drift comparison report)
 - `/seo ecommerce` (after e-commerce analysis)
+- `/seo shopify` (after full Shopify store audit)
+- `/seo flow` (after stage prompt deliverable)
+- `/seo unlighthouse` (after full site Unlighthouse scan)
 
 ### When to skip
 
@@ -219,7 +224,11 @@ Do NOT show the footer after:
 - `/seo hreflang` (quick validation, too small)
 - `/seo competitor-pages` (page generation step)
 - `/seo programmatic` (quick analysis)
+- `/seo publish` (git branch/PR action utility)
 - `/seo dataforseo` (data fetching utility)
+- `/seo bing` (link/IndexNow utility)
+- `/seo posthog` / `/seo matomo` (analytics query utility)
+- `/seo firecrawl` (crawl/scrape utility)
 - `/seo image-gen` (asset generation)
 - Context intake questions (before analysis starts)
 - Error messages or "missing data" prompts
@@ -229,6 +238,7 @@ Do NOT show the footer after:
 Load these on-demand as needed (do NOT load all at startup):
 - `references/cwv-thresholds.md`: Current Core Web Vitals thresholds and measurement details
 - `references/schema-types.md`: All supported schema types with deprecation status
+- `references/google-update-analysis.md`: How to judge a Google update: which weeks to compare, what not to do
 - `references/eeat-framework.md`: E-E-A-T criteria, current rater guidelines edition and section numbers
 - `references/eeat-scoring-guide.md`: E-E-A-T score bands and improvement actions
 - `references/quality-gates.md`: Planning word counts, title and description lengths, uniqueness thresholds
@@ -310,7 +320,7 @@ Always in full audits:
 
 Conditional:
 - `seo-local`: local business detected
-- `seo-maps`: local business detected and DataForSEO MCP available
+- `seo-maps`: local business detected (uses orchestrator-passed DataForSEO maps data when available, otherwise runs Tier 0 free)
 - `seo-google`: Google API credentials detected
 - `seo-drift`: a drift baseline exists for the URL
 - `seo-ecommerce`: online shop detected

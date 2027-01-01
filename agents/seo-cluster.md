@@ -28,7 +28,8 @@ When invoked during a full site audit (on any business type, with or without a
 blog), run a bounded Audit Mode pass instead of an O(N^2) pairwise SERP matrix:
 
 1. **Reuse local corpus & deterministic discovery:** Read `output_dir/raw/crawl-summary.json`
-   (plus `homepage.json` and sitemap discovery output)
+   (after a signed Shopify crawl `output_dir/raw/shopify/summary.json`, and `--crawl output_dir/raw/shopify/pages.jsonl` below;
+   plus `homepage.json` and sitemap discovery output)
    instead of re-fetching pages. If `output_dir/raw/keyword-discovery.json` was
    not already generated in Stage 0, run
    `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run keyword_discover.py --crawl output_dir/raw/crawl-summary.json --json`
@@ -46,11 +47,13 @@ blog), run a bounded Audit Mode pass instead of an O(N^2) pairwise SERP matrix:
    `current_position`, `current_ranking`, `serp_features`, `recommended_action`,
    and `target_url`.
    - **Zero-paid-tool fallback:** When DataForSEO/GSC data is not passed in,
-     set `search_volume`, `difficulty_score`, and `current_position` to `null`,
-     infer qualitative `est_difficulty` and `opportunity` from top-10 SERP
-     competition, and never invent monthly search volumes or numeric difficulty scores.
-4. **PAA / Question Queries & SERP Features:** Record real PAA questions and
-   SERP features observed. When WebSearch hides live Google PAA boxes, use a
+     set `search_volume`, `difficulty_score`, `current_position`, `current_ranking`
+     and `serp_features` to `null`: a WebSearch position is not a Google ranking.
+     Infer qualitative `est_difficulty` and `opportunity` from the pages that WebSearch
+     returned, and never invent monthly search volumes or numeric difficulty scores.
+4. **PAA / Question Queries & SERP Features:** WebSearch is a proxy, not Google's results page: it returns titles and URLs.
+   Record ads, People Also Ask, related searches and AI Overview only from DataForSEO data in
+   your prompt; without it they are "not measured". For questions then use a
    question-mining fallback ("how/what/why/vs/cost" searches + forum titles +
    `keyword_discover.py` outputs) and label `data_source` explicitly as a
    question-mining fallback. Tag each question with `source_type`
@@ -69,8 +72,8 @@ blog), run a bounded Audit Mode pass instead of an O(N^2) pairwise SERP matrix:
 
 When given a seed keyword or set of keywords outside Audit Mode:
 
-1. **Expand** the seed into 30-50 keyword variants using WebSearch (related searches,
-   PAA questions, long-tail modifiers, question variants, intent modifiers)
+1. **Expand** the seed into 30-50 keyword variants (phrases from WebSearch result titles,
+   long-tail modifiers, question variants, intent modifiers)
 2. **Classify intent** for each keyword: Informational, Commercial, Transactional,
    or Navigational. Remove navigational keywords from clustering.
 3. **Collect SERPs** once per keyword, recording the ranked page-one organic URLs
@@ -130,7 +133,7 @@ Load on demand when you need detailed methodology:
 ## Pre-Delivery Validation Checklist
 
 Before presenting results, verify:
-- [ ] In Audit Mode: WebSearches stayed within 8-12 queries, no search volumes were fabricated, and PAA fallback was labeled if live PAA boxes were hidden
+- [ ] In Audit Mode: WebSearches stayed within 8-12 queries, no search volumes were fabricated, and no PAA question or SERP feature was reported from WebSearch
 - [ ] No two posts share the same primary keyword
 - [ ] In standalone cluster plans: every spoke has at least 3 incoming internal links planned, every spoke links bidirectionally with the pillar, and there are no orphan pages
 - [ ] Template selection matches intent classification

@@ -73,6 +73,50 @@ def _safe_int(value, default: int = 0) -> int:
         return default
 
 
+def _validated_comparison(comparison: object) -> dict:
+    """Reject unrelated exports and counts that would hide reported findings."""
+    if not isinstance(comparison, dict):
+        raise ValueError("expected a JSON object")
+    if comparison.get("error"):
+        raise ValueError(str(comparison["error"]))
+    if not isinstance(comparison.get("url"), str) or not comparison["url"].strip():
+        raise ValueError("missing page URL")
+
+    if comparison.get("status", "ok") != "ok":
+        raise ValueError("comparison did not succeed")
+    # The compact URL and changes format omits counts and passed rules.
+    compact = comparison.keys() == {"url", "changes"}
+    summary = comparison.get("summary")
+    triggered = comparison.get("changes" if compact else "triggered_findings")
+    passed = [] if compact else comparison.get("untriggered_findings")
+    if not isinstance(triggered, list) or not isinstance(passed, list):
+        raise ValueError("expected a summary, triggered_findings and untriggered_findings")
+
+    counts = {"critical": 0, "warning": 0, "info": 0, "triggered": len(triggered)}
+    for findings, active in ((triggered, True), (passed, False)):
+        for finding in findings:
+            if not isinstance(finding, dict) or not isinstance(finding.get("rule"), str) or not finding["rule"].strip():
+                raise ValueError("each finding must identify a rule")
+            if finding.get("triggered", active) is not active:
+                raise ValueError("finding is in the wrong list")
+            if active:
+                severity = finding.get("severity")
+                if not isinstance(severity, str) or severity not in SEVERITY_COLORS:
+                    raise ValueError("unknown finding severity")
+                counts[severity.lower()] += 1
+    if compact:
+        return {"url": comparison["url"], "summary": counts,
+                "triggered_findings": triggered, "untriggered_findings": passed}
+    if not isinstance(summary, dict):
+        raise ValueError("missing comparison summary")
+    if "total_rules" in summary:
+        counts["total_rules"] = len(triggered) + len(passed)
+    for key, count in counts.items():
+        if type(summary.get(key)) is not int or summary[key] != count:
+            raise ValueError(f"summary.{key} must match the findings ({count})")
+    return comparison
+
+
 def generate_html(comparison: dict) -> str:
     """Generate a self-contained HTML report from comparison data."""
     url = comparison.get("url", "Unknown URL")
@@ -99,6 +143,9 @@ def generate_html(comparison: dict) -> str:
     elif info > 0:
         status_text = "MINOR CHANGES"
         status_color = COLORS["navy"]
+    elif not untriggered:
+        status_text = "NO CHECK RESULTS"
+        status_color = COLORS["mid_gray"]
     else:
         status_text = "NO DRIFT"
         status_color = COLORS["green"]
@@ -358,26 +405,26 @@ def main():
 
     # Load comparison data
     if args.stdin:
-        raw = sys.stdin.read()
+        raw = sys.stdin.read().lstrip("\ufeff")
     elif args.file:
         real_path = os.path.realpath(args.file)
         if not os.path.isfile(real_path):
             print(f"Error: File not found: {args.file}", file=sys.stderr)
             sys.exit(1)
-        with open(real_path, "r", encoding="utf-8-sig") as f:
-            raw = f.read()
+        try:
+            with open(real_path, "r", encoding="utf-8-sig") as f:
+                raw = f.read()
+        except (OSError, UnicodeError) as exc:
+            print(f"Error reading comparison: {exc}", file=sys.stderr)
+            sys.exit(1)
     else:
         print("Error: Provide a JSON file path or use --stdin", file=sys.stderr)
         sys.exit(1)
 
     try:
-        comparison = json.loads(raw)
-    except json.JSONDecodeError as e:
-        print(f"Error: Invalid JSON: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    if comparison.get("error"):
-        print(f"Error: Comparison has error: {comparison['error']}", file=sys.stderr)
+        comparison = _validated_comparison(json.loads(raw))
+    except ValueError as exc:
+        print(f"Error: Invalid drift comparison: {exc}", file=sys.stderr)
         sys.exit(1)
 
     html_content = generate_html(comparison)

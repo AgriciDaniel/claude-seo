@@ -1,5 +1,7 @@
 # SEO Drift Comparison Rules
 
+**Contents:** CRITICAL (Immediate Action Required); WARNING (Investigate Within 1 Week); INFO (Awareness Only)
+
 17 rules across 3 severity levels. Each rule compares a specific SEO element
 between the stored baseline and the current page state.
 
@@ -7,7 +9,9 @@ between the stored baseline and the current page state.
 
 ## CRITICAL (Immediate Action Required)
 
-These changes typically cause measurable traffic loss within days.
+These changes can cost traffic after the next crawl of the page. When Google
+crawls it again differs per page, so treat them as urgent. Drift finds them only
+when somebody runs `/seo drift compare`; there is no scheduler.
 
 ### Rule 1: Schema/JSON-LD Completely Removed
 - **Compare**: Baseline `schema` array has items, current is empty
@@ -30,7 +34,7 @@ These changes typically cause measurable traffic loss within days.
 ### Rule 4: Noindex Directive Added
 - **Compare**: Baseline `meta_robots` did not contain "noindex", current does
 - **Threshold**: "noindex" substring now present (case-insensitive)
-- **Action**: If unintentional, remove immediately. Page will be dropped from index within days.
+- **Action**: If unintentional, remove immediately. Google drops the page from its results after the next crawl: "When Googlebot crawls that page and extracts the tag or header, Google will drop that page entirely" ([block indexing](https://developers.google.com/search/docs/crawling-indexing/block-indexing), page dated 2025-12-10, checked 2026-12-25).
 - **Cross-ref**: `/seo technical <url>`
 
 ### Rule 5: H1 Tag Removed Entirely
@@ -54,7 +58,7 @@ These changes typically cause measurable traffic loss within days.
 ### Rule 8: HTTP Status Code Changed to Error
 - **Compare**: Baseline `status_code` was 2xx, current is 4xx or 5xx
 - **Threshold**: Status code class changed from success to client/server error
-- **Action**: Investigate server error or missing page. Rankings will drop within days.
+- **Action**: Investigate server error or missing page. A 4xx page leaves Google's index over time after the next crawl. With 5xx or 429 it stays at first and is dropped if the error persists ([HTTP status codes](https://developers.google.com/crawling/docs/troubleshooting/http-status-codes), page dated 2026-02-04, checked 2026-12-25).
 - **Cross-ref**: `/seo technical <url>`
 
 ---

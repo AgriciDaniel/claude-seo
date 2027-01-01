@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # Geo-Grid Rank Tracking Algorithm
 
+**Contents:** Concept; Grid Points and Zoom; DataForSEO Integration; Summary Numbers; Multi-Keyword Grid; Cost Warning Template
+
 ## Concept
 
 Geo-grid rank tracking simulates Google Maps searches from multiple GPS
@@ -9,7 +11,7 @@ area. The output is a heatmap revealing where the business ranks well (green)
 and where competitors dominate (red).
 
 The script does all the arithmetic. Do not compute points, zoom, averages or
-SoLV yourself.
+the Top 3 share yourself.
 
 ---
 
@@ -54,7 +56,7 @@ about 1.5 tiles wide, so half a view covers the radius with 25% to spare. Exampl
   ([docs](https://docs.dataforseo.com/v3/serp/google/maps/live/advanced/),
   checked 2026-12-22), far too close for a grid.
 - **Repeat scans:** compare only scans with the same zoom, size and radius.
-  Scans made before claude-seo 4.0 used the point spacing instead of the radius
+  Scans made before claude-seo 3.1 used the point spacing instead of the radius
   and are usually one or more steps closer. Do not chart them together.
 
 **Credit:** formula from OpenSEO (MIT),
@@ -99,26 +101,26 @@ Save one file per keyword, then let the script read it:
 ```json
 {"business": "Smith Dental", "keyword": "dentist", "location": "Austin, TX",
  "date": "2026-12-22", "size": 7, "radius_km": 5, "zoom": 12, "depth": 20,
- "solv": null, "ranks": [[1, 1, 2, 3, 5, 8, null], "..."], "unchecked": []}
+ "top3_share": null, "ranks": [[1, 1, 2, 3, 5, 8, null], "..."], "unchecked": []}
 ```
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run geo_grid.py summary <results>.json
 ```
 
-Add `--json` for the raw numbers and copy its `solv` into the saved file.
+Add `--json` for the raw numbers and copy its `top3_share` into the saved file.
 
 | Number | Meaning |
 |--------|---------|
-| `solv` | Share of Local Voice, a metric pioneered by Local Falcon: checked points with rank 1 to 3, divided by all checked points |
+| `top3_share` | Top 3 share in percent: checked points with rank 1 to 3, divided by all checked points. `solv` is the older name of the same number |
 | `average_rank` | Mean over all checked points. A not-found point counts as `depth + 1` (21 at `depth: 20`), because an average over found points only makes a weak grid look strong |
 | `average_rank_found_only` | Mean over found points. Show it only beside `average_rank` |
 | `weakest_quadrants` | Quadrant with the highest average rank. The centre row and column belong to no quadrant |
 | `status` | `complete`, `partial` (some points unchecked, say how many) or `not_checked` (no numbers) |
 
-### SoLV Interpretation
+### Top 3 Share Interpretation
 
-| SoLV | Interpretation |
+| Top 3 share | Interpretation |
 |------|---------------|
 | 80-100% | Dominant. Business owns the local area. |
 | 60-79% | Strong. Visible in most of the service area. |
@@ -136,7 +138,7 @@ Add `--json` for the raw numbers and copy its `solv` into the saved file.
   |    5    3    2    1    2    4    8
   |    8    5    3    2    3    6    -
   S    -    8    5    4    5    9    -
-SoLV: 55.1% (27/49 checked points in top 3)
+Top 3 share: 55.1% (27/49 checked points in top 3)
 Average rank: 4.98 (a miss counts as 21; 4 not found) | found points only: 3.56
 Weakest quadrant: SE {'NW': 1.22, 'NE': 7.22, 'SW': 6.67, 'SE': 8.78}
 ```

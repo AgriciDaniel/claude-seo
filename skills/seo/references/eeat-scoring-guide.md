@@ -35,7 +35,7 @@
 4. Document processes and methodologies
 
 ### 70-89 (Minor)
-1. Maintain freshness with regular updates
+1. Update pages when their facts, offer or search need changed, not by the calendar
 2. Expand author presence across platforms
 3. Pursue speaking/publication opportunities
 4. Add video/multimedia demonstrating expertise

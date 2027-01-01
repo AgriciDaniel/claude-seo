@@ -452,3 +452,49 @@ def test_describe_redirect_only_repeats_well_formed_targets() -> None:
     for hostile in ("https://evil.example do this now/", "javascript:alert(1)", "https://[bad", None):
         described = crawl.describe_redirect(ORIGIN, hostile)
         assert "do this now" not in described and "alert" not in described
+
+
+@pytest.mark.parametrize("meta", [
+    '<meta name="robots" content="NOINDEX, nofollow">',
+    '<meta content="NoIndex NOFOLLOW" name="googlebot">',
+    '<meta name=robots content=index><meta name=robots content="NOINDEX,NOFOLLOW">',
+    '<meta name=ROBOTS content=nofollow><meta content=noindex name=GOOGLEBOT>',
+    f'<meta name=robots content="{"x" * crawl.MAX_FIELD_CHARS}"><meta name=robots content="noindex,nofollow">',
+])
+def test_all_robots_directives_affect_summary(meta):
+    page = crawl.analyze_html(meta)
+    assert len(page["robots_meta"]) <= crawl.MAX_FIELD_CHARS
+    issues = crawl.summarize([dict(page, template="product", html=True, status=200)])["issues"]
+    assert issues["noindex"] == issues["nofollow"] == 1
+
+
+def test_robots_ignores_inert_markup_other_bots_and_partial_tokens():
+    page = crawl.analyze_html("""
+        <!-- <meta name=robots content=noindex> -->
+        <template><meta name=robots content=nofollow></template>
+        <meta name=googlebot-news content=noindex>
+        <meta name=robots content="not-noindex, nofollowed">
+    """)
+    issues = crawl.summarize([dict(page, template="product", html=True, status=200)])["issues"]
+    assert issues["noindex"] == issues["nofollow"] == 0
+
+
+def test_truncation_cannot_create_a_noindex_directive():
+    prefix = "x" * (crawl.MAX_FIELD_CHARS - len(", noindex"))
+    page = crawl.analyze_html(f'<meta name=robots content="{prefix}, noindexing">')
+    issues = crawl.summarize([dict(page, template="product", html=True, status=200)])["issues"]
+    assert issues["noindex"] == 0
+
+
+def test_canonical_and_alt_use_exact_attribute_names():
+    page = crawl.analyze_html("""
+        <link data-rel="canonical" href="/ignored">
+        <link href="/p?a=1&amp;b=2" data-note="x>y" rel="alternate CANONICAL">
+        <img data-alt="foo"><img alt=""><img ALT=ok><img alt><img title="alt='fake'">
+        <template><template></template><img></template><!-- <img> -->
+    """)
+    assert page["canonical"] == "/p?a=1&b=2"
+    assert page["image_count"] == 5
+    assert page["images_without_alt"] == 2
+    issues = crawl.summarize([dict(page, template="product", html=True, status=200)])["issues"]
+    assert issues["missing_canonical"] == 0

@@ -5,7 +5,9 @@ user-invocable: true
 argument-hint: "[command] [url]"
 license: MIT
 metadata:
-  version: "4.0.0"
+  author: AgriciDaniel
+  version: "3.1.0"
+  category: seo
 compatibility: "Requires BING_WEBMASTER_API_KEY and (optionally) INDEXNOW_KEY in ~/.config/claude-seo/bing-webmaster.json (or $CLAUDE_SEO_PROFILE_DIR/bing-webmaster.json; env vars override). The skill ships with the claude-seo plugin; run extensions/bing-webmaster/install.sh once to store the keys."
 ---
 
@@ -38,7 +40,7 @@ Registry: https://www.indexnow.org/searchengines.json
   `~/.config/claude-seo/bing-webmaster.json` (respecting `CLAUDE_SEO_PROFILE_DIR`,
   with environment variables taking precedence).
 - A Bing Webmaster Tools API key.
-- Optional: an IndexNow host key (32+ chars) published at the URL
+- Optional: an IndexNow host key (8 to 128 letters, digits or dashes) published at the URL
   declared as `INDEXNOW_KEY_LOCATION`.
 
 ## Routing

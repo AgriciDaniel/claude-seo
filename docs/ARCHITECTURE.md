@@ -13,7 +13,7 @@ The plugin ships 30 sub-skills (23 core + 1 orchestrator + 1 framework integrati
 ├── skills/
 │   ├── seo/                    # Main orchestrator
 │   │   ├── SKILL.md
-│   │   └── references/         # On-demand reference files (17 files)
+│   │   └── references/         # On-demand reference files (18 files)
 │   │
 │   ├── seo-audit/              # Full site audit (parallel subagents)
 │   ├── seo-page/               # Single page analysis
@@ -139,7 +139,7 @@ User request
                              │  - seo-matomo     (Matomo creds detected)
                              │  - seo-posthog    (PostHog MCP connected)
                              │  - seo-local      (local business detected)
-                             │  - seo-maps       (local + DataForSEO MCP)
+                             │  - seo-maps       (local business detected)
                              │  - seo-dataforseo (DataForSEO MCP available)
                              │  - seo-drift      (baseline exists for URL)
                              │  - seo-ecommerce  (e-commerce detected)

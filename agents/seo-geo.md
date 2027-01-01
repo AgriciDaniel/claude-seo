@@ -97,7 +97,7 @@ Provide a structured report with:
 - Platform readiness (Google AIO, ChatGPT, Perplexity, Bing Copilot): give numeric platform scores ONLY when measured by a paid tool passed in by the orchestrator or by a first-party report; otherwise report qualitative readiness + the Search & Entity Grounding Check (WebSearch Proxy)
 - Top 5 highest-impact changes with effort estimates and surface (`Codebase/CMS` vs `Off-Site Accounts`)
 
-## Fetching pages (v2.0.0)
+## Fetching pages
 
 Reuse `output_dir/raw/` (`homepage.json`, `homepage.html`, `robots.txt`) whenever present instead of re-fetching. When fetching a URL directly, run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --max-text 4000 --json` so extracted output stays bounded. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module; never call `requests.get` directly on user-supplied URLs.
 

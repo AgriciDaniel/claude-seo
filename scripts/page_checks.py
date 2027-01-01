@@ -2,7 +2,7 @@
 """
 Deterministic single-page on-page checks.
 
-Runs 49 mechanical checks on one HTML document: title and description
+Runs 50 mechanical checks on one HTML document: title and description
 lengths, heading structure, canonical and robots signals, document basics,
 images, links, URL hygiene, page size, social tags, JSON-LD syntax and
 title/description relevance. Every finding is an observation of the HTML (and
@@ -44,7 +44,7 @@ Output (JSON on stdout)::
       "not_checked": [{"id": "noindex-header", "reason": "..."}],
       "thresholds": {"title_max_chars": 60, ...},
       "summary": {"Critical": 0, "High": 0, "Medium": 1, "Low": 0, "Info": 0,
-                  "total": 1, "checks_run": 48}
+                  "total": 1, "checks_run": 49}
     }
 
 ``Info`` findings are facts with a date or a deadline, not problems to fix.
@@ -172,6 +172,7 @@ SEVERITY_OVERRIDES = {
     "heading-level-skip": "Low",
     "og-url-differs-from-canonical": "Low",
     "missing-og-image": "Low",
+    "image-preview-not-large": "Low",
     "missing-doctype": "Low",
     "deprecated-html-tags": "Low",
     "decorative-images-missing-alt": "Low",
@@ -234,7 +235,8 @@ CHECKS: dict[str, tuple[str, str]] = {
     "deep-dom": ("review", f"The DOM is nested more than {DOM_MAX_DEPTH} levels deep, which can point to unnecessary wrapper elements. This is a heuristic of this tool. Depth alone is not a performance problem, so check for slow layout or style work first."),
     "wide-dom-node": ("review", f"One element has more than {DOM_MAX_CHILDREN} direct children, which can be slow to lay out. This is a heuristic of this tool, not a Lighthouse limit, so check for slow layout or style work first."),
     "missing-open-graph": ("review", "The page has neither og:title nor og:image, so shared links show no title or preview image."),
-    "missing-og-image": ("review", "The page has no og:image, so shared links show no preview image. og:image is also one of the sources Google reads to pick the image for text results and Discover; schema.org primaryImageOfPage or an image on the main entity are the others."),
+    "missing-og-image": ("review", "The page has no og:image for link previews. Google can also use schema.org primaryImageOfPage or an image on the main entity for text results and Discover. For large Discover previews, set max-image-preview:large and use an image >=1200 px wide with >300,000 total pixels and a 16:9 aspect ratio."),
+    "image-preview-not-large": ("review", "This article does not allow large image previews. Google Discover shows a large image only with max-image-preview:large in the robots meta tag or the X-Robots-Tag header. Leave it if small previews are intended."),
     "invalid-jsonld": ("review", "A JSON-LD block is not valid JSON, so search engines cannot read any of it and the page loses the rich result that block was meant to support."),
     "title-not-reflected-in-content": ("review", "Most significant words of the title do not appear in the visible page text."),
     "description-not-reflected-in-content": ("review", "Most significant words of the meta description do not appear in the visible page text."),
@@ -242,7 +244,7 @@ CHECKS: dict[str, tuple[str, str]] = {
 }
 
 # Security / integrity checks emitted when triggered, kept separate from the
-# 49 baseline SEO checks in CHECKS so summary["checks_run"] stays aligned with
+# 50 baseline SEO checks in CHECKS so summary["checks_run"] stays aligned with
 # the SEO check catalogue.
 SECURITY_CHECKS: dict[str, tuple[str, str]] = {
     "ai-directive-text": (
@@ -1023,7 +1025,7 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
     meta_tags: list[tuple[str, str, str]] = []
     for meta in soup.find_all("meta"):
         content = _attr(meta, "content")
-        if content:
+        if content and meta.find_parent("template") is None:  # a template is inert
             meta_tags.append((_attr(meta, "name").lower(), _attr(meta, "property").lower(), content))
     description = next((c for name, _prop, c in meta_tags if name == "description"), "")
     if not description:
@@ -1356,6 +1358,17 @@ def run_checks(html: str, page_url: str, headers: Optional[dict] = None,
         add("missing-open-graph", "no og:title and no og:image")
     elif not og.get("og:image"):
         add("missing-og-image", "og:title is present, og:image is not")
+    if og.get("og:type", "").strip().lower() == "article" and not (
+            (meta_directives | header_directives) & {"noindex", "none"}):
+        # Several rules combine, and the strictest one counts.
+        previews = {setting for value in [content for _name, content in robots_metas] + x_robots_values
+                    for agent, name, setting in _robots_parts(value)
+                    if name == "max-image-preview" and agent in _ROBOTS_GENERAL_AGENTS}
+        if not previews and not headers_available:
+            skip("image-preview-not-large", "not set in the HTML, and no response headers were supplied")
+        elif previews != {"large"}:
+            add("image-preview-not-large", f"max-image-preview is {', '.join(sorted(str(p) for p in previews))}"
+                if previews else "og:type is article, max-image-preview is not set")
 
     # --- JSON-LD --------------------------------------------------------
     jsonld_blocks = 0

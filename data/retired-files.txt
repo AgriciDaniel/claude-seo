@@ -1,4 +1,4 @@
-# Files that releases up to v3.0.0 installed and v4.0.0 no longer ships.
+# Files that releases up to v3.0.0 installed and v3.1.0 no longer ships.
 # install.sh and install.ps1 delete one during an upgrade when its text is
 # still a shipped one. Format: path below ~/.claude, then the first 12 digits
 # of the git blob id of each shipped text, as it was installed.

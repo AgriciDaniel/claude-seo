@@ -8,7 +8,7 @@ compatibility: "Enhanced with DataForSEO Merchant API (optional)"
 metadata:
   author: AgriciDaniel
   original_author: "Matej Marjanovic (Pro Hub Challenge)"
-  version: "4.0.0"
+  version: "3.1.0"
   category: seo
 ---
 
@@ -281,6 +281,7 @@ integration hub or Google's interest form.
 - Image Optimization: XX/100
 - Content Quality: XX/100
 - Internal Linking: XX/100
+- Technical: XX/100
 
 ### Marketplace Intelligence (if DataForSEO available)
 - Google Shopping Listings: N products found
@@ -293,5 +294,5 @@ integration hub or Google's interest form.
 2. [High] ...
 3. [Medium] ...
 
-Generate a PDF report? Use `/seo google report`
+For a full-site PDF/HTML/XLSX report including e-commerce findings, run `/seo audit <url>` then `/seo google report full`.
 ```

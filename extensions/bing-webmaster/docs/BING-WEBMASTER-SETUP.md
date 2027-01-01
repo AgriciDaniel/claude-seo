@@ -25,7 +25,7 @@ with its launcher path set for that layout.
 You'll be prompted for:
 
 - Bing Webmaster Tools API key (https://www.bing.com/webmasters/api)
-- IndexNow host key (any random 32+ char string)
+- IndexNow host key (8 to 128 characters: letters, digits and dashes, [IndexNow](https://www.indexnow.org/documentation), read 2026-12-23)
 - IndexNow keyLocation URL (must serve the key file at that URL)
 
 Both groups can be left blank if you only want one. The installer writes

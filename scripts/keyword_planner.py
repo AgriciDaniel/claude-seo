@@ -128,6 +128,15 @@ def _reported(message, field: str):
     return getattr(message, field) if field in message else None
 
 
+def _calendar_month(value) -> int | None:
+    """1 to 12 from Google's MonthOfYear enum, where JANUARY is 2 and DECEMBER is 13.
+
+    None for UNSPECIFIED (0), UNKNOWN (1) and values Google may add later.
+    """
+    number = int(value) - 1
+    return number if 1 <= number <= 12 else None
+
+
 def generate_keyword_ideas(
     seed_keywords: list,
     language_id: str = "1000",
@@ -151,6 +160,10 @@ def generate_keyword_ideas(
         "ideas": [],
         "error": None,
     }
+    if limit <= 0:
+        if limit < 0:
+            result["error"] = "Limit must be zero or greater."
+        return result
 
     try:
         client, customer_id = _build_ads_client()
@@ -176,7 +189,7 @@ def generate_keyword_ideas(
             for mv in metrics.monthly_search_volumes:
                 monthly_volumes.append({
                     "year": mv.year,
-                    "month": mv.month,
+                    "month": _calendar_month(mv.month),
                     "volume": _reported(mv, "monthly_searches"),
                 })
 
@@ -279,6 +292,8 @@ def main():
     args = parser.parse_args()
 
     if args.command == "ideas":
+        if args.limit < 0:
+            parser.error("--limit must be zero or greater")
         seeds = [k.strip() for k in args.keywords.split(",")]
         result = generate_keyword_ideas(seeds, language_id=args.language, location_id=args.location, limit=args.limit)
     elif args.command == "volume":

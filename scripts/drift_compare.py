@@ -27,6 +27,7 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPTS_DIR)
 
 from drift_baseline import (  # noqa: E402
+    effective_robots,
     fetch_cwv_data,
     fetch_page_data,
     hash_content,
@@ -183,8 +184,12 @@ def rule_03_canonical_removed(baseline: dict, current: dict) -> dict:
     )
 
 
-def rule_04_noindex_added(baseline: dict, current: dict) -> dict:
-    """CRITICAL: Noindex directive added."""
+def rule_04_noindex_added(baseline: dict, current: dict, html_unchanged: bool = False) -> dict:
+    """CRITICAL: Noindex directive added.
+
+    Baselines from before 3.1.0 hold no Googlebot directives. When the HTML is
+    the same as then, such a directive was there already and was not added.
+    """
     def directives(value: str) -> set[str]:
         # A parameter value such as max-image-preview: none is not a directive.
         # Directives are separated by commas, semicolons or whitespace.
@@ -192,13 +197,14 @@ def rule_04_noindex_added(baseline: dict, current: dict) -> dict:
         return set(re.split(r"[,;\s]+", standalone))
 
     old_robots = directives(baseline.get("robots") or "")
-    new_robots = directives(current.get("meta_robots") or "")
+    current_robots = effective_robots(current)
+    new_robots = directives(current_robots or "")
     blocking = {"noindex", "none"}
-    triggered = not bool(old_robots & blocking) and bool(new_robots & blocking)
+    triggered = not html_unchanged and not bool(old_robots & blocking) and bool(new_robots & blocking)
     return _make_finding(
         "noindex_added", "CRITICAL", triggered,
-        baseline.get("robots"), current.get("meta_robots"),
-        "A 'noindex' directive has been added. The page will be dropped from search results within days."
+        baseline.get("robots"), current_robots,
+        "A 'noindex' directive has been added. Google can drop the page from search results after the next crawl."
         if triggered else "Robots directives unchanged regarding noindex.",
     )
 
@@ -255,10 +261,14 @@ def rule_08_status_code_error(baseline: dict, current_status: int | None) -> dic
     old_ok = old is not None and 200 <= old < 400
     new_error = new is not None and new >= 400
     triggered = old_ok and new_error
+    if new == 429 or (new or 0) >= 500:
+        effect = "Google keeps the page in its index at first and drops it if the error persists."
+    else:
+        effect = "Rankings can drop after the next crawl."
     return _make_finding(
         "status_code_error", "CRITICAL", triggered,
         old, new,
-        f"Page now returns HTTP {new} (was {old}). Rankings will drop within days."
+        f"Page now returns HTTP {new} (was {old}). {effect}"
         if triggered else f"Status code: {old} -> {new}.",
     )
 
@@ -319,7 +329,7 @@ def rule_11_cwv_regressed(baseline: dict, current_cwv: dict | None) -> dict:
         else:
             continue
         if old_val is not None and new_val is not None and old_val > 0:
-            pct_change = (new_val - old_val) / old_val
+            pct_change = round((new_val - old_val) / old_val, 9)  # 0.35 to 0.42 is exactly 20%
             if pct_change > 0.20:  # >20% worse (higher is worse for all these)
                 fmt = ".3f" if metric_id == "cumulative_layout_shift" else ".0f"
                 regressions.append(f"{label}: {old_val:{fmt}} -> {new_val:{fmt}} (+{pct_change:.0%})")
@@ -519,7 +529,9 @@ def run_comparison(url: str, skip_cwv: bool = False, baseline_id: int | None = N
         rule_01_schema_removed(baseline, parsed),
         rule_02_canonical_changed(baseline, parsed),
         rule_03_canonical_removed(baseline, parsed),
-        rule_04_noindex_added(baseline, parsed),
+        rule_04_noindex_added(
+            baseline, parsed, current_html_hash is not None and current_html_hash == baseline.get("html_hash")
+        ),
         rule_05_h1_removed(baseline, parsed),
         rule_06_h1_changed_significantly(baseline, parsed),
         rule_07_title_removed(baseline, parsed),

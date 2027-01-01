@@ -111,12 +111,21 @@ def validate_verification_results(verify_data: dict) -> list:
         status = r.get("status", "unknown")
         counted[status] = counted.get(status, 0) + 1
 
-    for status, count in counted.items():
-        if summary.get(status, 0) != count:
+    total_val = summary.get("total")
+    if isinstance(total_val, bool) or total_val != len(results):
+        issues.append({
+            "severity": "error",
+            "field": "verify_data.summary",
+            "message": f"Summary says total={total_val} but actual count is {len(results)}",
+        })
+    for status in sorted((summary.keys() | counted.keys()) - {"total"}, key=str):
+        count = counted.get(status, 0)
+        val = summary.get(status, 0)
+        if isinstance(val, bool) or val != count:
             issues.append({
                 "severity": "error",
                 "field": "verify_data.summary",
-                "message": f"Summary says {status}={summary.get(status, 0)} but actual count is {count}",
+                "message": f"Summary says {status}={val} but actual count is {count}",
             })
 
     # Check for social media pages reported as "link_removed" (should be "unverifiable_js")

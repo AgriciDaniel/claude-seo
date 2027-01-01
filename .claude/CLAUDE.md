@@ -22,7 +22,7 @@ claude-seo/
   CONTRIBUTORS.md                    # Community credits (Pro Hub Challenge)
   AGENTS.md                          # Multi-platform agent instructions (Cursor, Antigravity)
   .claude-plugin/
-    plugin.json                    # Plugin manifest (v4.0.0)
+    plugin.json                    # Plugin manifest (v3.1.0)
     marketplace.json               # Marketplace catalog for distribution
   .codex-plugin/
     plugin.json                    # Codex manifest (version kept equal by tests; hooks off)
@@ -32,7 +32,7 @@ claude-seo/
   skills/                            # 30 sub-skills (auto-discovered)
     seo/                           # Main orchestrator skill
       SKILL.md                     # Entry point, routing table, core rules
-      references/                  # On-demand knowledge files (17 files)
+      references/                  # On-demand knowledge files (18 files)
     seo-audit/SKILL.md            # Full site audit with parallel agents
     seo-page/SKILL.md            # Deep single-page analysis
     seo-technical/SKILL.md       # Technical SEO (9 categories)
@@ -54,7 +54,7 @@ claude-seo/
     seo-hreflang/SKILL.md       # International SEO / hreflang
     seo-google/                  # Google SEO APIs
       SKILL.md
-      references/                # API reference files (11 files)
+      references/                # API reference files (12 files)
     seo-backlinks/SKILL.md      # Backlink profile analysis
     seo-cluster/                 # Semantic topic clustering (v1.9.0, by Lutfiya Miller)
       SKILL.md
@@ -73,7 +73,7 @@ claude-seo/
     seo-dataforseo/SKILL.md     # Live SEO data via DataForSEO MCP (extension mirror)
     seo-image-gen/              # AI image generation for SEO assets (extension mirror)
       SKILL.md
-      references/                # Image gen reference files (9 files)
+      references/                # Image gen reference files (8 files)
     seo-bing/SKILL.md           # Bing Webmaster Tools and IndexNow (extension mirror)
     seo-shopify/SKILL.md        # Shopify Crawler Access signed crawl (extension mirror)
     seo-posthog/SKILL.md        # PostHog analytics via MCP (extension mirror)
@@ -128,7 +128,7 @@ claude-seo/
     output_file.py               # Rule for --output: data files, no links, no silent overwrite (library)
     parse_html.py                # HTML parser for SEO elements
     image_duplicates.py          # Exact and near-duplicate image groups (SHA-256 and dHash)
-    page_checks.py               # Deterministic single-page on-page checker (49 checks, JSON findings)
+    page_checks.py               # Deterministic single-page on-page checker (50 checks, JSON findings)
     transport_check.py           # TLS certificate, security header and HTTPS redirect checker
     capture_screenshot.py        # Playwright screenshots
     drift_baseline.py            # SEO drift baseline capture (SQLite)
@@ -174,7 +174,7 @@ claude-seo/
     shopify_crawl.py             # Signed sitemap-driven Shopify storefront crawl
     runtime.py                   # Managed runtime behind the claude-seo launcher
   schema/                          # Schema.org JSON-LD templates
-  extensions/                      # 8 optional add-ons (4 MCP, 4 non-MCP)
+  extensions/                      # 8 optional add-ons (3 MCP, 5 non-MCP)
     dataforseo/                  # DataForSEO MCP install scripts
     firecrawl/                   # Firecrawl MCP install scripts
     banana/                      # AI image scripts and installer (Gemini API)

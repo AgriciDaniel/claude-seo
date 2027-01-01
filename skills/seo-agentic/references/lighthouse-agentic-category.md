@@ -1,5 +1,7 @@
 # Lighthouse Agentic Browsing category (source-verified, Lighthouse 13.9.1)
 
+**Contents:** Where it runs; Category definition; How the fraction is computed; Reading results responsibly; Recheck triggers
+
 Verified 2026-12-22 against the Lighthouse 13.9.1 source tag. Since 13.8.0 only
 the ARD rules changed the result; the seven audits and weights are the same
 (`core/config/default-config.js`, `core/audits/agentic/*`,

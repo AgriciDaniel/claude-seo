@@ -19,7 +19,6 @@ presets.py.
 
 import argparse
 import base64
-import binascii
 import http.client
 import json
 import os
@@ -132,7 +131,7 @@ def load_gate():
     else:  # manual install: ~/.claude/skills/seo-image-gen/scripts beside ~/.claude/skills/seo
         core = here.parents[2] / "seo" / "scripts"
     if not (core / "approval_gate.py").is_file():
-        fail(f"Cannot ask for approval: {core / 'approval_gate.py'} is missing. Install or update Claude SEO 4.0.0 or later. Nothing was done.")
+        fail(f"Cannot ask for approval: {core / 'approval_gate.py'} is missing. Install or update Claude SEO 3.1.0 or later. Nothing was done.")
     if str(core) not in sys.path:
         sys.path.insert(0, str(core))
     import approval_gate
@@ -283,8 +282,12 @@ def send(model, body, api_key, prefix="banana"):
             number = f"_{len(paths) + 1}" if paths else ""
             path = (OUTPUT_DIR / f"{prefix}_{stamp}{number}{suffix}").resolve()
             try:
-                path.write_bytes(base64.b64decode(data["data"]))
-            except (KeyError, binascii.Error, OSError) as e:
+                encoded = re.sub(r"\s+", "", data["data"], flags=re.ASCII)
+                decoded = base64.b64decode(encoded, validate=True)
+                if not decoded:
+                    raise ValueError("empty image")
+                path.write_bytes(decoded)
+            except (KeyError, TypeError, ValueError, OSError) as e:
                 raise RequestFailed(f"The image was paid, but it could not be saved: {e}", saved=paths) from None
             paths.append(str(path))
         elif part.get("text"):

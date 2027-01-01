@@ -6,7 +6,7 @@ Live SEO data via the [DataForSEO MCP server](https://github.com/dataforseo/mcp-
 
 - [Claude SEO](https://github.com/AgriciDaniel/claude-seo) installed
 - Node.js 22+
-- [DataForSEO account](https://app.dataforseo.com/register) with API credentials
+- [DataForSEO account](https://l.dataforseo.com/4wk8EMo) with API credentials (paid partnership)
 
 ## Installation
 
@@ -126,6 +126,8 @@ When installed, other Claude SEO skills automatically detect DataForSEO availabi
 1. Check credentials: `cat ~/.claude.json | grep DATAFORSEO`
 2. Test manually: `npx -y dataforseo-mcp-server@2.8.10` (the version the skills are written for). Run it in an empty folder, not inside a project you do not trust
 3. Re-run installer: `./extensions/dataforseo/install.sh`
+
+The skills are written for server 2.8.10, which the installer sets up; only the live features of `/seo maps` need 3.x. DataForSEO marks its 2.x servers as deprecated and offers [server 3.x](https://github.com/dataforseo/mcp-server-typescript) (3.1.6 when read on 2026-12-24) with four general tools, where every paid call goes through one tool named `api_request`. In a plugin install under Claude Code, the budget guard prices calls to both servers and asks when it knows no price; moving the skills to 3.x is planned after release 3.1.0, without a date.
 
 ### API errors
 

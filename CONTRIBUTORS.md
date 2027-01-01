@@ -27,11 +27,11 @@ into v1.9.0 with the contributors' permission.
 |--------|------|---------|--------------|
 | **[FLOW](https://github.com/AgriciDaniel/flow)** by Daniel Agrici | Stage prompts, framework doc and bibliography | CC BY 4.0 | `seo-flow` skill + `skills/seo-flow/references/` |
 
-Attribution header on every bundled prompt file (kept by hand since 4.0.0).
+Attribution header on every bundled prompt file (kept by hand since 3.1.0).
 
 ## Community Pull Requests
 
-### v4.0.0
+### v3.1.0
 
 `audit_score.py` started from the two commits of #526. We wrote the other changes ourselves; the pull
 requests below showed the problem or had the idea first.

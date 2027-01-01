@@ -52,10 +52,6 @@ ALLOWLIST = {
         "scripts/metadata_template.py",
         '_BRAND_SEPARATOR_RE = re.compile(r"\\s[|' + EN_DASH + EM_DASH + '-]\\s")',
     ),
-    (
-        "scripts/metadata_template.py",
-        '    return description[len(core):].strip(" -' + EN_DASH + EM_DASH + ':|.")',
-    ),
 }
 
 # Test files that already carried em dashes when tests/ joined the gate, with

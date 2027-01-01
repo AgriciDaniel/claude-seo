@@ -62,7 +62,7 @@ def test_a_miss_counts_as_depth_plus_one():
     assert result["points_not_found"] == 1
     assert result["average_rank"] == round((1 + 2 + 11 + 3 + 1 + 4 + 15) / 9, 2)
     assert result["average_rank_found_only"] == round(26 / 8, 2)
-    assert result["solv"] == round(400 / 9, 1)
+    assert result["top3_share"] == round(400 / 9, 1)
     assert result["status"] == "complete"
 
 
@@ -70,7 +70,7 @@ def test_an_unchecked_point_is_not_a_miss():
     grid = {"ranks": [[1, 1, 1], [1, 1, 1], [1, 1, None]], "unchecked": [[2, 2]]}
     result = geo_grid.summarize(grid)
     assert (result["status"], result["points_checked"], result["points_unchecked"]) == ("partial", 8, 1)
-    assert (result["average_rank"], result["solv"], result["points_not_found"]) == (1.0, 100.0, 0)
+    assert (result["average_rank"], result["top3_share"], result["points_not_found"]) == (1.0, 100.0, 0)
     assert result["quadrant_average_rank"]["SE"] is None
     assert "?" in geo_grid.heatmap(grid)
 
@@ -79,7 +79,7 @@ def test_a_grid_without_any_checked_point_has_no_numbers():
     grid = {"ranks": [[None] * 3] * 3, "unchecked": [[r, c] for r in range(3) for c in range(3)]}
     result = geo_grid.summarize(grid)
     assert result["status"] == "not_checked"
-    assert result["average_rank"] is None and result["solv"] is None
+    assert result["average_rank"] is None and result["top3_share"] is None
 
 
 @pytest.mark.parametrize("data", [
@@ -95,13 +95,13 @@ def test_bad_results_are_refused(data):
 def test_reference_example_matches_the_script():
     """The sample heatmap once claimed 28/49, average 3.4 and the wrong quadrant (E19)."""
     text = REFERENCE.read_text(encoding="utf-8")
-    block = next(b for b in re.findall(r"^```\w*\n(.*?)^```", text, flags=re.DOTALL | re.MULTILINE) if "SoLV:" in b)
+    block = next(b for b in re.findall(r"^```\w*\n(.*?)^```", text, flags=re.DOTALL | re.MULTILINE) if "Top 3 share:" in b)
     rows = [line.split()[1:] for line in block.splitlines() if re.match(r"\s+[NS|]\s+[\d\[-]", line)]
     grid = {"ranks": [[None if c == "-" else int(c.strip("[]")) for c in row] for row in rows]}
     result = geo_grid.summarize(grid)
     assert len(rows) == 7
     assert geo_grid.heatmap(grid) in block
-    assert f"SoLV: {result['solv']}% ({result['points_top3']}/49" in block
+    assert f"Top 3 share: {result['top3_share']}% ({result['points_top3']}/49" in block
     assert f"Average rank: {result['average_rank']} " in block
     assert f"Weakest quadrant: {result['weakest_quadrants'][0]} " in block
 
@@ -118,3 +118,29 @@ def test_script_is_allowed_and_runs_from_the_command_line(tmp_path):
     bad = subprocess.run([sys.executable, script, "summary", str(path)],
                          capture_output=True, text=True, timeout=60)
     assert bad.returncode == 1 and bad.stderr.startswith("Error:")
+
+
+@pytest.mark.parametrize("depth", [1, 2, 3, 20])
+def test_checked_misses_never_count_as_top_three(depth):
+    result = geo_grid.summarize({"depth": depth, "ranks": [[None] * 3 for _ in range(3)]})
+    assert result["points_checked"] == result["points_not_found"] == 9
+    assert result["points_found"] == result["points_top3"] == 0
+    assert result["top3_share"] == 0.0
+    assert result["average_rank"] == depth + 1
+
+
+@pytest.mark.parametrize("depth, top3, share", [(1, 2, 66.7), (2, 2, 66.7), (3, 2, 66.7), (20, 1, 33.3)])
+def test_only_checked_cells_affect_share_and_average(depth, top3, share):
+    result = geo_grid.summarize({
+        "depth": depth, "ranks": [[1, depth], [None, None]], "unchecked": [[1, 1]],
+    })
+    assert result["points_checked"] == 3
+    assert result["points_found"] == 2
+    assert result["points_top3"] == top3
+    assert result["top3_share"] == share
+    assert result["solv"] == share  # The older name still works.
+    assert result["average_rank"] == round((1 + depth + depth + 1) / 3, 2)
+
+
+def test_last_rank_at_search_depth_is_found():
+    assert geo_grid.summarize({"depth": 20, "ranks": [[20]]})["points_found"] == 1

@@ -34,20 +34,20 @@ Freshness delta thresholds:
 - **Stale**: 31-90 days since source update → Medium priority update
 - **Outdated**: 90+ days since source update → High priority update
 
-## Word Count Ratio Validation
+## Content Length Ratio Validation
 
-Expected word count ratios vs English source:
+Expected length ratios vs English source (whitespace-delimited words for Latin scripts; tokenized words or character-equivalent ratios for Japanese and Chinese, which do not separate words with spaces):
 
-| Target Language | Expected Ratio | Acceptable Range |
-|----------------|---------------|-----------------|
-| German (DE) | 1.25-1.35x | 1.10-1.50x |
-| French (FR) | 1.15-1.25x | 1.00-1.40x |
-| Spanish (ES) | 1.15-1.25x | 1.00-1.40x |
-| Japanese (JA) | 0.75-0.90x | 0.60-1.00x |
-| Chinese (ZH) | 0.70-0.80x | 0.55-0.95x |
+| Target Language | Expected Ratio | Acceptable Range | Basis |
+|----------------|---------------|-----------------|-------|
+| German (DE) | 1.25-1.35x | 1.10-1.50x | Word count |
+| French (FR) | 1.15-1.25x | 1.00-1.40x | Word count |
+| Spanish (ES) | 1.15-1.25x | 1.00-1.40x | Word count |
+| Japanese (JA) | 0.75-0.90x | 0.60-1.00x | Tokenized words (or ~0.40-0.55x chars) |
+| Chinese (ZH) | 0.70-0.80x | 0.55-0.95x | Tokenized words (or ~0.35-0.50x chars) |
 
 A German translation that is shorter than the English original likely has missing content.
-A Japanese translation that is longer than English likely has unnecessary padding.
+A Japanese translation that is much longer than the expected tokenized or character-equivalent ratio likely has unnecessary padding.
 
 ## Cultural Adaptation Quality Gates
 

@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # GBP Profile Completeness Checklist (Via API)
 
+**Contents:** Sources; Scoring System; Critical Fields (Direct Ranking Impact); Important Fields (Significant Influence); Supplementary Fields (Supporting Signals); Industry-Specific Weight Adjustments; Score Interpretation; Data Mapping (DataForSEO → Checklist); Business Profile API Changes
+
 This checklist scores a Google Business Profile using data retrieved from
 the DataForSEO My Business Info API. It measures profile completeness on
 the maps PLATFORM, not on-page signals (seo-local handles on-page).
@@ -61,7 +63,7 @@ neither costs nor earns points. Say how many of the 25 rows were scored.
 
 | # | Field | Points | Optimized Criteria |
 |---|-------|--------|-------------------|
-| 17 | **Google Posts** | 2 | Active posting (1+/week). Types: update, offer, event, product |
+| 17 | **Google Posts** | 2 | Active posting (1+/week). Types: update, offer, event ([Google](https://support.google.com/business/answer/7342169), read 2026-12-23). Products have their own field |
 | 18 | **Post recency** | 2 | Post within last 7 days |
 | 19 | **Booking link** | 2 | Appointment/reservation URL configured |
 | 20 | **Social profiles** | 2 | Linked via `sameAs` or GBP social links |

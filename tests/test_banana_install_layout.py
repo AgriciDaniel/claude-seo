@@ -111,6 +111,9 @@ def test_new_manual_install_and_uninstall(sandbox):
     assert {p.name for p in (skill / "scripts").iterdir()} == {p.name for p in (EXTENSION / "scripts").glob("*.py")}
     for doc in [*skill.rglob("*.md"), home / ".claude/agents/seo-image-gen.md"]:
         assert "${CLAUDE_PLUGIN_ROOT}" not in doc.read_text(encoding="utf-8"), doc
+    agent = (home / ".claude/agents/seo-image-gen.md").read_text(encoding="utf-8")
+    for name in ("SKILL.md", "references/gemini-models.md"):
+        assert f"`{skill}/{name}`" in agent and (skill / name).is_file(), "the agent names an existing file"
     assert not (home / ".claude.json").exists()
 
     # The key is known now, so a second run asks nothing.

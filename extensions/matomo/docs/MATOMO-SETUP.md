@@ -57,11 +57,13 @@ export MATOMO_SITE_ID="1"
 
 ## Token setup checklist
 
-1. Log in to your Matomo instance as a Super User or Admin
+1. Log in as a user that has only `view` access to the sites you want to analyze. An admin
+   can create one under **Administration -> System -> Users**. Up to Matomo 5 a token
+   inherits all rights of the user who creates it, so a token made by an admin is an admin
+   token ([Matomo](https://matomo.org/faq/general/faq_114/), read 2026-12-23)
 2. Go to **Administration -> Personal -> Security -> API Tokens**
 3. Click **Create a new token**, give it a meaningful name
-   (e.g. "claude-seo") and `view` access on the sites you want to
-   analyze
+   (e.g. "claude-seo"). On Matomo 6 also choose the token access level **View**
 4. Copy the generated `token_auth` (32 hex chars). Matomo only shows
    it once at creation
 
@@ -120,7 +122,9 @@ hints.
 
 ## Unique visitors
 
-Matomo counts unique visitors per day, week and month, not for a free date range.
+Self-hosted Matomo counts unique visitors per day, week and month, not for a free date
+range. Matomo Cloud: days and weeks only ([Matomo](https://matomo.org/faq/how-to/faq_113/),
+read 2026-12-23).
 Our reports then show `unique_visitors: null` with a note, and the sum of the daily
 counts as `daily_unique_visitors_sum`. On a self-hosted instance an admin can turn the
 range count on with `enable_processing_unique_visitors_range = 1` in `config.ini.php`.

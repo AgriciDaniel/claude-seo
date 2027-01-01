@@ -11,6 +11,7 @@ Output: JSON array of baselines and comparisons for the URL.
 import argparse
 import json
 import os
+import sqlite3
 import sys
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -33,11 +34,16 @@ def get_history(url: str, limit: int = 20) -> dict:
     norm_url = normalize_url(url)
     uhash = url_hash(url)
 
-    if not os.path.exists(DB_PATH):
-        return {"url": norm_url, "baselines": [], "comparisons": [], "note": "No database found. Run `drift baseline` first."}
-
-    conn = init_db()
     try:
+        os.stat(DB_PATH)
+    except FileNotFoundError:
+        return {"url": norm_url, "baselines": [], "comparisons": [], "note": "No database found. Run `drift baseline` first."}
+    except OSError as exc:
+        return {"url": norm_url, "error": f"Database error: {exc}"}
+
+    conn = None
+    try:
+        conn = init_db()
         # Fetch baselines (all queries parameterized)
         rows = conn.execute(
             """
@@ -91,8 +97,11 @@ def get_history(url: str, limit: int = 20) -> dict:
                 "info": row[5],
             })
 
+    except (sqlite3.Error, OSError) as exc:
+        return {"url": norm_url, "error": f"Database error: {exc}"}
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
     return {
         "url": norm_url,
@@ -118,6 +127,8 @@ def main():
 
     print(json.dumps(result, indent=2))
 
+    if result.get("error"):
+        sys.exit(1)
     if not result["baselines"]:
         print(f"\nNo baselines found for {result['url']}.", file=sys.stderr)
         print("Run `python scripts/drift_baseline.py <url>` to capture the first baseline.", file=sys.stderr)

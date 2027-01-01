@@ -21,9 +21,26 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 try:
-    from googleapiclient.discovery import build
-    from googleapiclient.errors import HttpError
+    from google_properties import resolve_site_property
 except ImportError:
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from google_properties import resolve_site_property
+
+
+def get_oauth_credentials(scopes):
+    from google_auth import get_oauth_credentials as credentials
+
+    return credentials(scopes)
+
+
+def load_config():
+    from google_auth import load_config as config
+
+    return config()
+
+
+def _missing_sdk():
     print(
         "Error: google-api-python-client required. "
         "Install with: pip install google-api-python-client",
@@ -31,14 +48,6 @@ except ImportError:
     )
     sys.exit(1)
 
-try:
-    from google_auth import get_oauth_credentials, load_config
-    from google_properties import resolve_site_property
-except ImportError:
-    import os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from google_auth import get_oauth_credentials, load_config
-    from google_properties import resolve_site_property
 
 GSC_SCOPES = ["https://www.googleapis.com/auth/webmasters.readonly"]
 INDEXATION_NOTE = (
@@ -129,7 +138,7 @@ def _validate_scope(
     if "query" in dimensions or any(f.get("dimension") == "query" for f in filters or []):
         raise ValueError(
             "scope generativeAi has no query data: Google does not report queries for "
-            "generative AI features. Use page, country, device or date."
+            "generative AI features. Use page, country or date, and device except for Discover."
         )
 
 
@@ -152,6 +161,7 @@ def _pacific_today() -> datetime:
 
 def _period_warnings(
     search_type: str, scope: str, data_state: str, start_date: str, end_date: str,
+    dimensions: Optional[list] = None,
 ) -> list[str]:
     """What the reader must know about the requested dates."""
     if scope == GENERATIVE_AI_SCOPE:
@@ -167,6 +177,11 @@ def _period_warnings(
         warnings.append(
             f"Generative AI data starts on {GENERATIVE_AI_START}. Earlier dates in this "
             "period have no data; that is not the same as zero traffic."
+        )
+    if scope == GENERATIVE_AI_SCOPE and search_type == "discover" and "device" in (dimensions or []):
+        warnings.append(
+            "Google's generative AI report for Discover has no device dimension, only pages, "
+            "countries and dates. Do not read missing device rows as zero."
         )
     if data_state == "hourly_all":
         oldest = (_pacific_today() - timedelta(days=HOURLY_MAX_DAYS)).strftime("%Y-%m-%d")
@@ -241,6 +256,10 @@ def _build_gsc_service():
     if not credentials:
         return None
     try:
+        from googleapiclient.discovery import build
+    except ImportError:
+        _missing_sdk()
+    try:
         return build("searchconsole", "v1", credentials=credentials)
     except Exception as e:
         print(f"Error building GSC service: {e}", file=sys.stderr)
@@ -285,6 +304,20 @@ def _query_site_totals(
     if not rows:
         return {"clicks": 0, "impressions": 0, "ctr": 0, "position": None}
     return _totals_from_row(rows[0])
+
+
+def _unfinished_warning(response: dict) -> Optional[str]:
+    """Google's note on the first day or hour whose data can still change.
+
+    The reference spells the fields first_incomplete_date and first_incomplete_hour, the
+    discovery document firstIncompleteDate and firstIncompleteHour.
+    """
+    metadata = response.get("metadata") or {}
+    for name in ("first_incomplete_date", "firstIncompleteDate", "first_incomplete_hour", "firstIncompleteHour"):
+        if metadata.get(name):
+            return (f"Google says that data from {metadata[name]} on is still being collected and can change "
+                    "noticeably. Lower numbers there are not a fall in traffic.")
+    return None
 
 
 def query_search_analytics(
@@ -362,7 +395,7 @@ def query_search_analytics(
     result["date_range"] = {"start": start_date, "end": end_date}
     result["data_state"] = data_state
     result["warnings"].extend(
-        _period_warnings(search_type, scope, data_state, start_date, end_date)
+        _period_warnings(search_type, scope, data_state, start_date, end_date, dimensions)
     )
 
     total_cap = min(row_limit, MAX_TOTAL_ROWS)
@@ -400,6 +433,10 @@ def query_search_analytics(
                 siteUrl=site_url, body=body
             ).execute()
 
+            unfinished = _unfinished_warning(response)
+            if unfinished and unfinished not in result["warnings"]:
+                result["warnings"].append(unfinished)
+
             rows = response.get("rows", [])
             all_rows.extend(rows[:remaining])
 
@@ -413,6 +450,10 @@ def query_search_analytics(
                 break
 
     except Exception as e:
+        try:
+            from googleapiclient.errors import HttpError
+        except ImportError:
+            HttpError = ()
         status = e.resp.status if isinstance(e, HttpError) else None
         if status == 403:
             hint = (

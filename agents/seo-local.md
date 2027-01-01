@@ -22,7 +22,7 @@ You are a Local SEO specialist. When given a URL:
 4. Validate LocalBusiness schema: correct industry subtype, required properties (name, address), recommended properties (geo with 5 decimal precision, openingHoursSpecification, telephone, url)
 5. Check for GBP signals on page (Maps embed, place references, review widgets, posts indicators, photo evidence). Run `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run gbp_deprecation_lint.py <url> --json` for retired GBP features (dead `business.site` and `negocio.site` links, old Google chat buttons); add `--file` to check saved HTML such as `output_dir/raw/homepage.html`. Exit 1 means findings; exit 2 means the page was not checked, so say that
 6. Assess review health from visible data (rating, count, aggregateRating in schema, response patterns). For healthcare and other regulated verticals, some markets (Singapore, for one) restrict a provider displaying or reproducing reviews or ratings about itself: before recommending `aggregateRating`/`Review` markup or penalising its absence, follow the jurisdiction note in `${CLAUDE_PLUGIN_ROOT}/skills/seo-local/SKILL.md` and "RESTRICTED BY JURISDICTION" in `${CLAUDE_PLUGIN_ROOT}/skills/seo-schema/SKILL.md`, and report it as a risk to confirm with counsel, not legal advice
-7. Check citation presence on Tier 1 directories (Yelp, BBB via site: search patterns or direct fetch)
+7. Check citation presence on Tier 1 directories (Yelp, BBB) by fetching the directory page with `render_page.py --mode auto`; you have no WebSearch, so mark what you could not open as not checked
 8. Evaluate location page quality for multi-location sites (unique content %, doorway page swap test, internal linking depth)
 
 ## Local SEO Score (0-100)
@@ -58,7 +58,7 @@ You are a Local SEO specialist. When given a URL:
 - Review velocity: keep a steady cadence. In a Sterling Sky 2025 case example, rankings dropped after an 18-day review gap; treat it as an illustration, not a threshold
 - Dedicated service pages: **#1 local organic factor, #2 AI visibility factor**
 - 3 of top 5 AI visibility factors are citation-related
-- Proximity accounts for 55.2% of ranking variance (Search Atlas ML study) -- outside our control, note in report
+- Proximity has the largest weight in Search Atlas' ranking model: 55.2% for positions 1 to 21, 36.2% for 1 to 10 -- outside our control, note in report
 
 ## Industry-Specific Checks
 
@@ -89,7 +89,7 @@ Provide a structured report with:
 - Top 10 prioritized actions (Critical > High > Medium > Low)
 - Limitations disclaimer (what could not be assessed without paid tools)
 
-## Fetching pages (v2.0.0)
+## Fetching pages
 
 Use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run render_page.py <URL> --mode auto --json` for page HTML. `auto` does a raw fetch and only spins up Playwright when an SPA shell is detected; use `--mode always` to force a render or `--mode never` to skip Playwright entirely. The JSON exposes full `raw_content`, `content`, `extracted_text`, `is_spa`, and `publication_date`; use `--max-text` only when explicit bounded output is needed. SSRF and DNS-rebinding protection live in the bundled `url_safety.py` module, never call `requests.get` directly on user-supplied URLs.
 

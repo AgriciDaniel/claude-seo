@@ -159,3 +159,32 @@ def test_missing_completeness_or_output_receipt_rejects_the_snapshot(handoff, mi
     assert result["error"]
     assert result["parsed"] is None
     assert len(handoff["calls"]) == 1
+
+
+@pytest.mark.parametrize("status", [400, 404, 503])
+def test_http_error_cannot_replace_a_healthy_baseline(handoff, status):
+    healthy = capture.capture_baseline(URL, skip_cwv=True)
+    handoff["metadata"]["status_code"] = status
+    rejected = capture.capture_baseline(URL, skip_cwv=True)
+    assert str(status) in rejected["error"]
+    result = compare.run_comparison(URL, skip_cwv=True)
+    assert result["baseline_id"] == healthy["baseline_id"]
+    assert any(f["rule"] == "status_code_error" and f["severity"] == "CRITICAL"
+               for f in result["triggered_findings"])
+    with capture.init_db() as conn:
+        assert conn.execute("SELECT status_code FROM baselines").fetchall() == [(200,)]
+
+
+@pytest.mark.parametrize("bot", ["GoogleBot"])
+def test_bot_noindex_detected_once_and_saved_in_baseline(handoff, bot):
+    handoff["html"] += '<meta name="robots" content="index">'
+    capture.capture_baseline(URL, skip_cwv=True)
+    handoff["html"] += f'<meta name="{bot}" content="noindex"><meta name="{bot}" content="follow">'
+    result = compare.run_comparison(URL, skip_cwv=True)
+    finding = next(f for f in result["triggered_findings"] if f["rule"] == "noindex_added")
+    assert finding["severity"] == "CRITICAL"
+    assert "noindex" in finding["new_value"]
+    saved = capture.capture_baseline(URL, skip_cwv=True)
+    assert "noindex" in saved["summary"]["robots"]
+    repeat = compare.run_comparison(URL, skip_cwv=True)
+    assert repeat["summary"]["critical"] == 0

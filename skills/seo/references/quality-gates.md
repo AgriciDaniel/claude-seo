@@ -1,5 +1,7 @@
 # Content Quality Gates
 
+**Contents:** Planning Word Counts by Page Type; Location Page Thresholds; Safe vs. Risky Programmatic Pages; Title Tag Requirements; Meta Description Requirements; Image Alt Text Requirements; Internal Linking Guidelines; Content Freshness Signals
+
 ## Planning Word Counts by Page Type
 
 This is the one table of word counts in the plugin. The numbers are **this
@@ -55,7 +57,7 @@ How to use it:
   - Local signals (Google Business Profile, local reviews)
 
 ### Why This Matters
-Google's doorway page algorithm penalizes programmatic location pages with thin/duplicate content. Signs of doorway pages:
+Google's spam policy on [doorway abuse](https://developers.google.com/search/docs/essentials/spam-policies) covers "substantially similar pages" and pages for regions or cities "that funnel users to one page" (read 2026-12-23). Signs of doorway pages:
 - Only city/state name changed between pages
 - No unique local information
 - No local business signals
@@ -68,7 +70,7 @@ Google's doorway page algorithm penalizes programmatic location pages with thin/
 |-----------|---------------|
 | Integration pages | Real setup documentation, unique technical content |
 | Template/tool pages | Downloadable assets, unique functionality |
-| Glossary pages | 200+ word unique definitions |
+| Glossary pages | Own examples, data or a tool beside each definition; length does not make them safe |
 | Product pages | Unique specs, images, reviews |
 | User profile pages | User-generated unique content |
 
@@ -153,7 +155,11 @@ Say "may be truncated in results", never "too long for Google".
 
 ## Internal Linking Guidelines
 
-| Page Type | Internal Links Target |
+The numbers are this plugin's own check to look at, not a target. Google names no
+ideal number of links for a page ([link best practices](https://developers.google.com/search/docs/crawling-indexing/links-crawlable),
+page dated 2025-12-10, checked 2026-12-25).
+
+| Page Type | Usual internal links |
 |-----------|----------------------|
 | Blog post (1,500+ words) | 5-10 internal links |
 | Service page | 3-5 internal links |
@@ -168,13 +174,16 @@ Say "may be truncated in results", never "too long for Google".
 
 ## Content Freshness Signals
 
-| Content Type | Update Frequency |
+There is no fixed clock. Google's rater guidelines (section 9.4, see `eeat-framework.md`):
+"Updating a page often does not make a page High Quality." A review may find nothing to change.
+
+| Content Type | Update when |
 |--------------|------------------|
-| News/current events | Within hours/days |
-| Blog posts (evergreen) | Review annually |
-| Product pages | When specs change |
-| Service pages | Review quarterly |
-| Company info | When changes occur |
+| News/current events | the story develops |
+| Blog posts (evergreen) | a fact, source or screenshot is out of date, or searchers now want something else |
+| Product pages | specs, price or stock change |
+| Service pages | the offer, price or area changes |
+| Company info | it changes |
 
 ### Required Elements
 - Publication date visible (for articles/blogs)

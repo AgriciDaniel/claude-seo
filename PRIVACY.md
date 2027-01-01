@@ -28,7 +28,7 @@ Optional extensions make API calls to third-party services when you invoke their
 | Extension | Service | Data Sent | Privacy Policy |
 |-----------|---------|-----------|---------------|
 | **DataForSEO** | api.dataforseo.com (through the MCP server, and directly from `dataforseo_merchant.py`) | URLs, domains and product queries you analyze | [DataForSEO Privacy](https://dataforseo.com/privacy-policy) |
-| **Firecrawl** | api.firecrawl.dev | URLs you crawl or scrape | [Firecrawl Privacy](https://www.firecrawl.dev/privacy) |
+| **Firecrawl** | api.firecrawl.dev | URLs you crawl or scrape | [Firecrawl Privacy](https://www.firecrawl.dev/privacy-policy) |
 | **Banana (Gemini)** | generativelanguage.googleapis.com | Image prompts, and the image you edit | [Google AI Privacy](https://ai.google.dev/terms) |
 | **Bing Webmaster / IndexNow** | Bing Webmaster Tools API and IndexNow endpoints | Domains, submitted URLs, and key-verification URL data | [Microsoft Privacy](https://privacy.microsoft.com/) |
 | **Matomo** | Your own Matomo instance (self-hosted or Matomo Cloud); no claude-seo vendor is contacted | `idSite`, the report parameters (method, period, date range, segment, row limit), and `token_auth` in the POST body | [Matomo Privacy](https://matomo.org/privacy-policy/) (Cloud); self-hosted = your own policy |
@@ -82,7 +82,6 @@ When configured with Google API credentials, these scripts transmit data to Goog
 | `ga4_report.py` | Analytics Data | Authenticated query for your GA4 properties |
 | `crux_history.py` | CrUX History | URL or origin to query |
 | `lcp_subparts.py` | CrUX | URL or origin to query |
-| `lighthouse_agentic.py` | PageSpeed Insights | URL to analyze |
 | `nlp_analyze.py` | Cloud Natural Language | Text content for entity / sentiment / category analysis |
 | `keyword_planner.py` | Google Ads (Keyword Planner) | Seed keywords for volume, CPC, and competition lookups |
 | `youtube_search.py` | YouTube Data API v3 | Search queries for YouTube SEO research |
@@ -100,7 +99,7 @@ Setup and the installers download software and send nothing about your sites:
 Python packages from PyPI (`pypi.org`, `files.pythonhosted.org`), Chromium from
 Playwright's download servers (`cdn.playwright.dev`), npm
 packages (Lighthouse, Unlighthouse and MCP servers, only for the features that
-use them) from the npm registry (`registry.npmjs.org`), and this repository from `github.com`.
+use them) from the npm registry (`registry.npmjs.org`), and this repository from `github.com` (Unlighthouse versions from `api.github.com`).
 
 ## Approval records
 

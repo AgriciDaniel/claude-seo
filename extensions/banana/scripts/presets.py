@@ -29,12 +29,17 @@ class PresetError(ValueError):
     """A preset that cannot be used."""
 
 
-def read_preset(name):
-    """Read a preset for another script. Raises PresetError instead of exiting."""
+def _preset_path(name):
     if not re.fullmatch(r"[a-zA-Z0-9_\-]+", name):
         raise PresetError(f"preset name '{name}' may only contain letters, numbers, hyphens, and underscores")
+    return PRESETS_DIR / f"{name}.json"
+
+
+def read_preset(name):
+    """Read a preset for another script. Raises PresetError instead of exiting."""
+    path = _preset_path(name)
     try:
-        preset = json.loads((PRESETS_DIR / f"{name}.json").read_text(encoding="utf-8"))
+        preset = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise PresetError(f"preset '{name}' not found") from None
     except (OSError, ValueError) as exc:
@@ -47,22 +52,6 @@ def read_preset(name):
 def _ensure_dir():
     """Ensure presets directory exists."""
     PRESETS_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _sanitize_name(name):
-    """Sanitize preset name to prevent path traversal."""
-    # Strip path separators and keep only safe characters
-    safe = re.sub(r'[^a-zA-Z0-9_\-]', '', name)
-    if not safe:
-        print("Error: Preset name must contain only letters, numbers, hyphens, and underscores.", file=sys.stderr)
-        sys.exit(1)
-    return safe
-
-
-def _preset_path(name):
-    """Get path for a preset file."""
-    safe_name = _sanitize_name(name)
-    return PRESETS_DIR / f"{safe_name}.json"
 
 
 def _load_preset(name):
@@ -101,8 +90,8 @@ def cmd_show(args):
 
 def cmd_create(args):
     """Create a new preset."""
-    _ensure_dir()
     path = _preset_path(args.name)
+    _ensure_dir()
     if path.exists():
         print(f"Error: Preset '{args.name}' already exists. Use a different name.", file=sys.stderr)
         sys.exit(1)
@@ -181,7 +170,11 @@ def main():
 
     args = parser.parse_args()
     cmds = {"list": cmd_list, "show": cmd_show, "create": cmd_create, "delete": cmd_delete}
-    cmds[args.command](args)
+    try:
+        cmds[args.command](args)
+    except PresetError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

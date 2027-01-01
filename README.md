@@ -6,6 +6,16 @@
 
 <img src="assets/readme/v3/hero.svg" width="1200" height="420" alt="Claude SEO: rank in Google, get cited by AI. Three bots climb from #48 to #1 by fixing crawl, speed, schema, AI access and authority, then Google, ChatGPT, Perplexity, Gemini and Claude cite the site." />
 
+<!-- partner:dataforseo start -->
+<p align="center"><br />
+  <a href="https://l.dataforseo.com/4wk8EMo"><picture>
+    <source media="(max-width: 540px)" srcset=".github/partner/dataforseo-card-phone.svg" />
+    <img src=".github/partner/dataforseo-card.svg" width="1200" alt="DataForSEO, official SEO data partner, paid partnership. Live SERP, keyword and backlink data for Claude SEO. Pay as you go. Get API key." />
+  </picture></a><br />
+  <sub>Paid partnership with DataForSEO</sub>
+</p>
+<!-- partner:dataforseo end -->
+
 <h1 align="center">Claude SEO</h1>
 
 <p align="center">
@@ -70,7 +80,7 @@ Run a full audit and watch the agents fan out across the site:
 
 <img src="screenshots/seo-audit-demo.webp" width="1040" height="678" alt="Running /seo audit in Claude Code: a local crawl, specialist agents in parallel, then category scores and the report files" />
 
-[Watch the full demo on YouTube](https://www.youtube.com/watch?v=COMnNlUakQk)
+[Watch the tour on YouTube](https://www.youtube.com/watch?v=1VQvcKMcVsk)
 
 ## Real results
 
@@ -100,7 +110,7 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 | `seo-maps` | Maps Analyst | Sonnet | `/seo maps` |
 | `seo-google` | Google Data Analyst | Sonnet | `/seo google` |
 | `seo-backlinks` | Link Analyst | Sonnet | `/seo backlinks` |
-| Live data (extension) | Live Data Analyst | Sonnet | `/seo audit` |
+| `seo-dataforseo` | Live Data Analyst | Sonnet | `/seo audit` |
 | `seo-image-gen` | Image Producer (extension) | Sonnet | `/seo image-gen` |
 | `seo-posthog` | PostHog Analyst (extension) | Sonnet | `/seo posthog` |
 | `seo-cluster` | Topic Strategist | Sonnet | `/seo cluster` |
@@ -121,7 +131,7 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 
 <img src="assets/readme/v3/map.svg" width="1200" height="420" alt="The six groups of SEO commands on a map: audits, technical SEO, content, schema and AI search, local and commerce, and extensions. The crew walks the path and each of the 30 commands is ticked off." />
 
-30 core and extension commands in six groups. Open one to see what is inside; a few more extension commands are in the [full command reference](docs/COMMANDS.md).
+30 core and extension commands in six groups. Open one to see what is inside; a few more, such as `/seo publish` (opens a pull request with a finished article in your site's repository), are in the [full command reference](docs/COMMANDS.md).
 
 <details>
 <summary><b>Audits and Planning</b> (5 commands)</summary>
@@ -141,11 +151,11 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 </details>
 <details>
 <summary><b>Local, Links, Commerce</b> (4 commands)</summary>
-<ul><li><code>/seo local &lt;url&gt;</code>: Local SEO: GBP, citations, reviews, map pack</li><li><code>/seo maps [command]</code>: Maps intelligence: geo-grid, GBP audit, reviews, competitors</li><li><code>/seo backlinks &lt;url&gt;</code>: Backlink profile analysis (Bing, Common Crawl, DataForSEO)</li><li><code>/seo ecommerce &lt;url&gt;</code>: E-commerce SEO and marketplace intelligence</li></ul>
+<ul><li><code>/seo local &lt;url&gt;</code>: Local SEO: Google Business Profile (GBP), citations, reviews, map pack</li><li><code>/seo maps [command]</code>: Maps intelligence: geo-grid (your Maps rank from many points in an area), GBP audit, reviews, competitors</li><li><code>/seo backlinks &lt;url&gt;</code>: Backlink profile analysis (Bing, Common Crawl, DataForSEO)</li><li><code>/seo ecommerce &lt;url&gt;</code>: E-commerce SEO and marketplace intelligence</li></ul>
 </details>
 <details>
 <summary><b>Extensions</b> (5 commands)</summary>
-<ul><li><code>/seo image-gen [use-case]</code>: AI image generation for SEO assets</li><li><code>/seo dataforseo [command]</code>: Live SEO data via DataForSEO</li><li><code>/seo posthog [command]</code>: PostHog product analytics: GA4 alternative or complement</li><li><code>/seo bing [command] &lt;url&gt;</code>: Bing Webmaster Tools + IndexNow URL submission</li><li><code>/seo unlighthouse &lt;url&gt;</code>: Multi-page Lighthouse runner, runs locally (script install only)</li></ul>
+<ul><li><code>/seo image-gen [use-case]</code>: AI image generation for SEO assets</li><li><code>/seo dataforseo [command]</code>: Live SEO data via DataForSEO</li><li><code>/seo posthog [command]</code>: PostHog product analytics: GA4 alternative or complement</li><li><code>/seo bing [command] &lt;url&gt;</code>: Bing Webmaster Tools + IndexNow URL submission (tells Bing and other search engines about new or changed pages)</li><li><code>/seo unlighthouse &lt;url&gt;</code>: Multi-page Lighthouse runner, runs locally (script install only)</li></ul>
 </details>
 
 ## Pricing
@@ -179,10 +189,10 @@ The project's own site, [claude-seo.md](https://claude-seo.md), audited with Cla
 Reports are saved as Markdown, and `/seo google report` turns them into a polished PDF, an interactive HTML report or an Excel workbook.
 
 <details>
-<summary><b>See a real report</b>: the start of a schema audit</summary>
+<summary><b>See a sample report</b>: the start of an anonymized schema audit</summary>
 
 ```markdown
-# Schema Markup Report: rankenstein.pro/about
+# Schema Markup Report: example.com/about
 
 | Metric              | Value                                       |
 |---------------------|---------------------------------------------|
@@ -193,8 +203,8 @@ Reports are saved as Markdown, and `/seo google report` turns them into a polish
 | Passed Checks       | 18                                          |
 | Overall Grade       | B+ (solid foundation, actionable gaps)      |
 
-**Critical Issue:** The `founder` property only includes Daniel Agrici.
-Benjamin Samar (Co-Founder and Technical Director) is displayed on the page
+**Critical Issue:** The `founder` property only includes Jordan Lee.
+Alex Rivera (Co-Founder and Technical Director) is displayed on the page
 but absent from the schema. This content-schema mismatch can confuse search engines.
 ```
 
@@ -206,7 +216,7 @@ Want the details? Read the [methodology](skills/seo/references/thinking-framewor
 
 <img src="assets/readme/v3/install.svg" width="1200" height="420" alt="Installing Claude SEO: add the marketplace, install the plugin, the skills and agents arrive, /seo setup readies the browser, then /seo audit starts the first level." />
 
-You need [Claude Code](https://claude.com/product/claude-code) 2.1.295 or newer. Run these three commands inside it:
+You need [Claude Code](https://claude.com/product/claude-code) 2.1.336 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. Claude Code itself needs a paid Claude plan or API access. Start it with `claude` in your terminal, then run these three commands inside it:
 
 ```bash
 /plugin marketplace add AgriciDaniel/claude-seo
@@ -214,9 +224,9 @@ You need [Claude Code](https://claude.com/product/claude-code) 2.1.295 or newer.
 /seo setup
 ```
 
-`/seo setup` prepares everything Claude SEO needs (its own Python environment and a headless browser) without touching the rest of your system. Run `/seo doctor` any time to check it.
+`/seo setup` prepares everything Claude SEO needs, its own Python environment and a headless browser, in its own folder. It downloads about 500 MB and uses about 1.5 GB of disk space. That takes a minute or two on a fast connection and longer on a slow one. It uses your default Python when that is 3.11 to 3.14, otherwise the newest supported one it finds, and stops with a message when there is none. Run `/seo doctor` any time to check it.
 
-**Updating.** Claude Code does not update plugins from this marketplace by itself. Run these two commands in your terminal, in this order, then restart Claude Code. The first one fetches the new version; without it the second says you already have the latest.
+**Updating.** Claude Code does not update plugins from this marketplace by itself. Run these two commands in your terminal, in this order, then restart Claude Code. The first one fetches the current version list, the second installs the new version.
 
 ```bash
 claude plugin marketplace update agricidaniel-claude-seo
@@ -258,7 +268,7 @@ The clone is there so you can read `install.sh` first. The script does not insta
 Download, review, then run (curl):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v4.0.0/install.sh > install.sh
+curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-seo/v3.1.0/install.sh > install.sh
 cat install.sh        # review before running
 bash install.sh
 rm install.sh
@@ -304,7 +314,7 @@ No script of this plugin spends money, publishes or deletes something on the wor
 | Rule | Enforced by | Not covered |
 |---|---|---|
 | Paid, public and deleting scripts need an approved plan | `scripts/approval_gate.py`, called inside each script | Somebody who edits the scripts or calls the API without them, and an agent that is told to approve itself |
-| DataForSEO calls over MCP ask, unless they fit a daily budget you approved | `hooks/pretool-guard.py`, `scripts/dataforseo_costs.py` | Installs without hooks (script installs, Codex), a server under another name. Prices are estimates, so set a limit in your DataForSEO account too |
+| DataForSEO calls over MCP (the way Claude Code connects to outside tools) ask, unless they fit a daily budget you approved | `hooks/pretool-guard.py`, `scripts/dataforseo_costs.py` | Installs without hooks (script installs, Codex), a server under another name. Prices are estimates, so set a limit in your DataForSEO account too |
 | Firecrawl calls that use credits ask | `hooks/pretool-guard.py` | A server that is not named `firecrawl` or `firecrawl-mcp`, for example a claude.ai connector |
 | PostHog is read-only | `hooks/pretool-guard.py`, and the read-only server address | A server under another name |
 | Push and Pull Request of `/seo publish` | `scripts/publish_pr.py` | A `git push` typed by hand, and any CMS tool that you connected yourself. The skill leaves posts there as drafts |
@@ -361,7 +371,7 @@ Besides the sites you audit, the plugin can reach these hosts. [PRIVACY.md](PRIV
 <summary><b>Tested with</b></summary>
 <br />
 
-Version 4.0.0 was tested on 2026-12-22 on Fedora Linux with Claude Code 2.1.355 and Python 3.12. The automatic tests also run on macOS and Windows for each change on GitHub. Not tested by hand for this release: macOS, Windows, Codex, GitHub Copilot CLI, and real paid calls.
+Version 3.1.0 was tested on 2026-12-28 on Fedora Linux with Claude Code 2.1.358: the update from 3.0.1, `/seo setup`, `/seo doctor` and one full audit of a live site, on Python 3.13. The automatic tests also run on macOS and Windows for each change on GitHub. Not tested by hand for this release: macOS, Windows, Codex, GitHub Copilot CLI, and real paid calls.
 
 </details>
 
@@ -427,20 +437,30 @@ Claude SEO runs inside Claude Code, so the pages and data it analyzes are sent t
 <summary><b>Good to know: requirements, limits and uninstall</b></summary>
 <br />
 
-**Requirements.** Claude Code 2.1.295 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's guards, including the security and DataForSEO budget guard, are started through `node` and do not run without it. The approval question starts `python3` itself. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
+**Requirements.** Claude Code 2.1.336 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. The plugin's guards, including the security and DataForSEO budget guard, are started through `node` and do not run without it. The approval question starts `python3` itself. Extensions that install an MCP server or Unlighthouse need Node.js 22 or newer. `/seo setup` installs the headless browser for you.
 
 **Cost of a full audit.** All specialist agents default to Sonnet for faster, more affordable parallel audits; a full `/seo audit` still uses more of your Claude plan than a single-page check. You can change any agent's model in its file under [`agents/`](agents/).
 
 **Limits.** Without Google API keys, Core Web Vitals are lab estimates and indexing is inferred from the page. Pages that load key content only after scrolling or clicking can give noisy results.
 
-**Uninstall.** Installed as a plugin: `/plugin uninstall claude-seo@agricidaniel-claude-seo`. Installed manually:
+**Uninstall.** Installed as a plugin: `/plugin uninstall claude-seo@agricidaniel-claude-seo`, then `/plugin marketplace remove agricidaniel-claude-seo`. Installed manually:
 
 ```bash
 git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/uninstall.sh
 ```
 
-Uninstalling removes the skills and agents only. Credentials and DataForSEO spend records in `~/.config/claude-seo/` and extension MCP server entries in `~/.claude.json` are left in place: delete that folder yourself, and keep it if you still use Claude Blog, which reads its Google key and sign-in there. Also remove each MCP entry with that extension's `uninstall.sh` or `claude mcp remove <name>`.
+On Windows the second line is `powershell -ExecutionPolicy Bypass -File claude-seo\uninstall.ps1`.
+
+These stay until you remove them yourself:
+
+- **Python environment and browser of a plugin install, about 1.5 GB:** delete `~/.local/share/claude-seo/` (macOS: `~/Library/Application Support/claude-seo/`, Windows: `%LOCALAPPDATA%\claude-seo\`). When setup got the plugin's data folder in `CLAUDE_PLUGIN_DATA`, they are in `~/.claude/plugins/data/claude-seo-agricidaniel-claude-seo/` instead, and Claude Code deletes that folder with the plugin unless you keep its data. A manual uninstall removes its own.
+- **Claude Code's copy of the plugin, about 13 MB:** delete `~/.claude/plugins/cache/agricidaniel-claude-seo/`. Claude Code deletes it after 14 days only while you have another plugin installed.
+- **Drift history and downloaded backlink data:** delete `~/.cache/claude-seo/`.
+- **Credentials and DataForSEO spend records in `~/.config/claude-seo/`:** delete that folder, but keep it if you still use Claude Blog, which reads its Google key and sign-in there.
+- **MCP server entries of extensions in `~/.claude.json`:** run that extension's `uninstall.sh` or `claude mcp remove <name>`.
+
+The [installation guide](docs/INSTALLATION.md#uninstallation) names the few small files that stay besides these.
 
 </details>
 
@@ -448,9 +468,9 @@ Uninstalling removes the skills and agents only. Credentials and DataForSEO spen
 
 Optional add-ons that bring in more data. Claude SEO works fully without them.
 
+- **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account ([setup guide](extensions/dataforseo/README.md), paid partnership)
 - **Banana:** AI images for SEO, from social previews to blog heroes ([Claude Banana](https://github.com/AgriciDaniel/banana-claude))
-- **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account
-- **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account
+- **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account (extension-only personal skill copy plus MCP server; not bundled in the root plugin)
 - **Bing Webmaster:** Bing data plus instant IndexNow submission
 - **Unlighthouse:** Lighthouse scores for every page of your site (script install only)
 - **PostHog** and **Matomo:** traffic from your own analytics next to the SEO findings (Matomo: script install only)
@@ -488,7 +508,7 @@ MIT License, see [LICENSE](LICENSE). Contributions are welcome: read [CONTRIBUTI
 
 ## Author
 
-Built by **[Agrici Daniel](https://agricidaniel.com/about)**, AI Workflow Architect, with help from the [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) community.
+Built by **[Agrici Daniel](https://agricidaniel.com/about)**, Open-Source AI Marketing Builder, with help from the [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) community.
 
 <img src="assets/readme/v3/credits.svg" width="1200" height="420" alt="Thanks for playing: the three bots by a bonfire fed with search engine logos while the credits crawl into the stars." />
 

@@ -1,6 +1,8 @@
 <!-- Updated: 2026-12-22 -->
 # DataForSEO Maps & Business Data API Endpoints
 
+**Contents:** Source Key; Access and Limits; Google Maps SERP API (Geo-Grid Backbone); Google My Business Info API (Single Business Deep-Dive); Google Reviews API (Sentiment & Velocity); Google Q&A API; Business Listings Search (Pre-Indexed Database); Cross-Platform Review APIs; Call Counts for an Estimate
+
 ## Source Key
 
 - **Docs**: docs.dataforseo.com (official API documentation)
@@ -103,7 +105,7 @@ Returns questions, answers, upvotes, dates, answer sources. Live and standard me
 
 **Path for `api_request`:** `POST /v3/business_data/business_listings/search/live`
 
-Queries DataForSEO's pre-indexed database (not live Google). Faster for bulk category-based queries. Up to 700+ results per query.
+Queries DataForSEO's pre-indexed database (not live Google). Faster for bulk category-based queries. A query returns 100 results by default and at most 1,000 (`limit`; [DataForSEO](https://docs.dataforseo.com/v3/business_data/business_listings/search/live/), read 2026-12-23).
 
 **Categories Aggregation:** `/v3/business_data/business_listings/categories_aggregation/live` provides category taxonomy.
 

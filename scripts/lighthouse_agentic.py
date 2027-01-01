@@ -173,9 +173,16 @@ def calculate_fraction(lhr: dict) -> dict:
     }
 
 
+def _detail_items(audit: dict) -> list:
+    """The rows of an audit, or none when the saved report holds something else there."""
+    details = audit.get("details")
+    items = details.get("items") if isinstance(details, dict) else None
+    return items if isinstance(items, list) else []
+
+
 def _failed_axe_rules(audit: dict) -> list:
     rules = []
-    for section in (audit.get("details") or {}).get("items", []):
+    for section in _detail_items(audit):
         value = section.get("value") if isinstance(section, dict) else None
         for item in (value or {}).get("items", []) if isinstance(value, dict) else []:
             node = item.get("node") or {}
@@ -189,7 +196,7 @@ def _failed_axe_rules(audit: dict) -> list:
 
 def _registered_tools(audit: dict) -> list:
     tools = []
-    for section in (audit.get("details") or {}).get("items", []):
+    for section in _detail_items(audit):
         if not isinstance(section, dict):
             continue
         kind = "imperative" if "Imperative" in str(section.get("title", "")) else "declarative"
@@ -205,7 +212,7 @@ def _registered_tools(audit: dict) -> list:
 
 def _table_rows(audit: dict, keys: tuple) -> list:
     rows = []
-    for item in (audit.get("details") or {}).get("items", []):
+    for item in _detail_items(audit):
         if not isinstance(item, dict):
             continue
         row = {}
@@ -298,6 +305,8 @@ def summarize(
     lhr: dict, source: str, *, categories: Optional[list[str]] = None
 ) -> dict:
     """Return the full structured report for one Lighthouse result."""
+    settings, environment = (value if isinstance(value, dict) else {}
+                             for value in (lhr.get("configSettings"), lhr.get("environment")))
     requested_cats = categories or [CATEGORY_ID]
     want_agentic = CATEGORY_ID in requested_cats
     other_cats = [cid for cid in requested_cats if cid != CATEGORY_ID]
@@ -308,8 +317,8 @@ def summarize(
         "final_url": lhr.get("finalDisplayedUrl") or lhr.get("finalUrl"),
         "lighthouse_version": lhr.get("lighthouseVersion"),
         "fetch_time": lhr.get("fetchTime"),
-        "form_factor": (lhr.get("configSettings") or {}).get("formFactor"),
-        "host_user_agent": (lhr.get("environment") or {}).get("hostUserAgent"),
+        "form_factor": settings.get("formFactor"),
+        "host_user_agent": environment.get("hostUserAgent"),
         "fraction": fraction,
         "error": None,
     }
