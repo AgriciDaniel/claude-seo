@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import sys
 
+import pytest
+
 _SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
@@ -72,6 +74,52 @@ def test_social_media_link_removed_with_200_is_flagged_as_error() -> None:
     issues = vbr.validate_verification_results(verify_data)
 
     assert any(i["severity"] == "error" and "unverifiable_js" in i["message"] for i in issues)
+
+
+def _removed_link_issues(source_url: str, http_status: int = 200) -> list:
+    return vbr.validate_verification_results({"data": {
+        "results": [{"source_url": source_url, "status": "link_removed",
+                     "http_status": http_status}],
+        "summary": {"link_removed": 1},
+    }})
+
+
+@pytest.mark.parametrize("source_url", [
+    "https://x.com/someone/status/1",
+    "https://www.x.com/someone",
+    "https://facebook.com/page",
+    "https://m.facebook.com/page",
+    "https://uk.linkedin.com/in/someone",
+    "https://WWW.YouTube.COM/watch?v=1",
+    "https://x.com:443/someone",
+    "https://www.tiktok.com./@someone",
+    "//pinterest.com/pin/1",
+    "www.instagram.com/someone",
+    "x.com:443/someone",
+])
+def test_removed_link_on_a_social_host_is_flagged(source_url: str) -> None:
+    issues = _removed_link_issues(source_url)
+    assert [i["severity"] for i in issues] == ["error"]
+    assert "unverifiable_js" in issues[0]["message"]
+    assert _removed_link_issues(source_url, http_status=404) == []
+
+
+@pytest.mark.parametrize("source_url", [
+    "https://www.netflix.com/title/1",
+    "https://www.fedex.com/track",
+    "https://wix.com/blog",
+    "https://notfacebook.com/page",
+    "https://x.com.example.org/page",
+    "https://facebook.com@example.org/page",
+    "https://example.org/share?u=https://x.com/someone",
+    "https://example.org/facebook.com",
+    "https://example.org/page",
+    "https://[facebook.com/page",
+    "",
+    None,
+])
+def test_removed_link_on_any_other_host_is_not_flagged(source_url: str | None) -> None:
+    assert _removed_link_issues(source_url) == []
 
 
 def test_health_score_with_insufficient_data_is_flagged_as_error() -> None:

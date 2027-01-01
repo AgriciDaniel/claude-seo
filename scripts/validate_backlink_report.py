@@ -23,6 +23,25 @@ import json
 import sys
 from urllib.parse import urlparse
 
+# Platforms that render pages in JavaScript, so a missing link proves nothing.
+SOCIAL_DOMAINS = ("instagram.com", "facebook.com", "twitter.com", "x.com",
+                  "tiktok.com", "linkedin.com", "pinterest.com", "youtube.com")
+
+
+def _hostname(url: str) -> str:
+    """Lowercase host of a URL, without port or trailing dot; "" if it has none."""
+    if "://" not in url and not url.startswith("//"):
+        url = f"//{url}"
+    try:
+        return (urlparse(url).hostname or "").rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _is_social_host(host: str) -> bool:
+    """True for a social domain or its subdomains, not for names containing one."""
+    return any(host == d or host.endswith(f".{d}") for d in SOCIAL_DOMAINS)
+
 
 def validate_schema_claims(parsed_data: dict) -> list:
     """Check schema findings for false positives."""
@@ -95,15 +114,12 @@ def validate_verification_results(verify_data: dict) -> list:
             })
 
     # Check for social media pages reported as "link_removed" (should be "unverifiable_js")
-    social_domains = ["instagram.com", "facebook.com", "twitter.com", "x.com",
-                      "tiktok.com", "linkedin.com", "pinterest.com", "youtube.com"]
-
     for r in results:
         source = r.get("source_url", "")
         status = r.get("status", "")
-        source_domain = urlparse(source).netloc.lower()
+        source_domain = _hostname(source or "")
 
-        if status == "link_removed" and any(sd in source_domain for sd in social_domains):
+        if status == "link_removed" and _is_social_host(source_domain):
             # Social media page marked as link_removed: likely false negative
             http_status = r.get("http_status", 0)
             if http_status == 200:
