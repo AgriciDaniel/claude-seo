@@ -9,16 +9,23 @@
 
 Optional:
 - **Playwright Chromium** - install.sh attempts this automatically; failure is non-fatal; needed only for SPA rendering and screenshots
+- **Pango** - needed only for PDF reports; pip cannot install it. macOS: `brew install pango`. Debian and Ubuntu: `sudo apt install libpango-1.0-0 libpangoft2-1.0-0`. HTML reports work without it, and `/seo doctor` does not check for it
 
 ## Quick Install
 
 ### Plugin Install (Claude Code 1.0.33+)
 
-The recommended path. Inside Claude Code:
+The recommended path. Inside Claude Code, run these one at a time:
 
 ```
 /plugin marketplace add AgriciDaniel/claude-seo
+```
+
+```
 /plugin install claude-seo@agricidaniel-claude-seo
+```
+
+```
 /seo setup
 ```
 

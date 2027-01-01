@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- The plugin install commands are in separate blocks, because pasting all three at once
+  installs nothing. Troubleshooting covers the symptoms.
+- Installation and troubleshooting list Pango as the system library PDF reports need.
+
 ## [3.0.1] - 2026-12-24
 
 Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
