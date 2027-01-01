@@ -6,6 +6,16 @@
 
 <img src="assets/readme/v3/hero.svg" width="1200" height="420" alt="Claude SEO: rank in Google, get cited by AI. Three bots climb from #48 to #1 by fixing crawl, speed, schema, AI access and authority, then Google, ChatGPT, Perplexity, Gemini and Claude cite the site." />
 
+<!-- partner:dataforseo start -->
+<p align="center"><br />
+  <a href="https://l.dataforseo.com/4wk8EMo"><picture>
+    <source media="(max-width: 540px)" srcset=".github/partner/dataforseo-card-phone.svg" />
+    <img src=".github/partner/dataforseo-card.svg" width="1200" alt="DataForSEO, official SEO data partner, paid partnership. Live SERP, keyword and backlink data for Claude SEO. Pay as you go. Get API key." />
+  </picture></a><br />
+  <sub>Paid partnership with DataForSEO</sub>
+</p>
+<!-- partner:dataforseo end -->
+
 <h1 align="center">Claude SEO</h1>
 
 <p align="center">
@@ -373,8 +383,8 @@ Uninstalling removes the skills and agents only. Credentials and DataForSEO spen
 
 Optional add-ons that bring in more data. Claude SEO works fully without them.
 
+- **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account ([setup guide](extensions/dataforseo/README.md), paid partnership)
 - **Banana:** AI images for SEO, from social previews to blog heroes ([Claude Banana](https://github.com/AgriciDaniel/banana-claude))
-- **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account
 - **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account
 - **Bing Webmaster:** Bing data plus instant IndexNow submission
 - **Unlighthouse:** Lighthouse scores for every page of your site
