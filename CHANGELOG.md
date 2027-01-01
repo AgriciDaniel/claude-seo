@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Standalone clustering writes its plan and SERP artifacts to the current working directory,
+  where the execute and map commands can find the plan. Audit findings stay under `output_dir`. (#618)
+
 ## [3.0.1] - 2026-12-24
 
 Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
