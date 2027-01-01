@@ -993,3 +993,22 @@ def test_render_page_cli_refuses_headers_in_auto_mode_as_json(capsys, monkeypatc
     assert exc.value.code == 1
     assert json.loads(capsys.readouterr().out)["error"] == render_page.HEADERS_NEED_RAW_MODE
     get.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["auto", "always", "never"])
+def test_render_page_passes_user_agent_to_the_raw_fetch(mode) -> None:
+    html = "<html><body>" + ("hello world. " * 20) + "</body></html>"
+    custom_ua = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+    with patch.object(render_page, "validate_url_strict", side_effect=_mock_validate_strict), \
+         patch.object(render_page, "safe_requests_get",
+                      return_value=_fake_response(html)) as get, \
+         patch.object(render_page, "sync_playwright", None):
+        result = render_page.render_page(
+            "https://example.com/", mode=mode, user_agent=custom_ua, extract_content=False
+        )
+    assert get.call_args.kwargs["headers"] == {"User-Agent": custom_ua}
+    if mode == "always":
+        # No browser is available in this test; the raw request still carried the UA.
+        assert result["error"] is not None
+    else:
+        assert result["error"] is None

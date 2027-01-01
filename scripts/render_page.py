@@ -783,6 +783,7 @@ def render_page(
             timeout=30,
             allow_redirects=True,
             stream=True,
+            **({"headers": {"User-Agent": user_agent}} if user_agent else {}),
         )
         # Streamed so the body is read under the cap; .content must not be
         # read after this.

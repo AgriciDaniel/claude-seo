@@ -426,3 +426,38 @@ def test_a_fully_hashed_batch_has_no_not_hashed_list() -> None:
     ])
     assert result["near_status"] == "checked"
     assert "not_hashed" not in result
+
+
+def test_decorative_image_class_is_skipped_even_when_alt_text_is_present() -> None:
+    images = [{
+        "src": "https://cdn.example/icon.png",
+        "image_class": "decorative",
+        "decorative": False,
+        "alt": "Phone",
+        "width": "16",
+        "height": "16",
+    }]
+    chosen, skipped = image_duplicates.collect_candidates(images, limit=10)
+    assert chosen == []
+    assert [item["reason"] for item in skipped] == ["decorative"]
+
+
+def test_http_error_page_is_reported_as_error_instead_of_checked(monkeypatch, capsys) -> None:
+    import fetch_page
+
+    monkeypatch.setattr(
+        fetch_page,
+        "fetch_page",
+        lambda *args, **kwargs: {
+            "status_code": 403,
+            "content": "<html><body>Forbidden</body></html>",
+            "url": "https://httpbin.org/status/403",
+        },
+    )
+    with pytest.raises(OSError, match="HTTP 403"):
+        image_duplicates.images_from_url("https://httpbin.org/status/403", timeout=5)
+
+    assert image_duplicates.main(["--url", "https://httpbin.org/status/403", "--json"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "error"
+    assert "HTTP 403" in payload["error"]

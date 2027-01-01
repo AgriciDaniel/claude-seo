@@ -983,6 +983,15 @@ def audit_page(url: str) -> tuple[list, dict]:
     return checks, data
 
 
+def _add_joined_url(target: list, base: str, href: str) -> None:
+    """Append ``urljoin(base, href)`` unless the href is malformed."""
+    try:
+        joined = urljoin(base, href)
+    except ValueError:
+        return
+    target.append(joined)
+
+
 def _link_signals(soup, link_header: str, base: str) -> dict:
     """Markdown alternates and ARD locations from ``<link>`` tags and the Link header.
 
@@ -996,20 +1005,20 @@ def _link_signals(soup, link_header: str, base: str) -> dict:
             continue
         rels = [r.lower() for r in (tag.get("rel") or [])]
         if "alternate" in rels and "text/markdown" in (tag.get("type") or "").lower():
-            md_alt.append(urljoin(base, href))
+            _add_joined_url(md_alt, base, href)
         if "ard" in rels:
-            ard.append(urljoin(base, href))
+            _add_joined_url(ard, base, href)
         if "ai-catalog" in rels:
-            ai_catalog.append(urljoin(base, href))
+            _add_joined_url(ai_catalog, base, href)
     ard_header, catalog_header = [], []
     for entry in parse_link_header(link_header):
         rels = entry["rel"]
         if "alternate" in rels and "text/markdown" in entry.get("type", ""):
-            md_alt.append(urljoin(base, entry["uri"]))
+            _add_joined_url(md_alt, base, entry["uri"])
         if "ard" in rels:
-            ard_header.append(urljoin(base, entry["uri"]))
+            _add_joined_url(ard_header, base, entry["uri"])
         if "ai-catalog" in rels:
-            catalog_header.append(urljoin(base, entry["uri"]))
+            _add_joined_url(catalog_header, base, entry["uri"])
     return {"markdown_alternates": sorted(set(md_alt)),
             "ard_links": ard, "ard_header_links": ard_header,
             "ai_catalog_html": ai_catalog, "ai_catalog_header_links": catalog_header,
