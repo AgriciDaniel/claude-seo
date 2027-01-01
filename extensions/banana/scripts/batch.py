@@ -49,7 +49,7 @@ def main():
     errors = []
 
     try:
-        with open(csv_path, "r", newline="") as f:
+        with open(csv_path, "r", newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             if not reader.fieldnames or "prompt" not in reader.fieldnames:
                 print(json.dumps({"error": True, "message": "CSV must have a 'prompt' column header"}))
