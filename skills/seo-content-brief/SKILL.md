@@ -206,7 +206,7 @@ Always output in this exact structure:
 
 **H1:** [H1 with primary keyword]
 **URL Slug:** /[slug]
-**Target Word Count:** ~[X] words (competitor avg: ~[X] words)
+**Estimated Word Count:** ~[X] words (competitor avg: ~[X] words)
 
 [Full H2/H3 outline with:
 - Word count per section
@@ -241,7 +241,7 @@ When the user asks for "just an outline" or "content outline" instead of a full 
 
 **H1:** [H1 with primary keyword]
 **URL Slug:** /[slug]
-**Target Word Count:** ~[X] words (competitor avg: ~[X] words)
+**Estimated Word Count:** ~[X] words (competitor avg: ~[X] words)
 
 [Full H2/H3 outline with word counts, format notes, FS targets, keyword guidance, and a 1-2 sentence writing note per section]
 ```
@@ -260,4 +260,4 @@ If DataForSEO MCP tools are available, use `serp_organic_live_advanced` for real
 | No competitors found after filtering | Broaden the search to include partial-match competitors. Note the thin competitive landscape in the brief. |
 | Sitemap not found | Proceed without site structure context. Note that internal linking suggestions may be incomplete. |
 | Page type not specified | Auto-detect from the keyword intent and SERP format. State the detected type in the brief. |
-| Target word count not specified | Use the competitor average as a rough estimate and say so. |
+| Estimated word count not specified | Use the competitor average as a rough estimate and say so. |

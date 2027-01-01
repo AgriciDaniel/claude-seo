@@ -74,7 +74,8 @@ How to use the result:
 - `severity` is the script's default (Critical, High, Medium, Low, as in
   Issues Found below). Raise or lower it when the page context justifies it,
   and say why.
-- The length thresholds (`thresholds`, from quality-gates.md) are
+- The length thresholds (`thresholds`, from
+  `${CLAUDE_PLUGIN_ROOT}/skills/seo/references/quality-gates.md`) are
   display-truncation heuristics. Google publishes no title or description
   length limit: say "may be truncated in results", never "too long for Google".
 - `not_checked` lists checks that could not run (no response headers with

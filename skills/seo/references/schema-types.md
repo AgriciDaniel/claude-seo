@@ -18,7 +18,7 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 | Type | Use Case | Key Properties |
 |------|----------|----------------|
 | Organization | Company info | name, url, logo, contactPoint, sameAs |
-| LocalBusiness | Physical businesses | name, address, telephone, openingHours, geo, priceRange |
+| LocalBusiness | Physical businesses | name, address, telephone, openingHoursSpecification, geo, priceRange |
 | SoftwareApplication | Desktop/mobile apps | name, operatingSystem, applicationCategory, offers, aggregateRating |
 | WebApplication | Browser-based SaaS | name, applicationCategory, offers, browserRequirements, featureList |
 | Product | Physical/digital products | name, image, description, sku, brand, offers, review |
@@ -38,7 +38,7 @@ Google's documentation explicitly recommends JSON-LD over Microdata and RDFa.
 | ImageObject | Image content | contentUrl, caption, creator, copyrightHolder |
 | Event | Events | name, startDate, endDate, location, organizer, offers; eligible only for events bookable by the general public and held at a physical location (since 2025-06-05) |
 | JobPosting | Job listings | title, description, datePosted, hiringOrganization, jobLocation |
-| Course | Educational content | name, description, provider, hasCourseInstance |
+| Course | Educational content (course list, inside an ItemList) | name, description, provider, url |
 | DiscussionForumPosting | Forum threads | author, datePublished and one of text, image or video are required; headline, url, author.url |
 | ProductGroup | Variant products | name, productGroupID, variesBy, hasVariant |
 | ProfilePage | Author/creator profiles | mainEntity (Person), name, url, description, sameAs |
@@ -108,7 +108,7 @@ The six rows from Recipe to paywalled content come from [Google's gallery](https
 | DiscussionForumPosting | 2023-11-27 | For forum/community content |
 | Speakable | Beta (checked 2026-09-28) | For voice search optimization; Google still labels it beta and subject to change |
 | MemberProgram with MemberProgramTier | June 2025 | Loyalty programs, under Organization |
-| Organization-level MerchantShippingPolicy markup | 2025-11-12 | Merchant-level shipping policy structured data under Organization; return policies under Organization clarified 2025-07-11. Search Console shipping and returns settings (no Merchant Center needed) predate this |
+| Organization-level shipping policy (`ShippingService` through `hasShippingService`) | 2025-11-12 | Merchant-level shipping policy structured data under Organization; return policies under Organization clarified 2025-07-11. Search Console shipping and returns settings (no Merchant Center needed) predate this |
 | ConferenceEvent | 2025-12-08 | Schema.org v29.4 addition (schema.org/docs/releases.html); no Google rich result |
 | PerformingArtsEvent | 2025-12-08 | Schema.org v29.4 addition ([releases](https://schema.org/docs/releases.html), read 2026-12-23). Event subtype; no dedicated Google rich result |
 | hasAdultConsideration | 2026-05-20 | Required for adult-oriented products |

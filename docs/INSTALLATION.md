@@ -216,12 +216,11 @@ claude plugin marketplace update agricidaniel-claude-seo
 claude plugin update claude-seo@agricidaniel-claude-seo
 ```
 
-Installed manually: clone the release tag, inspect the scripts, then run the uninstaller and installer locally:
+Installed manually: clone the release tag, inspect the installer, then run it. It upgrades in place and keeps the downloaded browser:
 
 ```bash
 git clone --depth 1 --branch v3.1.0 https://github.com/AgriciDaniel/claude-seo.git
-# Inspect claude-seo/uninstall.sh and claude-seo/install.sh before running
-bash claude-seo/uninstall.sh
+# Inspect claude-seo/install.sh before running
 bash claude-seo/install.sh
 ```
 
@@ -266,8 +265,8 @@ Run the managed setup again and inspect the result:
 
 ### Permission errors on Unix
 
-Make sure scripts are executable:
+Make sure the launcher is executable:
 
 ```bash
-chmod +x ~/.claude/skills/seo/scripts/*.py
+chmod +x ~/.claude/skills/seo/scripts/claude-seo
 ```

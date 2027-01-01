@@ -41,8 +41,8 @@ with a bare Python interpreter.
 
 Comprehensive SEO analysis across all industries (SaaS, local services,
 e-commerce, publishers, agencies). Orchestrates 29 sub-skills (23 core + 1 framework
-integration + 5 extension mirrors) and 20 sub-agents. A separate optional Firecrawl
-extension is also installable (see "Optional Extensions" below).
+integration + 5 extension mirrors) and 20 sub-agents. Firecrawl, Matomo and
+Unlighthouse are optional extensions (see "Optional Extensions" below).
 
 ## Quick Reference
 
@@ -86,8 +86,8 @@ extension is also installable (see "Optional Extensions" below).
 | `/seo doctor` | Check runtime readiness without changing the system |
 
 A staging or beta site behind an access header the user gave you: pass it on to
-the sub-skill (`--header 'Name: Value'`, raw HTTP only, see seo-technical,
-"Behind an Access Header"). Never repeat the header's value.
+the sub-skill (`--header 'Name: Value'`, raw HTTP only, see
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-technical/references/local-and-gated-hosts.md`). Never repeat the header's value.
 
 ## Runtime Setup
 
@@ -131,9 +131,9 @@ After any analysis command completes, offer a PDF, interactive HTML or XLSX repo
 **Google update history questions** (core, spam, policy, product changes; "is the
 spam update finished?"): answer from the bundled primary-source ledger, not from
 memory or other copies on disk. Run
-`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --kind spam --limit 500 --json`
+`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run seo_updates.py --kind spam --limit 0 --json`
 (or `--since <yyyy-mm>`; add `--unverified` for third-party claims that are not
-confirmed). The default `--limit` is 10, so keep the explicit `--limit 500`
+confirmed). The default `--limit` is 10, so keep the explicit `--limit 0`
 whenever the answer needs every matching update; if the JSON reports
 `truncated: true`, `total_matching` is the full count and the list is partial.
 If the output reports the ledger as stale, check

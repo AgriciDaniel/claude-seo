@@ -139,7 +139,7 @@ User request
                              │  - seo-matomo     (Matomo creds detected)
                              │  - seo-posthog    (PostHog MCP connected)
                              │  - seo-local      (local business detected)
-                             │  - seo-maps       (local + DataForSEO MCP)
+                             │  - seo-maps       (local business detected)
                              │  - seo-dataforseo (DataForSEO MCP available)
                              │  - seo-drift      (baseline exists for URL)
                              │  - seo-ecommerce  (e-commerce detected)

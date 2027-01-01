@@ -47,8 +47,8 @@ against Matomo Cloud and self-hosted instances.
 | `/seo matomo referrers` | `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_report.py referrers` |
 | `/seo matomo keywords` | `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run matomo_report.py keywords` |
 
-All commands accept `--days` (default 28), `--limit`, `--site-id`, and
-`--json`. The site ID falls back to `MATOMO_SITE_ID` from settings.
+The `matomo_report.py` commands accept `--days` (default 28), `--limit`, `--site-id`, and
+`--json`; `matomo_auth.py --check` accepts only `--json`. The site ID falls back to `MATOMO_SITE_ID` from settings.
 
 ## When this skill applies
 

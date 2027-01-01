@@ -6,6 +6,16 @@
 
 <img src="assets/readme/v3/hero.svg" width="1200" height="420" alt="Claude SEO: rank in Google, get cited by AI. Three bots climb from #48 to #1 by fixing crawl, speed, schema, AI access and authority, then Google, ChatGPT, Perplexity, Gemini and Claude cite the site." />
 
+<!-- partner:dataforseo start -->
+<p align="center"><br />
+  <a href="https://l.dataforseo.com/4wk8EMo"><picture>
+    <source media="(max-width: 540px)" srcset=".github/partner/dataforseo-card-phone.svg" />
+    <img src=".github/partner/dataforseo-card.svg" width="1200" alt="DataForSEO, official SEO data partner, paid partnership. Live SERP, keyword and backlink data for Claude SEO. Pay as you go. Get API key." />
+  </picture></a><br />
+  <sub>Paid partnership with DataForSEO</sub>
+</p>
+<!-- partner:dataforseo end -->
+
 <h1 align="center">Claude SEO</h1>
 
 <p align="center">
@@ -70,7 +80,7 @@ Run a full audit and watch the agents fan out across the site:
 
 <img src="screenshots/seo-audit-demo.webp" width="1040" height="678" alt="Running /seo audit in Claude Code: a local crawl, specialist agents in parallel, then category scores and the report files" />
 
-[Watch the full demo on YouTube](https://www.youtube.com/watch?v=COMnNlUakQk)
+[Watch the tour on YouTube](https://www.youtube.com/watch?v=1VQvcKMcVsk)
 
 ## Real results
 
@@ -206,7 +216,7 @@ Want the details? Read the [methodology](skills/seo/references/thinking-framewor
 
 <img src="assets/readme/v3/install.svg" width="1200" height="420" alt="Installing Claude SEO: add the marketplace, install the plugin, the skills and agents arrive, /seo setup readies the browser, then /seo audit starts the first level." />
 
-You need [Claude Code](https://claude.com/product/claude-code) 2.1.336 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. Run these three commands inside Claude Code:
+You need [Claude Code](https://claude.com/product/claude-code) 2.1.336 or newer, Python 3.11 to 3.14, and Node.js on your `PATH`. Claude Code itself needs a paid Claude plan or API access. Start it with `claude` in your terminal, then run these three commands inside it:
 
 ```bash
 /plugin marketplace add AgriciDaniel/claude-seo
@@ -440,6 +450,8 @@ git clone --depth 1 https://github.com/AgriciDaniel/claude-seo.git
 bash claude-seo/uninstall.sh
 ```
 
+On Windows the second line is `powershell -ExecutionPolicy Bypass -File claude-seo\uninstall.ps1`.
+
 These stay until you remove them yourself:
 
 - **Python environment and browser of a plugin install, about 1.5 GB:** delete `~/.local/share/claude-seo/` (macOS: `~/Library/Application Support/claude-seo/`, Windows: `%LOCALAPPDATA%\claude-seo\`). When setup got the plugin's data folder in `CLAUDE_PLUGIN_DATA`, they are in `~/.claude/plugins/data/claude-seo-agricidaniel-claude-seo/` instead, and Claude Code deletes that folder with the plugin unless you keep its data. A manual uninstall removes its own.
@@ -456,8 +468,8 @@ The [installation guide](docs/INSTALLATION.md#uninstallation) names the few smal
 
 Optional add-ons that bring in more data. Claude SEO works fully without them.
 
+- **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account ([setup guide](extensions/dataforseo/README.md), paid partnership)
 - **Banana:** AI images for SEO, from social previews to blog heroes ([Claude Banana](https://github.com/AgriciDaniel/banana-claude))
-- **DataForSEO:** live search results, keyword, backlink and AI visibility data, paid per use with your own account
 - **Firecrawl:** crawls JavaScript-heavy sites and maps their pages, with your own account (extension-only personal skill copy plus MCP server; not bundled in the root plugin)
 - **Bing Webmaster:** Bing data plus instant IndexNow submission
 - **Unlighthouse:** Lighthouse scores for every page of your site (script install only)

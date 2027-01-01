@@ -62,6 +62,8 @@ integration + 3 extension mirrors), and Python execution scripts.
 
 | Command | What it does |
 |---------|-------------|
+| `/seo setup` | Prepare the Python runtime and the browser, once after the install |
+| `/seo doctor` | Check the runtime, the browser and the tools |
 | `/seo audit <url>` | Full website audit with parallel subagent delegation |
 | `/seo page <url>` | Deep single-page analysis |
 | `/seo technical <url>` | Technical SEO audit (9 categories) |
@@ -126,7 +128,7 @@ DATAFORSEO_USERNAME=user DATAFORSEO_PASSWORD=pass ./scripts/claude-seo run dataf
 **Cursor Cloud gotchas:**
 - SSL certificates may not resolve for some domains. Investigate the certificate issue rather than disabling verification.
 - Run bundled tools through `claude-seo`; never call the venv interpreter directly.
-- Screenshots save to `/tmp/` not CWD. Check absolute paths.
+- Screenshots go to `./screenshots` in the working directory. `capture_screenshot.py` writes only in the working directory or in your home directory, not in `/tmp/`.
 
 ## Using with Google Antigravity
 

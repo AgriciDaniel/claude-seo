@@ -222,10 +222,8 @@ See "Trusting a local proxy" in SECURITY.md for what the proxy is trusted with.
 
 **Solution:**
 ```bash
-chmod +x ~/.claude/skills/seo/scripts/*.py
+chmod +x ~/.claude/skills/seo/scripts/claude-seo
 ```
-
----
 
 ---
 
@@ -275,7 +273,7 @@ hand: the installer also sets the path to the bundled tools in them.
 
 1. Ensure placeholders are replaced
 2. Verify @context is `https://schema.org`
-3. Check for deprecated/retired types: HowTo and SpecialAnnouncement, plus the June 2025 retirements (ClaimReview, Vehicle Listing, Estimated Salary, Learning Video and Course Info). The hook also stops at feature names used as a type, such as `VehicleListing`
+3. Check for deprecated/retired types: the hook stops at `HowTo`, `SpecialAnnouncement`, `OccupationAggregationByEmployer` and at feature names used as a type (`CourseInfo`, `EstimatedSalary`, `LearningVideo`, `VehicleListing`). `ClaimReview` only gives a warning
 4. FAQPage rich results were retired for all sites on 2026-05-07. The hook does not block it because it remains a valid Schema.org type, but no AI or ranking benefit is confirmed.
 5. Validate at [Google's Rich Results Test](https://search.google.com/test/rich-results)
 
@@ -287,7 +285,7 @@ hand: the installer also sets the path to the bundled tools in them.
 
 **Solutions:**
 
-1. Audit crawls up to 500 pages: large sites take time
+1. An audit crawls 100 pages by default and 500 at most: large sites take time
 2. Subagents run in parallel to speed up analysis
 3. For faster checks, use `/seo page` on specific URLs
 4. Check if site has slow response times

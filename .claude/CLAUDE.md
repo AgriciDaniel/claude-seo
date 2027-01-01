@@ -174,7 +174,7 @@ claude-seo/
     shopify_crawl.py             # Signed sitemap-driven Shopify storefront crawl
     runtime.py                   # Managed runtime behind the claude-seo launcher
   schema/                          # Schema.org JSON-LD templates
-  extensions/                      # 8 optional add-ons (4 MCP, 4 non-MCP)
+  extensions/                      # 8 optional add-ons (3 MCP, 5 non-MCP)
     dataforseo/                  # DataForSEO MCP install scripts
     firecrawl/                   # Firecrawl MCP install scripts
     banana/                      # AI image scripts and installer (Gemini API)

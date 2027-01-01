@@ -175,8 +175,8 @@ output uses plain `Product`: `schema_ecommerce_validate.py` looks for a
 listing documentation says `Car` "isn't supported automatically as a subtype
 of Product" (it asks for `Car` and `Product` together to attach ratings).
 A comparison `ItemList` needs neither vehicle type. `aggregateRating` is
-emitted only with a stated `reviewCount` or `ratingCount`, as Validation Rule 7
-in `SKILL.md` requires.
+emitted only with a stated `reviewCount` or `ratingCount`, as
+`product-rules.md` requires.
 
 ## Limits
 

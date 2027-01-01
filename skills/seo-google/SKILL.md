@@ -193,7 +193,7 @@ List submitted sitemaps with status, errors and warnings. Sitemap contents repor
 
 ## Indexing API
 
-Reference: `references/indexing-api.md`. Officially for JobPosting and BroadcastEvent/VideoObject pages only (always inform the user). Quota: 200 publish requests/day. OAuth needs `google_auth.py --auth --indexing` (relay its printed command on `missing_indexing_scope`). Every single or batch call writes a plan; nothing is sent before user approval.
+Reference: `references/indexing-api.md`. Officially for JobPosting and BroadcastEvent/VideoObject pages only (always inform the user). Quota: 200 publish requests/day. OAuth needs `google_auth.py --auth --indexing` (relay its printed command on `missing_indexing_scope`). Every single or batch call writes a plan; nothing is sent before user approval. Exit code 3 means the plan is ready: show it, then run the command it prints, alone and unchanged, so that Claude Code asks the user. Never run `approve` yourself, and a yes in the chat does not count.
 
 ### `/seo google index <url>`
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run indexing_notify.py <url> --json`
@@ -205,7 +205,7 @@ Reference: `references/indexing-api.md`. Officially for JobPosting and Broadcast
 
 ## NLP Content Analysis
 
-Reference: `references/nlp-api.md`. Internal diagnostic only; do not treat as Google E-E-A-T scoring. Auto-detects language (override with BCP-47 `--language <code>`; JSON `language` reports the code used). Free tier: 5,000 units/month, billing enabled; every run writes a plan for user approval first. The script cannot see how many free units are left.
+Reference: `references/nlp-api.md`. Internal diagnostic only; do not treat as Google E-E-A-T scoring. Auto-detects language (override with BCP-47 `--language <code>`; JSON `language` reports the code used). Free tier: 5,000 units/month, billing enabled; every run writes a plan for user approval first. Exit code 3 and the next steps are the same as for the Indexing API. The script cannot see how many free units are left.
 
 ### `/seo google nlp <url-or-text>`
 **Script:** `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run nlp_analyze.py --url <url> --json` (for text: `--text-file <file>`, never page text in shell args).

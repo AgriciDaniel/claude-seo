@@ -9,12 +9,14 @@ All Claude SEO commands start with `/seo` followed by a subcommand.
 Use `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run fetch_page.py https://example.com --json` for structured
 retrieval. Both the raw path (default, `--render never`) and the rendered path
 (`--render auto` or `--render always`) emit JSON through the same
-`render_page._json_summary` contract, so the two share one key set: `url`,
+`render_page._json_summary` contract and share these keys: `url`,
 `status_code`, `content`, `raw_content`, `is_spa`, `extracted_text`,
 `publication_date`, `accessibility_tree`, `accessibility_error`,
 `accessibility_partial`, `headers`, `redirect_chain`, `console_errors`,
 `render_diagnostics`, `render_engine`, `render_ms`, `mode_used`, `error`,
-`structured_data`, and `truncation`. The raw path fills renderer-only fields
+`structured_data`, `truncation`, `too_large`, `ttfb_ms`, `response_time_ms`,
+`fetch_duration_ms`, `content_bytes`, and `output_written`. The rendered path adds
+`js_gap` and `sandbox`. The raw path fills renderer-only fields
 (`is_spa`, `extracted_text`, `render_engine`, ...) with `None`/empty defaults.
 Fetch errors still emit JSON and exit 1; successful fetches exit 0. HTTP status
 codes are reported without changing this behavior.
@@ -55,7 +57,7 @@ folders and names that other tools run or follow (`requirements.txt`, `package.j
 are refused. Folders that tools load from, such as `.claude`, `.git` and `.github`, are refused even when
 you work inside them or when `TMPDIR` names them; a project copy below `.claude/worktrees` is fine. An existing file stays as it is unless you add `--overwrite`; an existing `index.html` is never replaced. The output
 folder of `google_report.py`, `shopify_crawl.py` and `unlighthouse_run.py` follows the same places, and
-`capture_screenshot.py` also takes a folder in your home directory. New files in such a folder replace files of an
+`capture_screenshot.py` takes the current folder or a folder in your home directory, not the temporary folder. New files in such a folder replace files of an
 earlier run that have the same name. To save somewhere else,
 change to that folder first.
 
@@ -606,16 +608,16 @@ Use Indexing API commands only for pages with JobPosting or BroadcastEvent embed
 ```
 /seo google nlp <url-or-text>          # NLP content analysis
 /seo google entities <url-or-text>     # Entity extraction
-/seo google entity <query>             # Entity lookup
+/seo google entity <query>             # Entity lookup (reference only, no script)
 /seo google keywords <seed>            # Keyword Planner ideas
 /seo google volume <keywords>          # Keyword search volume
 /seo google youtube <query>            # YouTube search
 /seo google youtube-video <video_id>   # YouTube video analysis
-/seo google safety <url>               # Safe Browsing check
+/seo google safety <url>               # Web Risk URL check (reference only, no script)
 ```
 
 **Tiers:**
-- Tier 0 (API key only): PSI, CrUX, CrUX History
+- Tier 0 (API key only): PSI, CrUX, CrUX History, YouTube, NLP, entities, entity, safety (NLP, entities and safety also need billing enabled)
 - Tier 1 (+ OAuth or Service Account): GSC, URL Inspection, Indexing API. A gcloud sign-in covers Search Console only
   (an OAuth sign-in is read-only by default; add `--indexing` to `google_auth.py --auth` for the Indexing API)
 - Tier 2 (+ GA4 property config): GA4 organic traffic
@@ -813,6 +815,8 @@ Uncapped, sitemap-complete crawl of a Shopify store you administer, signed with 
 
 | Command | Use Case |
 |---------|----------|
+| `/seo setup` | Prepare the Python runtime and the browser, once after the install |
+| `/seo doctor` | Check the runtime, the browser and the tools |
 | `/seo audit <url>` | Full website audit with parallel subagents |
 | `/seo shopify <url>` | Uncapped signed crawl of a Shopify store you administer, then the audit (extension) |
 | `/seo page <url>` | Single page analysis |

@@ -862,7 +862,7 @@
     "kind": "other"
    },
    {
-    "text": "**Parameters:** `keyword`, `location_name`, `language_code`, `device` (\"desktop\"), `depth` (use 100; the tool's default is 10, and DataForSEO allows 200), `search_engine` (\"google\"; \"bing\" and \"yahoo\" also work)",
+    "text": "**Parameters:** `keyword`, `location_name`, `language_code`, `device` (\"desktop\"), `depth` (keep the default of 10; a higher depth costs more and only brings more results together with `max_crawl_pages`), `search_engine` (\"google\"; \"bing\" and \"yahoo\" also work)",
     "kind": "other"
    },
    {
@@ -1169,7 +1169,7 @@
     "fact": "ai-guide-content-rules"
    },
    {
-    "text": "**Cross-reference:** the llms.txt myth is independently confirmed by [[llmstxt-evidence]] (Mueller, Illyes, SE Ranking 300k-domain study, OtterlyAI server-log audit).",
+    "text": "**Cross-reference:** the llms.txt myth is independently confirmed by `llmstxt-evidence.md` (Mueller, Illyes, SE Ranking 300k-domain study, OtterlyAI server-log audit).",
     "kind": "other"
    },
    {
