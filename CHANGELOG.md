@@ -22,6 +22,16 @@ seo-cockpit 0.3.5. No command or setup step changes.
 - seo-cockpit 0.3.5: its `seo-cockpit` branch now holds only the plugin, without the old copy of
   claude-seo and the extensions removed in v3.0.0. The spend guard works as before.
 
+### Fixed
+
+- **The runtime no longer installs into another plugin's data directory.** It used any
+  `CLAUDE_PLUGIN_DATA` it found, but another plugin's SessionStart hook can export its own
+  directory to every shell of the session (the Codex plugin does, openai/codex-plugin-cc#562),
+  so `setup` put the `.venv` and Chromium (about 1.3 GB) in that plugin's directory and a git
+  checkout ran in `plugin` mode instead of `manual`. `scripts/runtime.py` now uses
+  `CLAUDE_PLUGIN_DATA` only when the directory is named after this plugin's id
+  (`claude-seo-<marketplace>`), and otherwise falls back as if it were unset.
+
 ## [3.0.0] - 2026-12-15
 
 Major release with breaking changes. It removes the Ahrefs, SE Ranking and Profound extensions
