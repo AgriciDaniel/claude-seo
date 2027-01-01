@@ -189,6 +189,12 @@ In the Images findings, report content-image alt gaps (`images-missing-alt` / `i
 
 If DataForSEO MCP tools are available, spawn the `seo-dataforseo` agent alongside existing subagents to enrich the audit with live data: real SERP positions, backlink profiles with spam scores, on-page analysis (Lighthouse), business listings, and AI visibility checks (ChatGPT scraper, LLM mentions).
 
+Before delegating DataForSEO calls without active hooks (including manual
+installs), follow **Delegated calls without hooks** in
+`${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md`: check and approve the
+batch, pass only approved calls to the agent, and log attempted costs afterward.
+Use the same procedure when fetching paid maps data through that agent.
+
 ## Google API Integration (Optional)
 
 If Google API credentials are configured (`"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run google_auth.py --check`), spawn the `seo-google` agent to enrich the audit with real Google field data: CrUX Core Web Vitals (replaces lab-only estimates), GSC URL indexation status, search performance (clicks, impressions, CTR), and GA4 organic traffic trends. The Performance (CWV) category score benefits most from field data.

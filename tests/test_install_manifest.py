@@ -87,6 +87,22 @@ def test_failed_download_shows_the_error_and_changes_nothing(sandbox):
     assert list((home / ".claude" / "agents").iterdir()) == []
 
 
+def test_manual_install_keeps_dataforseo_delegation_instructions(sandbox):
+    home, env, _source = sandbox
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    claude = home / ".claude"
+    skill = (claude / "skills/seo-dataforseo/SKILL.md").read_text(encoding="utf-8")
+    agent = (claude / "agents/seo-dataforseo.md").read_text(encoding="utf-8")
+    audit = (claude / "skills/seo-audit/SKILL.md").read_text(encoding="utf-8")
+    assert "### Delegated calls without hooks" in skill
+    assert '"$HOME/.claude/skills/seo/scripts/claude-seo" run dataforseo_costs.py check' in skill
+    assert "only calls explicitly approved" in agent
+    assert str(claude / "skills/seo-dataforseo/SKILL.md") in audit
+    assert "${CLAUDE_PLUGIN_ROOT}/skills/seo-dataforseo/SKILL.md" not in audit
+
+
 def test_install_backs_up_same_named_user_files_and_writes_a_manifest(sandbox):
     home, env, _source = sandbox
     claude = home / ".claude"

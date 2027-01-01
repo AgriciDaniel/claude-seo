@@ -48,7 +48,7 @@ DataForSEO charges per API call. Be efficient:
 
 **Before every DataForSEO MCP call**, run cost estimation:
 ```
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N]
+"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check <endpoint> [--count N] [--items N]
 ```
 
 - If `"status": "approved"` → proceed with the API call
@@ -56,11 +56,48 @@ DataForSEO charges per API call. Be efficient:
 - If `"status": "blocked"` → inform the user that the daily budget limit would be exceeded; do NOT proceed
 
 **After each API call completes:**
-- On Claude Code plugin installs, the `PostToolUse` hook (`hooks/pretool-guard.py`) automatically logs estimated spend to `dataforseo-ledger.json` (do NOT run `dataforseo_costs.py log` manually or spend will be double-counted).
+- When the DataForSEO `PostToolUse` hook is active for the tool, it automatically logs estimated spend to `dataforseo-ledger.json` (do NOT log manually or spend will be double-counted).
 - On manual installs or non-Claude-Code harnesses without `hooks/hooks.json`, log the cost manually:
 ```
 "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py log <endpoint> <actual_cost>
 ```
+
+### Delegated calls without hooks
+
+The `seo-dataforseo` agent has no Bash access, so the orchestrator must check and
+log for it when the DataForSEO hooks are inactive or do not cover the tool. If
+hook coverage is uncertain, determine it before calling so costs are neither
+missed nor logged twice. For each batch:
+
+1. Assign each planned call a unique ID and plan its exact tool name, non-secret
+   arguments, repetition count and billed task count. Run `check` for each
+   distinct request: use `--count` for the number of equally sized billed tasks
+   across repetitions and `--items` for the requested depth, row limit, or
+   submitted keyword/target count. Use the larger applicable value rather than
+   a smaller default, and split requests with different sizes. For example, two
+   keyword-suggestion tasks with limit 100:
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run dataforseo_costs.py check dataforseo_labs_google_keyword_suggestions --count 2 --items 100
+   ```
+2. Do not delegate a blocked call. Stop if a check fails or returns an unexpected
+   status. Sum `total_cost_usd` (or `estimated_cost_usd` for an unknown endpoint)
+   and compare the batch total with the current `daily_remaining_usd`; do not
+   delegate a batch that exceeds it. Show the estimate and obtain user approval
+   for every `needs_approval` result. Unknown or unverified prices and options
+   not modeled by the cost script can make the actual charge higher.
+3. In the agent prompt, list only approved IDs, tool names, exact arguments and
+   repetition counts. Require it to return requests for additional calls without
+   making them, and to report each attempted call and its cost. After it returns,
+   log each completed or possibly billed call once, using the actual cost if
+   returned or its share of the checked estimate otherwise. Add its ID as
+   `--note` to aid reconciliation. Do not log calls that were never attempted.
+4. Checks do not reserve spend. Finish and log one batch before checking another,
+   and serialize other DataForSEO calls controlled by the orchestrator against it.
+   For an interrupted or uncertain result, reconcile the attempt and ledger
+   with the provider before further calls; recheck the budget and obtain any
+   required approval for a new call.
+   Other processes and inaccurate estimates can still exceed the budget; the
+   account-level DataForSEO limit is the hard boundary.
 
 **User commands for cost management:**
 - `/seo dataforseo costs today` → show today's spending breakdown

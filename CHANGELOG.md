@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Document budget checks, approved calls, and cost logging for DataForSEO work
+  delegated on manual installs and other installations without active hooks. (#617)
+
 ## [3.0.1] - 2026-12-24
 
 Patch release. It updates the DataForSEO cost estimates and the documented rate limit, so the
